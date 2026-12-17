@@ -1,4 +1,4 @@
-function check()
+function check(root)
 %CHECK Local quality gate (this repo has no CI). Run before every PR, from the repo root:
 %
 %       matlab -batch "addpath('tools'); check"
@@ -6,20 +6,29 @@ function check()
 %   (After M0 the MATLAB Project puts tools/ on the path and `matlab -batch "check"` suffices.)
 %   Steps: (1) forbidden files, (2) static analysis, (3) ICD, (4) truth separation, (5) tests.
 %   Errors out when any step fails, so `matlab -batch` returns a non-zero exit code.
+%   check(root) checks another repo root (used by tests/checkGateTest.m).
 %   Paste the printed output into the PR. Agents without MATLAB must write `check: NOT RUN`.
 
-    root = fileparts(fileparts(mfilename("fullpath")));
+    if nargin < 1
+        root = fileparts(fileparts(mfilename("fullpath")));
+    end
+    origPath = path;
+    restorePath = onCleanup(@() path(origPath));
     failures = strings(0, 1);
 
     % 1. Forbidden files tracked by git --------------------------------------------------
-    [st, out] = system(sprintf('git -C "%s" ls-files', root));
+    % quotePath=false: without it git quotes non-ASCII names and the patterns below miss them.
+    files = strings(0, 1);
+    [st, out] = system(sprintf('git -C "%s" -c core.quotePath=false ls-files', root));
     if st ~= 0
         failures(end+1) = "git ls-files failed (is this a git repo?)";
     else
-        files = splitlines(string(strtrim(out)));
+        files = splitlines(string(out));
         files = files(files ~= "");
-        bad = regexp(files, '(^|/)slprj/|\.slxc$|\.asv$|\.autosave$|\.sldd$|(^|/)results/', 'once');
-        bad = ~cellfun(@isempty, bad);
+        bad = regexpi(files, ['(^|/)(slprj|codegen|results)/|\.mex|' ...
+            '\.(slxc|asv|autosave|sldd|mat)$'], 'once', 'forceCellOutput');
+        baseline = regexp(files, '^tests/baselines/[^/]+\.mat$', 'once', 'forceCellOutput');
+        bad = ~cellfun(@isempty, bad) & cellfun(@isempty, baseline);
         for f = reshape(files(bad), 1, [])
             failures(end+1) = "forbidden tracked file: " + f; %#ok<AGROW>
         end
@@ -55,6 +64,10 @@ function check()
     before = numel(failures);
     addpath(fullfile(root, "icd"));
     try
+        % Without this, a missing file would silently resolve to another icd_buses on the path.
+        if ~isfile(fullfile(root, "icd", "icd_buses.m"))
+            error("check:noIcd", "icd/icd_buses.m is missing");
+        end
         buses = icd_buses();
         names = fieldnames(buses);
         if isempty(names)
@@ -72,17 +85,20 @@ function check()
     fprintf("[3/5] ICD ..................... %s\n", status(failures(before+1:end)));
 
     % 4. Truth separation (text scan; the Advisor reviews .slx wiring) --------------------
+    % Deny by default: only the top-level packages that simulate or record may name the truth bus.
     before = numel(failures);
-    guarded = ["src/+estimator", "src/+ctrl", "src/+alloc"];
-    for g = guarded
-        gdir = fullfile(root, g);
-        if isfolder(gdir)
-            mf = dir(fullfile(gdir, "**", "*.m"));
-            for k = 1:numel(mf)
-                txt = fileread(fullfile(mf(k).folder, mf(k).name));
-                if contains(txt, "VehicleTruth")
-                    failures(end+1) = "truth leak: " + string(mf(k).name) + " references VehicleTruth"; %#ok<AGROW>
-                end
+    truthUsers = ["+plant", "+env", "+sensors", "+logger"];
+    srcDir = fullfile(root, "src");
+    if isfolder(srcDir)
+        srcEntries = dir(srcDir);   % canonical absolute path of src/
+        mf = dir(fullfile(srcDir, "**", "*.m"));
+        for k = 1:numel(mf)
+            file = fullfile(mf(k).folder, mf(k).name);
+            rel = extractAfter(string(file), strlength(srcEntries(1).folder) + 1);
+            rel = replace(rel, filesep, "/");
+            top = extractBefore(rel + "/", "/");
+            if ~mf(k).isdir && ~ismember(top, truthUsers) && contains(fileread(file), "VehicleTruth")
+                failures(end+1) = "truth leak: src/" + rel + " references VehicleTruth"; %#ok<AGROW>
             end
         end
     end
@@ -91,17 +107,33 @@ function check()
     % 5. Tests ---------------------------------------------------------------------------
     before = numel(failures);
     testDir = fullfile(root, "tests");
+    nRun = 0;
     if isfolder(testDir)
         addpath(genpath(fullfile(root, "src")));
         results = runtests(testDir, "IncludeSubfolders", true);
+        nRun = numel(results);
+    end
+    if nRun == 0
+        failures(end+1) = "no tests found in tests/";
+    elseif ~any(startsWith(files, "tests/") & endsWith(files, ".m"))
+        failures(end+1) = "no git-tracked test file under tests/";
+    else
+        % A test that was never `git add`ed runs here but is missing from the commit.
+        testEntries = dir(testDir);
+        mf = dir(fullfile(testDir, "**", "*.m"));
+        for k = 1:numel(mf)
+            file = string(fullfile(mf(k).folder, mf(k).name));
+            rel = "tests/" + replace(extractAfter(file, strlength(testEntries(1).folder) + 1), filesep, "/");
+            if ~mf(k).isdir && ~ismember(rel, files)
+                failures(end+1) = "untracked file under tests/: " + rel; %#ok<AGROW>
+            end
+        end
         nFail = nnz([results.Failed] | [results.Incomplete]);
         if nFail > 0
-            failures(end+1) = sprintf("%d of %d tests failed or incomplete", nFail, numel(results));
+            failures(end+1) = sprintf("%d of %d tests failed or incomplete", nFail, nRun);
         end
-        fprintf("[5/5] tests .................. %s (%d run)\n", status(failures(before+1:end)), numel(results));
-    else
-        fprintf("[5/5] tests .................. SKIP (no tests/ folder yet)\n");
     end
+    fprintf("[5/5] tests .................. %s (%d run)\n", status(failures(before+1:end)), nRun);
 
     % Summary ----------------------------------------------------------------------------
     if isempty(failures)
