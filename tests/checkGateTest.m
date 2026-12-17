@@ -11,7 +11,7 @@ classdef checkGateTest < matlab.unittest.TestCase
         leakFile = struct( ...
             "estimator", "src/+estimator/leak.m", ...
             "newPackage", "src/+nav/leak.m", ...
-            "topLevel", "src/leak.m", ...
+            "topLevel", "src/top_leak.m", ...
             "nestedAllowedName", "src/+ctrl/+sensors/leak.m");
         forbiddenFile = struct( ...
             "asv", "notes.asv", ...
@@ -19,7 +19,13 @@ classdef checkGateTest < matlab.unittest.TestCase
             "matBelowBaselines", "tests/baselines/sub/bad.mat", ...
             "matInNestedBaselines", "data/tests/baselines/bad.mat", ...
             "codegen", "codegen/a.c", ...
-            "mex", "src/f.mexa64");
+            "mex", "src/f.mexa64", ...
+            "mexCompanion", "src/f.mexw64.pdb", ...
+            "upperCase", "RUN.MAT", ...
+            "nonAscii", "báo.mat");
+        unfinishedTest = struct( ...
+            "failed", "verifyTrue(testCase, false);", ...
+            "incomplete", "assumeFail(testCase);");
     end
 
     methods (TestClassSetup)
@@ -50,18 +56,21 @@ classdef checkGateTest < matlab.unittest.TestCase
             for p = ["+plant", "+env", "+sensors", "+logger"]
                 testCase.plant("src/" + p + "/usesTruth.m", truthUser("usesTruth"));
             end
+            testCase.plant("src/+sensors/+imu/usesTruth.m", truthUser("usesTruth"));
             testCase.git("init -q");
         end
     end
 
     methods (Test)
         function cleanRepoPasses(testCase)
-            testCase.verifySubstring(testCase.runGate(), "CHECK PASSED");
+            testCase.git("add -A -f");
+            out = evalc("check(testCase.Repo)");   % no try/catch: any error fails the test
+            testCase.verifySubstring(out, "CHECK PASSED");
         end
 
         function truthLeakFails(testCase, leakFile)
             testCase.plant(leakFile, truthUser("leak"));
-            testCase.verifyOneProblem("truth leak: leak.m");
+            testCase.verifyOneProblem("truth leak: " + leakFile + " ");
         end
 
         function forbiddenFileFails(testCase, forbiddenFile)
@@ -84,21 +93,44 @@ classdef checkGateTest < matlab.unittest.TestCase
             testCase.verifyOneProblem("no tests found");
         end
 
-        function failingTestFails(testCase)
+        function unfinishedTestFails(testCase, unfinishedTest)
             testCase.plant("tests/brokenTest.m", [ ...
                 "function tests = brokenTest"
                 "tests = functiontests(localfunctions);"
                 "end"
                 "function testFails(testCase)"
-                "verifyTrue(testCase, false);"
+                unfinishedTest
                 "end"]);
             testCase.verifyOneProblem("1 of 2 tests failed or incomplete");
+        end
+
+        function untrackedTestsFail(testCase)
+            testCase.git("add -A -f");
+            testCase.git("rm -q --cached tests/dummyTest.m");
+            [out, errId] = testCase.runStaged();
+            testCase.verifyEqual(errId, "check:failed");
+            testCase.verifySubstring(out, "CHECK FAILED (1):");
+            testCase.verifySubstring(out, "no git-tracked test file under tests/");
+        end
+
+        function singleTrackedFileDoesNotCrash(testCase)
+            testCase.git("add -f icd/icd_buses.m");
+            [out, errId] = testCase.runStaged();
+            testCase.verifyEqual(errId, "check:failed");
+            testCase.verifySubstring(out, "[5/5] tests");
+        end
+
+        function missingIcdFails(testCase)
+            delete(fullfile(testCase.Repo, "icd", "icd_buses.m"));
+            testCase.verifyOneProblem("icd/icd_buses.m is missing");
         end
     end
 
     methods
         function verifyOneProblem(testCase, message)
-            out = testCase.runGate();
+            testCase.git("add -A -f");
+            [out, errId] = testCase.runStaged();
+            testCase.verifyEqual(errId, "check:failed");   % non-zero exit under matlab -batch
             testCase.verifySubstring(out, "CHECK FAILED (1):");
             testCase.verifySubstring(out, message);
         end
@@ -114,18 +146,19 @@ classdef checkGateTest < matlab.unittest.TestCase
             testCase.assertEqual(st, 0, out);
         end
 
-        function out = runGate(testCase)
-            testCase.git("add -A -f");
-            out = string(evalc("gateResult(testCase.Repo)"));
+        function [out, errId] = runStaged(testCase)
+            errId = "";
+            out = string(evalc("errId = gateResult(testCase.Repo);"));
         end
     end
 end
 
-function gateResult(root)
+function errId = gateResult(root)
+    errId = "";
     try
         check(root);
     catch err
-        disp(err.message);
+        errId = string(err.identifier);
     end
 end
 

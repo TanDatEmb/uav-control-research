@@ -17,15 +17,17 @@ function check(root)
     failures = strings(0, 1);
 
     % 1. Forbidden files tracked by git --------------------------------------------------
-    [st, out] = system(sprintf('git -C "%s" ls-files', root));
+    % quotePath=false: without it git quotes non-ASCII names and the patterns below miss them.
+    files = strings(0, 1);
+    [st, out] = system(sprintf('git -C "%s" -c core.quotePath=false ls-files', root));
     if st ~= 0
         failures(end+1) = "git ls-files failed (is this a git repo?)";
     else
-        files = splitlines(string(strtrim(out)));
+        files = splitlines(string(out));
         files = files(files ~= "");
-        bad = regexp(files, ['(^|/)(slprj|codegen|results)/|' ...
-            '\.(slxc|asv|autosave|sldd|mat|mex[a-z0-9]*)$'], 'once');
-        baseline = regexp(files, '^tests/baselines/[^/]+\.mat$', 'once');
+        bad = regexpi(files, ['(^|/)(slprj|codegen|results)/|\.mex|' ...
+            '\.(slxc|asv|autosave|sldd|mat)$'], 'once', 'forceCellOutput');
+        baseline = regexp(files, '^tests/baselines/[^/]+\.mat$', 'once', 'forceCellOutput');
         bad = ~cellfun(@isempty, bad) & cellfun(@isempty, baseline);
         for f = reshape(files(bad), 1, [])
             failures(end+1) = "forbidden tracked file: " + f; %#ok<AGROW>
@@ -62,6 +64,10 @@ function check(root)
     before = numel(failures);
     addpath(fullfile(root, "icd"));
     try
+        % Without this, a missing file would silently resolve to another icd_buses on the path.
+        if ~isfile(fullfile(root, "icd", "icd_buses.m"))
+            error("check:noIcd", "icd/icd_buses.m is missing");
+        end
         buses = icd_buses();
         names = fieldnames(buses);
         if isempty(names)
@@ -89,9 +95,10 @@ function check(root)
         for k = 1:numel(mf)
             file = fullfile(mf(k).folder, mf(k).name);
             rel = extractAfter(string(file), strlength(srcEntries(1).folder) + 1);
-            top = extractBefore(rel + filesep, filesep);
-            if ~ismember(top, truthUsers) && contains(fileread(file), "VehicleTruth")
-                failures(end+1) = "truth leak: " + string(mf(k).name) + " references VehicleTruth"; %#ok<AGROW>
+            rel = replace(rel, filesep, "/");
+            top = extractBefore(rel + "/", "/");
+            if ~mf(k).isdir && ~ismember(top, truthUsers) && contains(fileread(file), "VehicleTruth")
+                failures(end+1) = "truth leak: src/" + rel + " references VehicleTruth"; %#ok<AGROW>
             end
         end
     end
@@ -108,6 +115,8 @@ function check(root)
     end
     if nRun == 0
         failures(end+1) = "no tests found in tests/";
+    elseif ~any(startsWith(files, "tests/") & endsWith(files, ".m"))
+        failures(end+1) = "no git-tracked test file under tests/";
     else
         nFail = nnz([results.Failed] | [results.Incomplete]);
         if nFail > 0
