@@ -14,14 +14,17 @@ function check(root)
     if nargin < 1
         root = fileparts(fileparts(mfilename("fullpath")));
     end
+    here = dir(root);
+    root = string(here(1).folder);   % absolute: openProject changes the current folder
     origPath = path;
-    restorePath = onCleanup(@() path(origPath));
-    failures = strings(0, 1);
+    openedRoot = "";
     hasProject = ~isempty(dir(fullfile(root, "*.prj")));
     if hasProject && isempty(matlab.project.rootProject)
-        openProject(root);
-        closeProject = onCleanup(@() closeProjectAt(root));
+        project = openProject(root);
+        openedRoot = project.RootFolder;
     end
+    restoreSession = onCleanup(@() restore(openedRoot, origPath));
+    failures = strings(0, 1);
 
     % 1. Forbidden files tracked by git --------------------------------------------------
     % quotePath=false: without it git quotes non-ASCII names and the patterns below miss them.
@@ -160,12 +163,14 @@ function check(root)
     end
 end
 
-function closeProjectAt(root)
-    % Close only the project check opened; a test may already have replaced it.
+function restore(openedRoot, origPath)
+    % Close only the project check opened (a test may have replaced it), and only then
+    % restore the path: closing a project also removes folders the caller had added.
     project = matlab.project.rootProject;
-    if ~isempty(project) && project.RootFolder == string(root)
+    if ~isempty(project) && project.RootFolder == openedRoot
         close(project);
     end
+    path(origPath);
 end
 
 function s = status(f)

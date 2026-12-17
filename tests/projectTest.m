@@ -39,6 +39,11 @@ classdef projectTest < matlab.unittest.TestCase
                 end
                 copyfile(fullfile(repo, f), target);
             end
+            if isfolder(fullfile(testCase.Root, "config"))
+                rmdir(fullfile(testCase.Root, "config"), "s");  % each test writes its own
+            end
+            startDir = pwd;
+            testCase.addTeardown(@() cd(startDir));
             testCase.addTeardown(@closeAnyProject);
         end
     end
@@ -49,11 +54,31 @@ classdef projectTest < matlab.unittest.TestCase
             output = evalc("openProject(testCase.Root);");
 
             testCase.verifyEqual(string(lastwarn), "");
-            testCase.verifyFalse(contains(output, ["Warning", "Error", "Problem"]), output);
-            testCase.verifyTrue(isfile(testCase.dictionaryFile()));
+            testCase.verifyFalse(contains(output, ["Warning", "Error", "Problem"], "IgnoreCase", true), output);
+            testCase.verifyEmpty(testCase.busMismatches());
             onPath = string(split(path, pathsep));
             testCase.verifyTrue(all(ismember( ...
                 [testCase.Root, fullfile(testCase.Root, "tools"), fullfile(testCase.Root, "icd")], onPath)));
+        end
+
+        function reopeningOverAnExistingDictionaryIsClean(testCase)
+            proj = openProject(testCase.Root);
+            close(proj);
+            lastwarn("");
+
+            output = evalc("openProject(testCase.Root);");
+
+            testCase.verifyEqual(string(lastwarn), "");
+            testCase.verifyFalse(contains(output, ["Warning", "Error", "Problem"], "IgnoreCase", true), output);
+            testCase.verifyEmpty(testCase.busMismatches());
+        end
+
+        function startupScriptOpensTheProject(testCase)
+            run(fullfile(testCase.Root, "startup.m"));
+
+            opened = matlab.project.rootProject;
+            testCase.assertNotEmpty(opened);
+            testCase.verifyEqual(opened.RootFolder, testCase.Root);
         end
 
         function dictionaryHoldsExactlyTheIcdBuses(testCase)
@@ -76,14 +101,16 @@ classdef projectTest < matlab.unittest.TestCase
         end
 
         function configEntriesAreAdded(testCase)
-            testCase.writeConfig("vehicle/mass_properties.m", "s = struct('mass_kg', 1.5);");
+            testCase.writeConfig("vehicle/mass_properties.m", ...
+                "s = struct('mass_kg', 1.5, 'gain', Simulink.Parameter(2));");
 
             build_dictionary(testCase.Root);
 
             [names, values] = testCase.dictionaryEntries();
-            expected = [string(fieldnames(icd_buses())); "mass_kg"];
+            expected = [string(fieldnames(icd_buses())); "mass_kg"; "gain"];
             testCase.verifyEqual(sort(names), sort(expected));
             testCase.verifyEqual(values{names == "mass_kg"}, 1.5);
+            testCase.verifyClass(values{names == "gain"}, "Simulink.Parameter");
         end
 
         function duplicateEntryNameErrors(testCase)
@@ -91,6 +118,38 @@ classdef projectTest < matlab.unittest.TestCase
             testCase.writeConfig("second.m", "s = struct('mass_kg', 2);");
 
             testCase.verifyError(@() build_dictionary(testCase.Root), "build_dictionary:duplicate");
+        end
+
+        function configCannotRedefineABus(testCase)
+            testCase.writeConfig("clash.m", "s = struct('ImuSample', 1);");
+
+            testCase.verifyError(@() build_dictionary(testCase.Root), "build_dictionary:duplicate");
+        end
+
+        function configCannotAddABus(testCase)
+            testCase.writeConfig("extra.m", "s = struct('ExtraBus', Simulink.Bus);");
+
+            testCase.verifyError(@() build_dictionary(testCase.Root), "build_dictionary:config");
+        end
+
+        function missingIcdIsNotResolvedFromElsewhere(testCase)
+            delete(fullfile(testCase.Root, "icd", "icd_buses.m"));
+
+            testCase.verifyError(@() build_dictionary(testCase.Root), "build_dictionary:noIcd");
+        end
+
+        function unstorableEntryLeavesNoPartialDictionary(testCase)
+            testCase.writeConfig("unstorable.m", "s = struct('handle', @sin);");
+
+            failed = false;
+            try
+                build_dictionary(testCase.Root);
+            catch
+                failed = true;
+            end
+
+            testCase.verifyTrue(failed);
+            testCase.verifyFalse(isfile(testCase.dictionaryFile()));
         end
 
         function failedBuildLeavesNoStaleDictionary(testCase)
@@ -115,7 +174,7 @@ classdef projectTest < matlab.unittest.TestCase
 
             openProject(testCase.Root);
 
-            testCase.verifyTrue(isfile(testCase.dictionaryFile()));
+            testCase.verifyEmpty(testCase.busMismatches());
         end
 
         function gitStatusIsCleanAfterOpenAndClose(testCase)
@@ -136,6 +195,25 @@ classdef projectTest < matlab.unittest.TestCase
             output = evalc("check(testCase.Root)");
 
             testCase.verifySubstring(output, "CHECK PASSED");
+            testCase.verifyEmpty(matlab.project.rootProject);
+        end
+
+        function checkLeavesThePathAsItWas(testCase)
+            testCase.replaceTests("assert(true)");
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(testCase.Root, "tools")));
+            before = path;
+
+            evalc("check(testCase.Root)");
+
+            testCase.verifyEqual(sort(split(string(path), pathsep)), sort(split(string(before), pathsep)));
+        end
+
+        function checkWithARelativeRootClosesTheProject(testCase)
+            testCase.replaceTests("assert(true)");
+            cd(testCase.Root);
+
+            evalc("check('.')");
+
             testCase.verifyEmpty(matlab.project.rootProject);
         end
 

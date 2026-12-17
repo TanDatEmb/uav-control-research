@@ -2,7 +2,7 @@ function build_dictionary(root)
 %BUILD_DICTIONARY Generate model_data.sldd from icd/ and config/ (ADR-0001 D7).
 %   The project runs it at startup; the .sldd is generated and never committed.
 %   Every .m file under config/ is a zero-argument function returning a scalar struct;
-%   each field becomes one dictionary entry. config/ may be absent.
+%   each field becomes one dictionary entry. config/ may be absent. Buses come from icd/ only.
 %   build_dictionary(root) builds the dictionary of another repo root.
 
     if nargin < 1
@@ -20,18 +20,28 @@ function build_dictionary(root)
     entries = collectEntries(root);
 
     dictionary = Simulink.data.dictionary.create(file);
-    closeDictionary = onCleanup(@() close(dictionary));
-    section = getSection(dictionary, "Design Data");
-    for entry = reshape(string(fieldnames(entries)), 1, [])
-        addEntry(section, char(entry), entries.(entry));
+    try
+        section = getSection(dictionary, "Design Data");
+        for entry = reshape(string(fieldnames(entries)), 1, [])
+            addEntry(section, char(entry), entries.(entry));
+        end
+        saveChanges(dictionary);
+        close(dictionary);
+    catch failure
+        Simulink.data.dictionary.closeAll(name, "-discard");
+        delete(file);
+        rethrow(failure);
     end
-    saveChanges(dictionary);
 end
 
 function entries = collectEntries(root)
     origPath = path;
     restorePath = onCleanup(@() path(origPath));
 
+    % Without this, a missing file would silently resolve to another icd_buses on the path.
+    if ~isfile(fullfile(root, "icd", "icd_buses.m"))
+        error("build_dictionary:noIcd", "icd/icd_buses.m is missing");
+    end
     addpath(fullfile(root, "icd"));
     entries = icd_buses();
 
@@ -47,6 +57,10 @@ function entries = collectEntries(root)
         for field = reshape(string(fieldnames(values)), 1, [])
             if isfield(entries, field)
                 error("build_dictionary:duplicate", "%s: entry '%s' is already defined.", ...
+                    source, field);
+            end
+            if isa(values.(field), "Simulink.Bus")
+                error("build_dictionary:config", "%s: '%s' is a bus; buses belong to icd/.", ...
                     source, field);
             end
             entries.(field) = values.(field);
