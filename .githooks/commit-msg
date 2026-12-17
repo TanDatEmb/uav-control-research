@@ -1,0 +1,15 @@
+#!/bin/sh
+# Local guard: Conventional Commits first line. Hard guard is the GitHub ruleset + PR title.
+msg_file="$1"
+first_line=$(head -n1 "$msg_file")
+
+case "$first_line" in
+  "Merge "*|"Revert "*|"fixup! "*|"squash! "*) exit 0 ;;
+esac
+
+if ! printf '%s' "$first_line" | grep -Eq '^(feat|fix|docs|refactor|test|chore|perf)(\([a-z0-9_-]+\))?!?: .{1,72}$'; then
+  echo "commit-msg: first line must be 'type(scope): summary' (summary <= 72 chars)." >&2
+  echo "  types: feat fix docs refactor test chore perf" >&2
+  echo "  got:   $first_line" >&2
+  exit 1
+fi

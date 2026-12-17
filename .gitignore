@@ -1,0 +1,23 @@
+# MATLAB / Simulink generated
+slprj/
+*.slxc
+*.asv
+*.autosave
+*.mexw64
+*.mexa64
+*.mexmaci64
+*.mexmaca64
+codegen/
+# Data dictionary is generated from config/*.m + icd by tools/build_dictionary.m (ADR-0001 D7)
+*.sldd
+# Simulation output stays out of git (use GitHub Releases or Drive)
+results/
+# Small deterministic regression baselines are the only tracked .mat files
+*.mat
+!tests/baselines/*.mat
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude/settings.local.json

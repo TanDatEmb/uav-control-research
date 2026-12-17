@@ -1,0 +1,63 @@
+# AGENTS.md — rules for every contributor (human or AI)
+
+Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/`) > this file > any other doc.
+
+## Roles
+- **Owner** (human): decides, approves `decision` issues, runs `check` on the branch, merges
+  (or authorizes the Implementer to merge, see rule 13).
+- **Implementer** (default: Claude): writes code on a branch, opens PRs.
+- **Advisor** (default: agy): independent reviewer, always a *different* model from the implementer.
+  Read-only: never commits, pushes, opens PRs, or edits files in the implementer's worktree.
+- **Review bot** (optional, e.g. Codex): extra signal on the PR. Never a gate, never replaces the Advisor.
+
+## Start of every session
+1. Read this file, `docs/MODULES.md`, your assigned issue and the ADRs it links.
+2. Work only on an assigned issue. No issue -> stop and ask. Do not invent tasks.
+
+## Hard rules (all roles)
+1. Never commit or push to `main`. One issue = one branch = one PR.
+   Branch `<type>/<issue#>-<slug>` (e.g. `feat/12-quat-integrator`), in your own worktree:
+   `git worktree add ../uav-control-research-<issue#> -b <branch>`. Never switch branches in a shared checkout.
+2. At most 2 open PRs per agent; no parallel branch for the same issue.
+   Never abandon a PR: finish it, or close it with a comment saying why.
+3. Commit message and PR title: Conventional Commits `type(scope): summary` (<= 72 chars).
+   Types `feat fix docs refactor test chore perf`; scope = module in `docs/MODULES.md`.
+   Never bypass hooks (`--no-verify`).
+4. Do not edit `icd/`, `docs/adr/`, `AGENTS.md`, `docs/MODULES.md` unless the issue is labelled
+   `decision` and the Owner approved it. A change in `icd/` needs an ADR update in the same PR.
+5. Touch only files of your issue's module. Need a change elsewhere -> separate issue.
+6. Every `.slx` has one owner (MODULES.md); never edit one you do not own.
+   Algorithms live in `src/` as code (functions / System objects); models only wire them.
+7. Controllers, estimators, allocators consume only ICD sensor/estimate buses.
+   `VehicleTruth` goes to logger and metrics only.
+8. Frames, units, quaternion order: ADR-0001. All frame/unit conversions live in `src/+frames/`;
+   never write an inline rotation or unit conversion elsewhere.
+9. Every random source takes its seed from the scenario config. No `rng shuffle`.
+   Same seed => bit-identical output.
+10. Name by function, never by platform or vehicle (`obstacle_sector_map`, not `m350_map`).
+    Vehicle specifics live in `config/vehicle/`.
+11. Repo is public. No clutter (results, logs, caches, `slprj/`, `*.slxc`, `*.asv`, files > 5 MB),
+    no license keys, no employer or third-party proprietary data or parameters.
+12. No new top-level folder, tool or dependency without an issue. Keep docs short; no summary or
+    report files nobody asked for.
+13. One shared GitHub account, so this is a rule, not a lock: an agent merges a PR **only after the Owner
+    says "merge" in chat for that PR** (ask, then wait). Agents never change repo settings or the ruleset,
+    never bypass it, never force-push.
+14. Never invent evidence. If you cannot run MATLAB, write `check: NOT RUN`;
+    never paste output you did not see.
+
+## Implementer: advisor review before every push
+1. `check` passes (or `NOT RUN` is stated).
+2. Build the request from `docs/ADVISOR_REVIEW.md` (issue, acceptance criteria, `git diff main...HEAD`, ADRs).
+3. The Advisor reviews the **local** commits, in a separate session, before they are pushed.
+4. Fix or reject each finding with a written reason. Re-review after any Blocker fix.
+5. Push only when no Blocker is open. The PR records advisor, verdict, findings, disposition.
+6. Advisor unavailable -> do not push; tell the Owner. Self-review is not a substitute.
+
+## Definition of done (every PR)
+- `check` output pasted, or `check: NOT RUN` (Owner runs it on the branch before merge).
+- Advisor review recorded in the PR.
+- Tests added/updated; each acceptance criterion stated pass/fail.
+
+## When unsure
+Stop and ask the Owner. Never guess a frame, a unit, a sign convention or an interface.

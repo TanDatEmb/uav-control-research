@@ -1,0 +1,8 @@
+#!/bin/sh
+# Local guard: no direct commits on main. (The bootstrap commit is made before hooks are enabled.)
+branch=$(git symbolic-ref --short -q HEAD)
+if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+  echo "pre-commit: direct commits to '$branch' are not allowed." >&2
+  echo "  Use your own worktree: git worktree add ../uav-control-research-<issue#> -b <type>/<issue#>-<slug>" >&2
+  exit 1
+fi
