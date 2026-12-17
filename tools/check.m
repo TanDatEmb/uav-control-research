@@ -118,6 +118,16 @@ function check(root)
     elseif ~any(startsWith(files, "tests/") & endsWith(files, ".m"))
         failures(end+1) = "no git-tracked test file under tests/";
     else
+        % A test that was never `git add`ed runs here but is missing from the commit.
+        testEntries = dir(testDir);
+        mf = dir(fullfile(testDir, "**", "*.m"));
+        for k = 1:numel(mf)
+            file = string(fullfile(mf(k).folder, mf(k).name));
+            rel = "tests/" + replace(extractAfter(file, strlength(testEntries(1).folder) + 1), filesep, "/");
+            if ~mf(k).isdir && ~ismember(rel, files)
+                failures(end+1) = "untracked file under tests/: " + rel; %#ok<AGROW>
+            end
+        end
         nFail = nnz([results.Failed] | [results.Incomplete]);
         if nFail > 0
             failures(end+1) = sprintf("%d of %d tests failed or incomplete", nFail, nRun);

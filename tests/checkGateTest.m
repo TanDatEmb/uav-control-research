@@ -113,6 +113,21 @@ classdef checkGateTest < matlab.unittest.TestCase
             testCase.verifySubstring(out, "no git-tracked test file under tests/");
         end
 
+        function forgottenNewTestFails(testCase)
+            testCase.git("add -A -f");
+            testCase.plant("tests/newTest.m", [ ...
+                "function tests = newTest"
+                "tests = functiontests(localfunctions);"
+                "end"
+                "function testPasses(testCase)"
+                "verifyTrue(testCase, true);"
+                "end"]);
+            [out, errId] = testCase.runStaged();
+            testCase.verifyEqual(errId, "check:failed");
+            testCase.verifySubstring(out, "CHECK FAILED (1):");
+            testCase.verifySubstring(out, "untracked file under tests/: tests/newTest.m");
+        end
+
         function singleTrackedFileDoesNotCrash(testCase)
             testCase.git("add -f icd/icd_buses.m");
             [out, errId] = testCase.runStaged();
