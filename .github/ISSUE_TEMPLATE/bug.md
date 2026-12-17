@@ -8,19 +8,20 @@ labels: [bug]
 ## What happens
 <!-- one sentence -->
 
-## Module (scope from docs/MODULES.md)
+## Module (scope from docs/MODULES.md or CONTRIBUTING.md)
 
 ## Reproduce
 - Commit:
 - Command:
-```
-```
-- Scenario config and seed:
+  ```
+  ```
+- Scenario config (path or snippet, with its seed):
 
 ## Expected
 
 ## Actual
-<!-- paste real output only; write NOT RUN if you could not run it -->
+<!-- paste real output only; write NOT RUN if you could not run it.
+     Public repo (ADR-0001 D13): remove local paths, user names, license keys and employer or third-party data. -->
 
 ## check
 ```
