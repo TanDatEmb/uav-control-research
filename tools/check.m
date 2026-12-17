@@ -1,10 +1,12 @@
 function check(root)
 %CHECK Local quality gate (this repo has no CI). Run before every PR, from the repo root:
 %
-%       matlab -batch "addpath('tools'); check"
+%       matlab -batch "check"
 %
-%   (After M0 the MATLAB Project puts tools/ on the path and `matlab -batch "check"` suffices.)
-%   Steps: (1) forbidden files, (2) static analysis, (3) ICD, (4) truth separation, (5) tests.
+%   startup.m opens the MATLAB Project, which puts tools/ on the path. If no project is open,
+%   check opens the one at root itself and closes it again.
+%   Steps: (1) forbidden files, (2) static analysis, (3) ICD and data dictionary,
+%   (4) truth separation, (5) tests.
 %   Errors out when any step fails, so `matlab -batch` returns a non-zero exit code.
 %   check(root) checks another repo root (used by tests/checkGateTest.m).
 %   Paste the printed output into the PR. Agents without MATLAB must write `check: NOT RUN`.
@@ -15,6 +17,11 @@ function check(root)
     origPath = path;
     restorePath = onCleanup(@() path(origPath));
     failures = strings(0, 1);
+    hasProject = ~isempty(dir(fullfile(root, "*.prj")));
+    if hasProject && isempty(matlab.project.rootProject)
+        openProject(root);
+        closeProject = onCleanup(@() closeProjectAt(root));
+    end
 
     % 1. Forbidden files tracked by git --------------------------------------------------
     % quotePath=false: without it git quotes non-ASCII names and the patterns below miss them.
@@ -60,7 +67,7 @@ function check(root)
     end
     fprintf("[2/5] static analysis ........ %s\n", status(failures(before+1:end)));
 
-    % 3. ICD builds (icd_buses itself errors on missing units/frame) ---------------------
+    % 3. ICD and dictionary build (icd_buses itself errors on missing units/frame) -------
     before = numel(failures);
     addpath(fullfile(root, "icd"));
     try
@@ -81,6 +88,14 @@ function check(root)
         end
     catch ME
         failures(end+1) = "icd_buses failed: " + string(ME.message);
+    end
+    % A failing project startup file raises no error, so build the dictionary again here.
+    if hasProject
+        try
+            build_dictionary(root);
+        catch ME
+            failures(end+1) = "build_dictionary failed: " + string(ME.message);
+        end
     end
     fprintf("[3/5] ICD ..................... %s\n", status(failures(before+1:end)));
 
@@ -142,6 +157,14 @@ function check(root)
         fprintf("CHECK FAILED (%d):\n", numel(failures));
         fprintf("  - %s\n", failures);
         error("check:failed", "Quality gate failed with %d problem(s).", numel(failures));
+    end
+end
+
+function closeProjectAt(root)
+    % Close only the project check opened; a test may already have replaced it.
+    project = matlab.project.rootProject;
+    if ~isempty(project) && project.RootFolder == string(root)
+        close(project);
     end
 end
 

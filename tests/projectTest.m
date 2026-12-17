@@ -1,0 +1,234 @@
+classdef projectTest < matlab.unittest.TestCase
+    % The MATLAB Project and the generated data dictionary, on a fresh copy of the tracked files.
+
+    properties (Constant)
+        DictionaryName = "model_data.sldd"
+    end
+
+    properties
+        Root
+    end
+
+    methods (TestClassSetup)
+        function closeOpenProject(testCase)
+            % Only one project can be open: close the caller's and reopen it afterwards.
+            repo = fileparts(fileparts(mfilename("fullpath")));
+            open = matlab.project.rootProject;
+            if ~isempty(open)
+                previous = open.RootFolder;
+                testCase.addTeardown(@() openProject(previous));
+                close(open);
+            end
+            % After closing: the project may be what had tools/ and icd/ on the path.
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(repo, "tools")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(repo, "icd")));
+        end
+    end
+
+    methods (TestMethodSetup)
+        function copyTrackedFiles(testCase)
+            fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            testCase.Root = string(fixture.Folder);
+            repo = string(fileparts(fileparts(mfilename("fullpath"))));
+            [st, out] = system(sprintf('git -C "%s" ls-files', repo));
+            testCase.assertEqual(st, 0, out);
+            for f = reshape(splitlines(strip(string(out))), 1, [])
+                target = fullfile(testCase.Root, f);
+                if ~isfolder(fileparts(target))
+                    mkdir(fileparts(target));
+                end
+                copyfile(fullfile(repo, f), target);
+            end
+            testCase.addTeardown(@closeAnyProject);
+        end
+    end
+
+    methods (Test)
+        function openingBuildsTheDictionaryWithoutErrorOrWarning(testCase)
+            lastwarn("");
+            output = evalc("openProject(testCase.Root);");
+
+            testCase.verifyEqual(string(lastwarn), "");
+            testCase.verifyFalse(contains(output, ["Warning", "Error", "Problem"]), output);
+            testCase.verifyTrue(isfile(testCase.dictionaryFile()));
+            onPath = string(split(path, pathsep));
+            testCase.verifyTrue(all(ismember( ...
+                [testCase.Root, fullfile(testCase.Root, "tools"), fullfile(testCase.Root, "icd")], onPath)));
+        end
+
+        function dictionaryHoldsExactlyTheIcdBuses(testCase)
+            build_dictionary(testCase.Root);
+
+            testCase.verifyEmpty(testCase.busMismatches());
+        end
+
+        function alteredBusIsDetected(testCase)
+            build_dictionary(testCase.Root);
+            dictionary = Simulink.data.dictionary.open(testCase.dictionaryFile());
+            entry = getEntry(getSection(dictionary, "Design Data"), "ImuSample");
+            bus = getValue(entry);
+            bus.Elements(2).DocUnits = 'deg/s';
+            setValue(entry, bus);
+            saveChanges(dictionary);
+            close(dictionary);
+
+            testCase.verifyEqual(testCase.busMismatches(), "ImuSample");
+        end
+
+        function configEntriesAreAdded(testCase)
+            testCase.writeConfig("vehicle/mass_properties.m", "s = struct('mass_kg', 1.5);");
+
+            build_dictionary(testCase.Root);
+
+            [names, values] = testCase.dictionaryEntries();
+            expected = [string(fieldnames(icd_buses())); "mass_kg"];
+            testCase.verifyEqual(sort(names), sort(expected));
+            testCase.verifyEqual(values{names == "mass_kg"}, 1.5);
+        end
+
+        function duplicateEntryNameErrors(testCase)
+            testCase.writeConfig("first.m", "s = struct('mass_kg', 1);");
+            testCase.writeConfig("second.m", "s = struct('mass_kg', 2);");
+
+            testCase.verifyError(@() build_dictionary(testCase.Root), "build_dictionary:duplicate");
+        end
+
+        function failedBuildLeavesNoStaleDictionary(testCase)
+            build_dictionary(testCase.Root);
+            testCase.writeConfig("broken.m", "s = 42;");
+
+            testCase.verifyError(@() build_dictionary(testCase.Root), "build_dictionary:config");
+            testCase.verifyFalse(isfile(testCase.dictionaryFile()));
+        end
+
+        function buildingTwiceSucceeds(testCase)
+            build_dictionary(testCase.Root);
+            build_dictionary(testCase.Root);
+
+            testCase.verifyEmpty(testCase.busMismatches());
+        end
+
+        function reopeningRebuildsADeletedDictionary(testCase)
+            proj = openProject(testCase.Root);
+            close(proj);
+            delete(testCase.dictionaryFile());
+
+            openProject(testCase.Root);
+
+            testCase.verifyTrue(isfile(testCase.dictionaryFile()));
+        end
+
+        function gitStatusIsCleanAfterOpenAndClose(testCase)
+            testCase.commitAll();
+            testCase.git("-c user.name=test -c user.email=test@example.invalid commit -qm copy");
+
+            proj = openProject(testCase.Root);
+            close(proj);
+
+            testCase.verifyEqual(testCase.git("status --porcelain --untracked-files=all"), "");
+        end
+
+        function checkOpensTheProjectAndClosesIt(testCase)
+            testCase.replaceTests(sprintf([ ...
+                'p = matlab.project.rootProject;\n' ...
+                'assert(~isempty(p) && p.RootFolder == "%s")'], testCase.Root));
+
+            output = evalc("check(testCase.Root)");
+
+            testCase.verifySubstring(output, "CHECK PASSED");
+            testCase.verifyEmpty(matlab.project.rootProject);
+        end
+
+        function checkLeavesAnOpenProjectOpen(testCase)
+            testCase.replaceTests("assert(true)");
+            openProject(testCase.Root);
+
+            evalc("check(testCase.Root)");
+
+            testCase.verifyNotEmpty(matlab.project.rootProject);
+        end
+
+        function checkFailsWhenTheDictionaryCannotBeBuilt(testCase)
+            testCase.replaceTests("assert(true)");
+            testCase.writeConfig("broken.m", "s = 42;");
+            testCase.commitAll();
+
+            output = evalc("try, check(testCase.Root); catch err, disp(err.identifier); end");
+
+            testCase.verifySubstring(output, "check:failed");
+            testCase.verifySubstring(output, "build_dictionary failed");
+        end
+    end
+
+    methods
+        function file = dictionaryFile(testCase)
+            file = fullfile(testCase.Root, testCase.DictionaryName);
+        end
+
+        function [names, values] = dictionaryEntries(testCase)
+            dictionary = Simulink.data.dictionary.open(testCase.dictionaryFile());
+            closeDictionary = onCleanup(@() close(dictionary));
+            entries = find(getSection(dictionary, "Design Data"));
+            names = strings(numel(entries), 1);
+            values = cell(numel(entries), 1);
+            for i = 1:numel(entries)
+                names(i) = entries(i).Name;
+                values{i} = getValue(entries(i));
+            end
+        end
+
+        function bad = busMismatches(testCase)
+            % Names that are missing, extra or different from icd_buses().
+            buses = icd_buses();
+            expected = string(fieldnames(buses));
+            [names, values] = testCase.dictionaryEntries();
+            bad = setxor(names, expected);
+            for name = reshape(intersect(names, expected), 1, [])
+                if ~isequal(values{names == name}, buses.(name))
+                    bad(end+1) = name; %#ok<AGROW>
+                end
+            end
+            bad = reshape(bad, 1, []);
+        end
+
+        function writeConfig(testCase, relativePath, body)
+            file = fullfile(testCase.Root, "config", relativePath);
+            if ~isfolder(fileparts(file))
+                mkdir(fileparts(file));
+            end
+            [~, name] = fileparts(file);
+            writelines(["function s = " + name + "()"; body; "end"], file);
+        end
+
+        function replaceTests(testCase, body)
+            % The copied tests would run this file again inside check: keep one dummy test.
+            rmdir(fullfile(testCase.Root, "tests"), "s");
+            mkdir(fullfile(testCase.Root, "tests"));
+            writelines(["function tests = dummyTest"
+                "tests = functiontests(localfunctions);"
+                "end"
+                "function testDummy(~)"
+                string(body)
+                "end"], fullfile(testCase.Root, "tests", "dummyTest.m"));
+            testCase.commitAll();
+        end
+
+        function commitAll(testCase)
+            testCase.git("init -q");
+            testCase.git("add -A");
+        end
+
+        function out = git(testCase, args)
+            [st, out] = system(sprintf('git -C "%s" %s', testCase.Root, args));
+            testCase.assertEqual(st, 0, out);
+            out = strip(string(out));
+        end
+    end
+end
+
+function closeAnyProject()
+open = matlab.project.rootProject;
+if ~isempty(open)
+    close(open);
+end
+end
