@@ -6,6 +6,7 @@ Roles (owner / implementer / advisor / review bot): `AGENTS.md`, ADR-0001 D16.
 
 | Module (scope) | Owner | Consumes | Produces | Ts | Contract test (to write) |
 |---|---|---|---|---|---|
+| `frames` quaternion and rotation utilities (`src/+frames/`) | shared | quaternions, vectors | quaternions, rotation matrices, rotated vectors | none (pure functions) | hand-computed products and rotations, round trips, sign alignment (`tests/framesTest.m`) |
 | `plant` rigid body 6-DOF + ground contact | unassigned | forces, torques | `VehicleTruth` | 0.25 ms | free-fall, torque-free rotation, hover equilibrium, rest on ground, step convergence (ADR D6) |
 | `propulsion` motor/ESC/prop | unassigned | `ActuatorCommand`, bus voltage | forces, torques, motor speed, current | 0.25 ms | step response, saturation, voltage dependence |
 | `power` battery | unassigned | motor current | `BatteryStatus`, bus voltage | 0.25 ms | voltage sag vs current, SOC decrease |
