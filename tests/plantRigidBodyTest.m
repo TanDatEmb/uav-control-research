@@ -234,6 +234,32 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
             testCase.verifyLessThan(ratio, 20);
         end
 
+        function energyDriftOfTorqueFreeRotationIsFourthOrder(testCase)
+            % The spin test above only sees phase error (pure rotation); this one sees amplitude error: for the
+            % asymmetric Euler equations the energy w'Iw/2 is conserved, so its drift is the RK4 truncation error
+            % ~ C h^4. Halving h gives a ratio of 16 (window 12..20); a third-order scheme gives 8.
+            % Measured with this scenario: 16.6 (h = 0.02 / 0.01), drift 1.3e-10 -> 7.6e-12, far above rounding.
+            p = plantRigidBodyTest.params();
+            p.inertia_kg_m2 = [0.020 0.001 0.000; 0.001 0.030 0.002; 0.000 0.002 0.050];
+            I = p.inertia_kg_m2;
+            w0 = [2; 1; 0.5];
+            E0 = 0.5 * w0' * I * w0;
+            T = 2;
+            steps = [100, 200];
+            drift = zeros(1, 2);
+            for k = 1:2
+                x = plantRigidBodyTest.state([1; 0; 0; 0], w0);
+                for s = 1:steps(k)
+                    x = plant.rk4Step(x, zeros(3, 1), zeros(3, 1), T / steps(k), p);
+                    drift(k) = max(drift(k), abs(0.5 * x(11:13)' * I * x(11:13) - E0) / E0);
+                end
+            end
+            testCase.verifyGreaterThan(drift(2), 1e-12, "drift must be well above rounding to measure the order");
+            ratio = drift(1) / drift(2);
+            testCase.verifyGreaterThan(ratio, 12);
+            testCase.verifyLessThan(ratio, 20);
+        end
+
         function constantTorqueFromRestGivesUniformAngularAcceleration(testCase)
             % I = diag(0.02, ...), tau_x = 0.01 N m: alpha = 0.5 rad/s^2; after 1 s: w = 0.5 rad/s,
             % angle = alpha t^2 / 2 = 0.25 rad about x, q = [cos(0.125); sin(0.125); 0; 0]. Axis is fixed, so exact.
@@ -243,6 +269,55 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
             X = plantRigidBodyTest.simulate(plantRigidBodyTest.state(), zeros(3, 1), [0.01; 0; 0], n, p);
             testCase.verifyEqual(X(11:13, end), [0.5; 0; 0], "AbsTol", plantRigidBodyTest.accum(n));
             testCase.verifyEqual(X(7:10, end), [cos(0.125); sin(0.125); 0; 0], "AbsTol", plantRigidBodyTest.accum(n));
+        end
+
+        function stepRejectsBadInputAndParameters(testCase)
+            p = plantRigidBodyTest.params();
+            x = plantRigidBodyTest.state();
+            z = zeros(3, 1);
+            dt = 1e-3;
+            nanState = x;
+            nanState(2) = NaN;
+            testCase.verifyError(@() plant.rk4Step(x(1:12), z, z, dt, p), "plant:size");
+            testCase.verifyError(@() plant.rk4Step(x, [0 0 0], z, dt, p), "plant:size");
+            testCase.verifyError(@() plant.rk4Step(x, z, [0; 0], dt, p), "plant:size");
+            testCase.verifyError(@() plant.rk4Step(nanState, z, z, dt, p), "plant:nonfinite");
+            testCase.verifyError(@() plant.rk4Step(x, [0; NaN; 0], z, dt, p), "plant:nonfinite");
+            testCase.verifyError(@() plant.rk4Step(x, z, [Inf; 0; 0], dt, p), "plant:nonfinite");
+            testCase.verifyError(@() plant.rk4Step(single(x), z, z, dt, p), "plant:type");
+            testCase.verifyError(@() plant.rk4Step(x + 1i, z, z, dt, p), "plant:type");
+            testCase.verifyError(@() plant.rk4Step(x, z, z, single(dt), p), "plant:dt");
+            testCase.verifyError(@() plant.rk4Step(x, z, z, dt, rmfield(p, "mass_kg")), "plant:params");
+            q = p; q.inertia_kg_m2 = diag([1 1 -1]);
+            testCase.verifyError(@() plant.rk4Step(x, z, z, dt, q), "plant:params");
+            testCase.verifyError(@() plant.rk4Step(x, z, z, dt, 5), "plant:params");
+        end
+
+        function complexInputsAreRejected(testCase)
+            p = plantRigidBodyTest.params();
+            x = plantRigidBodyTest.state();
+            z = zeros(3, 1);
+            testCase.verifyError(@() plant.rigidBodyDerivative(x + 1i, z, z, p), "plant:type");
+            testCase.verifyError(@() plant.rigidBodyDerivative(x, z + 1i, z, p), "plant:type");
+            testCase.verifyError(@() plant.quadXWrench([1; 1; 1; 1i], p), "plant:type");
+        end
+
+        function zeroGravityIsAllowedAndGivesNoAcceleration(testCase)
+            p = plantRigidBodyTest.params();
+            p.gravity_m_s2 = 0;
+            dx = plant.rigidBodyDerivative(plantRigidBodyTest.state(), zeros(3, 1), zeros(3, 1), p);
+            testCase.verifyEqual(dx, zeros(13, 1));
+            p.gravity_m_s2 = -1;
+            testCase.verifyError(@() plant.rigidBodyDerivative(plantRigidBodyTest.state(), zeros(3, 1), zeros(3, 1), p), "plant:params");
+        end
+
+        function zeroYawCoefficientGivesNoYawTorque(testCase)
+            p = plantRigidBodyTest.params();
+            p.yaw_torque_per_thrust_m = 0;
+            [~, torque] = plant.quadXWrench([1; 2; 3; 4], p);
+            testCase.verifyEqual(torque(3), 0);
+            p.yaw_torque_per_thrust_m = -0.01;
+            testCase.verifyError(@() plant.quadXWrench([1; 2; 3; 4], p), "plant:params");
         end
 
         % ---- acceptance criteria of issue #16 / ROADMAP M1 ---------------------------------
