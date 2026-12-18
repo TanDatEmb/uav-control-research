@@ -1,8 +1,8 @@
 # ADR-0001: Foundation decisions
 
-Status: **Proposed.** Accepted by the owner: **D1, D12, D16, D17** (2026-12-17) and **D2, D3, D4, D5**
-(2026-12-18, #9; under D4 motor speed is rad/s). **D6 is not accepted** as written (higher accuracy
-wanted); a revision is proposed in #9. D7-D11 and D13-D15 pending owner acceptance (edit this line when done).
+Status: **Proposed.** Accepted by the owner: **D1, D12, D16, D17** (2026-12-17) and **D2, D3, D4, D5, D6**
+(2026-12-18, #9; under D4 motor speed is rad/s; D6 is the revision decided in #9). D7-D11 and D13-D15 pending
+owner acceptance (edit this line when done).
 Repo: `TanDatEmb/uav-control-research`.
 Scope: everything that is expensive to change once two or more modules depend on it.
 "Reversal cost" = how much work and how many modules a later change touches.
@@ -14,7 +14,7 @@ Scope: everything that is expensive to change once two or more modules depend on
 | D3 | Quaternion **Hamilton, scalar-first `[w x y z]`**, rotating body -> world. | Same as PX4 (`vehicle_attitude.q`). | High |
 | D4 | **SI units** everywhere in code and ICD (m, s, kg, rad, N, N·m, Pa, T, V, A). Degrees only in plots/UI. | One unit system removes a whole bug class. | High |
 | D5 | Actuator command = **normalized [0,1] per motor**, padded to `MAX_MOTORS = 8`, plus `motor_count`. Plant maps command -> RPM. | Quad X first, hex/octo later without an ICD break. Costs 4 unused channels now. | High if postponed |
-| D6 | Time: **fixed-step ode4, base step 1 ms**. Every module declares its sample time in the ICD; Rate Transitions are explicit. Sensor `time_s` = time of **measurement**; latency is modelled by delivery time, never by editing `time_s`. | IMU 1 kHz = base step; rotor time constants (10-100 ms) are well resolved. Estimator needs measurement time to fuse delayed data. | Medium (time semantics: High if postponed) |
+| D6 | Time: **fixed-step ode4; plant (truth) base step 0.25 ms (4 kHz)**. Sensors and controllers run in rate groups whose periods are integer multiples of the base step and of each other (IMU 1 kHz, rate loop 500 Hz, attitude 250 Hz). Every module declares its sample time in the ICD; Rate Transitions are explicit. `check` includes a step-convergence test for the plant: the same scenario at h and h/2, state difference under a stated tolerance (initial values over 60 s: position 1e-6 m, quaternion 1e-7, body rate 1e-7 rad/s; calibrate in the first M1 issue). Optional offline reference: variable-step ode45 with tight RelTol, for accuracy studies only. Sensor `time_s` = time of **measurement**; latency is modelled by delivery time, never by editing `time_s`. | The owner wants higher accuracy. Measured in #9: 2.2x the run time of 1 ms for 60 s, and margin for ground contact. The estimator needs measurement time to fuse delayed data. | Medium (time semantics: High if postponed) |
 | D7 | Parameters are **data as code** in `config/*.m`. The `.sldd` is **generated** from `config/` + `icd/` by `tools/build_dictionary.m` at project startup and is **not committed**. Tunables are `Simulink.Parameter`. No literal in Constant blocks or inside MATLAB Function bodies. | A committed binary shared by all modules is a conflict hotspot; generated + text sources diff and merge. | Low |
 | D8 | **Code-first**: algorithms in `src/` packages (functions / System objects) with unit tests; models only wire them. **One owner per `.slx`.** | `.slx` is binary: no merge, no useful diff, agents cannot review it. | Medium |
 | D9 | Variant selectors are **enumerations**, never strings. **No Variant Subsystem until a second implementation exists.** | Variant conditions need numeric/enum values; premature variants add matrix cost with no benefit. | Low |
@@ -29,4 +29,4 @@ Scope: everything that is expensive to change once two or more modules depend on
 | D17 | **One shared GitHub account.** Ruleset: PR required, linear history, no force-push, 0 required approvals. An agent merges only after the owner says "merge" in chat for that specific PR. | Owner decision. Soft control: the account cannot tell agent from owner, so the rule and the advisor protocol carry the weight. | Low |
 
 ## Open items for the owner
-- Accept the remaining decisions (D6-D11, D13-D15), or change them.
+- Accept the remaining decisions (D7-D11, D13-D15), or change them.
