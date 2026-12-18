@@ -1,58 +1,78 @@
 function result = run_experiment(config)
-%RUN_EXPERIMENT Run one scenario of the stub plant dx/dt = -x/tau (M0 placeholder).
-%   result = run_experiment(config) steps the plant at 1 ms and returns a struct with
-%   time_s, state (with seeded noise of config.noise_std) and config. It writes no file.
-%   config has exactly: seed (1 to 2^32-1), duration_s, time_constant_s, initial_state, noise_std.
+%RUN_EXPERIMENT Run one scenario of the rigid-body plant at 0.25 ms (ADR-0001 D6).
+%   result = run_experiment(config) steps plant.rk4Step from config.initial_state under a body force and
+%   torque held constant, with the vehicle parameters of config/vehicle/rigid_body_params.m, and returns
+%       time_s  1 x (n+1)   s
+%       state   13 x (n+1)  [pos(3); vel(3); q(4); rates(3)] per plant.rigidBodyDerivative (NED, FRD)
+%       config  the input
+%   It writes no file and uses no random number: the truth is the same for any seed.
+%   config has: seed (1 to 2^32-1, reserved for the sensors of a later milestone), duration_s,
+%   initial_state (13x1, unit quaternion), force_body_N (3x1), torque_body_Nm (3x1) and optionally
+%   step_s (default 0.25 ms). duration_s must be a multiple of the step.
 %   Example, from the repo root:
 %       matlab -batch "r = run_experiment(scenario_default().scenario_default)"
 
-    dt = 0.001;   % s, base step (ADR-0001 D6)
-    validate(config, dt);
-    n = round(config.duration_s / dt);
-    state = zeros(n + 1, 1);
-    state(1) = config.initial_state;
-    h = -dt / config.time_constant_s;
-    for k = 1:n
-        state(k+1) = state(k) * (1 + h + h^2/2 + h^3/6 + h^4/24);   % plant: one ode4 step
+    defaultStep = 0.25e-3;   % s, plant base step (ADR-0001 D6)
+    validate(config);
+    dt = defaultStep;
+    if isfield(config, "step_s")
+        dt = config.step_s;
     end
-    noise = RandStream("mt19937ar", "Seed", config.seed);
-    result = struct("time_s", (0:n)' * dt, ...
-        "state", state + config.noise_std * randn(noise, n + 1, 1), ...
-        "config", config);
+    steps = config.duration_s / dt;
+    if abs(steps - round(steps)) > 16 * eps(max(1, steps))
+        error("run_experiment:config", "config.duration_s must be a multiple of the step (%g s).", dt);
+    end
+    n = round(steps);
+
+    root = fileparts(fileparts(mfilename("fullpath")));
+    originalPath = path;
+    restorePath = onCleanup(@() path(originalPath));
+    addpath(fullfile(root, "src"), fullfile(root, "config", "vehicle"));
+    params = rigid_body_params().rigid_body_params;
+
+    state = zeros(13, n + 1);
+    state(:, 1) = config.initial_state;
+    x = config.initial_state;
+    for k = 1:n
+        x = plant.rk4Step(x, config.force_body_N, config.torque_body_Nm, dt, params);
+        state(:, k + 1) = x;
+    end
+    result = struct("time_s", (0:n) * dt, "state", state, "config", config);
 end
 
-function validate(config, dt)
+function validate(config)
     if ~isstruct(config) || ~isscalar(config)
         error("run_experiment:config", "config must be a scalar struct.");
     end
-    numeric = ["duration_s", "time_constant_s", "initial_state", "noise_std"];
-    unknown = setdiff(string(fieldnames(config)), ["seed", numeric]);
+    required = ["duration_s", "initial_state", "force_body_N", "torque_body_Nm"];
+    unknown = setdiff(string(fieldnames(config)), ["seed", "step_s", required]);
     if ~isempty(unknown)   % a misspelled override must not run silently
         error("run_experiment:config", "Unknown config field '%s'.", unknown(1));
     end
     % Seed 0 is excluded: mt19937ar gives it the same stream as 5489.
-    if ~isfield(config, "seed") || ~isFiniteDouble(config.seed) || config.seed < 1 ...
+    if ~isfield(config, "seed") || ~isFiniteDouble(config.seed, 1) || config.seed < 1 ...
             || config.seed ~= floor(config.seed) || config.seed >= 2^32
         error("run_experiment:seed", "config.seed must be an integer in [1, 2^32).");
     end
-    for name = numeric
-        if ~isfield(config, name) || ~isFiniteDouble(config.(name))
-            error("run_experiment:config", "config.%s must be a finite double scalar.", name);
+    sizes = struct("duration_s", 1, "initial_state", 13, "force_body_N", 3, "torque_body_Nm", 3, "step_s", 1);
+    names = required;
+    if isfield(config, "step_s")
+        names(end+1) = "step_s";
+    end
+    for name = names
+        if ~isfield(config, name) || ~isFiniteDouble(config.(name), sizes.(name))
+            error("run_experiment:config", "config.%s must be a finite real double %dx1.", name, sizes.(name));
         end
     end
-    steps = config.duration_s / dt;
-    if config.duration_s <= 0 || abs(steps - round(steps)) > 16 * eps(max(1, steps))
-        error("run_experiment:config", "config.duration_s must be a positive multiple of 1 ms.");
+    if config.duration_s <= 0
+        error("run_experiment:config", "config.duration_s must be positive.");
     end
-    if config.time_constant_s < dt
-        error("run_experiment:config", "config.time_constant_s must be at least 1 ms.");
-    end
-    if config.noise_std < 0
-        error("run_experiment:config", "config.noise_std must not be negative.");
+    if isfield(config, "step_s") && config.step_s <= 0
+        error("run_experiment:config", "config.step_s must be positive.");
     end
 end
 
-function tf = isFiniteDouble(value)
-    tf = isa(value, "double") && ~issparse(value) && isreal(value) && isscalar(value) ...
-        && isfinite(value);
+function tf = isFiniteDouble(value, count)
+    tf = isa(value, "double") && ~issparse(value) && isreal(value) && numel(value) == count ...
+        && (count == 1 || iscolumn(value)) && all(isfinite(value));
 end
