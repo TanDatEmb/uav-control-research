@@ -34,7 +34,9 @@ classdef framesTest < matlab.unittest.TestCase
             "zDominantNegative", [0.1; 0.3; 0.2; -0.9], "wNegative", [-0.9; 0.1; 0.3; 0.2], ...
             "identity", [1; 0; 0; 0], "halfTurnX", [0; 1; 0; 0], ...
             "halfTurnY", [0; 0; 1; 0], "halfTurnZ", [0; 0; 0; 1], ...
-            "halfTurnOblique", [0; 1; -2; 3]);
+            "halfTurnOblique", [0; 1; -2; 3], ...
+            "tieAllEqual", [0.5; 0.5; 0.5; 0.5], "tieVectorOnly", [0; 1; 1; 1], ...
+            "nearHalfTurn", [-1e-15; 1; 0; 0]);
     end
 
     methods (Static)
@@ -83,9 +85,43 @@ classdef framesTest < matlab.unittest.TestCase
             testCase.verifyError(@() frames.quatMultiply([1; 0; 0; NaN], [1; 0; 0; 0]), "frames:nonfinite");
         end
 
+        function everyQuaternionArgumentRejectsBadInput(testCase)
+            % Each public function, each quaternion argument: size, class, complex, non-finite.
+            good = [1; 0; 0; 0];
+            v = [1; 2; 3];
+            calls = {@(q) frames.quatConjugate(q), @(q) frames.quatNormalize(q), ...
+                @(q) frames.quatToDcm(q), @(q) frames.quatMultiply(q, good), ...
+                @(q) frames.quatMultiply(good, q), @(q) frames.rotateBodyToWorld(q, v), ...
+                @(q) frames.rotateWorldToBody(q, v), @(q) frames.quatDerivative(q, v)};
+            bad = {ones(3, 1), "frames:size"; [1 0 0 0], "frames:size"; single(good), "frames:type"; ...
+                [1; 0; 0; 1i], "frames:type"; [1; 0; 0; NaN], "frames:nonfinite"; ...
+                [1; Inf; 0; 0], "frames:nonfinite"};
+            for c = 1:numel(calls)
+                for b = 1:size(bad, 1)
+                    testCase.verifyError(@() calls{c}(bad{b, 1}), bad{b, 2}, ...
+                        sprintf("call %d, bad input %d", c, b));
+                end
+            end
+        end
+
+        function everyVectorArgumentRejectsBadInput(testCase)
+            q = [1; 0; 0; 0];
+            calls = {@(v) frames.rotateBodyToWorld(q, v), @(v) frames.rotateWorldToBody(q, v), ...
+                @(v) frames.quatDerivative(q, v)};
+            bad = {[1 2 3], "frames:size"; [1; 2; 3; 4], "frames:size"; single([1; 2; 3]), "frames:type"; ...
+                [1; 2; 3i], "frames:type"; [1; NaN; 3], "frames:nonfinite"; [Inf; 2; 3], "frames:nonfinite"};
+            for c = 1:numel(calls)
+                for b = 1:size(bad, 1)
+                    testCase.verifyError(@() calls{c}(bad{b, 1}), bad{b, 2}, ...
+                        sprintf("call %d, bad input %d", c, b));
+                end
+            end
+        end
+
         % ---- quatNormalize ---------------------------------------------------------------
         function normalizeGivesUnitLengthSameDirection(testCase)
             testCase.verifyEqual(frames.quatNormalize([2; 0; 0; 0]), [1; 0; 0; 0]);
+            testCase.verifyEqual(frames.quatNormalize([-1; 2; -2; 4]), [-1; 2; -2; 4] / 5, "AbsTol", testCase.Tight);   % sign kept
             testCase.verifyEqual(frames.quatNormalize([1; 2; 2; 4]), [1; 2; 2; 4] / 5, "AbsTol", testCase.Tight);
         end
 
@@ -140,6 +176,7 @@ classdef framesTest < matlab.unittest.TestCase
         function dcmToQuatRejectsBadInput(testCase)
             testCase.verifyError(@() frames.dcmToQuat(eye(4)), "frames:size");
             testCase.verifyError(@() frames.dcmToQuat(single(eye(3))), "frames:type");
+            testCase.verifyError(@() frames.dcmToQuat(eye(3) + 1i * eye(3)), "frames:type");
             testCase.verifyError(@() frames.dcmToQuat([eye(2) [0; 0]; 0 0 NaN]), "frames:nonfinite");
         end
 
@@ -226,6 +263,15 @@ classdef framesTest < matlab.unittest.TestCase
             testCase.verifyEqual(frames.quatAlignSign([0; 1; 0; 0], ref), [0; 1; 0; 0]);
         end
 
+        function alignSignEachComponentCanDecideTheSign(testCase)
+            % Only component k is nonzero and opposite to the reference: the sign must flip.
+            for k = 1:4
+                e = zeros(4, 1);
+                e(k) = 1;
+                testCase.verifyEqual(frames.quatAlignSign(e, -e), -e, sprintf("component %d", k));
+            end
+        end
+
         function alignSignAgainstOneReference(testCase)
             % Second column is closer to -ref: the whole column flips, not only one row.
             q = [1 1 1; 0 0 0; 0 0 0; 1 -1 0.5] ./ [sqrt(2) sqrt(2) sqrt(1.25)];
@@ -235,9 +281,9 @@ classdef framesTest < matlab.unittest.TestCase
 
         function alignSignColumnByColumn(testCase)
             % Different reference per column, hand-computed: keep, flip, orthogonal -> keep.
-            q = [0.6 0.6 0; 0.8 0.8 1; 0 0 0; 0 0 0];
-            ref = [1 0 1; 0 -1 0; 0 0 0; 0 0 0];
-            expected = [0.6 -0.6 0; 0.8 -0.8 1; 0 0 0; 0 0 0];
+            q = [0.5 0.5 0; 0.5 0.5 1; 0.5 0.5 0; 0.5 0.5 0];
+            ref = [1 0 1; 0 -1 0; 0 -1 0; 0 -1 0];
+            expected = [0.5 -0.5 0; 0.5 -0.5 1; 0.5 -0.5 0; 0.5 -0.5 0];
             testCase.verifyEqual(frames.quatAlignSign(q, ref), expected);
         end
 
@@ -249,6 +295,12 @@ classdef framesTest < matlab.unittest.TestCase
             testCase.verifyError(@() frames.quatAlignSign(single(ones(4, 2)), [1; 0; 0; 0]), "frames:type");
             testCase.verifyError(@() frames.quatAlignSign([1; 0; 0; NaN], [1; 0; 0; 0]), "frames:nonfinite");
             testCase.verifyError(@() frames.quatAlignSign([1; 0; 0; 0], [NaN; 0; 0; 0]), "frames:nonfinite");
+            % one bad column among good ones must still be caught (the check is over all elements)
+            testCase.verifyError(@() frames.quatAlignSign([1 1; 0 0; 0 0; 0 NaN], [1; 0; 0; 0]), "frames:nonfinite");
+            testCase.verifyError(@() frames.quatAlignSign([1 1; 0 0; 0 0; 0 0], [1 1; 0 Inf; 0 0; 0 0]), "frames:nonfinite");
+            testCase.verifyError(@() frames.quatAlignSign(ones(4, 2), ones(3, 1)), "frames:size");
+            testCase.verifyError(@() frames.quatAlignSign(ones(4, 2), single([1; 0; 0; 0])), "frames:type");
+            testCase.verifyError(@() frames.quatAlignSign([1; 0; 0; 1i], [1; 0; 0; 0]), "frames:type");
         end
     end
 end
