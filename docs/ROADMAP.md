@@ -5,7 +5,7 @@ calibrate them in the first issue of the milestone, then freeze them.
 Out of scope until M2 passes: Variant Subsystems, Model Reference, Monte Carlo, fault injection, App Designer.
 
 ## M0 Foundation
-- Repo bootstrapped from this pack; ruleset on (`docs/REPO_SETUP.md`).
+- Repo bootstrapped from this pack; ruleset on.
 - MATLAB Project (`.prj`, R2025b) with startup that adds `tools/` to the path and runs `tools/build_dictionary.m`
   (generates the `.sldd` from `config/` + `icd/`).
 - `run_experiment(config)` stub runs a 1-line plant and returns a result struct.
