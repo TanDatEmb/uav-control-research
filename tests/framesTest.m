@@ -3,16 +3,16 @@ classdef framesTest < matlab.unittest.TestCase
     % Expected values are hand-computed or analytic; none is produced by the code under test.
     %
     % Tolerances come from rounding-error bounds (unit-size inputs, eps = 2.2e-16); the largest
-    % error measured over the 1000 seeded samples is given next to each bound.
+    % error measured over 50 seeds x 1000 samples is given next to each bound.
     %   Tight  = 4 eps   one quaternion product or one rotation of a unit-size vector (hand cases).
     %   Matrix = 12 eps  a 3x3 entry of R'*R or det(R): R entries carry <= ~2 eps, a sum of <= 3
-    %                    products of them gives <= ~12 eps. Measured: 6.0 eps (R'*R), 5.5 eps (det).
+    %                    products of them gives <= ~12 eps. Measured: 7.0 eps (R'*R), 6.5 eps (det).
     %   Back   = 8 eps   dcmToQuat(quatToDcm(q)): <= 3 eps on R differences, divisor s >= 2.
-    %                    Measured: 1.8 eps.
+    %                    Measured: 2.0 eps.
     %   Deriv  = 8 eps   0.5 * (one product of unit q with |omega| = 2): <= 4 terms of size <= 2.
     %                    Measured: 0.5 eps.
     %   Rot    = 20 eps*|v|  two rotations, each <= 3 * 3 eps relative error, or one rotation
-    %                    compared with the quaternion sandwich route. Measured: 17 eps absolute at |v| = 2.8.
+    %                    compared with the quaternion sandwich route. Measured: 6.7 eps*|v| (round trip), 3.1 eps*|v| (sandwich).
 
     properties (Constant)
         Tight = 4 * eps;
@@ -41,8 +41,9 @@ classdef framesTest < matlab.unittest.TestCase
 
     methods (Static)
         function q = randomUnit(n)
-            % Seeded (AGENTS rule 9), independent of the global stream.
-            stream = RandStream("mt19937ar", "Seed", 15);
+            % Seed from the scenario config (AGENTS rule 9), independent of the global stream.
+            entries = scenario_default();
+            stream = RandStream("mt19937ar", "Seed", entries.scenario_default.seed);
             q = randn(stream, 4, n);
             q = q ./ vecnorm(q);
         end
