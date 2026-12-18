@@ -72,7 +72,7 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(arm, 0);
             testCase.verifyEqual(vecnorm(p.motor_pos_frd_m), arm * ones(1, 4), "AbsTol", testCase.Tight * arm);   % equal arms
             % Quad X, PX4 order: 1 front-right, 2 rear-left, 3 front-left, 4 rear-right (FRD: x forward, y right).
-            testCase.verifyEqual(sign(p.motor_pos_frd_m), [1 -1 1 -1; 1 -1 -1 1; 0 0 0 0]);
+            testCase.verifyEqual(sign(p.motor_pos_frd_m), [1 -1 1 -1; 1 -1 -1 1; -1 -1 -1 -1]);   % z: rotors sit above the body origin (FRD z up is negative)
             testCase.verifyEqual(abs(p.motor_pos_frd_m(1, :)), abs(p.motor_pos_frd_m(2, :)), ...
                 "AbsTol", testCase.Tight * arm);   % 45 deg arms: an X, not an H
             testCase.verifyEqual(p.motor_spin_dir, [1 1 -1 -1]);   % +1 = counter-clockwise seen from above

@@ -27,10 +27,10 @@ classdef runExperimentTest < matlab.unittest.TestCase
     % difference. The frozen numbers above stay for free flight, rest, and smooth motion in contact.
 
     properties (Constant)
-        % Hover at 10 m up, level, at rest: force = m*g with the placeholder mass 1.5 kg.
+        % Hover at 10 m up, level, at rest: force = m*g for the x500 mass 2.0643 kg in config/vehicle/rigid_body_params.
         Hover = struct("seed", 1, "duration_s", 1, ...
             "initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], ...
-            "force_body_N", [0; 0; -14.709975], "torque_body_Nm", [0; 0; 0]);
+            "force_body_N", [0; 0; -20.24394303076923], "torque_body_Nm", [0; 0; 0]);
         G = 9.80665;
         Dt = 0.25e-3;
         Tight = 8 * eps;
@@ -401,7 +401,9 @@ classdef runExperimentTest < matlab.unittest.TestCase
             % The same comparison over 10 s on a local loop. RK4 passes; Euler (first order) must fail the
             % frozen tolerances by two orders and midpoint (second order) must fail them too.
             config = runExperimentTest.tumbling(10);
-            params = rigid_body_params().rigid_body_params;
+            % Fixed generic vehicle (1.5 kg, diag(0.015, 0.015, 0.025)) that the 1.2 and 1e3 figures below were
+            % measured with: the detection power of the tolerances must not move with the vehicle config.
+            params = struct("mass_kg", 1.5, "inertia_kg_m2", diag([0.015 0.015 0.025]), "gravity_m_s2", 9.80665);
             F = config.force_body_N;
             T = config.torque_body_Nm;
             for integrator = ["rk4", "euler", "midpoint"]
