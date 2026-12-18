@@ -16,5 +16,7 @@ Roles (owner / implementer / advisor / review bot): `AGENTS.md`, ADR-0001 D16.
 | `ctrl` attitude + rate (+ position later) | unassigned | `VehicleState`, setpoints | `RateSetpoint` (4 ms), `TorqueThrustSetpoint` (2 ms) | 4 ms / 2 ms | step tracking, saturation |
 | `alloc` control allocation | unassigned | `TorqueThrustSetpoint` | `ActuatorCommand` | 2 ms | B-matrix from geometry, motor-out case |
 | `logger` logging and metrics | unassigned | all buses incl. truth | result files, metrics | any | metric reproducibility |
+| `eval` metrics over logged buses (`src/+eval/`) | unassigned | logged buses incl. truth (D10 allow-list) | metrics: rise, overshoot, settle, touchdown, saturation | none (post-processing) | a synthetic second-order step with known rise, overshoot and settle (#57) |
+| `models` top-level `.slx` (`models/uav_first_flight.slx`) | TanDatEmb | all buses | logged buses | 0.25 ms base; rate groups 2 ms, 4 ms, 20 ms | compiles, no algebraic loops, matches `tools/run_loop.m` (#56) |
 
 Update this table only through a PR that touches it, with the owner's approval.
