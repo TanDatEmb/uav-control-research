@@ -21,8 +21,10 @@ function xNext = rk4Step(x, forceBody, torqueBody, dt, params, contact)
     end
     [m, I, g] = validateRigidBodyParams(params);
     withContact = nargin >= 6;
-    if withContact
+    if nargin >= 6
         cp = validateContactParams(contact);
+    else
+        cp = noContactParams();   % never read without contact; one struct type for the nested function
     end
 
     k1 = stage(x);
@@ -46,4 +48,9 @@ function xNext = rk4Step(x, forceBody, torqueBody, dt, params, contact)
         end
         dx = rigidBodyDerivativeCore(xs, F, T, m, I, g);
     end
+end
+
+function cp = noContactParams()
+%NOCONTACTPARAMS Placeholder with the fields of validateContactParams, never read without contact.
+    cp = struct("feet", zeros(3, 1), "k", 1, "c", 0, "ramp", 1, "groundZ", 0, "mu", 0, "vs", 1);
 end

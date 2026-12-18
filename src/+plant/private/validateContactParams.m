@@ -7,10 +7,10 @@ function cp = validateContactParams(contact)
     if ~isstruct(contact) || ~isscalar(contact)
         error("plant:contact", "contact must be a scalar struct.");
     end
-    need = ["contact_pos_frd_m", "stiffness_n_m", "damping_n_s_m", "damping_ramp_depth_m", "ground_z_ned_m"];
-    for name = need
-        if ~isfield(contact, name)
-            error("plant:contact", "contact.%s is missing.", name);
+    need = {'contact_pos_frd_m', 'stiffness_n_m', 'damping_n_s_m', 'damping_ramp_depth_m', 'ground_z_ned_m'};
+    for i = 1:numel(need)
+        if ~isfield(contact, need{i})
+            error("plant:contact", "contact.%s is missing.", need{i});
         end
     end
     feet = contact.contact_pos_frd_m;
@@ -18,12 +18,11 @@ function cp = validateContactParams(contact)
             || size(feet, 2) < 1 || ~all(isfinite(feet), "all")
         error("plant:contact", "contact.contact_pos_frd_m must be a finite real double 3xN matrix with N >= 1.");
     end
-    cp.feet = feet;
-    cp.k = scalarField(contact, "stiffness_n_m");
-    cp.c = scalarField(contact, "damping_n_s_m");
-    cp.ramp = scalarField(contact, "damping_ramp_depth_m");
-    cp.groundZ = scalarField(contact, "ground_z_ned_m");
-    if ~(cp.k > 0) || ~(cp.c >= 0) || ~(cp.ramp > 0)
+    k = scalarField(contact, "stiffness_n_m");
+    c = scalarField(contact, "damping_n_s_m");
+    ramp = scalarField(contact, "damping_ramp_depth_m");
+    groundZ = scalarField(contact, "ground_z_ned_m");
+    if ~(k > 0) || ~(c >= 0) || ~(ramp > 0)
         error("plant:contact", "stiffness and damping ramp depth must be positive, damping not negative.");
     end
     hasMu = isfield(contact, "friction_coefficient");
@@ -31,15 +30,16 @@ function cp = validateContactParams(contact)
     if hasMu ~= hasVs
         error("plant:contact", "friction_coefficient and friction_regularization_speed_m_s must be given together.");
     end
-    cp.mu = 0;
-    cp.vs = 1;
+    mu = 0;
+    vs = 1;
     if hasMu
-        cp.mu = scalarField(contact, "friction_coefficient");
-        cp.vs = scalarField(contact, "friction_regularization_speed_m_s");
-        if ~(cp.mu >= 0) || ~(cp.vs > 0)
+        mu = scalarField(contact, "friction_coefficient");
+        vs = scalarField(contact, "friction_regularization_speed_m_s");
+        if ~(mu >= 0) || ~(vs > 0)
             error("plant:contact", "friction coefficient must not be negative and the regularisation speed must be positive.");
         end
     end
+    cp = struct("feet", feet, "k", k, "c", c, "ramp", ramp, "groundZ", groundZ, "mu", mu, "vs", vs);
 end
 
 function value = scalarField(contact, name)
