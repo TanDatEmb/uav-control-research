@@ -198,7 +198,7 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
         function onlyTheFootInContactCarriesLoadWhenTilted(testCase)
             % Two feet at r = [0; +-0.2; 0.1], roll a = 0.1 rad. Foot 1 is 2 mm deep, foot 2 is 0.4 sin(a) higher
             % and clear of the ground. Up in the body = [0; -sin a; -cos a]; Fn = 1000 * 2e-3 = 2 N.
-            % T = r1 x F = [0.2; ...] x ...: T_x = 0.2 * (-2 cos a) - 0.1 * (-2 sin a) = -0.4 cos a + 0.2 sin a.
+            % r1 = [0; 0.2; 0.1], F = 2 [0; -sin a; -cos a]: T_x = 0.2 * (-2 cos a) - 0.1 * (-2 sin a) = -0.4 cos a + 0.2 sin a.
             a = 0.1;
             c = testCase.One;
             c.contact_pos_frd_m = [0 0; 0.2 -0.2; 0.1 0.1];
