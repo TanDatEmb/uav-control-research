@@ -13,7 +13,7 @@ classdef plantCodegenTest < matlab.unittest.TestCase
             root = fileparts(fileparts(mfilename("fullpath")));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "src")));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "config", "vehicle")));
-            testCase.assumeTrue(license("test", "MATLAB_Coder") == 1, "MATLAB Coder licence needed");
+            testCase.assumeTrue(license("test", "MATLAB_Coder") == 1 && ~isempty(which("codegen")), "MATLAB Coder needed");
         end
     end
 
@@ -31,6 +31,7 @@ classdef plantCodegenTest < matlab.unittest.TestCase
             F = [0.3; -0.2; -20]; T = [1e-3; -2e-3; 5e-4];
 
             codegen("-config:mex", "plant.rk4Step", "-args", {x, F, T, testCase.Dt, coder.Constant(p)}, "-o", "rk4Plain");
+            testCase.addTeardown(@() clear("rk4Plain"));
             expected = plant.rk4Step(x, F, T, testCase.Dt, p);
             actual = rk4Plain(x, F, T, testCase.Dt, p);
 
@@ -47,6 +48,7 @@ classdef plantCodegenTest < matlab.unittest.TestCase
             F = [0.3; -0.2; -20]; T = [1e-3; -2e-3; 5e-4];
 
             codegen("-config:mex", "plant.rk4Step", "-args", {x, F, T, testCase.Dt, coder.Constant(p), coder.Constant(c)}, "-o", "rk4Contact");
+            testCase.addTeardown(@() clear("rk4Contact"));
             expected = plant.rk4Step(x, F, T, testCase.Dt, p, c);
             actual = rk4Contact(x, F, T, testCase.Dt, p, c);
 

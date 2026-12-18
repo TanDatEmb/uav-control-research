@@ -13,8 +13,6 @@ function cp = validateContactParams(contact)
             error("plant:contact", "contact.%s is missing.", need{i});
         end
     end
-    feet = zeros(3, 1);
-    coder.varsize("feet", [3 Inf], [0 1]);   % N feet, unknown at code generation
     feet = contact.contact_pos_frd_m;
     if ~isa(feet, "double") || ~isreal(feet) || issparse(feet) || ndims(feet) ~= 2 || size(feet, 1) ~= 3 ...
             || size(feet, 2) < 1 || ~all(isfinite(feet), "all")
