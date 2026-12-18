@@ -6,10 +6,10 @@ Roles (owner / implementer / advisor / review bot): `AGENTS.md`, ADR-0001 D16.
 
 | Module (scope) | Owner | Consumes | Produces | Ts | Contract test (to write) |
 |---|---|---|---|---|---|
-| `plant` rigid body 6-DOF + ground contact | unassigned | forces, torques | `VehicleTruth` | 1 ms | free-fall, torque-free rotation, hover equilibrium, rest on ground |
-| `propulsion` motor/ESC/prop | unassigned | `ActuatorCommand`, bus voltage | forces, torques, motor RPM, current | 1 ms | step response, saturation, voltage dependence |
-| `power` battery | unassigned | motor current | `BatteryStatus`, bus voltage | 1 ms | voltage sag vs current, SOC decrease |
-| `env` atmosphere, wind, gravity | unassigned | `VehicleTruth` | wind, density, gravity | 1 ms | zero-wind identity, density vs altitude, same seed => same wind |
+| `plant` rigid body 6-DOF + ground contact | unassigned | forces, torques | `VehicleTruth` | 0.25 ms | free-fall, torque-free rotation, hover equilibrium, rest on ground, step convergence (ADR D6) |
+| `propulsion` motor/ESC/prop | unassigned | `ActuatorCommand`, bus voltage | forces, torques, motor speed, current | 0.25 ms | step response, saturation, voltage dependence |
+| `power` battery | unassigned | motor current | `BatteryStatus`, bus voltage | 0.25 ms | voltage sag vs current, SOC decrease |
+| `env` atmosphere, wind, gravity | unassigned | `VehicleTruth` | wind, density, gravity | 0.25 ms | zero-wind identity, density vs altitude, same seed => same wind |
 | `sensors` IMU/GNSS/baro/mag | unassigned | `VehicleTruth`, env | `ImuSample` `GnssSample` `BaroSample` `MagSample` | per bus | noise statistics, delay, dropout, same seed => same noise |
 | `estimator` | unassigned | sensor buses | `VehicleState` | 4 ms | static convergence, never reads `VehicleTruth` |
 | `ctrl` attitude + rate (+ position later) | unassigned | `VehicleState`, setpoints | `RateSetpoint` (4 ms), `TorqueThrustSetpoint` (2 ms) | 4 ms / 2 ms | step tracking, saturation |
