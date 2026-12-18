@@ -19,10 +19,14 @@ function result = run_experiment(config)
         dt = config.step_s;
     end
     steps = config.duration_s / dt;
-    if abs(steps - round(steps)) > 16 * eps(max(1, steps))
-        error("run_experiment:config", "config.duration_s must be a multiple of the step (%g s).", dt);
-    end
     n = round(steps);
+    maxSteps = 1e7;   % 13 doubles per step: 1 GB of state at the limit
+    if abs(steps - n) > 16 * eps(n)   % also rejects a duration below one step (n = 0, eps(0) is tiny)
+        error("run_experiment:config", "config.duration_s must be a multiple of the step (%g s), at least one step.", dt);
+    end
+    if n > maxSteps
+        error("run_experiment:config", "config.duration_s / step_s must not exceed %g steps.", maxSteps);
+    end
 
     root = fileparts(fileparts(mfilename("fullpath")));
     originalPath = path;
@@ -66,6 +70,9 @@ function validate(config)
     end
     if config.duration_s <= 0
         error("run_experiment:config", "config.duration_s must be positive.");
+    end
+    if abs(norm(config.initial_state(7:10)) - 1) > 1e-6   % same bound as plant.rk4Step, reported before any work
+        error("run_experiment:config", "config.initial_state(7:10) must be a unit quaternion.");
     end
     if isfield(config, "step_s") && config.step_s <= 0
         error("run_experiment:config", "config.step_s must be positive.");

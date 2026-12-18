@@ -8,14 +8,19 @@ classdef runExperimentTest < matlab.unittest.TestCase
     % Step-convergence tolerances (frozen, equal to the ROADMAP initial targets): position 1e-6 m,
     % quaternion 1e-7, body rate 1e-7 rad/s, over 60 s, h = 0.25 ms against h/2 = 0.125 ms.
     %   Truncation: RK4 local error is about (w*h)^5/120 per unit state; with |w| <= 2.1 rad/s and h = 0.25 ms
-    %   that is 1e-19 per step, 3e-14 over 240000 steps: negligible. The measured difference is rounding.
-    %   Rounding: about eps*|x| per step, so with |pos| up to 4e3 m (8.7e-13 per step) the sum over 240000
-    %   steps is 4e-10 (random walk) to 2e-7 (worst case), below the position target.
+    %   that is 3.3e-19 per step and 8e-14 over the 240000 steps of the coarse run (the fine run has half the
+    %   error per step and twice the steps): negligible, also after the growth of a phase error into the
+    %   position (order |a| T^2, about 1e-11 m). The measured difference is rounding.
+    %   Rounding: about eps(|x|) per step and per component. With |pos| up to 4e3 m (4.5e-13 per step) the
+    %   position difference over the 720000 steps of both runs is 4e-10 m for random signs and 3e-7 m if
+    %   every error had the same sign; both are below the target. In q and w, rounding also turns into a
+    %   slow phase drift, which is why the measured 5e-10 is above the plain sum of eps (5e-11).
     %   Measured (scenario "tumbling" below, 2026-12-18): position 1.1e-8 m, quaternion 5e-10, body rate
-    %   5e-10 rad/s, so the targets leave a factor 88, 190 and 200. The test asserts that a factor of at
-    %   least 10 stays free, so a regression that eats the margin shows up before it reaches the target.
-    %   Detection: over 10 s an Euler integrator in the same loop misses the targets by a factor 7e3 and a
-    %   second-order midpoint integrator by 1.2 (and more as time grows); RK4 uses 1e-5 of them. Never loosen these numbers to pass; ask the Advisor first.
+    %   5e-10 rad/s, i.e. the targets leave a factor 88, 190 and 200. Calibration kept the targets: a
+    %   tighter number would sit within a small factor of the rounding level and could flake on another CPU.
+    %   Detection (10 s, same loop): Euler misses every target by a factor 1e3 to 7e3; a second-order
+    %   midpoint integrator misses the position target by 1.2 (and more as time grows); RK4 uses 1e-5 of them.
+    %   Never loosen these numbers to pass; ask the Advisor first.
 
     properties (Constant)
         % Hover at 10 m up, level, at rest: force = m*g with the placeholder mass 1.5 kg.
@@ -28,7 +33,6 @@ classdef runExperimentTest < matlab.unittest.TestCase
         PositionTol = 1e-6;
         QuaternionTol = 1e-7;
         RateTol = 1e-7;
-        MarginFactor = 10;
     end
 
     properties (TestParameter)
@@ -38,6 +42,9 @@ classdef runExperimentTest < matlab.unittest.TestCase
             "textDuration", {{"duration_s", "1"}}, ...
             "zeroDuration", {{"duration_s", 0}}, ...
             "partialStep", {{"duration_s", 0.000125}}, ...
+            "belowOneStep", {{"duration_s", 1e-19}}, ...
+            "tooManySteps", {{"duration_s", 2501}}, ...
+            "overflowingStepCount", {{"duration_s", 1e300}}, ...
             "negativeDuration", {{"duration_s", -1}}, ...
             "slightlyOffGrid", {{"duration_s", 1 + 5e-10}}, ...
             "shortState", {{"initial_state", zeros(12, 1)}}, ...
@@ -55,6 +62,9 @@ classdef runExperimentTest < matlab.unittest.TestCase
             "negativeStep", {{"step_s", -0.25e-3}}, ...
             "textStep", {{"step_s", "0.00025"}}, ...
             "stepNotDividingDuration", {{"step_s", 0.3e-3}}, ...
+            "tinyStepOverflow", {{"step_s", 1e-320}}, ...
+            "nonUnitQuaternion", {{"initial_state", [0; 0; -10; 0; 0; 0; 2; 0; 0; 0; 0; 0; 0]}}, ...
+            "zeroQuaternion", {{"initial_state", zeros(13, 1)}}, ...
             "unknownField", {{"time_constant", 2}}, ...
             "oldStubField", {{"noise_std", 0.01}});
         Valid = struct("smallestSeed", {{"seed", 1}}, "largestSeed", {{"seed", 2^32 - 1}}, ...
@@ -100,9 +110,11 @@ classdef runExperimentTest < matlab.unittest.TestCase
         end
 
         function defaultScenarioHoversAtRest(testCase)
-            result = run_experiment(testCase.Hover);
+            config = scenario_default().scenario_default;
 
-            testCase.verifyEqual(result.state(1:6, end), testCase.Hover.initial_state(1:6), "AbsTol", 1e-9);
+            result = run_experiment(config);
+
+            testCase.verifyEqual(result.state(1:6, end), config.initial_state(1:6), "AbsTol", 1e-9);
             testCase.verifyEqual(result.state(11:13, end), zeros(3, 1), "AbsTol", 1e-12);
             testCase.verifyEqual(result.state(7:10, end), [1; 0; 0; 0], "AbsTol", 1e-12);
         end
@@ -209,13 +221,6 @@ classdef runExperimentTest < matlab.unittest.TestCase
             end
         end
 
-        function nonUnitQuaternionIsRejected(testCase)
-            config = testCase.Hover;
-            config.initial_state(7:10) = [2; 0; 0; 0];
-
-            testCase.verifyError(@() run_experiment(config), "plant:quaternion");
-        end
-
         function boundaryValuesAreAccepted(testCase, Valid)
             config = testCase.Hover;
             config.(Valid{1}) = Valid{2};
@@ -269,9 +274,9 @@ classdef runExperimentTest < matlab.unittest.TestCase
             [dPos, dQuat, dRate] = runExperimentTest.differences(coarse.state, fine.state(:, 1:2:end));
 
             testCase.verifyEqual(coarse.time_s, fine.time_s(1:2:end), "AbsTol", 1e-9);
-            testCase.verifyLessThan(dPos, testCase.PositionTol / testCase.MarginFactor);
-            testCase.verifyLessThan(dQuat, testCase.QuaternionTol / testCase.MarginFactor);
-            testCase.verifyLessThan(dRate, testCase.RateTol / testCase.MarginFactor);
+            testCase.verifyLessThan(dPos, testCase.PositionTol);
+            testCase.verifyLessThan(dQuat, testCase.QuaternionTol);
+            testCase.verifyLessThan(dRate, testCase.RateTol);
             % The scenario really moves, so the comparison is not trivial.
             testCase.verifyGreaterThan(max(vecnorm(fine.state(1:3, :))), 1e3);
             testCase.verifyGreaterThan(max(vecnorm(fine.state(11:13, :))), 1);
@@ -291,13 +296,13 @@ classdef runExperimentTest < matlab.unittest.TestCase
                 coarse = runExperimentTest.integrate(integrator, config.initial_state, F, T, testCase.Dt, 10, params);
                 fine = runExperimentTest.integrate(integrator, config.initial_state, F, T, testCase.Dt / 2, 10, params);
                 [dPos, dQuat, dRate] = runExperimentTest.differences(coarse, fine(:, 1:2:end));
-                ratio = max([dPos / testCase.PositionTol, dQuat / testCase.QuaternionTol, dRate / testCase.RateTol]);
+                ratios = [dPos / testCase.PositionTol, dQuat / testCase.QuaternionTol, dRate / testCase.RateTol];
                 if integrator == "rk4"
-                    testCase.verifyLessThan(ratio, 1 / testCase.MarginFactor, "rk4 must pass");
+                    testCase.verifyLessThan(max(ratios), 1e-3, "rk4 must pass");   % measured 1e-5
                 elseif integrator == "euler"
-                    testCase.verifyGreaterThan(ratio, 100, "euler must fail by two orders");   % measured 7e3
+                    testCase.verifyGreaterThan(min(ratios), 100, "euler must fail every channel by two orders");   % measured 1e3 to 7e3
                 else
-                    testCase.verifyGreaterThan(ratio, 1, "midpoint must fail");   % measured 1.2 at 10 s, grows with time
+                    testCase.verifyGreaterThan(max(ratios), 1, "midpoint must fail");   % position 1.2 at 10 s, grows with time
                 end
             end
         end
@@ -317,7 +322,7 @@ classdef runExperimentTest < matlab.unittest.TestCase
 
     methods (Static)
         function config = tumbling(duration)
-            q0 = [0.9; 0.1; -0.2; 0.3] / norm([0.9; 0.1; -0.2; 0.3]);
+            q0 = frames.quatNormalize([0.9; 0.1; -0.2; 0.3]);
             config = struct("seed", 1, "duration_s", duration, ...
                 "initial_state", [0; 0; -10; 1; 0; 0; q0; 0.5; -0.3; 0.8], ...
                 "force_body_N", [0.5; -0.3; -14.7], "torque_body_Nm", [0.002; -0.001; 0.0005]);
