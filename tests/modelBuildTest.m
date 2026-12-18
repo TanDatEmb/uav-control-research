@@ -10,7 +10,7 @@ classdef modelBuildTest < matlab.unittest.TestCase
         PlantDt = 0.00025;
         ControlDt = 0.002;
         Steps = 100;
-        MassWeightFactor = 2.0643076923076924 * 9.80665 * 1.1;   % N, 10 % more than the weight
+        LiftForceN = 2.0643076923076924 * 9.80665 * 1.1;   % N, 10 % more than the weight
         Limit = 0.2;   % controller clamp, reached during the run
     end
 
@@ -48,7 +48,7 @@ classdef modelBuildTest < matlab.unittest.TestCase
         end
 
         function [F, T] = inputs()
-            F = [0.3; -0.2; -modelBuildTest.MassWeightFactor];   % N, FRD
+            F = [0.3; -0.2; -modelBuildTest.LiftForceN];   % N, FRD
             T = [1e-3; -2e-3; 5e-4];                                  % N m, FRD
         end
 
