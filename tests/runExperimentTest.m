@@ -21,6 +21,10 @@ classdef runExperimentTest < matlab.unittest.TestCase
     %   Detection (10 s, same loop): Euler misses every target by a factor 1e3 to 7e3; a second-order
     %   midpoint integrator misses the position target by 1.2 (and more as time grows); RK4 uses 1e-5 of them.
     %   Never loosen these numbers to pass; ask the Advisor first.
+    %
+    % Contact-event scenarios (touch-down, hop, lift-off) use the separate class of ADR-0003 (D21): position
+    % 1e-3 m, quaternion 2e-3, body rate 4 rad/s, h = 0.25 ms against h/2, about twice the worst measured
+    % difference. The frozen numbers above stay for free flight, rest, and smooth motion in contact.
 
     properties (Constant)
         % Hover at 10 m up, level, at rest: force = m*g with the placeholder mass 1.5 kg.
@@ -33,6 +37,9 @@ classdef runExperimentTest < matlab.unittest.TestCase
         PositionTol = 1e-6;
         QuaternionTol = 1e-7;
         RateTol = 1e-7;
+        ContactPositionTol = 1e-3;   % ADR-0003 D21, contact-event class
+        ContactQuaternionTol = 2e-3;
+        ContactRateTol = 4;
     end
 
     properties (TestParameter)
@@ -342,6 +349,52 @@ classdef runExperimentTest < matlab.unittest.TestCase
             testCase.verifyLessThan(dRate, testCase.RateTol);
             testCase.verifyGreaterThan(max(fine.state(6, :)), 0.3, "the vehicle really lands at about 0.31 m/s");
             testCase.verifyLessThan(vecnorm(fine.state(4:6, end)), 1e-6, "settled");
+        end
+
+        function contactEventScenariosStayInsideTheAdr0003Class(testCase)
+            % Issue #34 / ADR-0003 D21. Scenarios: tilted 0.3 m drop with a 0.2 rad roll (5 s), 0.5 m drop with
+            % 0.1 m/s drift and 0.05 rad/s yaw (1 s), take-off at 1.05 W with a 5e-4 N m roll torque (1 s).
+            % Each is run at h = 0.25 ms and 0.125 ms. The tilted drop exceeds the frozen free-flight tolerance on
+            % the rate (1.96 rad/s against 1e-7): that is why the class exists; if contact ever becomes smooth
+            % enough to pass the frozen numbers, this check fails and the ADR is to be tightened.
+            params = rigid_body_params().rigid_body_params;
+            weight = params.mass_kg * params.gravity_m_s2;
+            tilted = runExperimentTest.onGround(5, 0.3);
+            tilted.initial_state(7:10) = [cos(0.1); sin(0.1); 0; 0];
+            drift = runExperimentTest.onGround(1, 0.5);
+            drift.initial_state(4) = 0.1;
+            drift.initial_state(13) = 0.05;
+            takeoff = runExperimentTest.onGround(1, 0);
+            takeoff.force_body_N = [0; 0; -1.05 * weight];
+            takeoff.torque_body_Nm = [5e-4; 0; 0];
+            scenarios = {tilted, drift, takeoff};
+            names = ["tilted drop", "drop with drift and yaw", "take-off with roll torque"];
+
+            for k = 1:numel(scenarios)
+                config = scenarios{k};
+                config.step_s = testCase.Dt;
+                coarse = run_experiment(config);
+                config.step_s = testCase.Dt / 2;
+                fine = run_experiment(config);
+
+                [dPos, dQuat, dRate] = runExperimentTest.differences(coarse.state, fine.state(:, 1:2:end));
+
+                testCase.verifyLessThan(dPos, testCase.ContactPositionTol, names(k));
+                testCase.verifyLessThan(dQuat, testCase.ContactQuaternionTol, names(k));
+                testCase.verifyLessThan(dRate, testCase.ContactRateTol, names(k));
+                % The intended event happens, so a zero difference cannot come from a scenario that does nothing.
+                restHeight = coarse.state(3, 1) + 0.3 * (k == 1) + 0.5 * (k == 2);   % centre-of-mass z at rest on the ground (start z plus the drop height)
+                if k <= 2
+                    testCase.verifyGreaterThan(max(fine.state(6, :)), 2, names(k) + ": lands at several m/s");
+                    testCase.verifyLessThan(vecnorm(fine.state(4:6, end)), 1e-3, names(k) + ": settled");
+                    testCase.verifyEqual(fine.state(3, end), restHeight, "AbsTol", 1e-3, names(k) + ": at rest height");
+                else
+                    testCase.verifyLessThan(fine.state(3, end), coarse.state(3, 1) - 0.2, names(k) + ": lifts off by 0.2 m");
+                end
+                if k == 1
+                    testCase.verifyGreaterThan(dRate, testCase.RateTol, "the frozen rate tolerance does not apply to a tilted impact");
+                end
+            end
         end
 
         function convergenceCheckAcceptsRk4AndRejectsLowerOrderIntegrators(testCase)
