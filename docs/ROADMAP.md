@@ -24,6 +24,16 @@ Accept (initial targets):
 - Step convergence: the same scenario at 0.25 ms and 0.125 ms differs by less than 1e-6 m in position, 1e-7 in
   quaternion and 1e-7 rad/s in body rate over 60 s.
 
+## First flight (after M1, before M2): vertical slice
+A quad flies under a PX4-style cascade early; realism arrives later as drop-in replacements that need no controller edits (decision #19, Owner approved 2026-12-18; conventions: ADR-0002).
+- Ideal sensors in `src/+sensors/`: output exactly the truth through `ImuSample`, `GnssSample`, `BaroSample`, `MagSample`, with no noise, delay or dropout and no random source. The autopilot still never reads `VehicleTruth` (`check` step 4).
+- Stand-in estimator in `src/+estimator/`: consumes only the ideal sensor buses (never `VehicleTruth`) and outputs `VehicleState`, which `ctrl` consumes (`docs/MODULES.md`); simple on purpose (for example noiseless gyro integration with ideal GNSS and barometer). M4 replaces it.
+- Static propulsion stand-in: `ActuatorCommand` to thrust and torque through `plant.quadXWrench` (motor order D18). M2 replaces it.
+- Cascaded controllers as in PX4 (ADR-0002 D19): rate loop 500 Hz, attitude loop 250 Hz, then velocity and position loops; geometry-based Quad X allocator (`TorqueThrustSetpoint` -> `ActuatorCommand`, motor order D18).
+- One runnable top-level `.slx` wiring plant, static propulsion, ideal sensors, stand-in estimator, controllers and allocator. It needs an owner row in `docs/MODULES.md` (AGENTS rule 6) and a `decision` issue; the same issue covers the wider `ctrl` scope (velocity and position loops, sample times as integer multiples of 0.25 ms per D6) and any new setpoint bus in `icd/`.
+- Stand-ins keep the ICD bus interfaces, so M2 (propulsion), M3 (real sensors) and M4 (estimator) replace them without controller edits.
+Accept (initial targets, calibrate in the first issue of the milestone, then freeze; the numbers are a proposal for the Owner to confirm): with sensor-bus data only, hover holds position within 0.05 m and attitude within 1 deg over 30 s; an attitude step of 10 deg has rise time below 0.2 s and overshoot below 20 %.
+
 ## M2 Propulsion and power
 - Motor dynamics (asymmetric up/down time constants), ESC limits, battery equivalent circuit, voltage sag.
 - First Variant only now: static vs dynamic motor (two implementations exist).
@@ -35,7 +45,7 @@ Wind/turbulence, drag (quadratic + linear rotor drag), IMU/GNSS/baro/mag with ow
 Accept: each sensor passes its statistics test; sensors read truth, autopilot never does.
 
 ## M4 Basic autopilot
-Attitude estimator, rate and attitude controllers, geometry-based allocator, position controller.
+Estimator (attitude, position and velocity) replacing the first-flight stand-in estimator (the controllers and allocator exist since first flight, retuned here), position controller refinements.
 Accept: attitude step and hover-in-wind scenarios pass metric thresholds with sensor data only.
 
 ## M5 PX4-style structure
