@@ -2,6 +2,7 @@ function result = run_experiment(config)
 %RUN_EXPERIMENT Run one scenario of the stub plant dx/dt = -x/tau (M0 placeholder).
 %   result = run_experiment(config) steps the plant at 1 ms and returns a struct with
 %   time_s, state (with seeded noise of config.noise_std) and config. It writes no file.
+%   config has exactly: seed (1 to 2^32-1), duration_s, time_constant_s, initial_state, noise_std.
 %   Example, from the repo root:
 %       matlab -batch "r = run_experiment(scenario_default().scenario_default)"
 
@@ -24,17 +25,23 @@ function validate(config, dt)
     if ~isstruct(config) || ~isscalar(config)
         error("run_experiment:config", "config must be a scalar struct.");
     end
-    if ~isfield(config, "seed") || ~isFiniteDouble(config.seed) || config.seed < 0 ...
-            || config.seed ~= floor(config.seed) || config.seed >= 2^32
-        error("run_experiment:seed", "config.seed must be an integer in [0, 2^32).");
+    numeric = ["duration_s", "time_constant_s", "initial_state", "noise_std"];
+    unknown = setdiff(string(fieldnames(config)), ["seed", numeric]);
+    if ~isempty(unknown)   % a misspelled override must not run silently
+        error("run_experiment:config", "Unknown config field '%s'.", unknown(1));
     end
-    for name = ["duration_s", "time_constant_s", "initial_state", "noise_std"]
+    % Seed 0 is excluded: mt19937ar gives it the same stream as 5489.
+    if ~isfield(config, "seed") || ~isFiniteDouble(config.seed) || config.seed < 1 ...
+            || config.seed ~= floor(config.seed) || config.seed >= 2^32
+        error("run_experiment:seed", "config.seed must be an integer in [1, 2^32).");
+    end
+    for name = numeric
         if ~isfield(config, name) || ~isFiniteDouble(config.(name))
             error("run_experiment:config", "config.%s must be a finite double scalar.", name);
         end
     end
     steps = config.duration_s / dt;
-    if config.duration_s <= 0 || abs(steps - round(steps)) > 1e-6
+    if config.duration_s <= 0 || abs(steps - round(steps)) > 16 * eps(max(1, steps))
         error("run_experiment:config", "config.duration_s must be a positive multiple of 1 ms.");
     end
     if config.time_constant_s < dt
@@ -46,5 +53,6 @@ function validate(config, dt)
 end
 
 function tf = isFiniteDouble(value)
-    tf = isa(value, "double") && isreal(value) && isscalar(value) && isfinite(value);
+    tf = isa(value, "double") && ~issparse(value) && isreal(value) && isscalar(value) ...
+        && isfinite(value);
 end
