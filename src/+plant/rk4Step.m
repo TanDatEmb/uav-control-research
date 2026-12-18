@@ -22,7 +22,7 @@ function xNext = rk4Step(x, forceBody, torqueBody, dt, params, contact)
     [m, I, g] = validateRigidBodyParams(params);
     withContact = nargin >= 6;
     if withContact
-        [feet, kc, cc, ramp, groundZ] = validateContactParams(contact);
+        cp = validateContactParams(contact);
     end
 
     k1 = stage(x);
@@ -40,7 +40,7 @@ function xNext = rk4Step(x, forceBody, torqueBody, dt, params, contact)
         F = forceBody;
         T = torqueBody;
         if withContact
-            [Fc, Tc] = contactWrenchCore(xs, feet, kc, cc, ramp, groundZ);
+            [Fc, Tc] = contactWrenchCore(xs, cp);
             F = F + Fc;
             T = T + Tc;
         end

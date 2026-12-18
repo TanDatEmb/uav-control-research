@@ -6,7 +6,10 @@ function x = groundRestState(params, contact)
 %   mass (plant:contact otherwise): then the torque is zero as well. NED origin north and east are 0.
 %   Error ids: plant:params, plant:contact.
     [m, ~, g] = validateRigidBodyParams(params);
-    [feet, k, ~, ~, groundZ] = validateContactParams(contact);
+    cp = validateContactParams(contact);
+    feet = cp.feet;
+    k = cp.k;
+    groundZ = cp.groundZ;
     n = size(feet, 2);
     scale = max(1, max(abs(feet), [], "all"));
     if any(abs(feet(3, :) - feet(3, 1)) > 8 * eps * scale) || any(abs(mean(feet(1:2, :), 2)) > 8 * eps * scale)

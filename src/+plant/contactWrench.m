@@ -8,12 +8,15 @@ function [force, torque] = contactWrench(x, contact)
 %       0                                  if d_i <= 0
 %       max(0, k d_i + c s(d_i/d0) v_i)    if d_i > 0,   s(x) = 3x^2 - 2x^3 on [0, 1] (1 beyond)
 %   The ramp s makes the force continuous at touch-down; max(0, .) means the ground never pulls.
-%   Frictionless: only a vertical force. q_wb must be a unit quaternion (|q| within 1e-6 of 1).
+%   Optional sliding friction (friction_coefficient mu and friction_regularization_speed_m_s vs, both or
+%   neither): per foot in contact a horizontal force -mu Fn vt/sqrt(|vt|^2 + vs^2) in the world, vt the horizontal
+%   foot velocity (centre velocity plus rotation). Smooth regularised Coulomb: no stiction.
+%   Without the friction fields the ground is frictionless. q_wb must be a unit quaternion (|q| within 1e-6 of 1).
 %   Error ids: plant:type, plant:size, plant:nonfinite, plant:quaternion, plant:contact.
     requireVector(x, [13 1], "x");
     if abs(norm(x(7:10)) - 1) > 1e-6
         error("plant:quaternion", "x(7:10) must be a unit quaternion (|q| within 1e-6 of 1).");
     end
-    [feet, k, c, ramp, groundZ] = validateContactParams(contact);
-    [force, torque] = contactWrenchCore(x, feet, k, c, ramp, groundZ);
+    cp = validateContactParams(contact);
+    [force, torque] = contactWrenchCore(x, cp);
 end
