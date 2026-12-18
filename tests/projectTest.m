@@ -226,6 +226,17 @@ classdef projectTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(matlab.project.rootProject);
         end
 
+        function checkFailsWhenTheDictionaryBuildWarns(testCase)
+            testCase.replaceTests("assert(true)");
+            testCase.writeConfig("noisy.m", "warning('x:y', 'noisy config'); s = struct('mass_kg', 1);");
+            testCase.commitAll();
+
+            output = evalc("try, check(testCase.Root); catch err, disp(err.identifier); end");
+
+            testCase.verifySubstring(output, "check:failed");
+            testCase.verifySubstring(output, "build_dictionary warned: noisy config");
+        end
+
         function checkFailsWhenTheDictionaryCannotBeBuilt(testCase)
             testCase.replaceTests("assert(true)");
             testCase.writeConfig("broken.m", "s = 42;");

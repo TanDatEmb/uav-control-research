@@ -95,7 +95,11 @@ function check(root)
     % A failing project startup file raises no error, so build the dictionary again here.
     if hasProject
         try
+            lastwarn("");
             build_dictionary(root);
+            if string(lastwarn) ~= ""
+                failures(end+1) = "build_dictionary warned: " + string(lastwarn);
+            end
         catch ME
             failures(end+1) = "build_dictionary failed: " + string(ME.message);
         end
