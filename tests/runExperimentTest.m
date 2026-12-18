@@ -66,10 +66,14 @@ classdef runExperimentTest < matlab.unittest.TestCase
             "nonUnitQuaternion", {{"initial_state", [0; 0; -10; 0; 0; 0; 2; 0; 0; 0; 0; 0; 0]}}, ...
             "zeroQuaternion", {{"initial_state", zeros(13, 1)}}, ...
             "unknownField", {{"time_constant", 2}}, ...
-            "oldStubField", {{"noise_std", 0.01}});
+            "oldStubField", {{"noise_std", 0.01}}, ...
+            "numericContactFlag", {{"ground_contact", 1}}, ...
+            "textContactFlag", {{"ground_contact", "true"}}, ...
+            "vectorContactFlag", {{"ground_contact", [true false]}});
         Valid = struct("smallestSeed", {{"seed", 1}}, "largestSeed", {{"seed", 2^32 - 1}}, ...
             "oddDuration", {{"duration_s", 1.00025}}, "halfStep", {{"step_s", 0.125e-3}}, ...
-            "coarseStep", {{"step_s", 1e-3}});
+            "coarseStep", {{"step_s", 1e-3}}, "contactOff", {{"ground_contact", false}}, ...
+            "contactOn", {{"ground_contact", true}});
         Field = {"seed", "duration_s", "initial_state", "force_body_N", "torque_body_Nm"};
     end
 
@@ -294,6 +298,52 @@ classdef runExperimentTest < matlab.unittest.TestCase
                 "AbsTol", testCase.Tight);
         end
 
+        function disarmedVehicleRestsOnTheGroundForTenSeconds(testCase)
+            % Issue #18 criterion 1 through run_experiment: no force, no torque, contact on.
+            result = run_experiment(runExperimentTest.onGround(10, 0));
+
+            testCase.verifyLessThan(max(vecnorm(result.state(4:6, :))), 1e-6);
+            testCase.verifyLessThan(max(vecnorm(result.state(11:13, :))), 1e-6);
+        end
+
+        function withoutContactTheVehicleFallsThroughTheGround(testCase)
+            config = runExperimentTest.onGround(1, 0);
+            config.ground_contact = false;
+
+            result = run_experiment(config);
+
+            testCase.verifyGreaterThan(result.state(3, end), 4);   % 0.5 g t^2 = 4.9 m below the start
+        end
+
+        function contactIsOffWhenTheFieldIsOmitted(testCase)
+            config = rmfield(runExperimentTest.onGround(1, 0), "ground_contact");
+
+            result = run_experiment(config);
+
+            testCase.verifyGreaterThan(result.state(3, end), 4, "falls through the ground plane");
+        end
+
+        function stepConvergenceHoldsForALowSpeedLevelDrop(testCase)
+            % Issue #18 criterion 3, scoped (needs the Owner's sign-off, see the PR and decision issue): the frozen
+            % tolerances of the free-flight test, unchanged, for a level 5 mm drop (impact 0.31 m/s, v*h = 0.08 mm,
+            % inside the damping ramp of 0.1 mm) that touches down, settles, and rests for 1 s.
+            % By symmetry the quaternion and rate differences are exactly 0: only the position tolerance is
+            % exercised here; rotational contact convergence is NOT tested. Measured: position 1.6e-7 m
+            % (6x margin). Harder impacts, tilted impacts and take-off exceed the frozen tolerances (recorded in the PR).
+            config = runExperimentTest.onGround(1, 0.005);
+            coarse = run_experiment(config);
+            config.step_s = 0.125e-3;
+            fine = run_experiment(config);
+
+            [dPos, dQuat, dRate] = runExperimentTest.differences(coarse.state, fine.state(:, 1:2:end));
+
+            testCase.verifyLessThan(dPos, testCase.PositionTol);
+            testCase.verifyLessThan(dQuat, testCase.QuaternionTol);
+            testCase.verifyLessThan(dRate, testCase.RateTol);
+            testCase.verifyGreaterThan(max(fine.state(6, :)), 0.3, "the vehicle really lands at about 0.31 m/s");
+            testCase.verifyLessThan(vecnorm(fine.state(4:6, end)), 1e-6, "settled");
+        end
+
         function convergenceCheckAcceptsRk4AndRejectsLowerOrderIntegrators(testCase)
             % The same comparison over 10 s on a local loop. RK4 passes; Euler (first order) must fail the
             % frozen tolerances by two orders and midpoint (second order) must fail them too.
@@ -335,6 +385,16 @@ classdef runExperimentTest < matlab.unittest.TestCase
             config = struct("seed", 1, "duration_s", duration, ...
                 "initial_state", [0; 0; -10; 1; 0; 0; q0; 0.5; -0.3; 0.8], ...
                 "force_body_N", [0.5; -0.3; -14.7], "torque_body_Nm", [0.002; -0.001; 0.0005]);
+        end
+
+        function config = onGround(duration, dropHeight)
+            % Level on the ground (feet resting), dropped from dropHeight [m], no force, contact on.
+            p = rigid_body_params().rigid_body_params;
+            c = ground_contact_params().ground_contact_params;
+            x0 = plant.groundRestState(p, c);
+            x0(3) = x0(3) - dropHeight;
+            config = struct("seed", 1, "duration_s", duration, "initial_state", x0, ...
+                "force_body_N", zeros(3, 1), "torque_body_Nm", zeros(3, 1), "ground_contact", true);
         end
 
         function [dPos, dQuat, dRate] = differences(a, b)
