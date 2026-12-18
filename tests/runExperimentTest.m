@@ -35,11 +35,12 @@ classdef runExperimentTest < matlab.unittest.TestCase
         Dt = 0.25e-3;
         Tight = 8 * eps;
         PositionTol = 1e-6;
-        ContactPositionTol = 1e-3;   % ADR-0003 D21
-        ContactQuaternionTol = 2e-3;
-        ContactRateTol = 4;
         QuaternionTol = 1e-7;
         RateTol = 1e-7;
+        ContactPositionTol = 1e-3;   % ADR-0003 D21, contact-event class
+        ContactQuaternionTol = 2e-3;
+        ContactRateTol = 4;
+        Step = 0.25e-3;
     end
 
     properties (TestParameter)
@@ -357,7 +358,8 @@ classdef runExperimentTest < matlab.unittest.TestCase
             % Each is run at h = 0.25 ms and 0.125 ms. The tilted drop exceeds the frozen free-flight tolerance on
             % the rate (1.96 rad/s against 1e-7): that is why the class exists; if contact ever becomes smooth
             % enough to pass the frozen numbers, this check fails and the ADR is to be tightened.
-            weight = 1.5 * runExperimentTest.G;
+            params = rigid_body_params().rigid_body_params;
+            weight = params.mass_kg * params.gravity_m_s2;
             tilted = runExperimentTest.onGround(5, 0.3);
             tilted.initial_state(7:10) = [cos(0.1); sin(0.1); 0; 0];
             drift = runExperimentTest.onGround(1, 0.5);
@@ -371,8 +373,9 @@ classdef runExperimentTest < matlab.unittest.TestCase
 
             for k = 1:numel(scenarios)
                 config = scenarios{k};
+                config.step_s = testCase.Step;
                 coarse = run_experiment(config);
-                config.step_s = 0.125e-3;
+                config.step_s = testCase.Step / 2;
                 fine = run_experiment(config);
 
                 [dPos, dQuat, dRate] = runExperimentTest.differences(coarse.state, fine.state(:, 1:2:end));
@@ -380,6 +383,15 @@ classdef runExperimentTest < matlab.unittest.TestCase
                 testCase.verifyLessThan(dPos, testCase.ContactPositionTol, names(k));
                 testCase.verifyLessThan(dQuat, testCase.ContactQuaternionTol, names(k));
                 testCase.verifyLessThan(dRate, testCase.ContactRateTol, names(k));
+                % The intended event happens, so a zero difference cannot come from a scenario that does nothing.
+                restHeight = coarse.state(3, 1) + 0.3 * (k == 1) + 0.5 * (k == 2);   % z of the feet at rest on the ground
+                if k <= 2
+                    testCase.verifyGreaterThan(max(fine.state(6, :)), 2, names(k) + ": lands at several m/s");
+                    testCase.verifyLessThan(vecnorm(fine.state(4:6, end)), 1e-3, names(k) + ": settled");
+                    testCase.verifyEqual(fine.state(3, end), restHeight, "AbsTol", 1e-3, names(k) + ": at rest height");
+                else
+                    testCase.verifyLessThan(fine.state(3, end), coarse.state(3, 1) - 0.2, names(k) + ": lifts off by 0.2 m");
+                end
                 if k == 1
                     testCase.verifyGreaterThan(dRate, testCase.RateTol, "the frozen rate tolerance does not apply to a tilted impact");
                 end
