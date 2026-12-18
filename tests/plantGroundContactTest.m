@@ -32,7 +32,10 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
             "sparseStiffness", {{"stiffness_n_m", sparse(1000)}}, ...
             "rowFeet", {{"contact_pos_frd_m", [0.2 0.1 0.1]}}, ...
             "noFeet", {{"contact_pos_frd_m", zeros(3, 0)}}, ...
-            "nanFoot", {{"contact_pos_frd_m", [0.2; NaN; 0.1]}});
+            "nanFoot", {{"contact_pos_frd_m", [0.2; NaN; 0.1]}}, ...
+            "negativeRamp", {{"damping_ramp_depth_m", -1e-3}}, ...
+            "complexStiffness", {{"stiffness_n_m", 1000 + 1i}}, ...
+            "vectorGround", {{"ground_z_ned_m", [0 0]}});
     end
 
     methods (TestClassSetup)
@@ -76,6 +79,8 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
             ry2 = sum(c.contact_pos_frd_m(2, :).^2);
             rx2 = sum(c.contact_pos_frd_m(1, :).^2);
             zeta = @(k, d, m) d / (2 * sqrt(k * m));
+            testCase.verifyGreaterThanOrEqual(p.mass_kg * p.gravity_m_s2 / (n * c.stiffness_n_m), c.damping_ramp_depth_m, ...
+                "rest depth is beyond the damping ramp, so the damping at rest is the full c");
             testCase.verifyGreaterThanOrEqual(zeta(n * c.stiffness_n_m, n * c.damping_n_s_m, p.mass_kg), 1);
             testCase.verifyGreaterThanOrEqual(zeta(c.stiffness_n_m * ry2, c.damping_n_s_m * ry2, p.inertia_kg_m2(1, 1)), 1);
             testCase.verifyGreaterThanOrEqual(zeta(c.stiffness_n_m * rx2, c.damping_n_s_m * rx2, p.inertia_kg_m2(2, 2)), 1);
@@ -166,6 +171,45 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
             testCase.verifyEqual(T, zeros(3, 1), "AbsTol", 4 * testCase.Tight);
         end
 
+        function dampingRampFollowsTheSmoothstepAtAQuarter(testCase)
+            % d = 0.25 mm = d0/4: s = 3/16 - 2/64 = 0.15625 (a linear ramp would give 0.25).
+            % vdown = 0.5: Fn = 1000 * 2.5e-4 + 50 * 0.15625 * 0.5 = 4.15625 N.
+            x = plantGroundContactTest.stateAtDepth(2.5e-4);
+            x(6) = 0.5;
+            F = plant.contactWrench(x, testCase.One);
+
+            testCase.verifyEqual(F, [0; 0; -4.15625], "AbsTol", testCase.Tight * 4.2);
+        end
+
+        function rotatingAndTiltedBodyUsesTheWorldVerticalOfTheFootSpeed(testCase)
+            % Roll +90 deg: R = [1 0 0; 0 0 -1; 0 1 0]. Foot r = [0.2; 0.2; 0] is 0.2 m below the centre.
+            % w = [0; 0; 10] (body z): w x r = [-2; 2; 0], world [-2; 0; 2], so vdown = 2 m/s although the
+            % body z component is 0. d = 2 mm: Fn = 2 + 50 * 2 = 102 N, up in the body = [0; -1; 0].
+            % F = [0; -102; 0]; T = r x F = [0; 0; 0.2 * (-102)] = [0; 0; -20.4].
+            c = testCase.One;
+            c.contact_pos_frd_m = [0.2; 0.2; 0];
+            x = [0; 0; 2e-3 - 0.2; 0; 0; 0; cos(pi/4); sin(pi/4); 0; 0; 0; 0; 10];
+            [F, T] = plant.contactWrench(x, c);
+
+            testCase.verifyEqual(F, [0; -102; 0], "AbsTol", 8 * testCase.Tight * 102);
+            testCase.verifyEqual(T, [0; 0; -20.4], "AbsTol", 8 * testCase.Tight * 20.4);
+        end
+
+        function onlyTheFootInContactCarriesLoadWhenTilted(testCase)
+            % Two feet at r = [0; +-0.2; 0.1], roll a = 0.1 rad. Foot 1 is 2 mm deep, foot 2 is 0.4 sin(a) higher
+            % and clear of the ground. Up in the body = [0; -sin a; -cos a]; Fn = 1000 * 2e-3 = 2 N.
+            % T = r1 x F = [0.2; ...] x ...: T_x = 0.2 * (-2 cos a) - 0.1 * (-2 sin a) = -0.4 cos a + 0.2 sin a.
+            a = 0.1;
+            c = testCase.One;
+            c.contact_pos_frd_m = [0 0; 0.2 -0.2; 0.1 0.1];
+            z = 2e-3 - (0.2 * sin(a) + 0.1 * cos(a));
+            x = [0; 0; z; 0; 0; 0; cos(a / 2); sin(a / 2); 0; 0; 0; 0; 0];
+            [F, T] = plant.contactWrench(x, c);
+
+            testCase.verifyEqual(F, 2 * [0; -sin(a); -cos(a)], "AbsTol", 1e-13);
+            testCase.verifyEqual(T, [-0.4 * cos(a) + 0.2 * sin(a); 0; 0], "AbsTol", 1e-13);
+        end
+
         function groundHeightShiftsTheContact(testCase)
             c = testCase.One;
             c.ground_z_ned_m = -5;   % ground 5 m above the NED origin
@@ -250,13 +294,16 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
 
         function contactIntegrationIsFourthOrderInSmoothContact(testCase)
             % Stay inside the contact (no touch-down, no hop): the error against a 4x finer run falls by 16
-            % per halving of h. Measured ratios 16.8 and 16.5 (h = 1 ms, 0.5 ms, 0.25 ms; reference 62.5 us).
+            % per halving of h. Measured ratios 16.8 and 16.5 at rest rates, 20.6 and 18.2 with a body rate of
+            % 15 rad/s about z (stage quaternions are off unit length by up to 3e-5 at h = 1 ms; order kept).
+            % (h = 1 ms, 0.5 ms, 0.25 ms; reference 62.5 us.)
             % A stage that does not use its own state (e.g. k4 from k1) gives a lower order and fails the window.
             [c, p] = plantGroundContactTest.vehicle();
             x0 = plant.groundRestState(p, c);
             x0(3) = x0(3) + 3e-4;                         % 0.3 mm deeper than rest
             x0(7:10) = [cos(0.0005); sin(0.0005); 0; 0];  % small roll
             x0(4:6) = [0.05; 0; 0];
+            x0(11:13) = [0.2; 0.02; 15];
             hs = [1e-3, 5e-4, 2.5e-4];
             ref = plantGroundContactTest.simulate(x0, 0.03, hs(3) / 4, p, c);
             err = zeros(1, 3);
@@ -266,9 +313,31 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
             end
 
             testCase.verifyGreaterThan(err(1) / err(2), 12);
-            testCase.verifyLessThan(err(1) / err(2), 20);
+            testCase.verifyLessThan(err(1) / err(2), 25);
             testCase.verifyGreaterThan(err(2) / err(3), 12);
-            testCase.verifyLessThan(err(2) / err(3), 20);
+            testCase.verifyLessThan(err(2) / err(3), 25);
+        end
+
+        function restStateFollowsTheGroundHeight(testCase)
+            [c, p] = plantGroundContactTest.vehicle();
+            c.ground_z_ned_m = -5;
+            x = plant.groundRestState(p, c);
+            [F, T] = plant.contactWrench(x, c);
+
+            testCase.verifyEqual(F, [0; 0; -p.mass_kg * p.gravity_m_s2], "AbsTol", 8 * eps * 5 * 4 * c.stiffness_n_m);
+            testCase.verifyEqual(T, zeros(3, 1), "AbsTol", 8 * eps * 5 * 4 * c.stiffness_n_m * 0.3);
+        end
+
+        function stepRejectsInvalidContact(testCase)
+            [c, p] = plantGroundContactTest.vehicle();
+            x = plant.groundRestState(p, c);
+            z = zeros(3, 1);
+            missing = rmfield(c, "damping_n_s_m");
+            c.stiffness_n_m = -1;
+
+            testCase.verifyError(@() plant.rk4Step(x, z, z, 0.25e-3, p, c), "plant:contact");
+            testCase.verifyError(@() plant.rk4Step(x, z, z, 0.25e-3, p, missing), "plant:contact");
+            testCase.verifyError(@() plant.rk4Step(x, z, z, 0.25e-3, p, 3), "plant:contact");
         end
 
         function stepWithoutContactArgumentIsUnchanged(testCase)

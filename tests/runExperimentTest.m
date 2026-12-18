@@ -315,6 +315,14 @@ classdef runExperimentTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(result.state(3, end), 4);   % 0.5 g t^2 = 4.9 m below the start
         end
 
+        function contactIsOffWhenTheFieldIsOmitted(testCase)
+            config = rmfield(runExperimentTest.onGround(1, 0), "ground_contact");
+
+            result = run_experiment(config);
+
+            testCase.verifyGreaterThan(result.state(3, end), 4, "falls through the ground plane");
+        end
+
         function stepConvergenceHoldsForALowSpeedLevelDrop(testCase)
             % Issue #18 criterion 3, scoped (needs the Owner's sign-off, see the PR and decision issue): the frozen
             % tolerances of the free-flight test, unchanged, for a level 5 mm drop (impact 0.31 m/s, v*h = 0.08 mm,
