@@ -2,28 +2,39 @@ classdef framesTest < matlab.unittest.TestCase
     % frames: quaternion [w;x;y;z], Hamilton, body->world (ADR-0001 D2, D3). Issue #15.
     % Expected values are hand-computed or analytic; none is produced by the code under test.
     %
-    % Tolerances (error analysis, double precision, unit quaternions):
-    %   Tight  = 4 eps  : one quaternion product or one rotation of a unit-size vector.
-    %   Loose  = 1e-14  : a 3x3 matrix product or a matrix -> quaternion round trip. A 3x3 entry is
-    %                     a sum of at most 3 products of entries that each carry <= 4 eps/2 error,
-    %                     so <= ~12 eps = 2.7e-15 < 1e-14.
+    % Tolerances come from rounding-error bounds (unit-size inputs, eps = 2.2e-16); the largest
+    % error measured over the 1000 seeded samples is given next to each bound.
+    %   Tight  = 4 eps   one quaternion product or one rotation of a unit-size vector (hand cases).
+    %   Matrix = 12 eps  a 3x3 entry of R'*R or det(R): R entries carry <= ~2 eps, a sum of <= 3
+    %                    products of them gives <= ~12 eps. Measured: 6.0 eps (R'*R), 5.5 eps (det).
+    %   Back   = 8 eps   dcmToQuat(quatToDcm(q)): <= 3 eps on R differences, divisor s >= 2.
+    %                    Measured: 1.8 eps.
+    %   Deriv  = 8 eps   0.5 * (one product of unit q with |omega| = 2): <= 4 terms of size <= 2.
+    %                    Measured: 0.5 eps.
+    %   Rot    = 20 eps*|v|  two rotations, each <= 3 * 3 eps relative error, or one rotation
+    %                    compared with the quaternion sandwich route. Measured: 17 eps absolute at |v| = 2.8.
 
     properties (Constant)
         Tight = 4 * eps;
-        Loose = 1e-14;
+        Matrix = 12 * eps;
+        Back = 8 * eps;
+        Deriv = 8 * eps;
+        Vector = [0.3; -1.2; 2.5];
         C = sqrt(0.5);   % cos(45 deg) = sin(45 deg)
     end
 
     properties (TestParameter)
-        % One quaternion per dominant component, plus 180 deg rotations (w = 0): the four
-        % branches of the matrix -> quaternion conversion.
+        % Each component dominant in turn (positive and negative, distinct off-dominant values so a
+        % swapped component shows up), w < 0, identity, and 180 deg turns (w = 0) about the axes and
+        % about an oblique axis: every branch of the matrix -> quaternion conversion.
         Branch = struct( ...
-            "wDominant", [0.9; 0.1; 0.3; 0.3], "xDominant", [0.1; 0.9; 0.3; 0.3], ...
-            "yDominant", [0.1; 0.3; 0.9; 0.3], "zDominant", [0.1; 0.3; 0.3; 0.9], ...
-            "xDominantNegative", [0.1; -0.9; 0.3; 0.3], "yDominantNegative", [0.1; 0.3; -0.9; 0.3], ...
-            "zDominantNegative", [0.1; 0.3; 0.3; -0.9], "wNegative", [-0.9; 0.1; 0.3; 0.3], ...
+            "wDominant", [0.9; 0.1; 0.3; 0.2], "xDominant", [0.1; 0.9; 0.3; 0.2], ...
+            "yDominant", [0.1; 0.3; 0.9; 0.2], "zDominant", [0.1; 0.3; 0.2; 0.9], ...
+            "xDominantNegative", [0.1; -0.9; 0.3; 0.2], "yDominantNegative", [0.1; 0.3; -0.9; 0.2], ...
+            "zDominantNegative", [0.1; 0.3; 0.2; -0.9], "wNegative", [-0.9; 0.1; 0.3; 0.2], ...
             "identity", [1; 0; 0; 0], "halfTurnX", [0; 1; 0; 0], ...
-            "halfTurnY", [0; 0; 1; 0], "halfTurnZ", [0; 0; 0; 1]);
+            "halfTurnY", [0; 0; 1; 0], "halfTurnZ", [0; 0; 0; 1], ...
+            "halfTurnOblique", [0; 1; -2; 3]);
     end
 
     methods (Static)
@@ -35,6 +46,9 @@ classdef framesTest < matlab.unittest.TestCase
         end
         function d = distanceUpToSign(a, b)
             d = min(norm(a - b), norm(a + b));
+        end
+        function tol = rotationTolerance(v)
+            tol = 20 * eps * norm(v);
         end
     end
 
@@ -62,9 +76,11 @@ classdef framesTest < matlab.unittest.TestCase
             testCase.verifyEqual(frames.quatConjugate([1; 2; 3; 4]), [1; -2; -3; -4]);
         end
 
-        function multiplyRejectsWrongSize(testCase)
+        function multiplyRejectsBadInput(testCase)
             testCase.verifyError(@() frames.quatMultiply([1; 0; 0], [1; 0; 0; 0]), "frames:size");
             testCase.verifyError(@() frames.quatMultiply([1; 0; 0; 0], ones(4, 2)), "frames:size");
+            testCase.verifyError(@() frames.quatMultiply(single([1; 0; 0; 0]), [1; 0; 0; 0]), "frames:type");
+            testCase.verifyError(@() frames.quatMultiply([1; 0; 0; NaN], [1; 0; 0; 0]), "frames:nonfinite");
         end
 
         % ---- quatNormalize ---------------------------------------------------------------
@@ -83,8 +99,8 @@ classdef framesTest < matlab.unittest.TestCase
             q = framesTest.randomUnit(1000);
             for k = 1:size(q, 2)
                 R = frames.quatToDcm(q(:, k));
-                testCase.verifyEqual(R' * R, eye(3), "AbsTol", testCase.Loose);
-                testCase.verifyEqual(det(R), 1, "AbsTol", testCase.Loose);
+                testCase.verifyEqual(R' * R, eye(3), "AbsTol", testCase.Matrix);
+                testCase.verifyEqual(det(R), 1, "AbsTol", testCase.Matrix);
             end
         end
 
@@ -97,10 +113,18 @@ classdef framesTest < matlab.unittest.TestCase
         end
 
         % ---- dcmToQuat -------------------------------------------------------------------
+        function dcmToQuatMatchesHandConstructedMatrices(testCase)
+            c = testCase.C;
+            Rz90 = [0 -1 0; 1 0 0; 0 0 1];       % +90 deg about z, written by hand
+            testCase.verifyEqual(frames.dcmToQuat(Rz90), [c; 0; 0; c], "AbsTol", testCase.Tight);
+            Rx180 = diag([1 -1 -1]);             % 180 deg about x
+            testCase.verifyEqual(frames.dcmToQuat(Rx180), [0; 1; 0; 0], "AbsTol", testCase.Tight);
+        end
+
         function dcmToQuatRoundTripsEveryBranch(testCase, Branch)
             q = Branch / norm(Branch);
             back = frames.dcmToQuat(frames.quatToDcm(q));
-            testCase.verifyLessThan(framesTest.distanceUpToSign(back, q), testCase.Loose);
+            testCase.verifyLessThan(framesTest.distanceUpToSign(back, q), testCase.Back);
             testCase.verifyGreaterThanOrEqual(back(1), 0, "canonical sign: w >= 0");
         end
 
@@ -108,19 +132,21 @@ classdef framesTest < matlab.unittest.TestCase
             q = framesTest.randomUnit(1000);
             for k = 1:size(q, 2)
                 back = frames.dcmToQuat(frames.quatToDcm(q(:, k)));
-                testCase.verifyLessThan(framesTest.distanceUpToSign(back, q(:, k)), testCase.Loose);
+                testCase.verifyLessThan(framesTest.distanceUpToSign(back, q(:, k)), testCase.Back);
                 testCase.verifyGreaterThanOrEqual(back(1), 0, "canonical sign: w >= 0");
             end
         end
 
-        function dcmToQuatRejectsWrongSize(testCase)
+        function dcmToQuatRejectsBadInput(testCase)
             testCase.verifyError(@() frames.dcmToQuat(eye(4)), "frames:size");
+            testCase.verifyError(@() frames.dcmToQuat(single(eye(3))), "frames:type");
+            testCase.verifyError(@() frames.dcmToQuat([eye(2) [0; 0]; 0 0 NaN]), "frames:nonfinite");
         end
 
         % ---- rotateBodyToWorld / rotateWorldToBody ---------------------------------------
         function rotateMatchesHandComputedVectors(testCase)
             c = testCase.C;
-            % +90 deg about x (forward): body z (down) -> world -y (up in NED = -z; here y -> z, z -> -y)
+            % +90 deg about x (forward): body y -> world z, body z (down) -> world -y (west)
             testCase.verifyEqual(frames.rotateBodyToWorld([c; c; 0; 0], [0; 0; 1]), [0; -1; 0], "AbsTol", testCase.Tight);
             testCase.verifyEqual(frames.rotateWorldToBody([c; c; 0; 0], [0; -1; 0]), [0; 0; 1], "AbsTol", testCase.Tight);
         end
@@ -128,21 +154,31 @@ classdef framesTest < matlab.unittest.TestCase
         function rotateEqualsQuaternionSandwichProduct(testCase)
             % Independent route: q (x) [0; v] (x) conj(q).
             q = framesTest.randomUnit(200);
-            v = [0.3; -1.2; 2.5];
+            v = testCase.Vector;
             for k = 1:size(q, 2)
                 s = frames.quatMultiply(frames.quatMultiply(q(:, k), [0; v]), frames.quatConjugate(q(:, k)));
-                testCase.verifyEqual(frames.rotateBodyToWorld(q(:, k), v), s(2:4), "AbsTol", testCase.Loose);
+                testCase.verifyEqual(frames.rotateBodyToWorld(q(:, k), v), s(2:4), ...
+                    "AbsTol", framesTest.rotationTolerance(v));
             end
         end
 
         function rotateRoundTripsAndKeepsLength(testCase)
             q = framesTest.randomUnit(200);
-            v = [0.3; -1.2; 2.5];
+            v = testCase.Vector;
+            tol = framesTest.rotationTolerance(v);
             for k = 1:size(q, 2)
                 w = frames.rotateBodyToWorld(q(:, k), v);
-                testCase.verifyEqual(frames.rotateWorldToBody(q(:, k), w), v, "AbsTol", testCase.Loose);
-                testCase.verifyEqual(norm(w), norm(v), "AbsTol", testCase.Loose);
+                testCase.verifyEqual(frames.rotateWorldToBody(q(:, k), w), v, "AbsTol", tol);
+                testCase.verifyEqual(norm(w), norm(v), "AbsTol", tol);
             end
+        end
+
+        function rotateRejectsBadVector(testCase)
+            q = [1; 0; 0; 0];
+            testCase.verifyError(@() frames.rotateBodyToWorld(q, [1; 2]), "frames:size");
+            testCase.verifyError(@() frames.rotateBodyToWorld(q, [1; 2; NaN]), "frames:nonfinite");
+            testCase.verifyError(@() frames.rotateWorldToBody(q, single([1; 2; 3])), "frames:type");
+            testCase.verifyError(@() frames.rotateWorldToBody(q, [1; Inf; 3]), "frames:nonfinite");
         end
 
         % ---- quatDerivative --------------------------------------------------------------
@@ -153,7 +189,7 @@ classdef framesTest < matlab.unittest.TestCase
             t = 0.7;
             q = [cos(r*t/2); a * sin(r*t/2)];
             expected = r / 2 * [-sin(r*t/2); a * cos(r*t/2)];
-            testCase.verifyEqual(frames.quatDerivative(q, r * a), expected, "AbsTol", testCase.Loose);
+            testCase.verifyEqual(frames.quatDerivative(q, r * a), expected, "AbsTol", testCase.Deriv);
         end
 
         function derivativeUsesBodyRateOnTheRight(testCase)
@@ -165,6 +201,22 @@ classdef framesTest < matlab.unittest.TestCase
                 r / 2 * [0; 0; -c; c], "AbsTol", testCase.Tight);
         end
 
+        function derivativeDoesNotNormalise(testCase)
+            % Documented contract: 2*q gives 2*dq (a normalising implementation would not).
+            c = testCase.C;
+            r = 3;
+            testCase.verifyEqual(frames.quatDerivative(2 * [c; c; 0; 0], [0; 0; r]), ...
+                r * [0; 0; -c; c], "AbsTol", testCase.Tight);
+        end
+
+        function derivativeRejectsBadRate(testCase)
+            q = [1; 0; 0; 0];
+            testCase.verifyError(@() frames.quatDerivative(q, [1; 2]), "frames:size");
+            testCase.verifyError(@() frames.quatDerivative(q, [1 2 3]), "frames:size");   % row vector
+            testCase.verifyError(@() frames.quatDerivative(q, [NaN; 0; 0]), "frames:nonfinite");
+            testCase.verifyError(@() frames.quatDerivative(q, single([0; 0; 1])), "frames:type");
+        end
+
         % ---- quatAlignSign ---------------------------------------------------------------
         function alignSignPicksTheCloserSign(testCase)
             ref = [1; 0; 0; 0];
@@ -174,18 +226,29 @@ classdef framesTest < matlab.unittest.TestCase
             testCase.verifyEqual(frames.quatAlignSign([0; 1; 0; 0], ref), [0; 1; 0; 0]);
         end
 
-        function alignSignHandlesSeries(testCase)
-            ref = [0; 0; 0; 1];
+        function alignSignAgainstOneReference(testCase)
+            % Second column is closer to -ref: the whole column flips, not only one row.
             q = [1 1 1; 0 0 0; 0 0 0; 1 -1 0.5] ./ [sqrt(2) sqrt(2) sqrt(1.25)];
-            aligned = frames.quatAlignSign(q, ref);          % 4xN against 4x1
-            testCase.verifyEqual(aligned(4, :) >= 0, true(1, 3));
-            testCase.verifyEqual(frames.quatAlignSign(q, repmat(ref, 1, 3)), aligned);   % 4xN against 4xN
-            testCase.verifyEqual(abs(aligned), abs(q));
+            aligned = frames.quatAlignSign(q, [0; 0; 0; 1]);
+            testCase.verifyEqual(aligned, q .* [1 -1 1]);
         end
 
-        function alignSignRejectsWrongSize(testCase)
+        function alignSignColumnByColumn(testCase)
+            % Different reference per column, hand-computed: keep, flip, orthogonal -> keep.
+            q = [0.6 0.6 0; 0.8 0.8 1; 0 0 0; 0 0 0];
+            ref = [1 0 1; 0 -1 0; 0 0 0; 0 0 0];
+            expected = [0.6 -0.6 0; 0.8 -0.8 1; 0 0 0; 0 0 0];
+            testCase.verifyEqual(frames.quatAlignSign(q, ref), expected);
+        end
+
+        function alignSignRejectsBadInput(testCase)
             testCase.verifyError(@() frames.quatAlignSign(ones(3, 2), [1; 0; 0; 0]), "frames:size");
             testCase.verifyError(@() frames.quatAlignSign(ones(4, 2), ones(4, 3)), "frames:size");
+            testCase.verifyError(@() frames.quatAlignSign(ones(4, 2, 2), [1; 0; 0; 0]), "frames:size");
+            testCase.verifyError(@() frames.quatAlignSign(ones(4, 2), ones(4, 1, 2)), "frames:size");
+            testCase.verifyError(@() frames.quatAlignSign(single(ones(4, 2)), [1; 0; 0; 0]), "frames:type");
+            testCase.verifyError(@() frames.quatAlignSign([1; 0; 0; NaN], [1; 0; 0; 0]), "frames:nonfinite");
+            testCase.verifyError(@() frames.quatAlignSign([1; 0; 0; 0], [NaN; 0; 0; 0]), "frames:nonfinite");
         end
     end
 end
