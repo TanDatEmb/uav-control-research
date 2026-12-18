@@ -10,12 +10,12 @@ classdef modelBuildTest < matlab.unittest.TestCase
         PlantDt = 0.00025;
         ControlDt = 0.002;
         Steps = 100;
-        Mass = 2.0643076923076924;
+        MassWeightFactor = 2.0643076923076924 * 9.80665 * 1.1;   % N, 10 % more than the weight
+        Limit = 0.2;   % controller clamp, reached during the run
     end
 
     properties
         Folder
-        Name = "spike_codegen";
     end
 
     methods (TestClassSetup)
@@ -38,12 +38,17 @@ classdef modelBuildTest < matlab.unittest.TestCase
 
     methods (Static)
         function closeAll()
-            bdclose("all");
-            Simulink.data.dictionary.closeAll("-discard");
+            % Only what the tests create: other open models and dictionaries of the user stay untouched.
+            for model = ["spike_codegen", "spike_uint64"]
+                if bdIsLoaded(model), close_system(model, 0); end
+            end
+            for dictionary = ["spike.sldd", "spike_u64.sldd"]
+                try Simulink.data.dictionary.closeAll(char(dictionary), "-discard"); catch, end %#ok<NOCOM>
+            end
         end
 
         function [F, T] = inputs()
-            F = [0.3; -0.2; -2.0643076923076924 * 9.80665 * 1.1];   % N, FRD
+            F = [0.3; -0.2; -modelBuildTest.MassWeightFactor];   % N, FRD
             T = [1e-3; -2e-3; 5e-4];                                  % N m, FRD
         end
 
@@ -64,13 +69,13 @@ classdef modelBuildTest < matlab.unittest.TestCase
             dict = Simulink.data.dictionary.create(fullfile(folder, "spike.sldd"));
             section = getSection(dict, "Design Data");
             addEntry(section, "p_vehicle", modelBuildTest.parameter(rigid_body_params().rigid_body_params));
-            addEntry(section, "p_ctrl", modelBuildTest.parameter(struct("gain", 2.0, "limit", 5.0)));
+            addEntry(section, "p_ctrl", modelBuildTest.parameter(struct("gain", 2.0, "limit", modelBuildTest.Limit)));
             saveChanges(dict);
             new_system(name);
             model = name;
             set_param(name, "DataDictionary", "spike.sldd", "Solver", "FixedStepDiscrete", "SolverType", "Fixed-step", ...
                 "FixedStep", num2str(modelBuildTest.PlantDt), "StopTime", num2str(modelBuildTest.Steps * modelBuildTest.PlantDt), ...
-                "EnableMultiTasking", "off");
+                "EnableMultiTasking", "off", "DefaultParameterBehavior", "Inlined");
             add_block("simulink/Sources/Constant", name + "/F", "Value", mat2str(F));
             add_block("simulink/Sources/Constant", name + "/T", "Value", mat2str(T));
             modelBuildTest.addFunctionBlock(name + "/plant_block", modelBuildTest.plantScript(), "p_vehicle", modelBuildTest.PlantDt);
@@ -88,7 +93,7 @@ classdef modelBuildTest < matlab.unittest.TestCase
 
         function p = parameter(value)
             p = Simulink.Parameter(value);
-            p.CoderInfo.StorageClass = "Auto";   % non-tunable: inlined into the code
+            p.CoderInfo.StorageClass = "Auto";   % with DefaultParameterBehavior Inlined: a constant in the code
         end
 
         function addFunctionBlock(path, script, parameterName, dt)
@@ -101,6 +106,7 @@ classdef modelBuildTest < matlab.unittest.TestCase
             d = Stateflow.Data(chart);
             d.Name = char(parameterName);
             d.Scope = "Parameter";
+            d.Tunable = false;   % non-tunable: a constant in the generated code
         end
 
         function s = plantScript()
@@ -148,12 +154,25 @@ classdef modelBuildTest < matlab.unittest.TestCase
             literal = zeros(1, 2);
             for k = 1:2
                 chart = root.find("-isa", "Stateflow.EMChart", "Path", char(blocks(k)));
-                token = regexp(chart.Script, "dt = ([0-9.e-]+);", "tokens", "once");
+                token = regexp(chart.Script, "(?m)^\s*dt\s*=\s*([0-9.eE+-]+)\s*;", "tokens", "once");
                 literal(k) = str2double(token{1});
                 compiled = get_param(blocks(k), "CompiledSampleTime");
-                testCase.verifyEqual(compiled(1), literal(k), "AbsTol", 0, "block " + k);
+                testCase.verifyEqual(compiled(:)', [literal(k), 0], "AbsTol", 0, "block " + k);
             end
             testCase.verifyEqual(literal, [modelBuildTest.PlantDt, modelBuildTest.ControlDt]);
+        end
+
+        function parametersAreConstantsInTheBlocks(testCase)
+            [F, T] = modelBuildTest.inputs();
+            model = modelBuildTest.buildModel(testCase.Folder, F, T);
+            testCase.verifyEqual(string(get_param(model, "DefaultParameterBehavior")), "Inlined");
+            root = sfroot;
+            for block = [model + "/plant_block", model + "/ctrl_block"]
+                chart = root.find("-isa", "Stateflow.EMChart", "Path", char(block));
+                data = chart.find("-isa", "Stateflow.Data", "Scope", "Parameter");
+                testCase.verifyNumElements(data, 1);
+                testCase.verifyFalse(data.Tunable, block);
+            end
         end
 
         function rk4InBlockMatchesMatlab(testCase)
@@ -178,25 +197,35 @@ classdef modelBuildTest < matlab.unittest.TestCase
             [F, T] = modelBuildTest.inputs();
             model = modelBuildTest.buildModel(testCase.Folder, F, T);
             out = sim(model);
-            xBlock = squeeze(out.xlog);
-            if size(xBlock, 1) ~= 13, xBlock = xBlock'; end
             y = squeeze(out.ylog);
+            % Independent oracle: the plant trajectory from plant.rk4Step in MATLAB, not the logged states.
+            params = rigid_body_params().rigid_body_params;
+            x = modelBuildTest.initialState();
+            z = zeros(1, modelBuildTest.Steps + 1);
+            for k = 0:modelBuildTest.Steps
+                z(k + 1) = x(3);
+                x = plant.rk4Step(x, F, T, modelBuildTest.PlantDt, params);
+            end
             s = spikeCodegen.stepInit();
-            p = struct("gain", 2.0, "limit", 5.0);
-            expected = zeros(1, numel(y));
+            p = struct("gain", 2.0, "limit", modelBuildTest.Limit);
+            nSlow = floor(modelBuildTest.Steps / 8) + 1;
+            expected = zeros(1, nSlow);
             % Rate Transition fast to slow: the control block sees the plant sample taken at its own hit
             % (every 8th plant sample, no delay), as in the spec (section A rate groups).
-            for k = 1:numel(y)
-                held = xBlock(3, 8 * (k - 1) + 1);
-                [expected(k), s] = spikeCodegen.step(held, s, p, modelBuildTest.ControlDt);
+            for k = 1:nSlow
+                [expected(k), s] = spikeCodegen.step(z(8 * (k - 1) + 1), s, p, modelBuildTest.ControlDt);
             end
+            testCase.verifyLength(y, nSlow);
             testCase.verifyEqual(y(:)', expected, "AbsTol", 1e-12);
+            testCase.verifyEqual(y(1), modelBuildTest.ControlDt * 2.0 * (-10), "AbsTol", 1e-12, "first step closed form dt*gain*u0");
+            testCase.verifyEqual(y(end), -modelBuildTest.Limit, "AbsTol", 0, "the clamp is reached");
         end
 
         function uint64BusElementPassesThroughBlock(testCase)
             % ICD rev 2 Q5: a uint64 microsecond timestamp inside a bus must go through a MATLAB Function block
-            % and its seconds conversion must be exact on the 250 us grid. 2^53 us is exactly representable
-            % as double, so the conversion double(t) * 1e-6 is checked against t / 1e6 within one ulp.
+            % and its seconds conversion must be accurate on the 250 us grid. The value 5000000250 us is above
+            % intmax("uint32") (4294967295), so a 32-bit truncation would be caught; double(t) * 1e-6 is
+            % checked within 4 eps (relative) of 5000.00025 s (+ 0.5 s so the sum also uses the double field).
             elements = {"timestamp", "uint64"; "value", "double"};
             for k = 1:size(elements, 1)
                 e(k) = Simulink.BusElement; %#ok<AGROW>
@@ -205,12 +234,13 @@ classdef modelBuildTest < matlab.unittest.TestCase
             end
             bus = Simulink.Bus;
             bus.Elements = e;
-            assignin("base", "SpikeStamped", bus);
-            testCase.addTeardown(@() evalin("base", "clear SpikeStamped"));
+            dict = Simulink.data.dictionary.create(fullfile(testCase.Folder, "spike_u64.sldd"));
+            addEntry(getSection(dict, "Design Data"), "SpikeStamped", bus);
+            saveChanges(dict);
             name = "spike_uint64";
             new_system(name);
-            set_param(name, "Solver", "FixedStepDiscrete", "SolverType", "Fixed-step", "FixedStep", "0.00025", "StopTime", "0");
-            add_block("simulink/Sources/Constant", name + "/t", "Value", "uint64(123456750)", "OutDataTypeStr", "uint64");
+            set_param(name, "DataDictionary", "spike_u64.sldd", "Solver", "FixedStepDiscrete", "SolverType", "Fixed-step", "FixedStep", "0.00025", "StopTime", "0");
+            add_block("simulink/Sources/Constant", name + "/t", "Value", "uint64(5000000250)", "OutDataTypeStr", "uint64");
             add_block("simulink/Sources/Constant", name + "/v", "Value", "0.5");
             add_block("simulink/Signal Routing/Bus Creator", name + "/bc", "Inputs", "2", "OutDataTypeStr", "Bus: SpikeStamped");
             add_block("simulink/User-Defined Functions/MATLAB Function", name + "/seconds");
@@ -224,7 +254,7 @@ classdef modelBuildTest < matlab.unittest.TestCase
             add_line(name, "bc/1", "seconds/1");
             add_line(name, "seconds/1", "ylog/1");
             out = sim(name);
-            testCase.verifyEqual(out.ylog(1), 123.45675 + 0.5, "RelTol", 4 * eps);
+            testCase.verifyEqual(out.ylog(1), 5000.00025 + 0.5, "RelTol", 4 * eps);
         end
 
         function repoStyleErrorIdsSurviveTheBlock(testCase)
