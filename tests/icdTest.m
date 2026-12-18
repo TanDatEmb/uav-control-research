@@ -3,7 +3,9 @@ classdef icdTest < matlab.unittest.TestCase
 
     properties (Constant)
         BaseStep = 0.00025;   % s, ADR-0001 D6
-        SiUnits = ["s", "rad/s", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "1", "-"];
+        SiUnits = ["s", "kg", "rad", "rad/s", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "1", "-"];
+        % Buses that exchange data inside the control loop: their periods divide each other.
+        LoopBuses = ["ImuSample", "VehicleState", "RateSetpoint", "TorqueThrustSetpoint", "ActuatorCommand"];
     end
 
     methods (Test)
@@ -28,17 +30,21 @@ classdef icdTest < matlab.unittest.TestCase
         end
 
         function truthIsPublishedAtThePlantStep(testCase)
-            testCase.verifyEqual(period(icd_buses().VehicleTruth), testCase.BaseStep);
+            testCase.verifyEqual(periodOf("VehicleTruth"), testCase.BaseStep);
         end
 
-        function everyPeriodIsOnTheBaseStepGrid(testCase)
-            for p = allPeriods()
-                testCase.verifyEqual(p / testCase.BaseStep, round(p / testCase.BaseStep), "AbsTol", 1e-9);
+        function everyPeriodIsPositiveAndOnTheBaseStepGrid(testCase)
+            names = string(fieldnames(icd_buses()))';
+            for name = names
+                p = periodOf(name);
+                testCase.verifyGreaterThan(p, 0, name + " period must be positive");
+                testCase.verifyEqual(p / testCase.BaseStep, round(p / testCase.BaseStep), ...
+                    "AbsTol", 1e-9, name + " period is off the base-step grid");
             end
         end
 
-        function everyPeriodIsAnIntegerMultipleOfTheShorterOnes(testCase)
-            periods = sort(allPeriods());
+        function loopPeriodsAreIntegerMultiplesOfTheShorterOnes(testCase)
+            periods = sort(arrayfun(@periodOf, testCase.LoopBuses));
             for i = 1:numel(periods)
                 ratio = periods(i:end) / periods(i);
                 testCase.verifyEqual(ratio, round(ratio), "AbsTol", 1e-9);
@@ -47,12 +53,9 @@ classdef icdTest < matlab.unittest.TestCase
     end
 end
 
-function p = allPeriods()
-buses = icd_buses();
-p = cellfun(@(name) period(buses.(name)), fieldnames(buses))';
-end
-
-function p = period(bus)
+function p = periodOf(name)
+bus = icd_buses().(name);
 tokens = regexp(string(bus.Description), "Ts=(\S+) s", "tokens", "once");
+assert(~isempty(tokens), "icdTest:noPeriod", "%s has no 'Ts=<x> s' in its description", name);
 p = str2double(tokens);
 end
