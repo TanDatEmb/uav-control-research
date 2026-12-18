@@ -8,7 +8,9 @@ function result = run_experiment(config)
 %   It writes no file and uses no random number: the truth is the same for any seed.
 %   config has: seed (1 to 2^32-1, reserved for the sensors of a later milestone), duration_s,
 %   initial_state (13x1, unit quaternion), force_body_N (3x1), torque_body_Nm (3x1) and optionally
-%   step_s (default 0.25 ms). duration_s must be a multiple of the step.
+%   step_s (default 0.25 ms) and ground_contact (logical scalar, default false: add the spring-damper
+%   ground of config/vehicle/ground_contact_params.m, evaluated at every RK4 stage). duration_s must be
+%   a multiple of the step.
 %   Example, from the repo root:
 %       matlab -batch "r = run_experiment(scenario_default().scenario_default)"
 
@@ -33,12 +35,20 @@ function result = run_experiment(config)
     restorePath = onCleanup(@() path(originalPath));
     addpath(fullfile(root, "src"), fullfile(root, "config", "vehicle"));
     params = rigid_body_params().rigid_body_params;
+    useContact = isfield(config, "ground_contact") && config.ground_contact;
+    if useContact
+        contact = ground_contact_params().ground_contact_params;
+    end
 
     state = zeros(13, n + 1);
     state(:, 1) = config.initial_state;
     x = config.initial_state;
     for k = 1:n
-        x = plant.rk4Step(x, config.force_body_N, config.torque_body_Nm, dt, params);
+        if useContact
+            x = plant.rk4Step(x, config.force_body_N, config.torque_body_Nm, dt, params, contact);
+        else
+            x = plant.rk4Step(x, config.force_body_N, config.torque_body_Nm, dt, params);
+        end
         state(:, k + 1) = x;
     end
     result = struct("time_s", (0:n) * dt, "state", state, "config", config);
@@ -49,7 +59,7 @@ function validate(config)
         error("run_experiment:config", "config must be a scalar struct.");
     end
     required = ["duration_s", "initial_state", "force_body_N", "torque_body_Nm"];
-    unknown = setdiff(string(fieldnames(config)), ["seed", "step_s", required]);
+    unknown = setdiff(string(fieldnames(config)), ["seed", "step_s", "ground_contact", required]);
     if ~isempty(unknown)   % a misspelled override must not run silently
         error("run_experiment:config", "Unknown config field '%s'.", unknown(1));
     end
@@ -67,6 +77,9 @@ function validate(config)
         if ~isfield(config, name) || ~isFiniteDouble(config.(name), sizes.(name))
             error("run_experiment:config", "config.%s must be a finite real double %dx1.", name, sizes.(name));
         end
+    end
+    if isfield(config, "ground_contact") && ~(islogical(config.ground_contact) && isscalar(config.ground_contact))
+        error("run_experiment:config", "config.ground_contact must be a logical scalar.");
     end
     if config.duration_s <= 0
         error("run_experiment:config", "config.duration_s must be positive.");
