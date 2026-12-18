@@ -7,8 +7,8 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
     %     Fn_i = 0                                     if d_i <= 0
     %     Fn_i = max(0, k*d_i + c*s(d_i/d0)*v_i)       if d_i > 0,   s(x) = 3x^2 - 2x^3 (x clamped to [0, 1])
     % pointing up (NED -z). The ramp s keeps the force continuous at touch-down; max(0, .) means the
-    % ground never pulls. Friction is not modelled (frictionless ground): sliding is out of scope.
-    % Friction (optional, friction_coefficient mu > 0 and friction_regularization_speed_m_s vs): per foot in
+    % ground never pulls.
+    % Friction (optional, friction_coefficient mu >= 0 and friction_regularization_speed_m_s vs): per foot in
     % contact, a horizontal force -mu Fn s, s = vt / sqrt(|vt|^2 + vs^2) (vt = horizontal foot velocity in the
     % world). Smooth regularised Coulomb: no stiction, so a push F below mu W makes the vehicle creep at
     % vs F / sqrt((mu W)^2 - F^2) instead of holding still (tested below, stated in the PR). The smooth form
@@ -90,6 +90,26 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
             rho2 = sum(c.contact_pos_frd_m(1:2, :).^2, "all") / size(c.contact_pos_frd_m, 2);
             testCase.verifyLessThanOrEqual(cf / p.mass_kg * testCase.Dt, 0.5);
             testCase.verifyLessThanOrEqual(cf * rho2 / p.inertia_kg_m2(3, 3) * testCase.Dt, 0.5);
+        end
+
+        function allRestEigenvaluesStayWithinTheStepLimit(testCase)
+            % Roll/pitch couple with translation through the friction at the feet (0.10 m below the centre), so
+            % the uncoupled bounds above are not enough. Central-difference Jacobian of the full 13-state
+            % dynamics at the rest state; every eigenvalue times h must stay <= 0.5. Measured 0.473 (0.514
+            % with vs = 7 mm/s, which is why vs is 8 mm/s).
+            [c, p] = plantGroundContactTest.vehicle();
+            x0 = plant.groundRestState(p, c);
+            J = zeros(13);
+            d = 1e-7;
+            for j = 1:13
+                e = zeros(13, 1);
+                e(j) = d;
+                [Fp, Tp] = plant.contactWrench(x0 + e, c);
+                [Fm, Tm] = plant.contactWrench(x0 - e, c);
+                J(:, j) = (plant.rigidBodyDerivative(x0 + e, Fp, Tp, p) - plant.rigidBodyDerivative(x0 - e, Fm, Tm, p)) / (2 * d);
+            end
+
+            testCase.verifyLessThanOrEqual(max(abs(eig(J))) * testCase.Dt, 0.5);
         end
 
         function dampingRatioIsAtLeastOneInHeaveRollAndPitch(testCase)
@@ -346,6 +366,20 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
             testCase.verifyEqual(T, [0; 0; 0.06], "AbsTol", 8 * testCase.Tight);
         end
 
+        function frictionAcrossTheRollAxisIsRotatedIntoTheBodyFrame(testCase)
+            % Same roll +90 deg, but the world velocity is east [0; 0.0075; 0], across the roll axis: s = 0.6,
+            % F_world = [0; -0.3; -1]; body = R' F = [1 0 0; 0 0 1; 0 -1 0] F = [0; -1; 0.3].
+            % T = r x F = [0; 0.2; 0] x [0; -1; 0.3] = [0.06; 0; 0]. Friction left in the world frame would give
+            % [0; -0.3; -1] + ... and fail.
+            c = plantGroundContactTest.withFriction(testCase.One);
+            c.contact_pos_frd_m = [0; 0.2; 0];
+            x = [0; 0; 1e-3 - 0.2; 0; 0.0075; 0; cos(pi/4); sin(pi/4); 0; 0; 0; 0; 0];
+            [F, T] = plant.contactWrench(x, c);
+
+            testCase.verifyEqual(F, [0; -1; 0.3], "AbsTol", 8 * testCase.Tight);
+            testCase.verifyEqual(T, [0.06; 0; 0], "AbsTol", 8 * testCase.Tight);
+        end
+
         function noFrictionWithoutNormalForce(testCase)
             c = plantGroundContactTest.withFriction(testCase.One);
             above = plantGroundContactTest.stateAtDepth(-1e-3);
@@ -514,10 +548,10 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
         end
 
         function slidingVehicleStopsWithinTheCoulombDistance(testCase)
-            % Level on the ground, 1 m/s sideways. Deceleration mu g v / sqrt(v^2 + vs^2): integrating
+            % Level on the ground, 1 m/s forward (north). Deceleration mu g v / sqrt(v^2 + vs^2): integrating
             % dx = v dv / a gives x = (v0 sqrt(v0^2 + vs^2) + vs^2 asinh(v0/vs)) / (2 mu g) (0.1019 m for plain
             % Coulomb). Pitching under the friction torque moves the load between feet (the net normal force
-            % stays W within the vertical rocking): tolerance 1e-4 m, measured value in the comment below.
+            % stays W within the vertical rocking): tolerance 1e-4 m, measured difference 4e-5 m.
             [c, p] = plantGroundContactTest.vehicle();
             x0 = plant.groundRestState(p, c);
             x0(4) = 1;
@@ -551,8 +585,9 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
         end
 
         function pushAboveTheFrictionLimitAccelerates(testCase)
-            % F = 2 mu W (body x, at the centre of mass): a = (F - mu W) / m = mu g, v(0.1 s) = 0.1 mu g,
-            % smaller by the regularised friction deficit mu W (1 - v/sqrt(v^2 + vs^2)) < 1e-3 mu W: tolerance vs.
+            % F = 2 mu W (body x, at the centre of mass): a = (F - mu W) / m = mu g, v(0.1 s) = 0.1 mu g.
+            % The regularised friction is below mu W by mu W (1 - v/sqrt(v^2 + vs^2)), so the speed is larger by
+            % less than vs over the start-up (friction is half of mu W at v = vs/sqrt(3)): tolerance vs.
             [c, p] = plantGroundContactTest.vehicle();
             W = p.mass_kg * p.gravity_m_s2;
             mu = c.friction_coefficient;
@@ -565,17 +600,49 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
             testCase.verifyEqual(x(4), 0.1 * mu * p.gravity_m_s2, "AbsTol", c.friction_regularization_speed_m_s);
         end
 
-        function spinningOnTheGroundStopsAndHoldsHeading(testCase)
-            % Yaw rate 2 rad/s on the ground: friction at the feet brakes the spin to rest.
+        function spinningOnTheGroundStopsAtTheClosedFormHeading(testCase)
+            % Yaw rate r0 = 2 rad/s on the ground. By the symmetry of the four feet (radius rho, normal W/4
+            % each) the net horizontal force is zero and the friction torque is mu W rho u/sqrt(u^2 + vs^2)
+            % with u = rho r, i.e. r' = -a r / sqrt(r^2 + rs^2), a = mu W rho / Izz, rs = vs / rho. Integrating
+            % dpsi = r dr / (-r') gives psi = (r0 sqrt(r0^2 + rs^2) + rs^2 asinh(r0/rs)) / (2 a) = 0.03209 rad.
+            % Measured difference 1.9e-9 rad; tolerance 1e-7 rad. The heading must also hold afterwards.
             [c, p] = plantGroundContactTest.vehicle();
             x0 = plant.groundRestState(p, c);
             x0(13) = 2;
+            X = plantGroundContactTest.simulate(x0, 0.3, testCase.Dt, p, c);
+            rho = norm(c.contact_pos_frd_m(1:2, 1));
+            rs = c.friction_regularization_speed_m_s / rho;
+            a = c.friction_coefficient * p.mass_kg * p.gravity_m_s2 * rho / p.inertia_kg_m2(3, 3);
+            psi = (2 * sqrt(4 + rs^2) + rs^2 * asinh(2 / rs)) / (2 * a);
+            yaw = @(k) 2 * atan2(X(10, k), X(7, k));
 
-            X = plantGroundContactTest.simulate(x0, 1, testCase.Dt, p, c);
-
+            testCase.verifyEqual(yaw(size(X, 2)), psi, "AbsTol", 1e-7);
+            testCase.verifyEqual(yaw(size(X, 2)), yaw(round(0.2 / testCase.Dt)), "AbsTol", 1e-9, "heading holds");
             testCase.verifyLessThan(vecnorm(X(11:13, end)), 1e-6);
-            testCase.verifyLessThan(vecnorm(X(4:6, end)), 1e-6);
             testCase.verifyLessThan(vecnorm(X(1:3, end) - X(1:3, 1)), 1e-6, "no drift of the centre");
+        end
+
+        function dropWithDriftAndSpinSettlesWithoutSpuriousKicks(testCase)
+            % 0.5 m drop with 0.1 m/s drift and 0.05 rad/s yaw: at touch-down Fn is about 100 W, so the friction
+            % damper is far beyond the explicit-step limit (the reason for the bounds below). Friction can only
+            % slow the drift (the maximum stays the initial 0.1 m/s), the vehicle must settle, and the final
+            % position must agree with the h/2 run: measured final x for h = 0.25, 0.125, 0.0625, 0.031 ms:
+            % 32.016, 31.816, 31.805, 31.793 mm (error against the finest 2.2e-4, 2.3e-5, 1.2e-5 m): a touch-down
+            % event error, listed in #34. Bounds 3e-4 m (measured 2.0e-4) and 5e-6 m sideways (measured 2.8e-6 at
+            % h, converged value -4e-7: the yaw spin moves the vehicle sideways by that much).
+            [c, p] = plantGroundContactTest.vehicle();
+            x0 = plant.groundRestState(p, c);
+            x0(3) = x0(3) - 0.5;
+            x0(4) = 0.1;
+            x0(13) = 0.05;
+            X = plantGroundContactTest.simulate(x0, 0.6, testCase.Dt, p, c);
+            Xh = plantGroundContactTest.simulate(x0, 0.6, testCase.Dt / 2, p, c);
+
+            testCase.verifyLessThanOrEqual(max(vecnorm(X(4:5, :))), 0.1 + 1e-9, "friction does not speed the drift up");
+            testCase.verifyLessThan(vecnorm(X(4:6, end)), 1e-6, "settled");
+            testCase.verifyLessThan(abs(X(13, end)), 1e-6, "spin gone");
+            testCase.verifyLessThan(abs(X(1, end) - Xh(1, end)), 3e-4);
+            testCase.verifyLessThan(abs(X(2, end)), 5e-6, "almost no sideways drift for a north drift");
         end
 
         function dropTestTouchesDownAndSettlesWithinTheEnergyBound(testCase)
@@ -618,9 +685,10 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
             E = plantGroundContactTest.energy(X, p, c);
 
             % The model only dissipates, so a gain is integration error at the touch-down kink (the friction
-            % damper is stiff, rate*h up to 0.47). Measured single-step gains: 1.03e-8 J at h = 0.25 ms,
-            % 1.82e-9 J at h/2, 3.6e-15 J at h/4 (without friction 1.8e-15 J); E(1) = 8.8 J. Bound 2e-8 J
-            % (Advisor agreed, rule 15), and it must shrink with the step (checked at h/2 below).
+            % damper is stiff, rate*h up to 0.47). Measured single-step gains: 1.59e-8 J at h = 0.25 ms,
+            % 2.32e-9 J at h/2, 3.6e-15 J at h/4 (without friction 1.8e-15 J); E(1) = 8.8 J. Bound 2e-8 J
+            % (Advisor agreed on 1.03e-8 / 1.82e-9 measured with vs = 7 mm/s, rule 15; vs = 8 mm/s measures
+            % higher but inside the same bounds), and it must shrink with the step (checked at h/2 below).
             testCase.verifyLessThanOrEqual(max(diff(E)), 2e-8, "no step gains more than integration error");
             testCase.verifyLessThan(E(end), E(1));
             Xh = plantGroundContactTest.simulate(x0, 2, testCase.Dt / 2, p, c);
