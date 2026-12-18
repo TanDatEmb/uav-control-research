@@ -32,7 +32,15 @@ A quad flies under a PX4-style cascade early; realism arrives later as drop-in r
 - Cascaded controllers as in PX4 (ADR-0002 D19): rate loop 500 Hz, attitude loop 250 Hz, then velocity and position loops; geometry-based Quad X allocator (`TorqueThrustSetpoint` -> `ActuatorCommand`, motor order D18).
 - One runnable top-level `.slx` wiring plant, static propulsion, ideal sensors, stand-in estimator, controllers and allocator. It needs an owner row in `docs/MODULES.md` (AGENTS rule 6) and a `decision` issue; the same issue covers the wider `ctrl` scope (velocity and position loops, sample times as integer multiples of 0.25 ms per D6) and any new setpoint bus in `icd/`.
 - Stand-ins keep the ICD bus interfaces, so M2 (propulsion), M3 (real sensors) and M4 (estimator) replace them without controller edits.
-Accept (initial targets, calibrate in the first issue of the milestone, then freeze; the numbers are a proposal for the Owner to confirm): with sensor-bus data only, hover holds position within 0.05 m and attitude within 1 deg over 30 s; an attitude step of 10 deg has rise time below 0.2 s and overshoot below 20 %.
+Accept (initial targets; calibrate in the first issue of the milestone from measurements and vehicle parameters, then freeze; once frozen, never loosen to pass; approved by the Owner 2026-12-18 after a critique round). Sensor-bus data only, ode4 at 0.25 ms. Rise time is 10-90 %, settling uses a 2 % band. With ideal sensors a hover from trim starts at zero error and can pass even with broken or poorly tuned feedback loops, so the hover scenarios below also include disturbances.
+- Trim hover, 30 s: position within 1e-3 m, attitude within 0.05 deg (catches trim, thrust and gravity sign, frame and integration-drift bugs, not feedback stability or tuning).
+- Hover with +10 % mass, 15 s: back within 0.01 m by 5 s and stays within it, no sustained ringing (definition fixed in the calibration issue).
+- Short force and torque impulse in hover, 10 s: back within 0.01 m by 5 s after the impulse and stays within it (impulse size and duration fixed in the calibration issue).
+- Roll and pitch step of 10 deg, each axis: rise <= 0.12 s, settling <= 0.4 s, overshoot <= 10 %, steady-state error <= 0.1 deg, cross-axis peak <= 0.5 deg.
+- Yaw step of 10 deg: overshoot <= 10 %, steady-state error <= 0.2 deg, roll and pitch coupling <= 0.5 deg; rise and settling are derived from `yaw_torque_per_thrust_m`, Izz and the maximum thrust, then frozen.
+- Position step of 1 m (XY) and 0.5 m (Z): settling <= 4 s (XY) and <= 2.5 s (Z), overshoot <= 15 %.
+- Attitude steps run with altitude hold active (XY loops open); the altitude change is reported, not gated.
+- All runs: no motor saturation in steady state, fewer than 5 % saturated samples during step and disturbance transients (run durations fixed in the calibration issue; needs a maximum thrust per motor in `config/vehicle/`, added with the static propulsion stand-in).
 
 ## M2 Propulsion and power
 - Motor dynamics (asymmetric up/down time constants), ESC limits, battery equivalent circuit, voltage sag.
