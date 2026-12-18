@@ -1,90 +1,160 @@
 classdef runExperimentTest < matlab.unittest.TestCase
-    % run_experiment: the stub plant dx/dt = -x/tau, its seeded noise and its inputs.
+    % run_experiment: the rigid-body plant stepped at 0.25 ms, its inputs, and step convergence (ADR-0001 D6).
+    %
+    % Quaternion normalisation (issue #16): plant.rk4Step normalises q once after each full RK4 step, never
+    % per stage and never in the derivative. run_experiment adds none of its own. Quaternions of two runs
+    % are compared after sign alignment (frames.quatAlignSign), because q and -q are the same attitude.
+    %
+    % Step-convergence tolerances (frozen, equal to the ROADMAP initial targets): position 1e-6 m,
+    % quaternion 1e-7, body rate 1e-7 rad/s, over 60 s, h = 0.25 ms against h/2 = 0.125 ms.
+    %   Truncation: RK4 local error is about (w*h)^5/120 per unit state; with |w| <= 2.1 rad/s and h = 0.25 ms
+    %   that is 3.3e-19 per step and 8e-14 over the 240000 steps of the coarse run (the fine run has 1/32 of the
+    %   local error per step and twice the steps, 1/16 globally): negligible, also after the growth of a phase error into the
+    %   position (order |a| T^2, about 1e-11 m). The measured difference is rounding.
+    %   Rounding: about eps(|x|) per step and per component. With |pos| up to 4e3 m (4.5e-13 per step) the
+    %   position difference over the 720000 steps of both runs is 4e-10 m for random signs and 3e-7 m if
+    %   every error had the same sign; both are below the target. In q and w, rounding also turns into a
+    %   slow phase drift, which is why the measured 5e-10 is above the plain sum of eps over 720000 steps (1.6e-10).
+    %   Measured (scenario "tumbling" below, 2026-12-18): position 1.1e-8 m, quaternion 5e-10, body rate
+    %   5e-10 rad/s, i.e. the targets leave a factor 88, 190 and 200. Calibration kept the targets: a
+    %   tighter number would sit within a small factor of the rounding level and could flake on another CPU.
+    %   Detection (10 s, same loop): Euler misses every target by a factor 1e3 to 7e3; a second-order
+    %   midpoint integrator misses the position target by 1.2 (and more as time grows); RK4 uses 1e-5 of them.
+    %   Never loosen these numbers to pass; ask the Advisor first.
 
     properties (Constant)
-        Config = struct("seed", 1, "duration_s", 1, "time_constant_s", 0.5, ...
-            "initial_state", 1, "noise_std", 0.01);
-        % RK4 at dt/tau <= 0.002 has a global error below 1e-13; a wrong h^4 term gives 6e-11.
-        Tolerance = 1e-12;
+        % Hover at 10 m up, level, at rest: force = m*g with the placeholder mass 1.5 kg.
+        Hover = struct("seed", 1, "duration_s", 1, ...
+            "initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], ...
+            "force_body_N", [0; 0; -14.709975], "torque_body_Nm", [0; 0; 0]);
+        G = 9.80665;
+        Dt = 0.25e-3;
+        Tight = 8 * eps;
+        PositionTol = 1e-6;
+        QuaternionTol = 1e-7;
+        RateTol = 1e-7;
     end
 
     properties (TestParameter)
-        Plant = struct("decay", [1, 0.5, 1], "slowNegative", [-3, 2, 4]);  % x0, tau_s, duration_s
         BadSeed = struct("negative", -1, "fraction", 1.5, "text", "1", "vector", [1 2], ...
             "missingValue", NaN, "logical", true, "tooLarge", 2^32, "zero", 0);
         BadField = struct( ...
             "textDuration", {{"duration_s", "1"}}, ...
             "zeroDuration", {{"duration_s", 0}}, ...
-            "partialStep", {{"duration_s", 0.0105}}, ...
-            "negativeTimeConstant", {{"time_constant_s", -1}}, ...
-            "timeConstantBelowStep", {{"time_constant_s", 1e-4}}, ...
-            "integerTimeConstant", {{"time_constant_s", int32(1)}}, ...
-            "infiniteState", {{"initial_state", Inf}}, ...
-            "negativeNoise", {{"noise_std", -0.1}}, ...
+            "partialStep", {{"duration_s", 0.000125}}, ...
+            "belowOneStep", {{"duration_s", 1e-19}}, ...
+            "tooManySteps", {{"duration_s", 2501}}, ...
+            "overflowingStepCount", {{"duration_s", 1e300}}, ...
             "negativeDuration", {{"duration_s", -1}}, ...
             "slightlyOffGrid", {{"duration_s", 1 + 5e-10}}, ...
-            "complexState", {{"initial_state", 1 + 1i}}, ...
-            "sparseState", {{"initial_state", sparse(1)}}, ...
-            "unknownField", {{"time_constant", 2}});
-        NoiseStd = {0.01, 2};
-        Valid = struct("shortestTimeConstant", {{"time_constant_s", 0.001}}, ...
-            "smallestSeed", {{"seed", 1}}, "largestSeed", {{"seed", 2^32 - 1}}, ...
-            "oddDuration", {{"duration_s", 1.001}});
-        Field = {"duration_s", "time_constant_s", "initial_state", "noise_std"};
+            "shortState", {{"initial_state", zeros(12, 1)}}, ...
+            "rowState", {{"initial_state", [0 0 -10 0 0 0 1 0 0 0 0 0 0]}}, ...
+            "nanState", {{"initial_state", [0; 0; NaN; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0]}}, ...
+            "complexState", {{"initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 1i]}}, ...
+            "sparseState", {{"initial_state", sparse([0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0])}}, ...
+            "shortForce", {{"force_body_N", [0; 0]}}, ...
+            "infiniteForce", {{"force_body_N", [0; 0; -Inf]}}, ...
+            "textForce", {{"force_body_N", "abc"}}, ...
+            "shortTorque", {{"torque_body_Nm", [0; 0]}}, ...
+            "nanTorque", {{"torque_body_Nm", [0; NaN; 0]}}, ...
+            "integerTorque", {{"torque_body_Nm", int32([0; 0; 0])}}, ...
+            "zeroStep", {{"step_s", 0}}, ...
+            "negativeStep", {{"step_s", -0.25e-3}}, ...
+            "textStep", {{"step_s", "0.00025"}}, ...
+            "stepNotDividingDuration", {{"step_s", 0.3e-3}}, ...
+            "tinyStepOverflow", {{"step_s", 1e-320}}, ...
+            "nonUnitQuaternion", {{"initial_state", [0; 0; -10; 0; 0; 0; 2; 0; 0; 0; 0; 0; 0]}}, ...
+            "zeroQuaternion", {{"initial_state", zeros(13, 1)}}, ...
+            "unknownField", {{"time_constant", 2}}, ...
+            "oldStubField", {{"noise_std", 0.01}});
+        Valid = struct("smallestSeed", {{"seed", 1}}, "largestSeed", {{"seed", 2^32 - 1}}, ...
+            "oddDuration", {{"duration_s", 1.00025}}, "halfStep", {{"step_s", 0.125e-3}}, ...
+            "coarseStep", {{"step_s", 1e-3}});
+        Field = {"seed", "duration_s", "initial_state", "force_body_N", "torque_body_Nm"};
+    end
+
+    methods (TestClassSetup)
+        function addProjectFolders(testCase)
+            root = fileparts(fileparts(mfilename("fullpath")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "src")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "config", "vehicle")));
+        end
     end
 
     methods (Test)
         function returnsTimeStateAndConfig(testCase)
-            result = run_experiment(testCase.Config);
+            result = run_experiment(testCase.Hover);
 
             testCase.verifyEqual(sort(string(fieldnames(result))), ["config"; "state"; "time_s"]);
-            testCase.verifyEqual(result.config, testCase.Config);
-            testCase.verifyEqual(result.time_s, (0:1000)' * 0.001);
-            testCase.verifySize(result.state, [1001, 1]);
+            testCase.verifyEqual(size(result.state), [13, 4001]);
+            testCase.verifyEqual(size(result.time_s), [1, 4001]);
+            testCase.verifyEqual(result.config, testCase.Hover);
+            testCase.verifyEqual(result.state(:, 1), testCase.Hover.initial_state);
         end
 
-        function stateMatchesTheAnalyticSolution(testCase, Plant)
-            config = testCase.Config;
-            config.initial_state = Plant(1);
-            config.time_constant_s = Plant(2);
-            config.duration_s = Plant(3);
-            config.noise_std = 0;
+        function defaultStepIsAQuarterMillisecond(testCase)
+            result = run_experiment(testCase.Hover);
+
+            testCase.verifyEqual(result.time_s(end), 1, "AbsTol", testCase.Tight);
+            testCase.verifyEqual(diff(result.time_s), 0.25e-3 * ones(1, 4000), "AbsTol", 1e-15);
+        end
+
+        function stepCanBeSetInTheConfig(testCase)
+            config = testCase.Hover;
+            config.step_s = 0.125e-3;
 
             result = run_experiment(config);
 
-            time = (0:round(Plant(3) / 0.001))' * 0.001;   % independent of the result
-            expected = Plant(1) * exp(-time / Plant(2));
-            testCase.assertEqual(result.time_s, time, "AbsTol", testCase.Tolerance);
-            testCase.verifyEqual(result.state, expected, "AbsTol", testCase.Tolerance);
+            testCase.verifyEqual(size(result.state, 2), 8001);
+            testCase.verifyEqual(result.time_s(2), 0.125e-3, "AbsTol", 1e-15);
         end
 
-        function sameSeedGivesIdenticalResults(testCase)
-            first = run_experiment(testCase.Config);
-            second = run_experiment(testCase.Config);
+        function defaultScenarioHoversAtRest(testCase)
+            config = scenario_default().scenario_default;
 
-            testCase.verifyTrue(isequal(first, second));
+            result = run_experiment(config);
+
+            testCase.verifyEqual(result.state(1:6, end), config.initial_state(1:6), "AbsTol", 1e-9);
+            testCase.verifyEqual(result.state(11:13, end), zeros(3, 1), "AbsTol", 1e-12);
+            testCase.verifyEqual(result.state(7:10, end), [1; 0; 0; 0], "AbsTol", 1e-12);
         end
 
-        function differentSeedGivesDifferentStates(testCase)
-            other = testCase.Config;
+        function freeFallFollowsTheAnalyticLaw(testCase)
+            config = testCase.Hover;
+            config.force_body_N = zeros(3, 1);
+            config.initial_state(3) = 0;
+
+            result = run_experiment(config);
+
+            testCase.verifyEqual(result.state(3, end), 0.5 * testCase.G * 1^2, "RelTol", 1e-9);
+            testCase.verifyEqual(result.state(6, end), testCase.G * 1, "RelTol", 1e-9);
+        end
+
+        function massComesFromTheVehicleConfig(testCase)
+            % Acceleration under a body force is F/m: the mass in config/vehicle sets the response.
+            config = testCase.Hover;
+            config.force_body_N = [3; 0; 0];   % level attitude: body x = world north; no gravity share on x
+            config.initial_state(3) = 0;
+            mass = rigid_body_params().rigid_body_params.mass_kg;
+
+            result = run_experiment(config);
+
+            testCase.verifyEqual(result.state(4, end), 3 / mass * 1, "RelTol", 1e-9);
+        end
+
+        function resultIsIdenticalForTheSameConfig(testCase)
+            testCase.verifyTrue(isequal(run_experiment(testCase.Hover), run_experiment(testCase.Hover)));
+        end
+
+        function truthDoesNotDependOnTheSeed(testCase)
+            % The plant has no random source; the seed is reserved for the sensors of a later milestone.
+            other = testCase.Hover;
             other.seed = 2;
 
-            first = run_experiment(testCase.Config);
+            first = run_experiment(testCase.Hover);
             second = run_experiment(other);
 
-            testCase.verifyNotEqual(first.state, second.state);
-        end
-
-        function noiseHasTheConfiguredSizeAndNoBias(testCase, NoiseStd)
-            noisy = testCase.Config;
-            noisy.noise_std = NoiseStd;
-            clean = testCase.Config;
-            clean.noise_std = 0;
-
-            noise = run_experiment(noisy).state - run_experiment(clean).state;
-
-            testCase.verifyEqual(std(noise), NoiseStd, "RelTol", 0.1);
-            testCase.verifyEqual(mean(noise), 0, "AbsTol", 4 * NoiseStd / sqrt(numel(noise)));
+            testCase.verifyEqual(first.state, second.state);
         end
 
         function globalRandomStreamIsUntouched(testCase)
@@ -93,50 +163,84 @@ classdef runExperimentTest < matlab.unittest.TestCase
             rng(12345);   % a state no run of the plant leaves behind
             before = rng;
 
-            run_experiment(testCase.Config);
+            run_experiment(testCase.Hover);
 
             testCase.verifyEqual(rng, before);
         end
 
+        function pathIsRestoredAfterTheRun(testCase)
+            before = path;
+
+            run_experiment(testCase.Hover);
+
+            testCase.verifyEqual(path, before);
+        end
+
+        function runsWithoutSrcAndVehicleFoldersOnThePath(testCase)
+            % The MATLAB Project path holds config, icd and tools only: run_experiment adds what it needs.
+            root = repoRoot();
+            folders = [fullfile(root, "src"), fullfile(root, "config", "vehicle")];
+            rmpath(folders{:});
+            testCase.addTeardown(@() addpath(folders{:}));
+            testCase.assertEmpty(which("rigid_body_params"));
+
+            result = run_experiment(testCase.Hover);
+
+            testCase.verifyEqual(size(result.state), [13, 4001]);
+            testCase.verifyEmpty(which("rigid_body_params"));
+        end
+
         function invalidSeedErrors(testCase, BadSeed)
-            config = testCase.Config;
+            config = testCase.Hover;
             config.seed = BadSeed;
 
             testCase.verifyError(@() run_experiment(config), "run_experiment:seed");
         end
 
-        function missingSeedErrors(testCase)
-            config = rmfield(testCase.Config, "seed");
-
-            testCase.verifyError(@() run_experiment(config), "run_experiment:seed");
-        end
-
         function invalidFieldErrors(testCase, BadField)
-            config = testCase.Config;
+            config = testCase.Hover;
             config.(BadField{1}) = BadField{2};
 
             testCase.verifyError(@() run_experiment(config), "run_experiment:config");
         end
 
-        function missingFieldErrors(testCase, Field)
-            config = rmfield(testCase.Config, Field);
+        function durationBelowOneStepErrors(testCase)
+            % duration / step underflows to 0: zero steps must not run silently.
+            config = testCase.Hover;
+            config.duration_s = 1e-200;
+            config.step_s = 1e200;
 
             testCase.verifyError(@() run_experiment(config), "run_experiment:config");
         end
 
+        function missingFieldErrors(testCase, Field)
+            if Field == "seed"
+                expected = "run_experiment:seed";
+            else
+                expected = "run_experiment:config";
+            end
+            config = rmfield(testCase.Hover, Field);
+
+            testCase.verifyError(@() run_experiment(config), expected);
+        end
+
         function nonStructConfigErrors(testCase)
-            for bad = {1, struct([]), [testCase.Config, testCase.Config]}
+            for bad = {1, struct([]), [testCase.Hover, testCase.Hover]}
                 testCase.verifyError(@() run_experiment(bad{1}), "run_experiment:config");
             end
         end
 
         function boundaryValuesAreAccepted(testCase, Valid)
-            config = testCase.Config;
+            config = testCase.Hover;
             config.(Valid{1}) = Valid{2};
 
             result = run_experiment(config);
 
-            testCase.verifyNumElements(result.state, round(config.duration_s / 0.001) + 1);
+            step = 0.25e-3;
+            if isfield(config, "step_s")
+                step = config.step_s;
+            end
+            testCase.verifyNumElements(result.time_s, round(config.duration_s / step) + 1);
         end
 
         function runningWritesNoFile(testCase)
@@ -146,7 +250,7 @@ classdef runExperimentTest < matlab.unittest.TestCase
             cd(repo);
             before = fileListing(repo);
 
-            run_experiment(testCase.Config);
+            run_experiment(testCase.Hover);
 
             testCase.verifyEqual(fileListing(repo), before);
         end
@@ -166,8 +270,99 @@ classdef runExperimentTest < matlab.unittest.TestCase
             testCase.assertTrue(isstruct(entries) && isscalar(entries));
             testCase.assertEqual(string(fieldnames(entries)), "scenario_default");
             result = run_experiment(entries.scenario_default);
-            testCase.verifyNumElements(result.state, ...
-                round(entries.scenario_default.duration_s / 0.001) + 1);
+            testCase.verifyNumElements(result.time_s, ...
+                round(entries.scenario_default.duration_s / 0.25e-3) + 1);
+        end
+
+        function stepConvergenceHoldsOver60Seconds(testCase)
+            config = runExperimentTest.tumbling(60);
+            coarse = run_experiment(config);
+            config.step_s = 0.125e-3;
+            fine = run_experiment(config);
+
+            [dPos, dQuat, dRate] = runExperimentTest.differences(coarse.state, fine.state(:, 1:2:end));
+
+            testCase.verifyEqual(coarse.time_s, fine.time_s(1:2:end), "AbsTol", 1e-9);
+            testCase.verifyLessThan(dPos, testCase.PositionTol);
+            testCase.verifyLessThan(dQuat, testCase.QuaternionTol);
+            testCase.verifyLessThan(dRate, testCase.RateTol);
+            % The scenario really moves, so the comparison is not trivial.
+            testCase.verifyGreaterThan(max(vecnorm(fine.state(1:3, :))), 1e3);
+            testCase.verifyGreaterThan(max(vecnorm(fine.state(11:13, :))), 1);
+            % Normalisation: once per step, so |q| = 1 at every sample.
+            testCase.verifyEqual(vecnorm(fine.state(7:10, :)), ones(1, size(fine.state, 2)), ...
+                "AbsTol", testCase.Tight);
+        end
+
+        function convergenceCheckAcceptsRk4AndRejectsLowerOrderIntegrators(testCase)
+            % The same comparison over 10 s on a local loop. RK4 passes; Euler (first order) must fail the
+            % frozen tolerances by two orders and midpoint (second order) must fail them too.
+            config = runExperimentTest.tumbling(10);
+            params = rigid_body_params().rigid_body_params;
+            F = config.force_body_N;
+            T = config.torque_body_Nm;
+            for integrator = ["rk4", "euler", "midpoint"]
+                coarse = runExperimentTest.integrate(integrator, config.initial_state, F, T, testCase.Dt, 10, params);
+                fine = runExperimentTest.integrate(integrator, config.initial_state, F, T, testCase.Dt / 2, 10, params);
+                [dPos, dQuat, dRate] = runExperimentTest.differences(coarse, fine(:, 1:2:end));
+                ratios = [dPos / testCase.PositionTol, dQuat / testCase.QuaternionTol, dRate / testCase.RateTol];
+                if integrator == "rk4"
+                    testCase.verifyLessThan(max(ratios), 1e-3, "rk4 must pass");   % measured 1e-5
+                elseif integrator == "euler"
+                    testCase.verifyGreaterThan(min(ratios), 100, "euler must fail every channel by two orders");   % measured 1e3 to 7e3
+                else
+                    testCase.verifyGreaterThan(max(ratios), 1, "midpoint must fail");   % position 1.2 at 10 s, grows with time
+                end
+            end
+        end
+
+        function signAlignmentIsNeededForTheComparison(testCase)
+            % q and -q are one attitude: without alignment the difference is 2, with it 0.
+            q = [0.5; 0.5; 0.5; 0.5];
+            x = [zeros(6, 1); q; zeros(3, 1)];
+            y = [zeros(6, 1); -q; zeros(3, 1)];
+
+            [~, dQuat] = runExperimentTest.differences(x, y);
+
+            testCase.verifyEqual(dQuat, 0, "AbsTol", testCase.Tight);
+            testCase.verifyEqual(max(vecnorm(x(7:10, :) - y(7:10, :))), 2, "AbsTol", testCase.Tight);
+        end
+    end
+
+    methods (Static)
+        function config = tumbling(duration)
+            q0 = frames.quatNormalize([0.9; 0.1; -0.2; 0.3]);
+            config = struct("seed", 1, "duration_s", duration, ...
+                "initial_state", [0; 0; -10; 1; 0; 0; q0; 0.5; -0.3; 0.8], ...
+                "force_body_N", [0.5; -0.3; -14.7], "torque_body_Nm", [0.002; -0.001; 0.0005]);
+        end
+
+        function [dPos, dQuat, dRate] = differences(a, b)
+            qa = frames.quatAlignSign(a(7:10, :), b(7:10, :));
+            dPos = max(vecnorm(a(1:3, :) - b(1:3, :)));
+            dQuat = max(vecnorm(qa - b(7:10, :)));
+            dRate = max(vecnorm(a(11:13, :) - b(11:13, :)));
+        end
+
+        function X = integrate(integrator, x, F, T, h, duration, params)
+            n = round(duration / h);
+            X = zeros(13, n + 1);
+            X(:, 1) = x;
+            for k = 1:n
+                switch integrator
+                    case "rk4"
+                        x = plant.rk4Step(x, F, T, h, params);
+                    case "euler"
+                        x = x + h * plant.rigidBodyDerivative(x, F, T, params);
+                        x(7:10) = x(7:10) / norm(x(7:10));
+                    case "midpoint"
+                        k1 = plant.rigidBodyDerivative(x, F, T, params);
+                        k2 = plant.rigidBodyDerivative(x + h / 2 * k1, F, T, params);
+                        x = x + h * k2;
+                        x(7:10) = x(7:10) / norm(x(7:10));
+                end
+                X(:, k + 1) = x;
+            end
         end
     end
 end

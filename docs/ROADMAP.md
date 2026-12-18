@@ -8,7 +8,7 @@ Out of scope until M2 passes: Variant Subsystems, Model Reference, Monte Carlo, 
 - Repo bootstrapped from this pack; ruleset on.
 - MATLAB Project (`.prj`, R2025b) with startup that adds `tools/` to the path and runs `tools/build_dictionary.m`
   (generates the `.sldd` from `config/` + `icd/`).
-- `run_experiment(config)` stub runs a 1-line plant and returns a result struct.
+- `run_experiment(config)` stub runs a 1-line plant and returns a result struct (since M1 it runs the rigid-body plant at 0.25 ms).
 Accept: fresh clone -> open project -> `matlab -batch "check"` passes; one command runs one simulation.
 
 ## M1 Plant skeleton (Quad X, ground truth only)
