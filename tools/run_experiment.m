@@ -21,7 +21,7 @@ function result = run_experiment(config)
     steps = config.duration_s / dt;
     n = round(steps);
     maxSteps = 1e7;   % 13 doubles per step: 1 GB of state at the limit
-    if abs(steps - n) > 16 * eps(n)   % also rejects a duration below one step (n = 0, eps(0) is tiny)
+    if n < 1 || abs(steps - n) > 16 * eps(n)   % n < 1: a duration below one step, also after underflow to 0
         error("run_experiment:config", "config.duration_s must be a multiple of the step (%g s), at least one step.", dt);
     end
     if n > maxSteps

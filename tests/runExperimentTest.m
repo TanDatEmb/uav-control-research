@@ -8,13 +8,13 @@ classdef runExperimentTest < matlab.unittest.TestCase
     % Step-convergence tolerances (frozen, equal to the ROADMAP initial targets): position 1e-6 m,
     % quaternion 1e-7, body rate 1e-7 rad/s, over 60 s, h = 0.25 ms against h/2 = 0.125 ms.
     %   Truncation: RK4 local error is about (w*h)^5/120 per unit state; with |w| <= 2.1 rad/s and h = 0.25 ms
-    %   that is 3.3e-19 per step and 8e-14 over the 240000 steps of the coarse run (the fine run has half the
-    %   error per step and twice the steps): negligible, also after the growth of a phase error into the
+    %   that is 3.3e-19 per step and 8e-14 over the 240000 steps of the coarse run (the fine run has 1/32 of the
+    %   local error per step and twice the steps, 1/16 globally): negligible, also after the growth of a phase error into the
     %   position (order |a| T^2, about 1e-11 m). The measured difference is rounding.
     %   Rounding: about eps(|x|) per step and per component. With |pos| up to 4e3 m (4.5e-13 per step) the
     %   position difference over the 720000 steps of both runs is 4e-10 m for random signs and 3e-7 m if
     %   every error had the same sign; both are below the target. In q and w, rounding also turns into a
-    %   slow phase drift, which is why the measured 5e-10 is above the plain sum of eps (5e-11).
+    %   slow phase drift, which is why the measured 5e-10 is above the plain sum of eps over 720000 steps (1.6e-10).
     %   Measured (scenario "tumbling" below, 2026-12-18): position 1.1e-8 m, quaternion 5e-10, body rate
     %   5e-10 rad/s, i.e. the targets leave a factor 88, 190 and 200. Calibration kept the targets: a
     %   tighter number would sit within a small factor of the rounding level and could flake on another CPU.
@@ -200,6 +200,15 @@ classdef runExperimentTest < matlab.unittest.TestCase
         function invalidFieldErrors(testCase, BadField)
             config = testCase.Hover;
             config.(BadField{1}) = BadField{2};
+
+            testCase.verifyError(@() run_experiment(config), "run_experiment:config");
+        end
+
+        function durationBelowOneStepErrors(testCase)
+            % duration / step underflows to 0: zero steps must not run silently.
+            config = testCase.Hover;
+            config.duration_s = 1e-200;
+            config.step_s = 1e200;
 
             testCase.verifyError(@() run_experiment(config), "run_experiment:config");
         end
