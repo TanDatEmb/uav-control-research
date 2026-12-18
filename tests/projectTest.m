@@ -217,6 +217,17 @@ classdef projectTest < matlab.unittest.TestCase
             testCase.verifyEmpty(matlab.project.rootProject);
         end
 
+        function checkAcceptsARootRelativeToAnotherFolder(testCase)
+            testCase.replaceTests("assert(true)");
+            [parent, name] = fileparts(testCase.Root);
+            cd(parent);
+
+            output = evalc("check(name)");
+
+            testCase.verifySubstring(output, "CHECK PASSED");
+            testCase.verifyEmpty(matlab.project.rootProject);
+        end
+
         function checkLeavesAnOpenProjectOpen(testCase)
             testCase.replaceTests("assert(true)");
             openProject(testCase.Root);
