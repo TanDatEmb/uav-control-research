@@ -2,8 +2,10 @@ function thrust_N = staticMotorThrust(cmd, params)
 %STATICMOTORTHRUST Steady-state thrust per motor from the normalised command (no motor dynamics).
 %   thrust_N = plant.staticMotorThrust(cmd, params) maps cmd [any size, 0..1] to thrust [N, same size]:
 %   speed = motor_speed_min_rad_s + cmd*(motor_speed_max_rad_s - motor_speed_min_rad_s) [rad/s],
-%   thrust = motor_thrust_coeff_n_s2 * speed^2. The inverse (needed by the allocator) is
-%   cmd = (sqrt(thrust/coefficient) - speed_min)/(speed_max - speed_min).
+%   thrust = motor_thrust_coeff_n_s2 * speed^2. cmd is the armed normalised command: cmd = 0 is the idle floor
+%   kF*speed_min^2 (0.19 N per motor for the x500), not zero thrust; a disarmed motor (0 N) is outside this map.
+%   The inverse (needed by the allocator) is cmd = (sqrt(thrust/coefficient) - speed_min)/(speed_max - speed_min),
+%   defined for thrust >= kF*speed_min^2.
 %   Error ids: plant:type, plant:nonfinite, plant:range, plant:params.
     if ~isa(cmd, "double") || ~isreal(cmd) || issparse(cmd)
         error("plant:type", "cmd must be a real double array.");
@@ -22,7 +24,7 @@ function thrust_N = staticMotorThrust(cmd, params)
     w0 = params.motor_speed_min_rad_s;
     w1 = params.motor_speed_max_rad_s;
     for v = {kF, w0, w1}
-        if ~isa(v{1}, "double") || ~isreal(v{1}) || ~isscalar(v{1}) || ~isfinite(v{1})
+        if ~isa(v{1}, "double") || ~isreal(v{1}) || issparse(v{1}) || ~isscalar(v{1}) || ~isfinite(v{1})
             error("plant:params", "motor thrust fields must be finite real scalar doubles.");
         end
     end

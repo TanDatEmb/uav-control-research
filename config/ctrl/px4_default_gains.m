@@ -13,7 +13,9 @@ function entries = px4_default_gains()
 %       thrust limits normalised 0..1.
 %     src/modules/sensors/vehicle_angular_velocity/imu_gyro_parameters.yaml: gyro and D-term low-pass cut-offs in Hz.
 %     ROMFS/px4fmu_common/init.d-posix/airframes/4001_gz_x500 (dae7ea21): CA_ROTOR0..3_KM = +-0.05, the PX4 yaw moment
-%       ratio (magnitude only here; spin signs are rigid_body_params.motor_spin_dir).
+%       ratio (magnitude only here; spin signs are rigid_body_params.motor_spin_dir). Note it is 3.1 times the Gazebo
+%       momentConstant 0.016 that the plant uses (rigid_body_params.yaw_torque_per_thrust_m): an upstream difference.
+%   Units are PX4's (deg, deg/s, Hz, 1/s); consumers convert at the point of use through src/+frames (rule 8).
     g = struct( ...
         "mc_rollrate_p", 0.15, "mc_rollrate_i", 0.2, "mc_rollrate_d", 0.003, "mc_rollrate_ff", 0, "mc_rollrate_k", 1, "mc_rr_int_lim", 0.3, ...
         "mc_pitchrate_p", 0.15, "mc_pitchrate_i", 0.2, "mc_pitchrate_d", 0.003, "mc_pitchrate_ff", 0, "mc_pitchrate_k", 1, "mc_pr_int_lim", 0.3, ...

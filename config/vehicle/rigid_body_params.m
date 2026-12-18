@@ -16,7 +16,10 @@ function entries = rigid_body_params()
     rotorUp = 0.06;                                                % m, rotor above the base_link origin (SDF)
     % Parallel-axis terms, four rotors at (+-armXy, +-armXy, rotorUp)
     steiner = rotorMass * [armXy^2 + rotorUp^2, armXy^2 + rotorUp^2, 2 * armXy^2];
-    inertia = baseInertia + 4 * (rotorInertia + steiner);
+    % A spinning propeller has no fixed blade direction: use the mean of the two transverse rotor inertias for Ixx and
+    % Iyy (the SDF value for one blade angle would add a spurious 1e-4 kg m^2 roll/pitch asymmetry).
+    rotorTransverse = mean(rotorInertia(1:2));
+    inertia = baseInertia + 4 * ([rotorTransverse rotorTransverse rotorInertia(3)] + steiner);
     % Gazebo motor plugin (models/x500/model.sdf) and PX4 simulation output range (4001_gz_x500)
     thrustCoeff = 8.54858e-06;                                     % N s^2 / rad^2, motorConstant
     speedMax = 1000;                                               % rad/s, maxRotVelocity and SIM_GZ_EC_MAX

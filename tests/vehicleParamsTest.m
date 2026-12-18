@@ -27,7 +27,7 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function rigidBodyFieldsAreUnchanged(testCase)
+        function rigidBodyFieldsMatchTheSchema(testCase)
             p = rigid_body_params().rigid_body_params;
 
             testCase.verifyEqual(sort(string(fieldnames(p))), sort([ ...
@@ -51,14 +51,16 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
             m = vehicleParamsTest.RotorMass;
             a2 = vehicleParamsTest.Arm^2;
             z2 = vehicleParamsTest.RotorZ^2;
-            ixx = 0.02166666666666667 + 4 * (3.8464910483993325e-07 + m * (a2 + z2));
-            iyy = 0.02166666666666667 + 4 * (2.6115851691700804e-05 + m * (a2 + z2));
+            % A spinning propeller has no blade direction: mean of the two transverse rotor inertias, so Ixx = Iyy.
+            transverse = (3.8464910483993325e-07 + 2.6115851691700804e-05) / 2;
+            ixx = 0.02166666666666667 + 4 * (transverse + m * (a2 + z2));
+            iyy = ixx;
             izz = 0.04000000000000001 + 4 * (2.649858234714004e-05 + m * (2 * a2));
 
             testCase.verifyEqual(diag(p.inertia_kg_m2), [ixx; iyy; izz], "RelTol", testCase.Tight);
             testCase.verifyEqual(p.inertia_kg_m2 - diag(diag(p.inertia_kg_m2)), zeros(3), "AbsTol", 0, ...
                 "products of inertia cancel by the four-fold symmetry");
-            testCase.verifyEqual(diag(p.inertia_kg_m2)', [0.0238, 0.0239, 0.0440], "AbsTol", 1e-4, "magnitudes");
+            testCase.verifyEqual(diag(p.inertia_kg_m2)', [0.0239, 0.0239, 0.0440], "AbsTol", 1e-4, "magnitudes");
         end
 
         function motorPositionsFollowThePx4RotorOrder(testCase)
@@ -83,13 +85,13 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
             testCase.verifyEqual(p.motor_thrust_max_n, 8.54858e-06 * 1000^2, "RelTol", testCase.Tight);
         end
 
-        function thrustToWeightRatioIsAboutOnePointSix(testCase)
+        function thrustToWeightRatioIsAboutOnePointSeven(testCase)
             p = rigid_body_params().rigid_body_params;
 
             ratio = 4 * p.motor_thrust_max_n / (p.mass_kg * p.gravity_m_s2);
 
             testCase.verifyEqual(ratio, 4 * 8.54858 / (2.0643076923076922 * 9.80665), "RelTol", 1e-14);
-            testCase.verifyEqual(ratio, 1.69, "AbsTol", 0.01, "x500 can hover at about 60 % of its range");
+            testCase.verifyEqual(ratio, 1.69, "AbsTol", 0.01, "x500 hovers at about 59 % of its maximum thrust");
         end
 
         function staticThrustMapMatchesHandValues(testCase)
@@ -129,13 +131,13 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
         end
 
         function staticThrustMapFeedsQuadXWrench(testCase)
-            % Hover command: 4 T = m g gives cmd = (sqrt(m g / (4 kF)) - 150) / 850 = 0.7296.
+            % Hover command: 4 T = m g gives cmd = (sqrt(m g / (4 kF)) - 150) / 850 = 0.7287.
             p = rigid_body_params().rigid_body_params;
             cmd = (sqrt(p.mass_kg * p.gravity_m_s2 / (4 * p.motor_thrust_coeff_n_s2)) - 150) / 850;
 
             [force, torque] = plant.quadXWrench(plant.staticMotorThrust(cmd * ones(4, 1), p), p);
 
-            testCase.verifyEqual(cmd, 0.7296, "AbsTol", 1e-3);
+            testCase.verifyEqual(cmd, 0.7287, "AbsTol", 1e-4);
             testCase.verifyEqual(force, [0; 0; -p.mass_kg * p.gravity_m_s2], "RelTol", 1e-12);
             testCase.verifyEqual(torque, zeros(3, 1), "AbsTol", 1e-12);
         end
