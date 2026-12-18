@@ -1,7 +1,9 @@
 # ADR-0001: Foundation decisions
 
-Status: **Proposed.** Accepted by the owner on 2026-12-17: **D1, D12, D16, D17**. All others pending owner
-acceptance (edit this line when done). Repo: `TanDatEmb/uav-control-research`.
+Status: **Proposed.** Accepted by the owner: **D1, D12, D16, D17** (2026-12-17) and **D2, D3, D4, D5**
+(2026-12-18, #9; under D4 motor speed is rad/s). **D6 is not accepted** as written (higher accuracy
+wanted); a revision is proposed in #9. D7-D11 and D13-D15 pending owner acceptance (edit this line when done).
+Repo: `TanDatEmb/uav-control-research`.
 Scope: everything that is expensive to change once two or more modules depend on it.
 "Reversal cost" = how much work and how many modules a later change touches.
 
@@ -27,4 +29,4 @@ Scope: everything that is expensive to change once two or more modules depend on
 | D17 | **One shared GitHub account.** Ruleset: PR required, linear history, no force-push, 0 required approvals. An agent merges only after the owner says "merge" in chat for that specific PR. | Owner decision. Soft control: the account cannot tell agent from owner, so the rule and the advisor protocol carry the weight. | Low |
 
 ## Open items for the owner
-- Accept the remaining decisions (D2-D11, D13-D15), or change them.
+- Accept the remaining decisions (D6-D11, D13-D15), or change them.
