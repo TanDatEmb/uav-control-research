@@ -5,7 +5,8 @@ function xNext = rk4Step(x, forceBody, torqueBody, dt, params)
 %   x = [pos_ned_m(3); vel_ned_m_s(3); q_wb(4); rates_rad_s(3)] and parameter struct params
 %   (mass_kg [kg], inertia_kg_m2 [kg m^2, FRD], gravity_m_s2 [m/s^2]).
 %   Normalises q_wb ONCE after the full step with frames.quatNormalize (not per stage).
-%   Error ids: plant:type, plant:size, plant:nonfinite, plant:dt, plant:params.
+%   Error ids: plant:type, plant:size, plant:nonfinite, plant:dt, plant:params; frames:zeroNorm if
+%   the quaternion becomes zero.
     requireVector(x, [13 1], "x");
     requireVector(forceBody, [3 1], "forceBody");
     requireVector(torqueBody, [3 1], "torqueBody");

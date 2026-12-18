@@ -2,7 +2,8 @@ function entries = rigid_body_params()
 %RIGID_BODY_PARAMS Placeholder generic Quad X rigid-body parameters (one dictionary entry).
 %   Placeholder generic values (not a specific vehicle); SI units, FRD body frame, NED world
 %   frame (ADR-0001). Motor order follows PX4 Quad X: 1 front-right, 2 rear-left, 3 front-left,
-%   4 rear-right. Motor positions are derived from arm_length_m as a single source of truth.
+%   4 rear-right. Motor positions are derived from arm_length_m here (the plant reads motor_pos_frd_m;
+%   arm_length_m is informational).
     arm = 0.25;          % m, centre to motor
     a = arm / sqrt(2);   % m, FRD x/y projection of the arm
     entries.rigid_body_params = struct( ...

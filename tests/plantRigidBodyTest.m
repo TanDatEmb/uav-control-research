@@ -71,6 +71,8 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
                 "AbsTol", testCase.Tight * p.arm_length_m);
             % Quad X, PX4 order: 1 front-right, 2 rear-left, 3 front-left, 4 rear-right (FRD: x forward, y right).
             testCase.verifyEqual(sign(p.motor_pos_frd_m), [1 -1 1 -1; 1 -1 -1 1; 0 0 0 0]);
+            testCase.verifyEqual(abs(p.motor_pos_frd_m(1, :)), abs(p.motor_pos_frd_m(2, :)), ...
+                "AbsTol", testCase.Tight * p.arm_length_m);   % 45 deg arms: an X, not an H
             testCase.verifyEqual(p.motor_spin_dir, [1 1 -1 -1]);   % +1 = counter-clockwise seen from above
             testCase.verifyGreaterThan(p.yaw_torque_per_thrust_m, 0);
         end
@@ -125,6 +127,15 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
             p.inertia_kg_m2 = [2 1 0; 1 2 0; 0 0 1];
             dx = plant.rigidBodyDerivative(plantRigidBodyTest.state(), zeros(3, 1), [3; 0; 0], p);
             testCase.verifyEqual(dx(11:13), [2; -1; 0], "AbsTol", testCase.Tight * 2);
+        end
+
+        function derivativeDoesNotNormaliseTheQuaternion(testCase)
+            % Documented contract: 2*q gives 2*dq (a normalising derivative would not).
+            c = sqrt(0.5);
+            r = 3;
+            dx = plant.rigidBodyDerivative(plantRigidBodyTest.state(2 * [c; c; 0; 0], [0; 0; r]), ...
+                zeros(3, 1), zeros(3, 1), plantRigidBodyTest.params());
+            testCase.verifyEqual(dx(7:10), r * [0; 0; -c; c], "AbsTol", testCase.Tight * r);
         end
 
         function responseFollowsMassAndInertiaFromTheConfig(testCase)
@@ -210,6 +221,48 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
             x = plant.rk4Step(plantRigidBodyTest.state(q0, w), zeros(3, 1), zeros(3, 1), h, p);
             testCase.verifyEqual(x(7:10), expected, "AbsTol", testCase.Tight);
             testCase.verifyEqual(x(11:13), w, "AbsTol", testCase.Tight * 3);
+        end
+
+        function stepNormalisesOnceAfterTheFullStep(testCase)
+            % Reference RK4 built from the public (non-normalising) derivative, normalised once at the end.
+            % A large step (dt = 0.5 s, 2 rad/s) makes per-stage normalisation differ by ~2e-4, far above rounding.
+            p = plantRigidBodyTest.params();
+            p.inertia_kg_m2 = 0.02 * eye(3);
+            x = plantRigidBodyTest.state([1; 0; 0; 0], [0; 0; 2]);
+            force = [0; 0; -p.mass_kg * testCase.G];
+            torque = [0; 0; 0.01];
+            dt = 0.5;
+            k1 = plant.rigidBodyDerivative(x, force, torque, p);
+            k2 = plant.rigidBodyDerivative(x + dt / 2 * k1, force, torque, p);
+            k3 = plant.rigidBodyDerivative(x + dt / 2 * k2, force, torque, p);
+            k4 = plant.rigidBodyDerivative(x + dt * k3, force, torque, p);
+            expected = x + dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+            expected(7:10) = frames.quatNormalize(expected(7:10));
+            actual = plant.rk4Step(x, force, torque, dt, p);
+            testCase.verifyEqual(actual, expected, "AbsTol", 4 * eps * max(1, norm(expected, inf)));
+        end
+
+        function rotatingBodyWithConstantThrustFollowsTheAnalyticTrajectory(testCase)
+            % Coupled translation and rotation: constant body force [0; 0; -T], constant roll rate Omega
+            % (spherical inertia, no torque). The attitude is a rotation about x by Omega t, so the world
+            % acceleration is [0; (T/m) sin(Omega t); g - (T/m) cos(Omega t)], and integrating twice gives
+            %   y = T/(m Omega) (t - sin(Omega t)/Omega),  z = g t^2/2 + T/(m Omega^2) (cos(Omega t) - 1).
+            % Freezing the force direction over a step (a first-order coupling) misses this by ~1e-3 m.
+            p = plantRigidBodyTest.params();
+            p.inertia_kg_m2 = 0.02 * eye(3);
+            Omega = 2;
+            T = 1.5 * p.mass_kg * testCase.G;
+            n = round(2 / testCase.Dt);
+            X = plantRigidBodyTest.simulate(plantRigidBodyTest.state([1; 0; 0; 0], [Omega; 0; 0]), ...
+                [0; 0; -T], zeros(3, 1), n, p);
+            t = n * testCase.Dt;
+            a = T / (p.mass_kg * Omega);
+            expectedPos = [0; a * (t - sin(Omega * t) / Omega); ...
+                0.5 * testCase.G * t^2 + a / Omega * (cos(Omega * t) - 1)];
+            expectedVel = [0; a * (1 - cos(Omega * t)); testCase.G * t - a * sin(Omega * t)];
+            tol = plantRigidBodyTest.accum(n) * max(1, norm(expectedPos, inf));
+            testCase.verifyEqual(X(1:3, end), expectedPos, "AbsTol", tol);
+            testCase.verifyEqual(X(4:6, end), expectedVel, "AbsTol", tol);
         end
 
         function stepIsFourthOrderAccurate(testCase)
@@ -341,7 +394,7 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
 
         function hoverHoldsPositionForTenSeconds(testCase, Heading)
             % AC 2: T = m g along body -z: drift < 1e-6 m over 10 s. Residual acceleration is the rounding of
-            % g - (m g)/m <= 2 eps g = 2.2e-15 m/s^2, so drift <= g_res t^2 / 2 = 1.1e-13 m; bound 1e-12.
+            % g - (m g)/m <= 2 eps g = 4.4e-15 m/s^2, so drift <= g_res t^2 / 2 = 2.2e-13 m; bound 1e-12.
             p = plantRigidBodyTest.params();
             n = round(10 / testCase.Dt);
             force = [0; 0; -p.mass_kg * testCase.G];
@@ -355,8 +408,8 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
         function torqueFreeRotationConservesNormAndMomentum(testCase)
             % AC 3: |q| = 1 within 1e-9 and |L| conserved within 1e-6 relative over 10 s.
             % Stronger: the world-frame angular momentum vector R (I w) and the energy are constant too
-            % (they fail for a wrong rate convention). RK4 truncation ~ n (|w| h)^5 ~ 1e-12, rounding
-            % n eps ~ 4e-12, so 1e-10 leaves a 20x margin.
+            % (they fail for a wrong rate convention). RK4 truncation is ~1e-14 here (see the energy-drift order test),
+            % rounding n eps = 8.9e-12, so 1e-10 leaves an 11x margin.
             p = plantRigidBodyTest.params();
             p.inertia_kg_m2 = [0.020 0.001 0.000; 0.001 0.030 0.002; 0.000 0.002 0.050];
             q0 = frames.quatNormalize([0.9; 0.1; -0.3; 0.2]);
