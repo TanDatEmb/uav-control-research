@@ -40,7 +40,6 @@ classdef runExperimentTest < matlab.unittest.TestCase
         ContactPositionTol = 1e-3;   % ADR-0003 D21, contact-event class
         ContactQuaternionTol = 2e-3;
         ContactRateTol = 4;
-        Step = 0.25e-3;
     end
 
     properties (TestParameter)
@@ -373,9 +372,9 @@ classdef runExperimentTest < matlab.unittest.TestCase
 
             for k = 1:numel(scenarios)
                 config = scenarios{k};
-                config.step_s = testCase.Step;
+                config.step_s = testCase.Dt;
                 coarse = run_experiment(config);
-                config.step_s = testCase.Step / 2;
+                config.step_s = testCase.Dt / 2;
                 fine = run_experiment(config);
 
                 [dPos, dQuat, dRate] = runExperimentTest.differences(coarse.state, fine.state(:, 1:2:end));
@@ -384,7 +383,7 @@ classdef runExperimentTest < matlab.unittest.TestCase
                 testCase.verifyLessThan(dQuat, testCase.ContactQuaternionTol, names(k));
                 testCase.verifyLessThan(dRate, testCase.ContactRateTol, names(k));
                 % The intended event happens, so a zero difference cannot come from a scenario that does nothing.
-                restHeight = coarse.state(3, 1) + 0.3 * (k == 1) + 0.5 * (k == 2);   % z of the feet at rest on the ground
+                restHeight = coarse.state(3, 1) + 0.3 * (k == 1) + 0.5 * (k == 2);   % centre-of-mass z at rest on the ground (start z plus the drop height)
                 if k <= 2
                     testCase.verifyGreaterThan(max(fine.state(6, :)), 2, names(k) + ": lands at several m/s");
                     testCase.verifyLessThan(vecnorm(fine.state(4:6, end)), 1e-3, names(k) + ": settled");

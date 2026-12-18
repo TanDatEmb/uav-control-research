@@ -4,7 +4,7 @@ Status: **Accepted by the Owner** for the decision (chat, 2026-12-18; issue #34,
 separate tolerance class for contact tests, no event-located step splitting, no change of the 0.25 ms step).
 The class numbers below were proposed by the Implementer from the measurements and become accepted when the Owner
 merges this ADR (PR for #34).
-Scope: only tests whose scenario touches down, hops or lifts off. Free-flight and rest scenarios keep the
+Scope: only the tests listed in D21, whose scenarios touch down hard, hop or lift off. Free-flight and rest scenarios keep the
 frozen tolerances of ADR-0001 D6.
 
 | # | Decision | Why | Reversal cost |
