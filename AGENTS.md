@@ -8,6 +8,16 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 - **Implementer** (default: Claude): writes code on a branch, opens PRs.
 - **Advisor** (default: agy): independent reviewer, always a *different* model from the implementer.
   Read-only: never commits, pushes, opens PRs, or edits files in the implementer's worktree.
+- **Drafter** (optional, default: agy): a model other than Claude may draft code for a module against
+  tests the Implementer wrote and committed first. It edits only files under `src/+<module>/`, never
+  `tests/`, `icd/`, `config/`, `docs/` (including `docs/adr/`), `AGENTS.md` or `src/+frames/`, and never
+  stages, commits, pushes, merges or opens PRs. After the draft the Implementer checks that
+  `git status --porcelain` lists only paths under `src/+<module>/`, and reviews the draft. A logic edit
+  by the Implementer to a draft (anything beyond whitespace, comments and formatting) needs a separate
+  non-Claude Advisor review. The pre-push Advisor review below still runs on the full diff, in a fresh
+  session that is not the Drafter's, and covers what the Implementer wrote (tests, config, docs); that one
+  review also satisfies the logic-edit review above if it ran after the edit.
+  No non-Claude model available -> stop and tell the Owner; there is no Claude fallback.
 - **Review bot** (optional, e.g. Codex): extra signal on the PR. Never a gate, never replaces the Advisor.
 
 ## Start of every session
@@ -45,6 +55,8 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
     never bypass it, never force-push.
 14. Never invent evidence. If you cannot run MATLAB, write `check: NOT RUN`;
     never paste output you did not see.
+15. Never edit, weaken or skip a test to make it pass. If a test looks wrong, give the reason and get the
+    Advisor's agreement before changing it.
 
 ## Implementer: advisor review before every push
 1. `check` passes (or `NOT RUN` is stated).

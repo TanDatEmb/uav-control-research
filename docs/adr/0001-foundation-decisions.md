@@ -1,6 +1,6 @@
 # ADR-0001: Foundation decisions
 
-Status: **Proposed.** Accepted by the owner: **D1, D12, D16, D17** (2026-12-17) and **D2, D3, D4, D5, D6**
+Status: **Proposed.** Accepted by the owner: **D1, D12, D16, D17** (2026-12-17; D16 amended 2026-12-18, #20) and **D2, D3, D4, D5, D6**
 (2026-12-18, #9; under D4 motor speed is rad/s; D6 is the revision decided in #9). D7-D11 and D13-D15 pending
 owner acceptance (edit this line when done).
 Repo: `TanDatEmb/uav-control-research`.
@@ -24,7 +24,7 @@ Scope: everything that is expensive to change once two or more modules depend on
 | D13 | **Public repo hygiene**: no license keys; no employer/third-party proprietary data or parameters; results kept out of git (GitHub Releases or Drive); no Git LFS. | Public clones consume LFS bandwidth quota; proprietary data cannot be un-published. | High (history rewrite) |
 | D14 | Names describe **function**, never a vehicle or platform. | Past lesson: platform-specific naming leaked into code and had to be undone. | Low now, high later |
 | D15 | **Randomness**: every random source takes its seed from the scenario config; no `rng shuffle`; same seed => bit-identical output (a contract test per stochastic module). | Reproducible noise, Monte Carlo and regression. | Medium |
-| D16 | **Roles**: Owner decides/merges; Implementer (Claude) builds; Advisor (agy, a different model) reviews every set of local commits **before push**, read-only; optional review bot (e.g. Codex) is an extra signal, never a gate. No push with an open Blocker. Roles change only via ADR. | An independent second view catches what the author's context hides; read-only advisor avoids parallel branches. | Low |
+| D16 | **Roles**: Owner decides/merges; Implementer (Claude) builds; Advisor (agy, a different model) reviews every set of local commits **before push**, read-only; optional review bot (e.g. Codex) is an extra signal, never a gate. A Drafter (a non-Claude model, default agy) may write code against tests the Implementer committed first, only under `src/+<module>/`, never in `tests/`, `icd/`, `config/`, `docs/`, `AGENTS.md` or `src/+frames/`, and never stages, commits, pushes, merges or opens PRs; the Implementer reviews the draft, a logic edit by the Implementer to it needs a separate non-Claude Advisor review, and the pre-push Advisor review still runs on the full diff in a fresh session that is not the Drafter's (full text: AGENTS.md Roles). No non-Claude model available: stop, no Claude fallback. No push with an open Blocker. Roles change only via ADR. | An independent second view catches what the author's context hides; read-only advisor avoids parallel branches. | Low |
 
 | D17 | **One shared GitHub account.** Ruleset: PR required, linear history, no force-push, 0 required approvals. An agent merges only after the owner says "merge" in chat for that specific PR. | Owner decision. Soft control: the account cannot tell agent from owner, so the rule and the advisor protocol carry the weight. | Low |
 
