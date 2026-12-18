@@ -640,7 +640,7 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
 
             testCase.verifyLessThanOrEqual(max(vecnorm(X(4:5, :))), 0.1 + 1e-9, "friction does not speed the drift up");
             testCase.verifyLessThan(vecnorm(X(4:6, end)), 1e-6, "settled");
-            testCase.verifyLessThan(abs(X(13, end)), 1e-6, "spin gone");
+            testCase.verifyLessThan(vecnorm(X(11:13, end)), 1e-6, "rates gone");
             testCase.verifyLessThan(abs(X(1, end) - Xh(1, end)), 3e-4);
             testCase.verifyLessThan(abs(X(2, end)), 5e-6, "almost no sideways drift for a north drift");
         end
@@ -686,7 +686,7 @@ classdef plantGroundContactTest < matlab.unittest.TestCase
 
             % The model only dissipates, so a gain is integration error at the touch-down kink (the friction
             % damper is stiff, rate*h up to 0.47). Measured single-step gains: 1.59e-8 J at h = 0.25 ms,
-            % 2.32e-9 J at h/2, 3.6e-15 J at h/4 (without friction 1.8e-15 J); E(1) = 8.8 J. Bound 2e-8 J
+            % 2.32e-9 J at h/2, 3.6e-15 J at h/4 (measured with vs = 7 mm/s; machine noise; without friction 1.8e-15 J); E(1) = 8.8 J. Bound 2e-8 J
             % (Advisor agreed on 1.03e-8 / 1.82e-9 measured with vs = 7 mm/s, rule 15; vs = 8 mm/s measures
             % higher but inside the same bounds), and it must shrink with the step (checked at h/2 below).
             testCase.verifyLessThanOrEqual(max(diff(E)), 2e-8, "no step gains more than integration error");
