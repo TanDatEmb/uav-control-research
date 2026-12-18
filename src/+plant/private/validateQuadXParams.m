@@ -13,18 +13,18 @@ function [pos, spin, kYaw] = validateQuadXParams(params)
     end
 
     pos = params.motor_pos_frd_m;
-    if ~isa(pos, "double") || ~isreal(pos) || ~isequal(size(pos), [3 4]) || ~all(isfinite(pos), "all")
+    if ~isa(pos, "double") || ~isreal(pos) || issparse(pos) || ~isequal(size(pos), [3 4]) || ~all(isfinite(pos), "all")
         error("plant:params", "params.motor_pos_frd_m must be a finite real double 3x4 matrix.");
     end
 
     spin = params.motor_spin_dir;
-    if ~isa(spin, "double") || ~isreal(spin) || ~isequal(size(spin), [1 4]) ...
+    if ~isa(spin, "double") || ~isreal(spin) || issparse(spin) || ~isequal(size(spin), [1 4]) ...
             || ~all(spin == 1 | spin == -1)
         error("plant:params", "params.motor_spin_dir must be a 1x4 real double vector of +1 or -1.");
     end
 
     kYaw = params.yaw_torque_per_thrust_m;
-    if ~isa(kYaw, "double") || ~isreal(kYaw) || ~isscalar(kYaw) || ~isfinite(kYaw) || ~(kYaw >= 0)
+    if ~isa(kYaw, "double") || ~isreal(kYaw) || issparse(kYaw) || ~isscalar(kYaw) || ~isfinite(kYaw) || ~(kYaw >= 0)
         error("plant:params", ...
             "params.yaw_torque_per_thrust_m must be a finite real non-negative scalar double.");
     end

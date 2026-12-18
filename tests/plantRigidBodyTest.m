@@ -22,6 +22,7 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function putVehicleConfigOnPath(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "src")));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "config", "vehicle")));
         end
     end
@@ -67,12 +68,13 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(min(eig(p.inertia_kg_m2)), 0);
             testCase.verifyEqual(p.gravity_m_s2, testCase.G);
             testCase.verifySize(p.motor_pos_frd_m, [3 4]);
-            testCase.verifyEqual(vecnorm(p.motor_pos_frd_m), p.arm_length_m * ones(1, 4), ...
-                "AbsTol", testCase.Tight * p.arm_length_m);
+            arm = norm(p.motor_pos_frd_m(:, 1));
+            testCase.verifyGreaterThan(arm, 0);
+            testCase.verifyEqual(vecnorm(p.motor_pos_frd_m), arm * ones(1, 4), "AbsTol", testCase.Tight * arm);   % equal arms
             % Quad X, PX4 order: 1 front-right, 2 rear-left, 3 front-left, 4 rear-right (FRD: x forward, y right).
             testCase.verifyEqual(sign(p.motor_pos_frd_m), [1 -1 1 -1; 1 -1 -1 1; 0 0 0 0]);
             testCase.verifyEqual(abs(p.motor_pos_frd_m(1, :)), abs(p.motor_pos_frd_m(2, :)), ...
-                "AbsTol", testCase.Tight * p.arm_length_m);   % 45 deg arms: an X, not an H
+                "AbsTol", testCase.Tight * arm);   % 45 deg arms: an X, not an H
             testCase.verifyEqual(p.motor_spin_dir, [1 1 -1 -1]);   % +1 = counter-clockwise seen from above
             testCase.verifyGreaterThan(p.yaw_torque_per_thrust_m, 0);
         end
@@ -346,6 +348,59 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
             testCase.verifyError(@() plant.rk4Step(x, z, z, dt, 5), "plant:params");
         end
 
+        function stepRejectsANonUnitQuaternion(testCase)
+            % The force rotation assumes |q| = 1; a bad initial state must not run silently
+            % (q = [0; 1e-3; 0; 0] would apply a rotation of about +I and push the thrust the wrong way).
+            p = plantRigidBodyTest.params();
+            z = zeros(3, 1);
+            force = [0; 0; -15];
+            for q = {[0; 1e-3; 0; 0], zeros(4, 1), 1.001 * [1; 0; 0; 0], 0.999 * [1; 0; 0; 0]}
+                testCase.verifyError(@() plant.rk4Step(plantRigidBodyTest.state(q{1}), force, z, 1e-3, p), "plant:quaternion");
+            end
+            x = plant.rk4Step(plantRigidBodyTest.state((1 + 1e-9) * [1; 0; 0; 0]), force, z, 1e-3, p);   % within 1e-6: accepted
+            testCase.verifyEqual(norm(x(7:10)), 1, "AbsTol", testCase.Tight);
+        end
+
+        function stepRejectsADivergingState(testCase)
+            p = plantRigidBodyTest.params();
+            z = zeros(3, 1);
+            testCase.verifyError(@() plant.rk4Step(plantRigidBodyTest.state(), z, z, 1e308, p), "plant:nonfinite");
+        end
+
+        function sparseAndOtherUnusualClassesAreRejected(testCase)
+            p = plantRigidBodyTest.params();
+            x = plantRigidBodyTest.state();
+            z = zeros(3, 1);
+            testCase.verifyError(@() plant.rigidBodyDerivative(sparse(x), z, z, p), "plant:type");
+            testCase.verifyError(@() plant.rigidBodyDerivative(int32(x), z, z, p), "plant:type");
+            testCase.verifyError(@() plant.rigidBodyDerivative(x > 0, z, z, p), "plant:type");
+            testCase.verifyError(@() plant.rigidBodyDerivative([], z, z, p), "plant:size");
+            testCase.verifyError(@() plant.rk4Step(x, z, z, sparse(1e-3), p), "plant:dt");
+            q = p; q.inertia_kg_m2 = sparse(p.inertia_kg_m2);
+            testCase.verifyError(@() plant.rigidBodyDerivative(x, z, z, q), "plant:params");
+            q = p; q.mass_kg = sparse(p.mass_kg);
+            testCase.verifyError(@() plant.rigidBodyDerivative(x, z, z, q), "plant:params");
+            testCase.verifyError(@() plant.rigidBodyDerivative(x, z, z, [p p]), "plant:params");
+            testCase.verifyError(@() plant.rigidBodyDerivative(x, z, z, struct([])), "plant:params");
+            q = p; q.motor_spin_dir = sparse(p.motor_spin_dir);
+            testCase.verifyError(@() plant.quadXWrench(ones(4, 1), q), "plant:params");
+            q = p; q.motor_pos_frd_m = sparse(p.motor_pos_frd_m);
+            testCase.verifyError(@() plant.quadXWrench(ones(4, 1), q), "plant:params");
+            q = p; q.yaw_torque_per_thrust_m = sparse(p.yaw_torque_per_thrust_m);
+            testCase.verifyError(@() plant.quadXWrench(ones(4, 1), q), "plant:params");
+            testCase.verifyError(@() plant.quadXWrench(sparse(ones(4, 1)), p), "plant:type");
+        end
+
+        function veryLargeInertiaIsAccepted(testCase)
+            % Regression guard: a valid finite symmetric positive definite matrix near realmax stays accepted.
+            % (I + I' overflows to Inf here; MATLAB's chol still accepts Inf entries, so this does not
+            % distinguish the symmetrisation variants.)
+            p = plantRigidBodyTest.params();
+            p.inertia_kg_m2 = [1e308 1e307 0; 1e307 1e308 0; 0 0 1e308];
+            dx = plant.rigidBodyDerivative(plantRigidBodyTest.state(), zeros(3, 1), zeros(3, 1), p);
+            testCase.verifyEqual(dx(11:13), zeros(3, 1));
+        end
+
         function complexInputsAreRejected(testCase)
             p = plantRigidBodyTest.params();
             x = plantRigidBodyTest.state();
@@ -445,7 +500,6 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
             k = 0.02;
             T = 3;
             a = L / sqrt(2);
-            p.arm_length_m = L;
             p.motor_pos_frd_m = a * [1 -1 1 -1; 1 -1 -1 1; 0 0 0 0];
             p.motor_spin_dir = [1 1 -1 -1];
             p.yaw_torque_per_thrust_m = k;
@@ -466,7 +520,7 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
             T = 2.5;
             [force, torque] = plant.quadXWrench(T * ones(4, 1), p);
             testCase.verifyEqual(force, [0; 0; -4 * T], "AbsTol", testCase.Tight * 4 * T);
-            testCase.verifyEqual(torque, zeros(3, 1), "AbsTol", testCase.Tight * T * p.arm_length_m);
+            testCase.verifyEqual(torque, zeros(3, 1), "AbsTol", testCase.Tight * T * max(vecnorm(p.motor_pos_frd_m)));
         end
 
         function quadXWrenchIsLinearInThrust(testCase)
@@ -487,7 +541,7 @@ classdef plantRigidBodyTest < matlab.unittest.TestCase
             dx = plant.rigidBodyDerivative(plantRigidBodyTest.state(), force, torque, p);
             testCase.verifyEqual(dx(4:6), zeros(3, 1), "AbsTol", 8 * eps * testCase.G);
             % torque rounding <= 4 eps * (arm * T), divided by the smallest inertia
-            torqueScale = p.arm_length_m * p.mass_kg * testCase.G / 4;
+            torqueScale = max(vecnorm(p.motor_pos_frd_m)) * p.mass_kg * testCase.G / 4;
             testCase.verifyEqual(dx(11:13), zeros(3, 1), ...
                 "AbsTol", 4 * eps * torqueScale / min(eig(p.inertia_kg_m2)));
         end

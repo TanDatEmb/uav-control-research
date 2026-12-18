@@ -6,7 +6,7 @@ function dx = rigidBodyDerivative(x, forceBody, torqueBody, params)
 %     forceBody  3x1 body-frame net non-gravitational force [N, FRD]
 %     torqueBody 3x1 body-frame net torque [N m, FRD]
 %     params     struct with mass_kg [kg], inertia_kg_m2 [kg m^2, FRD], gravity_m_s2 [m/s^2]
-%   Does not normalise the quaternion part of x or dx.
+%   Does not normalise the quaternion part of x or dx; the force rotation assumes a unit quaternion.
 %   Error ids: plant:type, plant:size, plant:nonfinite, plant:params.
     requireVector(x, [13 1], "x");
     requireVector(forceBody, [3 1], "forceBody");
