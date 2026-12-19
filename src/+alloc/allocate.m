@@ -14,6 +14,8 @@ function [control, status] = allocate(torque_sp, thrust_sp, M, p)
 %   thrust again (reducing only); finally clip to [0, 1]. desaturateActuators applies the gain k = k_min + k_max
 %   (actuators with |vector entry| < 0.2 skipped), then 0.5 times the gain recomputed on the result.
 %   unallocated = control_sp - scale .* (B u), norm squared below 1e-6 is "achieved".
+%   M and p must come from the same profile: M is used for the allocation, while B and the scale for status are
+%   recomputed from p on every call (they are not checked against M).
 %   Error ids: alloc:input, alloc:params.
     checkVector(torque_sp, "torque_sp");
     checkVector(thrust_sp, "thrust_sp");

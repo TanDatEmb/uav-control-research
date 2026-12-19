@@ -214,12 +214,15 @@ classdef allocTest < matlab.unittest.TestCase
             testCase.verifyEqual(outputs.output(5:16), zeros(12, 1));
         end
 
-        function tinyPositiveCommandStaysContinuous(testCase)
-            % x(control) must not jump near 0: with THR_MDL_FAC 1, x = sqrt(control).
+        function commandsAtOrBelowFltEpsilonPassThrough(testCase)
+            % PX4 FunctionMotors applies the THR_MDL_FAC inverse only above FLT_EPSILON (1.19e-7); at or below it the command
+            % is left as it is. With THR_MDL_FAC 1 (x = sqrt(control) above the threshold): 1e-9 and 1e-7 pass through,
+            % 2e-7 and 1e-6 are inverted. (Issue #76; was `> 0` in #51.)
             p = allocTest.params("x500_corrected");
             p.THR_MDL_FAC = 1;
-            [~, outputs] = alloc.motorOutput([1e-9; 0; 1e-7; 1e-6], true, p);
-            testCase.verifyEqual(outputs.output(1:4), 150 + 850 * [sqrt(1e-9); 0; sqrt(1e-7); 1e-3], "RelTol", 1e-12);
+            e = double(eps("single"));
+            [~, outputs] = alloc.motorOutput([1e-9; e; 2e-7; 1e-6], true, p);
+            testCase.verifyEqual(outputs.output(1:4), 150 + 850 * [1e-9; e; sqrt(2e-7); 1e-3], "RelTol", 1e-12);
         end
 
         function normalisedTorqueScaleOnTheSdfPlant(testCase)

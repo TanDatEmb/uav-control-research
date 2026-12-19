@@ -66,7 +66,7 @@ classdef allocCodegenTest < matlab.unittest.TestCase
             codegen("-config:mex", "alloc.motorOutput", "-args", {ones(4, 1), true, p, uint64(0)}, "-o", "motorOutputMex");
             codegen("-config:mex", "alloc.motorOutput", "-args", {ones(4, 1), true, p}, "-o", "motorOutput3Mex");
             testCase.addTeardown(@() clear("motorOutputMex", "motorOutput3Mex"));
-            for control = {[0.5; 0.5; 0.5; 0.5], [0; 0.25; NaN; 1], [0.1; 0.9; 0.3; 0.0004]}
+            for control = {[0.5; 0.5; 0.5; 0.5], [0; 0.25; NaN; 1], [0.1; 0.9; 0.3; 0.0004], [1e-9; 1e-7; 2e-7; 1e-6]}
                 for armed = [true false]
                     [mM, oM] = alloc.motorOutput(control{1}, armed, p, uint64(7));
                     [mC, oC] = motorOutputMex(control{1}, armed, p, uint64(7));
