@@ -26,13 +26,12 @@ Accept (initial targets):
 
 ## First flight (after M1, before M2): vertical slice
 A quad flies under a PX4-style cascade early; realism arrives later as drop-in replacements that need no controller edits (decision #19, Owner approved 2026-12-18; conventions: ADR-0002).
-- Ideal sensors in `src/+sensors/`: output exactly the truth through `ImuSample`, `GnssSample`, `BaroSample`, `MagSample`, with no noise, delay or dropout and no random source. The autopilot still never reads `VehicleTruth` (`check` step 4).
-- Stand-in estimator in `src/+estimator/`: consumes only the ideal sensor buses (never `VehicleTruth`) and outputs `VehicleState`, which `ctrl` consumes (`docs/MODULES.md`); simple on purpose (for example noiseless gyro integration with ideal GNSS and barometer). M4 replaces it.
-- Static propulsion stand-in: `ActuatorCommand` to thrust and torque through `plant.quadXWrench` (motor order D18). M2 replaces it.
-- Cascaded controllers as in PX4 (ADR-0002 D19): rate loop 500 Hz, attitude loop 250 Hz, then velocity and position loops; geometry-based Quad X allocator (`TorqueThrustSetpoint` -> `ActuatorCommand`, motor order D18).
-- One runnable top-level `.slx` wiring plant, static propulsion, ideal sensors, stand-in estimator, controllers and allocator. It needs an owner row in `docs/MODULES.md` (AGENTS rule 6) and a `decision` issue; the same issue covers the wider `ctrl` scope (velocity and position loops, sample times as integer multiples of 0.25 ms per D6) and any new setpoint bus in `icd/`.
-- Stand-ins keep the ICD bus interfaces, so M2 (propulsion), M3 (real sensors) and M4 (estimator) replace them without controller edits.
-Accept (initial targets; calibrate in the first issue of the milestone from measurements and vehicle parameters, then freeze; once frozen, never loosen to pass; approved by the Owner 2026-12-18 after a critique round). Sensor-bus data only, ode4 at 0.25 ms. Rise time is 10-90 %, settling uses a 2 % band. With ideal sensors a hover from trim starts at zero error and can pass even with broken or poorly tuned feedback loops, so the hover scenarios below also include disturbances.
+- Ideal estimator `estimator.truthToEstimate` in `src/+estimator/` (ADR-0004, Owner answer Q3): builds `vehicle_local_position`, `vehicle_attitude`, `vehicle_angular_velocity` and `vehicle_acceleration` from the `*_groundtruth` topics, with PX4's gyro filters; it is the only allow-listed truth reader besides `+eval` and `+plant` (`check` step 4). The sensor buses stay unused until M3, which adds real sensors; M4 replaces the estimator.
+- Static propulsion stand-in: `actuator_outputs` (rad/s) to thrust and torque through `plant.quadXWrench` (motor order D18). M2 replaces it.
+- Cascaded controllers as in PX4 (ADR-0002 D19): rate loop 500 Hz, attitude loop 250 Hz, then velocity and position loops; geometry-based Quad X allocator (`vehicle_torque_setpoint` and `vehicle_thrust_setpoint` -> `actuator_motors`, motor order D18).
+- One runnable top-level `.slx` wiring plant, static propulsion, ideal estimator, controllers and allocator. It needs an owner row in `docs/MODULES.md` (AGENTS rule 6) and a `decision` issue; the same issue covers the wider `ctrl` scope (velocity and position loops, sample times as integer multiples of 0.25 ms per D6) and any new setpoint bus in `icd/`.
+- Stand-ins keep the ICD bus interfaces, so M2 (propulsion) and M4 (estimator) replace them without controller edits.
+Accept (initial targets; calibrate in the first issue of the milestone from measurements and vehicle parameters, then freeze; once frozen, never loosen to pass; approved by the Owner 2026-12-18 after a critique round). Estimate-topic data only, ode4 at 0.25 ms. Rise time is 10-90 %, settling uses a 2 % band. With ideal sensors a hover from trim starts at zero error and can pass even with broken or poorly tuned feedback loops, so the hover scenarios below also include disturbances.
 - Trim hover, 30 s: position within 1e-3 m, attitude within 0.05 deg (catches trim, thrust and gravity sign, frame and integration-drift bugs, not feedback stability or tuning).
 - Hover with +10 % mass, 15 s: back within 0.01 m by 5 s and stays within it, no sustained ringing (definition fixed in the calibration issue).
 - Short force and torque impulse in hover, 10 s: back within 0.01 m by 5 s after the impulse and stays within it (impulse size and duration fixed in the calibration issue).
@@ -50,7 +49,7 @@ parameters trace to a datasheet or a thrust-stand/flight log (state which).
 
 ## M3 Environment and sensors
 Wind/turbulence, drag (quadratic + linear rotor drag), IMU/GNSS/baro/mag with own sample times, noise, bias, delay, dropout.
-Accept: each sensor passes its statistics test; sensors read truth, autopilot never does.
+Accept: each sensor passes its statistics test; sensors read truth, autopilot never does (the first-flight ideal estimator is the one allow-listed exception).
 
 ## M4 Basic autopilot
 Estimator (attitude, position and velocity) replacing the first-flight stand-in estimator (the controllers and allocator exist since first flight, retuned here), position controller refinements.

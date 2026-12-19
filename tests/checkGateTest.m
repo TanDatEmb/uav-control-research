@@ -9,10 +9,20 @@ classdef checkGateTest < matlab.unittest.TestCase
 
     properties (TestParameter)
         leakFile = struct( ...
-            "estimator", "src/+estimator/leak.m", ...
+            "env", "src/+env/leak.m", ...
+            "sensors", "src/+sensors/leak.m", ...
+            "logger", "src/+logger/leak.m", ...
             "newPackage", "src/+nav/leak.m", ...
             "topLevel", "src/top_leak.m", ...
-            "nestedAllowedName", "src/+ctrl/+sensors/leak.m");
+            "nestedAllowedName", "src/+ctrl/+estimator/leak.m", ...
+            "estimatorOtherFile", "src/+estimator/otherEstimator.m", ...
+            "estimatorNested", "src/+estimator/+ekf/leak.m", ...
+            "truthToEstimateElsewhere", "src/+ctrl/truthToEstimate.m");
+        % The scan reports the pattern it matched; the used text is a topic or bus name that contains it.
+        truthToken = struct( ...
+            "groundtruthTopic", "vehicle_attitude_groundtruth|_groundtruth", ...
+            "plantStateTopic", "plant_state|plant_state", ...
+            "plantStateBus", "PlantState|PlantState");
         forbiddenFile = struct( ...
             "asv", "notes.asv", ...
             "matAtRoot", "run.mat", ...
@@ -53,10 +63,12 @@ classdef checkGateTest < matlab.unittest.TestCase
             testCase.plant("tests/baselines/ok.mat", "x");
             testCase.plant("src/codegen_ok.m", "function codegen_ok, end");
             testCase.plant("src/mex_ok.m", "function mex_ok, end");
-            for p = ["+plant", "+env", "+sensors", "+logger"]
+            for p = ["+plant", "+eval"]
                 testCase.plant("src/" + p + "/usesTruth.m", truthUser("usesTruth"));
             end
-            testCase.plant("src/+sensors/+imu/usesTruth.m", truthUser("usesTruth"));
+            testCase.plant("src/+eval/+metrics/usesTruth.m", truthUser("usesTruth"));
+            testCase.plant("src/+estimator/truthToEstimate.m", truthUser("truthToEstimate"));
+            testCase.plant("src/+sensors/readsEstimate.m", truthUser("readsEstimate", "vehicle_local_position"));
             testCase.git("init -q");
         end
     end
@@ -71,6 +83,12 @@ classdef checkGateTest < matlab.unittest.TestCase
         function truthLeakFails(testCase, leakFile)
             testCase.plant(leakFile, truthUser("leak"));
             testCase.verifyOneProblem("truth leak: " + leakFile + " ");
+        end
+
+        function everyTruthTokenIsCaught(testCase, truthToken)
+            parts = split(truthToken, "|");   % {text the file contains, pattern the scan reports}
+            testCase.plant("src/+ctrl/leak.m", truthUser("leak", parts(1)));
+            testCase.verifyOneProblem("truth leak: src/+ctrl/leak.m references " + parts(2));
         end
 
         function forbiddenFileFails(testCase, forbiddenFile)
@@ -177,6 +195,9 @@ function errId = gateResult(root)
     end
 end
 
-function lines = truthUser(name)
-    lines = ["function " + name; "% reads VehicleTruth"; "end"];
+function lines = truthUser(name, token)
+    if nargin < 2
+        token = "vehicle_local_position_groundtruth";
+    end
+    lines = ["function " + name; "% reads " + token; "end"];
 end

@@ -38,8 +38,9 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 5. Touch only files of your issue's module. Need a change elsewhere -> separate issue.
 6. Every `.slx` has one owner (MODULES.md); never edit one you do not own.
    Algorithms live in `src/` as code (functions / System objects); models only wire them.
-7. Controllers, estimators, allocators consume only ICD sensor/estimate buses.
-   `VehicleTruth` goes to logger and metrics only.
+7. Controllers, estimators, allocators consume only ICD sensor/estimate buses. The truth topics
+   (`*_groundtruth`, `plant_state`) go to logger and metrics only, plus the one allow-listed
+   `estimator.truthToEstimate` (ADR-0001 D10, ADR-0004).
 8. Frames, units, quaternion order: ADR-0001. All frame/unit conversions live in `src/+frames/`;
    never write an inline rotation or unit conversion elsewhere.
 9. Every random source takes its seed from the scenario config. No `rng shuffle`.
