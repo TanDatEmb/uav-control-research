@@ -234,23 +234,37 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
                 text = fileread(fullfile(files(k).folder, files(k).name));
                 testCase.verifyFalse(contains(text, "35836139"), files(k).name + " cites the old PX4 commit");
             end
-            gains = fileread(fullfile(root, "config", "ctrl", "px4_default_gains.m"));
-            testCase.verifySubstring(gains, "v1.18.0");
+            for file = ["ctrl/px4_default_gains.m", "alloc/allocation_params.m", "vehicle/motor_params.m", ...
+                    "vehicle/rigid_body_params.m", "profiles/px4_v1_18_sitl.m", "profiles/x500_corrected.m", "px4/px4_param_manifest.m"]
+                testCase.verifySubstring(fileread(fullfile(root, "config", file)), "v1.18.0", file + " names the PX4 tag");
+            end
+            for file = ["vehicle/motor_params.m", "vehicle/rigid_body_params.m", "profiles/x500_corrected.m"]
+                testCase.verifySubstring(fileread(fullfile(root, "config", file)), "bb0b9cf9", file + " names the SDF commit");
+            end
         end
 
         function profilesDifferOnlyInAllocAndThrust(testCase)
+            % The profile files hold exactly the 14 profile parameters (no plant or other field), all of which differ;
+            % merged with the shared config the two effective sets then differ in these names only.
+            rawSitl = px4_v1_18_sitl().px4_v1_18_sitl;
+            rawFixed = x500_corrected().x500_corrected;
+            expected = ["THR_MDL_FAC"; "MPC_THR_HOVER"];
+            for n = 0:3
+                expected = [expected; compose("CA_ROTOR%d_" + ["PX"; "PY"; "KM"], n)]; %#ok<AGROW>
+            end
+            testCase.verifyEqual(sort(string(fieldnames(rawSitl))), sort(expected), "sitl profile fields");
+            testCase.verifyEqual(sort(string(fieldnames(rawFixed))), sort(expected), "corrected profile fields");
+            for name = expected'
+                testCase.verifyNotEqual(rawSitl.(name), rawFixed.(name), name + " differs between the profiles");
+            end
+
             sitl = px4test.effectiveParams("px4_v1_18_sitl");
             fixed = px4test.effectiveParams("x500_corrected");
             names = string(fieldnames(sitl));
             testCase.verifyEqual(sort(names), sort(string(fieldnames(fixed))), "same parameter names in both profiles");
             differing = names(arrayfun(@(n) ~isequal(sitl.(n), fixed.(n)), names));
-            expected = ["THR_MDL_FAC"; "MPC_THR_HOVER"];
-            for n = 0:3
-                expected = [expected; compose("CA_ROTOR%d_" + ["PX"; "PY"; "KM"], n)]; %#ok<AGROW>
-            end
             testCase.verifyEqual(sort(differing), sort(expected));
             testCase.verifyEqual([sitl.THR_MDL_FAC sitl.MPC_THR_HOVER fixed.THR_MDL_FAC fixed.MPC_THR_HOVER], [0 0.6 0.67 0.59]);
-            testCase.verifyEqual(feval("rigid_body_params"), feval("rigid_body_params"), "plant is profile independent");
         end
     end
 end

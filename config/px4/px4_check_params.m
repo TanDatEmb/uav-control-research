@@ -3,7 +3,8 @@ function px4_check_params(params)
 %   px4_check_params(params) takes a scalar struct whose UPPER_CASE fields are PX4 parameters and raises
 %   px4param:unsupported for a fixed parameter with another value than the manifest holds, and for a parameter of
 %   class later or out (not read yet, or never read). impl parameters pass. An UPPER_CASE field that matches no
-%   manifest row raises px4param:unknown. Other fields (snake_case, SI suffix) are not PX4 parameters and are ignored.
+%   manifest row raises px4param:unknown. A misspelt name under a catch-all row (CA_*, COM_*, SIM_GZ_*) is
+%   reported as class out or later, not unknown. Other fields (snake_case, SI suffix) are not PX4 parameters and are ignored.
 %   tools/build_dictionary calls it on the PX4 fields of the config it builds (issue #56).
     manifest = px4_param_manifest();
     for name = reshape(string(fieldnames(params)), 1, [])

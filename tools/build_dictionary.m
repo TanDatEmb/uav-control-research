@@ -48,7 +48,8 @@ function entries = collectEntries(root)
     files = dir(fullfile(root, "config", "**", "*.m"));
     % config/px4/ holds the PX4 parameter manifest (a table) and its checker (takes an argument): bookkeeping,
     % not model data.
-    files(arrayfun(@(f) endsWith(string(f.folder), filesep + "px4"), files)) = [];
+    px4Dir = string(fullfile(root, "config", "px4"));
+    files(arrayfun(@(f) string(f.folder) == px4Dir || startsWith(string(f.folder), px4Dir + filesep), files)) = [];
     for k = 1:numel(files)
         [~, fn] = fileparts(files(k).name);
         addpath(files(k).folder);
