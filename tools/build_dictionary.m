@@ -46,6 +46,9 @@ function entries = collectEntries(root)
     entries = icd_buses();
 
     files = dir(fullfile(root, "config", "**", "*.m"));
+    % config/px4/ holds the PX4 parameter manifest (a table) and its checker (takes an argument): bookkeeping,
+    % not model data.
+    files(arrayfun(@(f) endsWith(string(f.folder), filesep + "px4"), files)) = [];
     for k = 1:numel(files)
         [~, fn] = fileparts(files(k).name);
         addpath(files(k).folder);

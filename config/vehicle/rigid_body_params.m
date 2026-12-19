@@ -1,10 +1,11 @@
 function entries = rigid_body_params()
 %RIGID_BODY_PARAMS X500 quadrotor rigid-body, motor and thrust parameters (one dictionary entry).
 %   SI units, FRD body frame with the origin at the base_link origin, NED world frame (ADR-0001).
-%   Source: PX4 Gazebo x500 model, PX4/PX4-gazebo-models models/x500_base/model.sdf (blob b7d0b7b3, repository
-%   commit e5997f45) and models/x500/model.sdf (motor plugin constants); BSD-3-Clause. Motor order and
-%   positions: PX4-Autopilot ROMFS airframe 4001_gz_x500 (CA_ROTOR0..3_PX/PY/KM, blob dae7ea21), which is
-%   ADR-0002 D18: 1 front-right, 2 rear-left, 3 front-left, 4 rear-right; spin +1, +1, -1, -1.
+%   Source: PX4 Gazebo x500 model, PX4/PX4-gazebo-models at bb0b9cf9 (the submodule pinned at PX4 v1.18.0),
+%   models/x500_base/model.sdf (git blob bdeb665c) and models/x500/model.sdf (blob 2dd80a13, motor plugin
+%   constants); BSD-3-Clause. Motor order and positions: PX4-Autopilot v1.18.0 ROMFS airframe 4001_gz_x500
+%   (CA_ROTOR0..3_PX/PY/KM), which is ADR-0002 D18: 1 front-right, 2 rear-left, 3 front-left, 4 rear-right; spin
+%   +1, +1, -1, -1 (turningDirection ccw, ccw, cw, cw in the SDF).
 %   Parameters only, nothing copied from the files. Mass and inertia include the four rotors; the shift of the
 %   centre of mass by the rotors (1.9 mm along z) is neglected: it changes Ixx by 7e-6 kg m^2 (3e-4 relative).
     % base_link and the four identical rotor links (SDF inertial blocks)
