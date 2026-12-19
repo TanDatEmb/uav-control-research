@@ -30,4 +30,5 @@ function q = quatFromBodyZYaw(body_z, yaw)
     end
     x = x / norm(x);
     q = frames.dcmToQuat([x, cross(z, x), z]);
+    q = q / norm(q);   % body x is only nearly normal to z just above the horizontal plane
 end

@@ -147,6 +147,7 @@ classdef framesQuatHelpersTest < matlab.unittest.TestCase
             testCase.verifyEqual(frames.rotateBodyToWorld(q, [0; 0; 1]), [-1; 0; 0], "AbsTol", 1e-15);
             q = frames.quatFromBodyZYaw([0; 1; 5e-7], 0);
             testCase.verifyEqual(frames.rotateBodyToWorld(q, [1; 0; 0]), [0; 0; 1], "AbsTol", 1e-6, "|body_z(3)| < 1e-6");
+            testCase.verifyEqual(norm(q), 1, "AbsTol", 1e-15, "unit although body x is then not exactly normal to body z");
             testCase.verifyEqual(frames.quatFromBodyZYaw([0; 0; 0], 0.3), [cos(0.15); 0; 0; sin(0.15)], "AbsTol", 1e-15);
             testCase.verifyEqual(frames.quatFromBodyZYaw([1e-4; 0; 0], 0), [1; 0; 0; 0], "AbsTol", 1e-4, ...
                 "squared norm below FLT_EPSILON counts as zero");

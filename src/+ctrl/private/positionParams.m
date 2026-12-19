@@ -26,8 +26,8 @@ function g = positionParams(p)
     end
     landSpeed = num(p, "MPC_LAND_SPEED");
     cutoff = num(p, "MPC_VELD_LP");
-    if ~(vel_p(1) > 0) || ~(landSpeed > 0) || ~(cutoff > 0)
-        error("ctrl:params", "MPC_XY_VEL_P_ACC, MPC_LAND_SPEED and MPC_VELD_LP must be > 0.");
+    if ~(vel_p(1) > 0) || ~(vel_xy_max > 0) || ~(landSpeed > 0) || ~(cutoff > 0)
+        error("ctrl:params", "MPC_XY_VEL_P_ACC, MPC_XY_VEL_MAX, MPC_LAND_SPEED and MPC_VELD_LP must be > 0.");
     end
     if isfield(p, "MPC_VEL_LP")
         if num(p, "MPC_VEL_LP") ~= 0

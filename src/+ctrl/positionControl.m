@@ -8,7 +8,9 @@ function [att_sp, lpos_sp, valid, s] = positionControl(lpos, traj_sp, takeoff_st
 %     speed_up        m/s positive up, upward speed limit (the takeoff ramp of #55; MPC_Z_VEL_MAX_UP in flight);
 %                     non-finite means MPC_Z_VEL_MAX_UP, never more than it
 %     ground_contact  logical, from the land detector
-%     hover_thrust    normalised hover thrust estimate, limited to [0.1, 0.9]; NaN = no estimate
+%     hover_thrust    normalised hover thrust estimate, limited to [0.1, 0.9]; NaN = no estimate. Pass NaN unless the
+%                     estimate is valid (PX4's estimator is not on the ground): as in PX4 it is applied in every takeoff
+%                     state, so in rampup a held value other than MPC_THR_HOVER shifts the integrator at every call
 %     s               state from ctrl.positionControlInit, returned updated
 %     p               PX4 parameters verbatim (config/ctrl/px4_default_gains.m and MPC_THR_HOVER of the profile)
 %     dt              s, clamped to [0.002, 0.04]
@@ -19,8 +21,9 @@ function [att_sp, lpos_sp, valid, s] = positionControl(lpos, traj_sp, takeoff_st
 %   Mirrors PositionControl.cpp (update, updateHoverThrust), ControlMath.cpp (limitTilt, constrainXY) and, from
 %   MulticopterPositionControl.cpp, the state selection, velocity derivative filter, takeoff and ground-contact handling,
 %   tilt limit slew (0.2 rad/s), vertical velocity blend and failsafe.
-%   Differences from PX4: the hover estimate adjusts the integrator only when the previous acceleration setpoint is finite;
-%   the vertical velocity blend keeps an invalid velocity invalid (NaN), so the failsafe descends.
+%   The hover estimate adjusts the integrator only when the previous acceleration setpoint is finite. As in PX4, a first
+%   pass that fails only in its output (position valid, velocity not) has already integrated before the failsafe pass.
+%   Difference from PX4: the vertical velocity blend keeps an invalid velocity invalid (NaN), so the failsafe descends.
 %   Error ids: ctrl:input, ctrl:params.
     checkInputs(lpos, traj_sp, takeoff_state, speed_up, ground_contact, hover_thrust, s, dt);
     g = positionParams(p);
@@ -51,6 +54,7 @@ function [att_sp, lpos_sp, valid, s] = positionControl(lpos, traj_sp, takeoff_st
     if takeoff_state < 4 || (flying && ground_contact)
         sp = emptySetpoint();
         sp.acc = [0; 0; 100];   % high downward acceleration: no thrust
+        g.decouple = true;      % with MPC_ACC_DECOUPLE 0 that acceleration would turn the body z axis over
         s.vel_int = zeros(3, 1);
     end
 
@@ -70,7 +74,7 @@ function [att_sp, lpos_sp, valid, s] = positionControl(lpos, traj_sp, takeoff_st
         "thr_min", pxMax(minimumThrust, 1e-3), "thr_max", g.thr_max);
 
     if ~isfinite(sp.pos(3)) && isfinite(sp.vel(3)) && abs(sp.vel(3)) > double(eps("single"))
-        % vertical velocity control only: blend towards the derivative of the position estimate at low speed setpoints
+        % vertical velocity control only: z_deriv weighs |vz_sp| / MPC_LAND_SPEED (at most 1), vz the rest
         w = pxMin(abs(sp.vel(3)) / g.land_speed, 1);
         x.vel(3) = lpos.z_deriv * w + x.vel(3) * (1 - w);
     end

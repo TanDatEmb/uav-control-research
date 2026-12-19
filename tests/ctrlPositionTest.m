@@ -63,7 +63,7 @@ classdef ctrlPositionTest < matlab.unittest.TestCase
             % constrainXY with MPC_XY_VEL_MAX 12: position part v0 (from the error), feed-forward v1.
             p = ctrlPositionTest.frozen();
             cases = {[20; 0], [5; 5], [12; 0]; [8; 0], [8; 0], [12; 0]; [0; 0], [0; 20], [0; 12]; ...
-                [6; 0], [0; 20], [6; 10.3923048454]; [3; 4], [1; 1], [4; 5]};
+                [6; 0], [0; 20], [6; 10.3923048454]; [3; 4], [1; 1], [4; 5]; [8; 0], [8; 5e-4], [12; 0]};   % last: nearly equal parts, v0 kept
             for k = 1:size(cases, 1)
                 [~, sp] = ctrlPositionTest.mstep("SpPos", [cases{k, 1} / p.MPC_XY_P; 0], "SpVel", [cases{k, 2}; NaN]);
                 testCase.verifyEqual([sp.vx; sp.vy], cases{k, 3}, "AbsTol", 1e-9, "case " + k);
@@ -304,10 +304,14 @@ classdef ctrlPositionTest < matlab.unittest.TestCase
         end
 
         function notFlyingUsesTheParameterHoverThrust(testCase)
+            % PX4 order: the estimate is applied first, in any state (the integrator takes the difference), then the hover
+            % thrust of a vehicle not yet flying is set back to MPC_THR_HOVER. States 1 to 3 also reset the integrator.
             p = ctrlPositionTest.params();
             for state = 1:4
                 [~, ~, ~, s] = ctrlPositionTest.step("Takeoff", state, "Hover", 0.8, "SpPos", [0; 0; 0]);
                 testCase.verifyEqual(s.hover, p.MPC_THR_HOVER, "state " + state);
+                expected = (state == 4) * ctrlPositionTest.G * (1 - p.MPC_THR_HOVER / 0.8);
+                testCase.verifyEqual(s.vel_int(3), expected, "AbsTol", 1e-12, "state " + state);
             end
             [~, ~, ~, s] = ctrlPositionTest.step("Hover", 0.8, "SpPos", [0; 0; 0]);
             testCase.verifyEqual(s.hover, 0.8);
@@ -345,6 +349,35 @@ classdef ctrlPositionTest < matlab.unittest.TestCase
                 testCase.verifyEqual(s.hover, p.MPC_THR_HOVER);
                 testCase.verifyEqual(s.vel_int(3), 0);
             end
+        end
+
+        function hoverChangeWithoutAPreviousAccelerationKeepsTheIntegrator(testCase)
+            s = ctrlPositionTest.stateWith([0; 0; 0.25]);
+            s.acc_sp_prev = [0; 0; NaN];
+            [~, ~, ~, s] = ctrlPositionTest.step("State", s, "Hover", 0.8, "SpPos", [0; 0; 0]);
+            testCase.verifyEqual(s.hover, 0.8);
+            testCase.verifyEqual(s.vel_int(3), 0.25);
+        end
+
+        function blendKeepsAnInvalidVerticalVelocityInvalid(testCase)
+            p = ctrlPositionTest.params();
+            [att, sp, valid] = ctrlPositionTest.step("SpPos", [0; 0; NaN], "SpVel", [NaN; NaN; 0.7], "ZDeriv", 0.3, ...
+                "Lpos", struct("v_z_valid", false));
+            testCase.verifyFalse(valid);
+            testCase.verifyTrue(isnan(sp.vz), "failsafe descent, not a velocity setpoint");
+            testCase.verifyEqual(att.thrust_body(3), 0.3 * p.MPC_THR_HOVER / ctrlPositionTest.G - p.MPC_THR_HOVER, "AbsTol", 1e-12);
+        end
+
+        function noThrustSetpointStaysLevelWithAccDecoupleZero(testCase)
+            % The 100 m/s^2 downward acceleration must not flip the body z axis (and tilt to the limit): before takeoff and on
+            % ground contact the horizontal and vertical acceleration stay decoupled.
+            p = ctrlPositionTest.frozen("MPC_ACC_DECOUPLE", 0);
+            [att, ~, ~, s] = ctrlPositionTest.mstep("P", p, "Takeoff", 3, "SpPos", [1; 0; 0]);
+            testCase.verifyEqual(att.q_d, [1; 0; 0; 0], "AbsTol", 1e-12);
+            testCase.verifyEqual(att.thrust_body, [0; 0; -0.001], "AbsTol", 1e-15);
+            att = ctrlPositionTest.mstep("P", p, "State", s, "Ground", true, "SpPos", [1; 0; 0]);
+            testCase.verifyEqual(att.q_d, [1; 0; 0; 0], "AbsTol", 1e-12);
+            testCase.verifyEqual(att.thrust_body, [0; 0; -p.MPC_THR_MIN], "AbsTol", 1e-15);
         end
 
         function tiltLimitSlewsFromZero(testCase)
@@ -484,7 +517,8 @@ classdef ctrlPositionTest < matlab.unittest.TestCase
             end
             for q = {rmfield(p, "MPC_XY_P"), setfield(p, "MPC_Z_P", NaN), setfield(p, "MPC_XY_VEL_P_ACC", 0), ...
                     setfield(p, "MPC_LAND_SPEED", 0), setfield(p, "MPC_VELD_LP", 0), setfield(p, "MPC_VEL_LP", 1), ...
-                    setfield(p, "MPC_ACC_DECOUPLE", 2), setfield(p, "MPC_THR_MIN", 2)}
+                    setfield(p, "MPC_ACC_DECOUPLE", 2), setfield(p, "MPC_THR_MIN", 2), ...
+                    setfield(setfield(p, "MPC_THR_MAX", 0.2), "MPC_THR_HOVER", 0.2), setfield(p, "MPC_XY_VEL_MAX", 0)}
                 testCase.verifyError(@() ctrl.positionControl(lpos, sp, uint8(5), 3, false, 0.59, s, q{1}, 0.02), "ctrl:params");
                 testCase.verifyError(@() ctrl.positionControlInit(q{1}, true), "ctrl:params");
             end
