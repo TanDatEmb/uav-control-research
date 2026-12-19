@@ -18,6 +18,8 @@ function [rates_sp, s] = attitudeControl(q, q_sp, yawspeed_ff, s, p, dt)
 %     then the reduced attitude (tilt first, yaw angle scaled by MC_YAW_WEIGHT, yaw gain divided by it), error
 %     e_q = 2 imag(canonical(q^-1 q_d)), rates_sp = P o e_q + R(q^-1 q_ref) omega_command + clamp(MC_REF_FF R(q^-1 q_ref)
 %     omega_correction, +-MC_REF_FF_MAX), clamped to the rate limits.
+%   Quaternion sign: canonical() is frames.quatCanonical, which also fixes the sign of an exact half turn (w = 0) so that
+%   q and -q give one command (PX4 would flip it).
 %   Difference from PX4: PX4 advances the reference only when a new setpoint arrives (50 Hz position loop, dt = setpoint
 %   interval) and holds it between; here it advances at every call (4 ms, the setpoint held). For a constant setpoint both give the
 %   same reference at the 20 ms instants (the step is exact); the samples in between are smoother here.
@@ -51,11 +53,9 @@ function [rates_sp, s] = attitudeControl(q, q_sp, yawspeed_ff, s, p, dt)
     else
         qdRed = frames.quatMultiply(qdRed, q);
     end
-    qdDyaw = canonical(frames.quatMultiply(frames.quatConjugate(qdRed), qd));
-    w = min(max(qdDyaw(1), -1), 1);
-    z = min(max(qdDyaw(4), -1), 1);
-    qd = frames.quatMultiply(qdRed, [cos(g.yaw_w * acos(w)); 0; 0; sin(g.yaw_w * asin(z))]);
-    qe = canonical(frames.quatMultiply(frames.quatConjugate(q), qd));
+    qdDyaw = frames.quatCanonical(frames.quatMultiply(frames.quatConjugate(qdRed), qd));
+    qd = frames.quatMultiply(qdRed, frames.quatScaleYaw(qdDyaw, g.yaw_w));
+    qe = frames.quatCanonical(frames.quatMultiply(frames.quatConjugate(q), qd));
     eq = 2 * qe(2:4);
     rates_sp = eq .* g.gain;
 
@@ -79,7 +79,7 @@ function s = propagate(s, qd, yawspeed, dt, omegaN)
     else
         omegaCommand = zeros(3, 1);
     end
-    qErr = canonical(frames.quatMultiply(qRefInv, qd));
+    qErr = frames.quatCanonical(frames.quatMultiply(qRefInv, qd));
     e = 2 * qErr(2:4);
     wdt = omegaN * dt;
     emt = exp(-wdt);
@@ -95,13 +95,6 @@ function s = propagate(s, qd, yawspeed, dt, omegaN)
     s.omega_command = omegaCommand;
     qRef = frames.quatMultiply(s.q_ref, frames.quatFromRotationVector(deltaPhi));
     s.q_ref = qRef / norm(qRef);
-end
-
-function q = canonical(q)
-% Quaternion canonical form: w >= 0 (q and -q are one attitude).
-    if q(1) < 0
-        q = -q;
-    end
 end
 
 function checkInputs(q, q_sp, yawspeed_ff, s, dt)

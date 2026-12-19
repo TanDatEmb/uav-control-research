@@ -168,6 +168,33 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
             testCase.verifyEqual(rNeg, rPlus, "AbsTol", 1e-12, "q and -q are one attitude");
         end
 
+        function exactHalfTurnsAreIndependentOfTheQuaternionSign(testCase)
+            % Scalar part exactly 0: the attitude error is a half turn and q, -q are one attitude. PX4's canonical() leaves both
+            % signs alone and the command flips; here the first nonzero vector component fixes the sign (deterministic).
+            I = ctrlAttitudeTest.Identity;
+            for qsp = {[0; 0; 0; 1], [0; 1; 0; 0], [0; 0; 1; 0], [0; 0.6; 0; 0.8]}
+                rPlus = ctrlAttitudeTest.step(I, qsp{1});
+                rMinus = ctrlAttitudeTest.step(I, -qsp{1});
+                testCase.verifyEqual(rMinus, rPlus, "setpoint sign " + mat2str(qsp{1}.'));
+                rCur = ctrlAttitudeTest.step(-qsp{1}, I);   % current attitude a half turn away, sign flipped
+                testCase.verifyEqual(ctrlAttitudeTest.step(qsp{1}, I), rCur, "current attitude sign " + mat2str(qsp{1}.'));
+            end
+            r = ctrlAttitudeTest.step(I, [0; 0; 0; 1]);
+            testCase.verifyEqual(r(3), 200 * pi / 180, "AbsTol", 1e-12, "the half turn about z is a positive yaw command, clamped");
+        end
+
+        function antipodalSetpointDuringPropagationGivesTheSameReference(testCase)
+            % The reference model works on canonical(q_ref^-1 q_sp): -q_sp must move the reference like +q_sp.
+            I = ctrlAttitudeTest.Identity;
+            qsp = ctrlAttitudeTest.rpy(0.3, -0.2, 0.5);
+            [~, s0] = ctrlAttitudeTest.step(I, I);
+            [rPlus, sPlus] = ctrlAttitudeTest.step(I, qsp, "State", s0);
+            [rMinus, sMinus] = ctrlAttitudeTest.step(I, -qsp, "State", s0);
+            testCase.verifyEqual(rMinus, rPlus, "AbsTol", 1e-12);
+            testCase.verifyEqual(sMinus.q_ref, sPlus.q_ref, "AbsTol", 1e-12);
+            testCase.verifyEqual(sMinus.omega_correction, sPlus.omega_correction, "AbsTol", 1e-12);
+        end
+
         function referenceFollowsAnAttitudeSequence(testCase)
             % Roll 0.3 + yaw 0.2 setpoint held for 25 calls with yaw rate feed-forward 0.1, vehicle level; mirror rates and state.
             s = ctrl.attitudeControlInit(ctrlAttitudeTest.params());

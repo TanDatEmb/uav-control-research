@@ -74,12 +74,49 @@ classdef framesQuatHelpersTest < matlab.unittest.TestCase
             testCase.verifyEqual(a, b, "AbsTol", 1e-15);
         end
 
+        function canonicalMakesTheScalarNonNegative(testCase)
+            testCase.verifyEqual(frames.quatCanonical([0.5; 0.1; -0.2; 0.3]), [0.5; 0.1; -0.2; 0.3]);
+            testCase.verifyEqual(frames.quatCanonical([-0.5; 0.1; -0.2; 0.3]), [0.5; -0.1; 0.2; -0.3]);
+            testCase.verifyEqual(frames.quatCanonical([1; 0; 0; 0]), [1; 0; 0; 0]);
+        end
+
+        function canonicalResolvesAZeroScalarByTheFirstNonzeroVectorComponent(testCase)
+            % Exact half turns: q and -q must give one result (PX4 leaves w = 0 unchanged, so the two signs would differ).
+            for q = {[0; 0; 0; 1], [0; 0; 2; 1] / sqrt(5), [0; 3; -1; 2] / sqrt(14), [0; 1; 0; 0]}
+                a = frames.quatCanonical(q{1});
+                b = frames.quatCanonical(-q{1});
+                testCase.verifyEqual(a, b);
+                first = find(a(2:4) ~= 0, 1);
+                testCase.verifyGreaterThan(a(1 + first), 0, "first nonzero vector component is positive");
+            end
+            testCase.verifyEqual(frames.quatCanonical([0; -1; 0; 0]), [0; 1; 0; 0]);
+            testCase.verifyEqual(frames.quatCanonical([0; 0; -2; 1] / sqrt(5)), [0; 0; 2; -1] / sqrt(5));
+            testCase.verifyEqual(frames.quatCanonical([0; 0; 0; 0]), [0; 0; 0; 0], "all zero is left alone");
+        end
+
+        function scaleYawMixesTheYawPartOfTheDeltaQuaternion(testCase)
+            % PX4 update(): qd = qd_red * [cos(w acos(q_w)), 0, 0, sin(w asin(q_z))] with both clamped to [-1, 1].
+            qYaw = [cos(0.5); 0; 0; sin(0.5)];
+            testCase.verifyEqual(frames.quatScaleYaw(qYaw, 0.4), [cos(0.2); 0; 0; sin(0.2)], "AbsTol", 1e-15);
+            testCase.verifyEqual(frames.quatScaleYaw(qYaw, 1), qYaw, "AbsTol", 1e-15);
+            testCase.verifyEqual(frames.quatScaleYaw(qYaw, 0), [1; 0; 0; 0], "AbsTol", 1e-15);
+            % tilt components are ignored, only w and z enter
+            testCase.verifyEqual(frames.quatScaleYaw([cos(0.5); 0.3; -0.2; sin(0.5)], 0.4), [cos(0.2); 0; 0; sin(0.2)], "AbsTol", 1e-15);
+            % out-of-range w, z (rounding) are clamped like PX4 constrain()
+            testCase.verifyEqual(frames.quatScaleYaw([1 + 1e-12; 0; 0; -1 - 1e-12], 0.4), [cos(0.4 * 0); 0; 0; sin(-0.4 * pi / 2)], "AbsTol", 1e-15);
+        end
+
         function badInputIsRejected(testCase)
             testCase.verifyError(@() frames.quatFromRotationVector([1; 2]), "frames:size");
             testCase.verifyError(@() frames.quatFromRotationVector([1; NaN; 0]), "frames:nonfinite");
             testCase.verifyError(@() frames.quatFromTwoVectors([0; 0; 1], [1; 0]), "frames:size");
             testCase.verifyError(@() frames.quatFromTwoVectors([0; 0; 0], [1; 0; 0]), "frames:zeroNorm");
             testCase.verifyError(@() frames.quatFromTwoVectors([1; 0; 0], [Inf; 0; 0]), "frames:nonfinite");
+            testCase.verifyError(@() frames.quatCanonical([1; 0; 0]), "frames:size");
+            testCase.verifyError(@() frames.quatCanonical([NaN; 0; 0; 0]), "frames:nonfinite");
+            testCase.verifyError(@() frames.quatScaleYaw([1; 0; 0], 0.4), "frames:size");
+            testCase.verifyError(@() frames.quatScaleYaw([1; 0; 0; 0], NaN), "frames:nonfinite");
+            testCase.verifyError(@() frames.quatScaleYaw([1; 0; 0; 0], [0.4 0.4]), "frames:size");
         end
     end
 end

@@ -75,7 +75,17 @@ classdef ctrlAttitudeCodegenTest < matlab.unittest.TestCase
         function frameHelpersGenerateAndMatchMatlab(testCase)
             codegen("-config:mex", "frames.quatFromTwoVectors", "-args", {[0; 0; 1], [1; 0; 0]}, "-o", "twoMex");
             codegen("-config:mex", "frames.quatFromRotationVector", "-args", {[0; 0; 0]}, "-o", "rotMex");
-            testCase.addTeardown(@() clear("twoMex", "rotMex"));
+            codegen("-config:mex", "frames.quatCanonical", "-args", {[1; 0; 0; 0]}, "-o", "canMex");
+            codegen("-config:mex", "frames.quatScaleYaw", "-args", {[1; 0; 0; 0], 0.4}, "-o", "yawMex");
+            testCase.addTeardown(@() clear("twoMex", "rotMex", "canMex", "yawMex"));
+            for v = {[0.5; 0.1; -0.2; 0.3], [-0.5; 0.1; -0.2; 0.3], [0; 0; 0; -1], [0; -1; 0; 0], [0; 0; 2; -1], [0; 0; 0; 0]}
+                testCase.verifyEqual(canMex(v{1}), frames.quatCanonical(v{1}));
+            end
+            for v = {[cos(0.5); 0.3; -0.2; sin(0.5)], [1 + 1e-12; 0; 0; -1 - 1e-12], [-0.3; 0; 0; 0.9], [0; 0; 0; 1]}
+                for w = [0 0.4 1]
+                    testCase.verifyEqual(yawMex(v{1}, w), frames.quatScaleYaw(v{1}, w), "AbsTol", 1e-12);
+                end
+            end
             pairs = {[0; 0; 1], [1; 0; 0]; [0; 0; 1], [0; 0; -1]; [1; 0; 0], [-1; 0; 0]; [0; 1; 0], [0; -1; 0]; ...
                 [0.3; -0.2; 0.9], [-0.5; 0.1; -0.8]; [1; 2; 3], [2; 4; 6]; [0; 0; 2], [0; -1e-9; 3]};
             for k = 1:size(pairs, 1)
