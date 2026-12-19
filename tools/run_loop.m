@@ -93,7 +93,7 @@ end
 
 function gt = truthTopics(x, dx, t)
 % The three *_groundtruth topics from the plant state (only the fields truthToEstimate reads).
-    stamp = uint64(round(t * 1e6));
+    stamp = util.timeSToUs(t);
     gt = struct();
     gt.vehicle_local_position_groundtruth = struct("timestamp", stamp, "timestamp_sample", stamp, ...
         "x", x(1), "y", x(2), "z", x(3), "vx", x(4), "vy", x(5), "vz", x(6), "heading", 0, ...

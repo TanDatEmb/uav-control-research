@@ -34,7 +34,7 @@ function [torque_sp, s] = rateControl(rates_sp, rates, angular_accel, landed, sa
             if sat_neg(i)
                 ei = max(ei, 0);
             end
-            iFactor = ei / (400 * pi / 180);
+            iFactor = ei / frames.degToRad(400);
             iFactor = max(0, 1 - iFactor * iFactor);
             next = s.rate_int(i) + iFactor * g.I(i) * ei * dt;
             if isfinite(next)
