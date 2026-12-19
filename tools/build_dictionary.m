@@ -8,6 +8,10 @@ function build_dictionary(root)
     if nargin < 1
         root = fileparts(fileparts(mfilename("fullpath")));
     end
+    [found, info] = fileattrib(root);   % absolute path: dir() returns absolute folders
+    if found && info.directory
+        root = info.Name;
+    end
     name = "model_data.sldd";
     file = fullfile(root, name);
 

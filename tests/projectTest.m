@@ -100,6 +100,24 @@ classdef projectTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.busMismatches(), "ImuSample");
         end
 
+        function px4BookkeepingFolderIsSkippedForAnyRootSpelling(testCase)
+            % config/px4 holds a table and a checker that needs an argument: not model data. A relative root must
+            % skip it too (dir returns absolute folders).
+            testCase.writeConfig("vehicle/mass_properties.m", "s = struct('mass_kg', 1.5);");
+            testCase.writeConfig("px4/needs_argument.m", "s = struct('x', 1);");
+            writelines(["function s = needs_argument(arg)"; "s = struct('x', arg);"; "end"], ...
+                fullfile(testCase.Root, "config", "px4", "needs_argument.m"));
+
+            original = cd(testCase.Root);
+            restore = onCleanup(@() cd(original));
+            build_dictionary(".");
+            clear restore
+
+            [names, ~] = testCase.dictionaryEntries();
+            testCase.verifyTrue(ismember("mass_kg", names));
+            testCase.verifyFalse(ismember("x", names));
+        end
+
         function configEntriesAreAdded(testCase)
             testCase.writeConfig("vehicle/mass_properties.m", ...
                 "s = struct('mass_kg', 1.5, 'gain', Simulink.Parameter(2));");
