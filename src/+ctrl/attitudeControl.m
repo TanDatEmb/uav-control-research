@@ -18,11 +18,12 @@ function [rates_sp, s] = attitudeControl(q, q_sp, yawspeed_ff, s, p, dt)
 %     then the reduced attitude (tilt first, yaw angle scaled by MC_YAW_WEIGHT, yaw gain divided by it), error
 %     e_q = 2 imag(canonical(q^-1 q_d)), rates_sp = P o e_q + R(q^-1 q_ref) omega_command + clamp(MC_REF_FF R(q^-1 q_ref)
 %     omega_correction, +-MC_REF_FF_MAX), clamped to the rate limits.
-%   Quaternion sign: canonical() is frames.quatCanonical, which also fixes the sign of an exact half turn (w = 0) so that
-%   q and -q give one command (PX4 would flip it).
+%   canonical() is frames.quatCanonical (PX4 matrix::Quaternion::canonical(): the first component above FLT_EPSILON is
+%   made positive), so q and -q give one command, also for a half turn.
 %   Difference from PX4: PX4 advances the reference only when a new setpoint arrives (50 Hz position loop, dt = setpoint
-%   interval) and holds it between; here it advances at every call (4 ms, the setpoint held). For a constant setpoint both give the
-%   same reference at the 20 ms instants (the step is exact); the samples in between are smoother here.
+%   interval) and holds it between; here it advances at every call (4 ms, the setpoint held). For a constant setpoint both give
+%   approximately the same reference at the 20 ms instants (0.0593858 vs 0.0593813 rad at 40 ms for a 0.1 rad step: the
+%   model is exact in the error 2 sin(theta / 2), not in theta); the samples in between are smoother here.
 %   Error ids: ctrl:input, ctrl:params.
     checkInputs(q, q_sp, yawspeed_ff, s, dt);
     q = q / norm(q);   % checkInputs allows 1e-3 off unit norm: PX4 inverts with 1/|q|^2, the conjugate needs a unit quaternion

@@ -33,6 +33,11 @@ classdef loopAttitudeStepTest < matlab.unittest.TestCase
             testCase.verifyEqual(m.settle_s, 0.84, "AbsTol", 0.84 * 0.3, "predicted settle");
         end
 
+        function hoverThrustFollowsTheProfile(testCase)
+            % Sanity of the derivation: the value the profile documents (exact normalised hover thrust 0.5963).
+            testCase.verifyEqual(loopAttitudeStepTest.hoverThrust("x500_corrected"), 0.5963, "AbsTol", 1e-4);
+        end
+
         function oppositeStepIsTheMirrorImage(testCase)
             [~, rollUp] = loopAttitudeStepTest.rollStep(10);
             [~, rollDown] = loopAttitudeStepTest.rollStep(-10);
@@ -46,11 +51,24 @@ classdef loopAttitudeStepTest < matlab.unittest.TestCase
     end
 
     methods (Static, Access = private)
+        function thrust = hoverThrust(profile)
+            % Normalised hover thrust: the rotor thrust that carries the weight (mass g / 4 each, T = kF w^2) is turned into the
+            % ESC command of the linear SIM_GZ_EC_MIN..MAX map, and the PX4 thrust model THR_MDL_FAC (thrust = (1 - f) c + f c^2,
+            % c the command) gives the normalised thrust. x500_corrected: 0.5963 (config/profiles/x500_corrected.m).
+            v = rigid_body_params().rigid_body_params;
+            entries = feval(profile);
+            f = entries.(profile).THR_MDL_FAC;
+            speed = sqrt(v.mass_kg * v.gravity_m_s2 / 4 / v.motor_thrust_coeff_n_s2);
+            c = (speed - v.motor_speed_min_rad_s) / (v.motor_speed_max_rad_s - v.motor_speed_min_rad_s);
+            thrust = (1 - f) * c + f * c ^ 2;
+        end
+
         function [t, rollDeg, pitchYawDeg] = rollStep(stepDeg)
-            % Level start in the air, thrust of the hover command (0.5963), attitude setpoint identity then roll stepDeg at 0.5 s.
+            % Level start in the air, hover thrust of the profile, attitude setpoint identity then roll stepDeg at 0.5 s.
             a = deg2rad(stepDeg);
-            cfg = struct("duration_s", loopAttitudeStepTest.Duration, "profile", "x500_corrected", ...
-                "initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], "thrust_sp", [0; 0; -0.5963], ...
+            profile = "x500_corrected";
+            cfg = struct("duration_s", loopAttitudeStepTest.Duration, "profile", profile, ...
+                "initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], "thrust_sp", [0; 0; -loopAttitudeStepTest.hoverThrust(profile)], ...
                 "attitude_control", true, "attitude_sp_times_s", [0 loopAttitudeStepTest.StepTime], ...
                 "attitude_sp_q", [1 cos(a / 2); 0 sin(a / 2); 0 0; 0 0]);
             log = run_loop(cfg);

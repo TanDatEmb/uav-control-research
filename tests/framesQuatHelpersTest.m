@@ -78,20 +78,29 @@ classdef framesQuatHelpersTest < matlab.unittest.TestCase
             testCase.verifyEqual(frames.quatCanonical([0.5; 0.1; -0.2; 0.3]), [0.5; 0.1; -0.2; 0.3]);
             testCase.verifyEqual(frames.quatCanonical([-0.5; 0.1; -0.2; 0.3]), [0.5; -0.1; 0.2; -0.3]);
             testCase.verifyEqual(frames.quatCanonical([1; 0; 0; 0]), [1; 0; 0; 0]);
+            testCase.verifyEqual(frames.quatCanonical([-1e-6; 0.6; 0; 0.8]), [1e-6; -0.6; 0; -0.8], ...
+                "w = -1e-6 is above FLT_EPSILON (1.19e-7) and decides: flips by w");
         end
 
-        function canonicalResolvesAZeroScalarByTheFirstNonzeroVectorComponent(testCase)
-            % Exact half turns: q and -q must give one result (PX4 leaves w = 0 unchanged, so the two signs would differ).
-            for q = {[0; 0; 0; 1], [0; 0; 2; 1] / sqrt(5), [0; 3; -1; 2] / sqrt(14), [0; 1; 0; 0]}
-                a = frames.quatCanonical(q{1});
-                b = frames.quatCanonical(-q{1});
-                testCase.verifyEqual(a, b);
-                first = find(a(2:4) ~= 0, 1);
-                testCase.verifyGreaterThan(a(1 + first), 0, "first nonzero vector component is positive");
+        function canonicalSkipsComponentsAtOrBelowFltEpsilon(testCase)
+            % PX4: the first component with abs(q(i)) > FLT_EPSILON decides; a scalar part below it (a half turn) is skipped.
+            testCase.verifyEqual(frames.quatCanonical([-1e-8; 1; 0; 0]), [-1e-8; 1; 0; 0], "x > 0 decides, unchanged");
+            testCase.verifyEqual(frames.quatCanonical([-1e-8; -1; 0; 0]), [1e-8; 1; 0; 0], "x < 0 decides, flipped");
+            testCase.verifyEqual(frames.quatCanonical([1e-8; -1; 0; 0]), [-1e-8; 1; 0; 0], "w > 0 but tiny: x decides");
+            testCase.verifyEqual(frames.quatCanonical([6.1e-17; 1; 0; 0]), [6.1e-17; 1; 0; 0], "the roll pi case");
+            testCase.verifyEqual(frames.quatCanonical([0; 1e-8; 0; -1]), [0; -1e-8; 0; 1], "x also below FLT_EPSILON: z decides");
+            testCase.verifyEqual(frames.quatCanonical([0; 0; -0.3; 0.2]), [0; 0; 0.3; -0.2], "y decides");
+            f = double(eps("single"));
+            testCase.verifyEqual(frames.quatCanonical([-f; 1; 0; 0]), [-f; 1; 0; 0], "exactly FLT_EPSILON is not above it");
+            testCase.verifyEqual(frames.quatCanonical([-2 * f; 1; 0; 0]), [2 * f; -1; 0; 0], "twice FLT_EPSILON is");
+            testCase.verifyEqual(frames.quatCanonical([0; 0; 0; 0]), [0; 0; 0; 0], "nothing above FLT_EPSILON: unchanged");
+            testCase.verifyEqual(frames.quatCanonical([-1e-8; 1e-8; 0; 0]), [-1e-8; 1e-8; 0; 0], "all below: unchanged");
+        end
+
+        function canonicalGivesOneResultForQAndMinusQ(testCase)
+            for q = {[0; 0; 0; 1], [0; 0; 2; 1] / sqrt(5), [0; 3; -1; 2] / sqrt(14), [0; 1; 0; 0], [-1e-8; 0.6; 0; 0.8], [0.3; -0.4; 0.5; 0.1]}
+                testCase.verifyEqual(frames.quatCanonical(q{1}), frames.quatCanonical(-q{1}));
             end
-            testCase.verifyEqual(frames.quatCanonical([0; -1; 0; 0]), [0; 1; 0; 0]);
-            testCase.verifyEqual(frames.quatCanonical([0; 0; -2; 1] / sqrt(5)), [0; 0; 2; -1] / sqrt(5));
-            testCase.verifyEqual(frames.quatCanonical([0; 0; 0; 0]), [0; 0; 0; 0], "all zero is left alone");
         end
 
         function scaleYawMixesTheYawPartOfTheDeltaQuaternion(testCase)

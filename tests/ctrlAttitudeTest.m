@@ -1,10 +1,11 @@
 classdef ctrlAttitudeTest < matlab.unittest.TestCase
     % Attitude controller (issue #53): ctrl.attitudeControl and attitudeControlInit against PX4 v1.18.0
-    % AttitudeControl.cpp (reduced attitude with yaw weight, critically damped reference model, feed-forward). Parameters are
-    % the PX4 defaults of config/ctrl/px4_default_gains.m: MC_ROLL_P 4, MC_PITCH_P 4, MC_YAW_P 2.8, MC_YAW_WEIGHT 0.4,
-    % rate limits 220 / 220 / 200 deg/s, MC_REF_W_N 50 rad/s, MC_REF_FF 0, MC_REF_FF_MAX 100 deg/s.
-    % Numbers marked "mirror" come from an independent NumPy transcription of the PX4 C++ (kept outside the repo); the
-    % others from the issue or by hand. q is [w x y z] FRD to NED, dt is the 4 ms attitude group.
+    % AttitudeControl.cpp (reduced attitude with yaw weight, critically damped reference model, feed-forward).
+    % Two parameter sets: frozen() is a literal copy of the PX4 v1.18.0 defaults (MC_ROLL_P 4, MC_PITCH_P 4, MC_YAW_P 2.8,
+    % MC_YAW_WEIGHT 0.4, rate limits 220 / 220 / 200 deg/s, MC_REF_W_N 50, MC_REF_FF 0, MC_REF_FF_MAX 100 deg/s) for the tests
+    % that compare with numbers of the issue or of an independent NumPy transcription of the PX4 C++ ("mirror", kept outside
+    % the repo); params() is config/ctrl/px4_default_gains.m, and behaviour tests compute their expectations from it, so a
+    % retuned config does not break them. q is [w x y z] FRD to NED, dt is the 4 ms attitude group.
 
     properties (Constant)
         Dt = 0.004;
@@ -29,25 +30,31 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
         end
 
         function rollErrorAfterSnap(testCase)
-            % First call snaps the reference to the setpoint: error = roll 0.1, rate x = 4 * 2 sin(0.05) = 0.39983.
+            % First call snaps the reference to the setpoint: error = roll 0.1, rate x = MC_ROLL_P * 2 sin(0.05).
+            p = ctrlAttitudeTest.params();
             r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0));
-            testCase.verifyEqual(r, [0.3998333542; 0; 0], "AbsTol", 1e-9);
+            testCase.verifyEqual(r, [p.MC_ROLL_P * 2 * sin(0.05); 0; 0], "AbsTol", 1e-12);
+            r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0));
+            testCase.verifyEqual(r, [0.3998333542; 0; 0], "AbsTol", 1e-9, "mirror, PX4 defaults");
             testCase.verifyEqual(r(1), 0.3998, "AbsTol", 1e-4, "issue value");
         end
 
         function yawErrorUsesYawP(testCase)
-            % Yaw 0.1 rad: the yaw angle is scaled by MC_YAW_WEIGHT = 0.4 and the gain divided by it: (2.8 / 0.4) 2 sin(0.4 0.05).
+            % Yaw 0.1 rad: the yaw angle is scaled by MC_YAW_WEIGHT and the gain divided by it: (P / w) 2 sin(w 0.05).
+            p = ctrlAttitudeTest.params();
             r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0, 0, 0.1));
-            testCase.verifyEqual(r(3), 7 * 2 * sin(0.4 * 0.05), "AbsTol", 1e-12);
-            testCase.verifyEqual(r(3), 0.28, "AbsTol", 0.002, "issue value");
+            testCase.verifyEqual(r(3), p.MC_YAW_P / p.MC_YAW_WEIGHT * 2 * sin(p.MC_YAW_WEIGHT * 0.05), "AbsTol", 1e-12);
             testCase.verifyEqual(r(1:2), zeros(2, 1), "AbsTol", 1e-15);
+            r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0, 0, 0.1));
+            testCase.verifyEqual(r(3), 0.28, "AbsTol", 0.002, "issue value, PX4 defaults");
         end
 
         function smallYawGainEqualsYawP(testCase)
-            % 0.01 rad of yaw error gives MC_YAW_P * 0.01 = 0.028 rad/s: the weight scales the angle, the gain is divided by it.
-            % Without the divide the rate would be 0.012.
+            % 0.01 rad of yaw error gives MC_YAW_P * 0.01 rad/s: the weight scales the angle, the gain is divided by it.
+            % Without the divide the rate would be MC_YAW_WEIGHT times smaller.
+            p = ctrlAttitudeTest.params();
             r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0, 0, 0.01));
-            testCase.verifyEqual(r(3), 0.028, "AbsTol", 1e-7);
+            testCase.verifyEqual(r(3), p.MC_YAW_P * 0.01, "RelTol", 1e-4);
         end
 
         function rateIsClampedAtTheConfiguredLimits(testCase)
@@ -58,6 +65,7 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
             I = ctrlAttitudeTest.Identity;
             r = ctrlAttitudeTest.step(I, ctrlAttitudeTest.rpy(2, 0, 0));
             testCase.verifyEqual(r(1), limit(1), "AbsTol", 1e-12);
+            r = ctrlAttitudeTest.mstep(I, ctrlAttitudeTest.rpy(2, 0, 0));
             testCase.verifyEqual(r(1), 3.8397, "AbsTol", 1e-4, "issue value for the PX4 default 220 deg/s");
             r = ctrlAttitudeTest.step(I, ctrlAttitudeTest.rpy(-2, 0, 0));
             testCase.verifyEqual(r(1), -limit(1), "AbsTol", 1e-12);
@@ -75,51 +83,61 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
         end
 
         function referenceModelCriticallyDamped(testCase)
-            % Roll 0.1 rad step after the snap, 10 steps of 4 ms (w t = 2). The model works on the error 2 sin(theta / 2), so the
-            % reference roll is 0.0593858 (mirror), a hair below the linear 0.1 (1 - (1 + w t) e^(-w t)) = 0.059399.
+            % Roll 0.1 rad step after the snap, 10 steps of 4 ms. The model works on the error 2 sin(theta / 2), so the reference
+            % roll is a hair below the linear response 0.1 (1 - (1 + w t) e^(-w t)) with w = MC_REF_W_N.
+            p = ctrlAttitudeTest.params();
             [~, s] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity);
             for k = 1:10
                 [~, s] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s);
             end
-            roll = 2 * asin(s.q_ref(2));
-            testCase.verifyEqual(roll, 0.05938576785724334, "AbsTol", 1e-9);
-            testCase.verifyEqual(roll, 0.1 * (1 - 3 * exp(-2)), "AbsTol", 2e-5, "close to the linear second-order response");
-            testCase.verifyEqual(roll, 0.0594, "AbsTol", 1e-4, "issue value");
+            wt = p.MC_REF_W_N * 10 * ctrlAttitudeTest.Dt;
+            testCase.verifyEqual(2 * asin(s.q_ref(2)), 0.1 * (1 - (1 + wt) * exp(-wt)), "AbsTol", 1e-4, "linear second-order response");
             testCase.verifyEqual(norm(s.q_ref), 1, "AbsTol", 1e-15);
+            [~, s] = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity);
+            for k = 1:10
+                [~, s] = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s);
+            end
+            roll = 2 * asin(s.q_ref(2));
+            testCase.verifyEqual(roll, 0.05938576785724334, "AbsTol", 1e-9, "mirror, w t = 2");
+            testCase.verifyEqual(roll, 0.0594, "AbsTol", 1e-4, "issue value");
         end
 
         function referenceModelApproachesTheSetpoint(testCase)
+            % After w t = 20 the roll step is within 0.1 (1 + 20) e^-20 and the model rate has died out.
+            p = ctrlAttitudeTest.params();
+            n = ceil(20 / (p.MC_REF_W_N * ctrlAttitudeTest.Dt));
             [~, s] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity);
-            for k = 1:100   % 0.4 s, w t = 20
+            for k = 1:n
                 [~, s] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s);
             end
-            testCase.verifyEqual(2 * asin(s.q_ref(2)), 0.1, "AbsTol", 1e-8, "left: 0.1 (1 + w t) e^(-w t) = 4e-9");
-            testCase.verifyEqual(s.omega_correction, zeros(3, 1), "AbsTol", 1e-6, "the model rate has died out (t e^(-w t))");
+            testCase.verifyEqual(2 * asin(s.q_ref(2)), 0.1, "AbsTol", 1e-8);
+            testCase.verifyEqual(s.omega_correction, zeros(3, 1), "AbsTol", 1e-6);
         end
 
         function tiltIndependentOfYaw(testCase)
-            % The roll/pitch rate magnitude for roll 0.5 + yaw 1.0 equals the roll-only case, 4 * 2 sin(0.25) (the yaw error does
+            % The roll/pitch rate magnitude for roll 0.5 + yaw 1.0 equals the roll-only case, MC_ROLL_P * 2 sin(0.25) (the yaw error does
             % not leak into the tilt rates). This alone does not isolate the reduced attitude (at q = I with equal roll and pitch
             % gains it holds for any weight); that is combinedTiltAndYawMatchesTheMirror and yawWeightScalesTheYawAngle.
+            p = ctrlAttitudeTest.params();
             rBoth = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.5, 0, 1.0));
             rRoll = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.5, 0, 0));
             testCase.verifyEqual(hypot(rBoth(1), rBoth(2)), hypot(rRoll(1), rRoll(2)), "AbsTol", 1e-9);
-            testCase.verifyEqual(hypot(rBoth(1), rBoth(2)), 4 * 2 * sin(0.25), "AbsTol", 1e-9);
-            testCase.verifyEqual(rRoll, [4 * 2 * sin(0.25); 0; 0], "AbsTol", 1e-12);
+            testCase.verifyEqual(hypot(rBoth(1), rBoth(2)), p.MC_ROLL_P * 2 * sin(0.25), "AbsTol", 1e-9);
+            testCase.verifyEqual(rRoll, [p.MC_ROLL_P * 2 * sin(0.25); 0; 0], "AbsTol", 1e-12);
         end
 
         function combinedTiltAndYawMatchesTheMirror(testCase)
             % Roll 0.5 + yaw 1.0 (yaw first): mirror (1.3789439867, 1.4198138967, 2.6949045539).
-            r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.5, 0, 1.0));
+            r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.5, 0, 1.0));
             testCase.verifyEqual(r, [1.3789439867; 1.4198138967; 2.6949045539], "AbsTol", 1e-8);
         end
 
         function yawWeightScalesTheYawAngle(testCase)
             % Roll 0.2, pitch 0.1, yaw 1.0 from the snap; mirror values for weight 0, 1 and 0.4.
             qsp = ctrlAttitudeTest.rpy(0.2, 0.1, 1.0);
-            r0 = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, qsp, "P", ctrlAttitudeTest.params("MC_YAW_WEIGHT", 0));
-            r1 = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, qsp, "P", ctrlAttitudeTest.params("MC_YAW_WEIGHT", 1));
-            r4 = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, qsp);
+            r0 = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, qsp, "P", ctrlAttitudeTest.frozen("MC_YAW_WEIGHT", 0));
+            r1 = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, qsp, "P", ctrlAttitudeTest.frozen("MC_YAW_WEIGHT", 1));
+            r4 = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, qsp);
             testCase.verifyEqual(r0, [0.100663289; 0.8856728695; 0], "AbsTol", 1e-8, "weight 0: no yaw action at all");
             testCase.verifyEqual(r1, [0.5092879182; 0.7315567961; 2.6435106085], "AbsTol", 1e-8);
             testCase.verifyEqual(r4, [0.272909088; 0.8485694781; 2.7366611713], "AbsTol", 1e-8);
@@ -138,8 +156,9 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
 
         function tinyYawWeightDoesNotDivideTheGain(testCase)
             % Weight 5e-5 <= 1e-4: PX4 leaves the yaw gain at MC_YAW_P (no huge divide) and the weight kills the yaw action.
+            p = ctrlAttitudeTest.params();
             r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0, 0, 0.5), "P", ctrlAttitudeTest.params("MC_YAW_WEIGHT", 5e-5));
-            testCase.verifyEqual(r(3), 2.8 * 2 * sin(5e-5 * 0.25), "AbsTol", 1e-12);
+            testCase.verifyEqual(r(3), p.MC_YAW_P * 2 * sin(5e-5 * 0.25), "AbsTol", 1e-12);
         end
 
         function referenceFrequencyHasALowerFloor(testCase)
@@ -157,18 +176,26 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
             % Arbitrary current attitude and setpoint (both tilted and yawed): snap, then a second call with yaw rate feed-forward 0.2.
             [q, qsp, expected] = ctrlAttitudeTest.generalCases();
             for k = 1:size(q, 2)
-                [~, s] = ctrlAttitudeTest.step(q(:, k), qsp(:, k));
-                r = ctrlAttitudeTest.step(q(:, k), qsp(:, k), "State", s, "YawSpeed", 0.2);
+                [~, s] = ctrlAttitudeTest.mstep(q(:, k), qsp(:, k));
+                r = ctrlAttitudeTest.mstep(q(:, k), qsp(:, k), "State", s, "YawSpeed", 0.2);
                 testCase.verifyEqual(r, expected(:, k), "AbsTol", 1e-7, "case " + k);
             end
         end
 
         function opposingThrustDirectionUsesTheFullAttitude(testCase)
-            % Vehicle upside down (roll pi) and level setpoint: e_z opposite, the corner case qd_red = qd.
+            % Vehicle upside down (roll pi) and level setpoint: e_z opposite, the corner case qd_red = qd. rpy(pi,0,0) has
+            % w = 6e-17 < FLT_EPSILON, so PX4's canonical() skips w and the sign comes from x: qe = [6e-17; -1; 0; 0] becomes
+            % [-6e-17; 1; 0; 0] and the command is +MC_ROLLRATE_MAX (earlier versions of this test expected the wrong sign,
+            % following a canonical() that looked at w only; corrected with the advisor's agreement).
+            p = ctrlAttitudeTest.params();
             r = ctrlAttitudeTest.step(ctrlAttitudeTest.rpy(pi, 0, 0), ctrlAttitudeTest.Identity);
-            testCase.verifyEqual(r, [-220 * pi / 180; 0; 0], "AbsTol", 1e-9, "full attitude error pi about x, clamped");
-            r = ctrlAttitudeTest.step(ctrlAttitudeTest.rpy(pi - 1e-6, 0, 0.3), ctrlAttitudeTest.Identity);
-            testCase.verifyEqual(r, [-220 * pi / 180; -1.1955050598; -1.0461e-6], "AbsTol", 1e-6);
+            testCase.verifyEqual(r, [deg2rad(p.MC_ROLLRATE_MAX); 0; 0], "AbsTol", 1e-9, "full attitude error pi about x, clamped");
+            % roll pi - 1e-6: w = 5e-7 > FLT_EPSILON decides (mirror)
+            r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.rpy(pi - 1e-6, 0, 0.3), ctrlAttitudeTest.Identity);
+            testCase.verifyEqual(r, [-deg2rad(ctrlAttitudeTest.frozen().MC_ROLLRATE_MAX); -1.1955050598; -1.0461e-6], "AbsTol", 1e-6);
+            % roll pi - 1e-7: w = 5e-8 < FLT_EPSILON, x decides: the sign flips (mirror)
+            r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.rpy(pi - 1e-7, 0, 0.3), ctrlAttitudeTest.Identity);
+            testCase.verifyEqual(r, [deg2rad(ctrlAttitudeTest.frozen().MC_ROLLRATE_MAX); 1.1955050598; 1.046e-7], "AbsTol", 1e-6);
         end
 
         function antipodalSetpointGivesTheSameRates(testCase)
@@ -181,8 +208,8 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
         end
 
         function exactHalfTurnsAreIndependentOfTheQuaternionSign(testCase)
-            % Scalar part exactly 0: the attitude error is a half turn and q, -q are one attitude. PX4's canonical() leaves both
-            % signs alone and the command flips; here the first nonzero vector component fixes the sign (deterministic).
+            % Scalar part exactly 0: the attitude error is a half turn and q, -q are one attitude. PX4's canonical() skips a scalar
+            % part below FLT_EPSILON and takes the sign from the first vector component above it, so both signs give one command.
             I = ctrlAttitudeTest.Identity;
             for qsp = {[0; 0; 0; 1], [0; 1; 0; 0], [0; 0; 1; 0], [0; 0.6; 0; 0.8]}
                 rPlus = ctrlAttitudeTest.step(I, qsp{1});
@@ -192,7 +219,8 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
                 testCase.verifyEqual(ctrlAttitudeTest.step(qsp{1}, I), rCur, "current attitude sign " + mat2str(qsp{1}.'));
             end
             r = ctrlAttitudeTest.step(I, [0; 0; 0; 1]);
-            testCase.verifyEqual(r(3), 200 * pi / 180, "AbsTol", 1e-12, "the half turn about z is a positive yaw command, clamped");
+            testCase.verifyEqual(r(3), deg2rad(ctrlAttitudeTest.params().MC_YAWRATE_MAX), "AbsTol", 1e-12, ...
+                "the half turn about z is a positive yaw command, clamped");
         end
 
         function antipodalSetpointDuringPropagationGivesTheSameReference(testCase)
@@ -209,11 +237,11 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
 
         function referenceFollowsAnAttitudeSequence(testCase)
             % Roll 0.3 + yaw 0.2 setpoint held for 25 calls with yaw rate feed-forward 0.1, vehicle level; mirror rates and state.
-            s = ctrl.attitudeControlInit(ctrlAttitudeTest.params());
+            s = ctrl.attitudeControlInit(ctrlAttitudeTest.frozen());
             qsp = ctrlAttitudeTest.rpy(0.3, 0, 0.2);
             rates = zeros(3, 25);
             for k = 1:25
-                [rates(:, k), s] = ctrl.attitudeControl(ctrlAttitudeTest.Identity, qsp, 0.1, s, ctrlAttitudeTest.params(), ctrlAttitudeTest.Dt);
+                [rates(:, k), s] = ctrl.attitudeControl(ctrlAttitudeTest.Identity, qsp, 0.1, s, ctrlAttitudeTest.frozen(), ctrlAttitudeTest.Dt);
             end
             testCase.verifyEqual(rates(:, 1), [1.180235212437; 0.190465722124; 0.553564158975], "AbsTol", 1e-8, "snap call");
             testCase.verifyEqual(rates(:, 2), [1.180174202979; 0.190843387633; 0.654670694989], "AbsTol", 1e-8);
@@ -227,20 +255,20 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
         function yawRateFeedForwardPassesAtUnityGain(testCase)
             % Level, level setpoint, yaw rate feed-forward 0.5 rad/s: the reference yaws away and the rate setpoint carries the full
             % 0.5 rad/s (MC_REF_FF = 0 does not scale it); mirror 0.5056.
-            [~, s] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity);
-            [r, ~] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity, "State", s, "YawSpeed", 0.5);
+            [~, s] = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity);
+            [r, ~] = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity, "State", s, "YawSpeed", 0.5);
             testCase.verifyEqual(r, [0; 0; 0.5055999999], "AbsTol", 1e-8);
         end
 
         function feedForwardGainAddsTheModelAnticipation(testCase)
             % MC_REF_FF = 1: after one propagation step the model rate correction gamma e = 2500 0.004 e^-0.2 e adds
             % to the rate setpoint (mirror 0.8253959754 against 0.0069 without it).
-            p = ctrlAttitudeTest.params("MC_REF_FF", 1);
-            [~, s] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity, "P", p);
-            [r, s1] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s, "P", p);
+            p = ctrlAttitudeTest.frozen("MC_REF_FF", 1);
+            [~, s] = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity, "P", p);
+            [r, s1] = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s, "P", p);
             testCase.verifyEqual(r(1), 0.8253959754, "AbsTol", 1e-8);
             testCase.verifyEqual(s1.omega_correction(1), 0.8183896579, "AbsTol", 1e-8);
-            rNoFf = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s);
+            rNoFf = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s);
             testCase.verifyEqual(r(1) - rNoFf(1), 0.8183896579, "AbsTol", 1e-8, "the whole model correction is added (roll axis: no rotation)");
             testCase.verifyLessThan(abs(rNoFf(1)), 0.01, "gain 0: only the small P part");
         end
@@ -254,9 +282,9 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
             expected = struct("ff0p7", [0.224160635314; 0.252638693518; 0.173400705617], "ff0", [-0.0838133292179; -0.0902849583787; -0.0410381981464], ...
                 "ff1", [0.356149477257; 0.399605972902; 0.265303092944]);
             for c = {"ff0p7", 0.7; "ff0", 0; "ff1", 1; "ff1", 2}.'
-                p = ctrlAttitudeTest.params("MC_REF_FF", c{2});
-                [~, s] = ctrlAttitudeTest.step(q, q0, "P", p);
-                [r, s1] = ctrlAttitudeTest.step(q, q1, "State", s, "P", p);
+                p = ctrlAttitudeTest.frozen("MC_REF_FF", c{2});
+                [~, s] = ctrlAttitudeTest.mstep(q, q0, "P", p);
+                [r, s1] = ctrlAttitudeTest.mstep(q, q1, "State", s, "P", p);
                 testCase.verifyEqual(r, expected.(c{1}), "AbsTol", 1e-8, "MC_REF_FF " + c{2});
                 testCase.verifyEqual(s1.omega_correction, [0.439727810979; 0.489946490217; 0.306589744178], "AbsTol", 1e-8);
             end
@@ -265,21 +293,21 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
         function nanYawRateFeedForwardCountsAsZero(testCase)
             % PX4 checks PX4_ISFINITE(yawspeed): a NaN yaw_sp_move_rate adds no command and does not poison the state.
             q = ctrlAttitudeTest.rpy(0.22, -0.08, 0.42);
-            p = ctrlAttitudeTest.params("MC_REF_FF", 0.7);
-            [~, s] = ctrlAttitudeTest.step(q, ctrlAttitudeTest.rpy(0.2, -0.1, 0.4), "P", p);
+            p = ctrlAttitudeTest.frozen("MC_REF_FF", 0.7);
+            [~, s] = ctrlAttitudeTest.mstep(q, ctrlAttitudeTest.rpy(0.2, -0.1, 0.4), "P", p);
             q1 = ctrlAttitudeTest.rpy(0.25, -0.05, 0.45);
-            [rNan, sNan] = ctrlAttitudeTest.step(q, q1, "State", s, "P", p, "YawSpeed", NaN);
-            [rZero, sZero] = ctrlAttitudeTest.step(q, q1, "State", s, "P", p, "YawSpeed", 0);
+            [rNan, sNan] = ctrlAttitudeTest.mstep(q, q1, "State", s, "P", p, "YawSpeed", NaN);
+            [rZero, sZero] = ctrlAttitudeTest.mstep(q, q1, "State", s, "P", p, "YawSpeed", 0);
             testCase.verifyEqual(rNan, [0.224160635314; 0.252638693518; 0.173400705617], "AbsTol", 1e-8);
             testCase.verifyEqual(rNan, rZero);
             testCase.verifyEqual(sNan, sZero);
-            [rYaw, ~] = ctrlAttitudeTest.step(q, q1, "State", s, "P", p, "YawSpeed", 0.3);
+            [rYaw, ~] = ctrlAttitudeTest.mstep(q, q1, "State", s, "P", p, "YawSpeed", 0.3);
             testCase.verifyEqual(rYaw, [0.223651647742; 0.252250219882; 0.169028674683], "AbsTol", 1e-8, "finite yaw rate: mirror");
         end
 
         function smallButValidSetpointIsAcceptedAndNormalised(testCase)
             % PX4 drops a setpoint only below norm 1e-3; 0.01 times a unit quaternion is a valid direction.
-            r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, 0.01 * ctrlAttitudeTest.rpy(0.1, 0, 0));
+            r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, 0.01 * ctrlAttitudeTest.rpy(0.1, 0, 0));
             testCase.verifyEqual(r, [0.399833354165; 0; 0], "AbsTol", 1e-9);
         end
 
@@ -295,17 +323,17 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
         function flippedReferenceUsesTheFullAttitudeError(testCase)
             % Setpoint upside down (roll pi) and yawed 0.5 rad while level: the thrust directions are opposite (e_z = -e_z_d), the
             % reduced attitude is undefined and PX4 falls back to the full attitude q_d (qd_red = qd). Mirror.
-            r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(pi, 0, 0.5));
-            testCase.verifyEqual(r, [220 * pi / 180; 1.97923167404; 0], "AbsTol", 1e-8);
-            r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(pi, 0, -1.2));
-            testCase.verifyEqual(r(1:2), [220 * pi / 180; -220 * pi / 180], "AbsTol", 1e-8);
+            r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(pi, 0, 0.5));
+            testCase.verifyEqual(r, [deg2rad(ctrlAttitudeTest.frozen().MC_ROLLRATE_MAX); 1.97923167404; 0], "AbsTol", 1e-8);
+            r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(pi, 0, -1.2));
+            testCase.verifyEqual(r(1:2), [deg2rad(ctrlAttitudeTest.frozen().MC_ROLLRATE_MAX); -deg2rad(ctrlAttitudeTest.frozen().MC_ROLLRATE_MAX)], "AbsTol", 1e-8);
         end
 
         function feedForwardLimitOfZeroMeansNoLimit(testCase)
             % PX4 clamps the model feed-forward only when MC_REF_FF_MAX > 0: 0 leaves the full 0.8184 rad/s correction in place.
-            p = ctrlAttitudeTest.params("MC_REF_FF", 1, "MC_REF_FF_MAX", 0);
-            [~, s] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity, "P", p);
-            r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s, "P", p);
+            p = ctrlAttitudeTest.frozen("MC_REF_FF", 1, "MC_REF_FF_MAX", 0);
+            [~, s] = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity, "P", p);
+            r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s, "P", p);
             testCase.verifyEqual(r(1), 0.8253959754, "AbsTol", 1e-8);
         end
 
@@ -328,18 +356,18 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
 
         function feedForwardIsLimitedByMcRefFfMax(testCase)
             % MC_REF_FF_MAX = 20 deg/s = 0.349 rad/s caps the anticipation (0.818 rad/s) per axis; the P part stays.
-            p = ctrlAttitudeTest.params("MC_REF_FF", 1, "MC_REF_FF_MAX", 20);
-            [~, s] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity, "P", p);
-            r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s, "P", p);
-            pOnly = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s);
+            p = ctrlAttitudeTest.frozen("MC_REF_FF", 1, "MC_REF_FF_MAX", 20);
+            [~, s] = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity, "P", p);
+            r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s, "P", p);
+            pOnly = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0), "State", s);
             testCase.verifyEqual(r(1) - pOnly(1), 20 * pi / 180, "AbsTol", 1e-9);
         end
 
         function invalidSetpointIsDropped(testCase)
             % PX4 keeps the last valid reference when the setpoint quaternion is zero or not finite.
-            [~, s] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0));
+            [~, s] = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.1, 0, 0));
             for bad = {zeros(4, 1), [NaN; 0; 0; 0], [Inf; 0; 0; 0], [5e-4; 0; 0; 0]}
-                [r, s2] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, bad{1}, "State", s);
+                [r, s2] = ctrlAttitudeTest.mstep(ctrlAttitudeTest.Identity, bad{1}, "State", s);
                 testCase.verifyEqual(s2, s, "reference untouched");
                 testCase.verifyEqual(r, [0.3998333542; 0; 0], "AbsTol", 1e-9, "still tracking the reference");
             end
@@ -412,6 +440,24 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
             % Test-side ZYX Euler construction (yaw first), quaternion [w x y z]; written out here, independent of src/+frames.
             cr = cos(roll / 2); sr = sin(roll / 2); cp = cos(pitch / 2); sp = sin(pitch / 2); cy = cos(yaw / 2); sy = sin(yaw / 2);
             q = [cr * cp * cy + sr * sp * sy; sr * cp * cy - cr * sp * sy; cr * sp * cy + sr * cp * sy; cr * cp * sy - sr * sp * cy];
+        end
+
+        function p = frozen(varargin)
+            % Literal PX4 v1.18.0 defaults (src/modules/mc_att_control, mc_rate_control params), independent of config/.
+            p = struct("MC_ROLL_P", 4, "MC_PITCH_P", 4, "MC_YAW_P", 2.8, "MC_YAW_WEIGHT", 0.4, ...
+                "MC_ROLLRATE_MAX", 220, "MC_PITCHRATE_MAX", 220, "MC_YAWRATE_MAX", 200, ...
+                "MC_REF_W_N", 50, "MC_REF_FF", 0, "MC_REF_FF_MAX", 100);
+            for k = 1:2:numel(varargin)
+                p.(varargin{k}) = varargin{k + 1};
+            end
+        end
+
+        function [r, s] = mstep(q, qsp, varargin)
+            % step with the frozen PX4 defaults unless "P" is given.
+            if ~any(strcmp(string(varargin(1:2:end)), "P"))
+                varargin = [varargin, {"P", ctrlAttitudeTest.frozen()}];
+            end
+            [r, s] = ctrlAttitudeTest.step(q, qsp, varargin{:});
         end
 
         function p = params(varargin)
