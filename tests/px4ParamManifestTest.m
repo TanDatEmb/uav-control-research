@@ -86,8 +86,21 @@ classdef px4ParamManifestTest < matlab.unittest.TestCase
             testCase.verifyError(@() px4_check_params(struct("FOO_BAR", 1)), "px4param:unknown");
             % later class and the ? wildcard (CA_R0_SLEW, CA_R10_SLEW), first-match order (CA_ROTOR0_KM is impl, not CA_*)
             testCase.verifyError(@() px4_check_params(struct("MPC_JERK_AUTO", 4)), "px4param:unsupported");
-            testCase.verifyError(@() px4_check_params(struct("CA_R0_SLEW", 0)), "px4param:unsupported");
-            testCase.verifyError(@() px4_check_params(struct("CA_R10_SLEW", 0)), "px4param:unsupported");
+            for name = ["CA_R0_SLEW", "CA_R10_SLEW"]   % CA_R?_SLEW and CA_R??_SLEW, both class later (not the CA_* out row)
+                try
+                    px4_check_params(struct(name, 0));
+                    testCase.verifyFail(name + " must be rejected");
+                catch failure
+                    testCase.verifyEqual(string(failure.identifier), "px4param:unsupported");
+                    testCase.verifySubstring(string(failure.message), "class later", name);
+                end
+            end
+            try
+                px4_check_params(struct("CA_SERVO_TYPO", 0));
+                testCase.verifyFail("CA_SERVO_TYPO must be rejected");
+            catch failure
+                testCase.verifySubstring(string(failure.message), "class out");
+            end
             testCase.verifyWarningFree(@() px4_check_params(struct("CA_ROTOR0_KM", 0.016)));
         end
 
@@ -106,7 +119,8 @@ classdef px4ParamManifestTest < matlab.unittest.TestCase
             files = dir(fullfile(root, "config", "**", "*.m"));
             checked = 0;
             for k = 1:numel(files)
-                if endsWith(string(files(k).folder), "px4")
+                px4Dir = string(fullfile(root, "config", "px4"));
+                if string(files(k).folder) == px4Dir || startsWith(string(files(k).folder), px4Dir + filesep)
                     continue
                 end
                 [~, fn] = fileparts(files(k).name);
