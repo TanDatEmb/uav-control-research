@@ -1,10 +1,11 @@
 classdef vehicleParamsTest < matlab.unittest.TestCase
-    % X500 vehicle parameters (issue #37): config/vehicle/rigid_body_params.m, config/ctrl/px4_default_gains.m
-    % and plant.staticMotorThrust.
+    % X500 vehicle parameters (issues #37, #48): config/vehicle/rigid_body_params.m and motor_params.m,
+    % config/alloc/allocation_params.m, config/ctrl/px4_default_gains.m, config/profiles/*.m and
+    % plant.staticMotorThrust.
     %
-    % Source numbers: PX4-gazebo-models models/x500_base/model.sdf and models/x500/model.sdf (blob b7d0b7b3,
-    % repository commit e5997f45), PX4-Autopilot airframe 4001_gz_x500 (dae7ea21) and the parameter YAML files
-    % (commit 35836139). The expected values below are typed here from the SDF and combined with the
+    % Source numbers: PX4-gazebo-models bb0b9cf9 models/x500_base/model.sdf and models/x500/model.sdf,
+    % PX4-Autopilot tag v1.18.0 (935addf1) airframe 4001_gz_x500 and the parameter YAML files. The expected
+    % values below are typed here from the SDF and combined with the
     % parallel-axis theorem written out in the test; they are not read from the config under test.
     %
     % Tolerances: sums of a handful of products, 16 eps relative. The thrust map is one multiply-add and a square.
@@ -23,6 +24,9 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "src")));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "config", "vehicle")));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "config", "ctrl")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "config", "alloc")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "config", "profiles")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "tests")));
         end
     end
 
@@ -143,19 +147,26 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
         end
 
         function px4DefaultGainsAreThePublishedValues(testCase)
+            % v1.18.0 parameter YAML defaults, typed here. Fields are the PX4 names (D27), units are PX4's.
             g = px4_default_gains().px4_default_gains;
             expected = struct( ...
-                "mc_rollrate_p", 0.15, "mc_rollrate_i", 0.2, "mc_rollrate_d", 0.003, "mc_rollrate_ff", 0, "mc_rollrate_k", 1, "mc_rr_int_lim", 0.3, ...
-                "mc_pitchrate_p", 0.15, "mc_pitchrate_i", 0.2, "mc_pitchrate_d", 0.003, "mc_pitchrate_ff", 0, "mc_pitchrate_k", 1, "mc_pr_int_lim", 0.3, ...
-                "mc_yawrate_p", 0.2, "mc_yawrate_i", 0.1, "mc_yawrate_d", 0, "mc_yawrate_ff", 0, "mc_yawrate_k", 1, "mc_yr_int_lim", 0.3, ...
-                "mc_roll_p", 4, "mc_pitch_p", 4, "mc_yaw_p", 2.8, "mc_yaw_weight", 0.4, ...
-                "mc_rollrate_max", 220, "mc_pitchrate_max", 220, "mc_yawrate_max", 200, ...
-                "mpc_xy_p", 0.95, "mpc_z_p", 1, ...
-                "mpc_xy_vel_p_acc", 1.8, "mpc_xy_vel_i_acc", 0.4, "mpc_xy_vel_d_acc", 0.2, ...
-                "mpc_z_vel_p_acc", 4, "mpc_z_vel_i_acc", 2, "mpc_z_vel_d_acc", 0, ...
-                "mpc_xy_vel_max", 12, "mpc_z_vel_max_up", 3, "mpc_z_vel_max_dn", 1.5, ...
-                "mpc_tiltmax_air", 45, "mpc_tiltmax_lnd", 12, "mpc_thr_min", 0.12, "mpc_thr_max", 1, ...
-                "imu_gyro_cutoff", 40, "imu_dgyro_cutoff", 20, "ca_rotor_km", 0.05);
+                "MC_ROLLRATE_P", 0.15, "MC_ROLLRATE_I", 0.2, "MC_ROLLRATE_D", 0.003, "MC_ROLLRATE_FF", 0, "MC_ROLLRATE_K", 1, "MC_RR_INT_LIM", 0.3, ...
+                "MC_PITCHRATE_P", 0.15, "MC_PITCHRATE_I", 0.2, "MC_PITCHRATE_D", 0.003, "MC_PITCHRATE_FF", 0, "MC_PITCHRATE_K", 1, "MC_PR_INT_LIM", 0.3, ...
+                "MC_YAWRATE_P", 0.2, "MC_YAWRATE_I", 0.1, "MC_YAWRATE_D", 0, "MC_YAWRATE_FF", 0, "MC_YAWRATE_K", 1, "MC_YR_INT_LIM", 0.3, ...
+                "MC_YAW_TQ_CUTOFF", 2, ...
+                "MC_ROLL_P", 4, "MC_PITCH_P", 4, "MC_YAW_P", 2.8, "MC_YAW_WEIGHT", 0.4, ...
+                "MC_ROLLRATE_MAX", 220, "MC_PITCHRATE_MAX", 220, "MC_YAWRATE_MAX", 200, ...
+                "MC_REF_W_N", 50, "MC_REF_FF", 0, "MC_REF_FF_MAX", 100, ...
+                "MPC_XY_P", 0.95, "MPC_Z_P", 1, ...
+                "MPC_XY_VEL_P_ACC", 1.8, "MPC_XY_VEL_I_ACC", 0.4, "MPC_XY_VEL_D_ACC", 0.2, ...
+                "MPC_Z_VEL_P_ACC", 4, "MPC_Z_VEL_I_ACC", 2, "MPC_Z_VEL_D_ACC", 0, ...
+                "MPC_XY_VEL_MAX", 12, "MPC_Z_VEL_MAX_UP", 3, "MPC_Z_VEL_MAX_DN", 1.5, ...
+                "MPC_TILTMAX_AIR", 45, "MPC_TILTMAX_LND", 12, "MPC_THR_MIN", 0.12, "MPC_THR_MAX", 1, ...
+                "MPC_THR_XY_MARG", 0.3, "MPC_VELD_LP", 5, ...
+                "MPC_TKO_RAMP_T", 3, "MPC_TKO_SPEED", 1.5, "MPC_LAND_SPEED", 0.7, ...
+                "LNDMC_Z_VEL_MAX", 0.25, "LNDMC_XY_VEL_MAX", 1.5, "LNDMC_ROT_MAX", 20, ...
+                "COM_SPOOLUP_TIME", 1, "COM_DISARM_LAND", 2, ...
+                "IMU_GYRO_CUTOFF", 40, "IMU_DGYRO_CUTOFF", 20);
 
             testCase.verifyEqual(g, expected);
         end
@@ -168,6 +179,92 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
                 v = g.(names{k});
                 testCase.verifyTrue(isa(v, "double") && isreal(v) && isscalar(v) && isfinite(v) && v >= 0, names{k});
             end
+        end
+
+        function motorParamsMatchGzSdf(testCase)
+            % x500 model.sdf (bb0b9cf9): timeConstantUp 0.0125, timeConstantDown 0.025 for the four motors;
+            % airframe 4001_gz_x500: SIM_GZ_EC_MIN1..4 150, SIM_GZ_EC_MAX1..4 1000; gz_bridge module.yaml: DIS default 0.
+            m = motor_params().motor_params;
+            r = rigid_body_params().rigid_body_params;
+
+            testCase.verifyEqual(m, struct("time_constant_up_s", 0.0125, "time_constant_down_s", 0.025, ...
+                "SIM_GZ_EC_MIN", 150, "SIM_GZ_EC_MAX", 1000, "SIM_GZ_EC_DIS", 0));
+            testCase.verifyEqual(r.motor_speed_min_rad_s, m.SIM_GZ_EC_MIN, "the thrust map and the output range agree");
+            testCase.verifyEqual(r.motor_speed_max_rad_s, m.SIM_GZ_EC_MAX);
+        end
+
+        function allocationParamsMatchAirframe(testCase)
+            % Airframe 4001_gz_x500 (v1.18.0), typed: rotor 0..3 = front right, rear left, front left, rear right.
+            sitl = px4test.effectiveParams("px4_v1_18_sitl");
+            px = [0.13 -0.13 0.13 -0.13]; py = [0.22 -0.2 -0.22 0.2]; km = [0.05 0.05 -0.05 -0.05];
+            for n = 0:3
+                testCase.verifyEqual(sitl.(sprintf("CA_ROTOR%d_PX", n)), px(n + 1), "sitl PX " + n);
+                testCase.verifyEqual(sitl.(sprintf("CA_ROTOR%d_PY", n)), py(n + 1), "sitl PY " + n);
+                testCase.verifyEqual(sitl.(sprintf("CA_ROTOR%d_KM", n)), km(n + 1), "sitl KM " + n);
+            end
+            % The corrected profile is the plant geometry: PX4 position = FRD x and y, KM = spin sign * momentConstant.
+            r = rigid_body_params().rigid_body_params;
+            fixed = px4test.effectiveParams("x500_corrected");
+            for n = 0:3
+                testCase.verifyEqual(fixed.(sprintf("CA_ROTOR%d_PX", n)), r.motor_pos_frd_m(1, n + 1), "corrected PX " + n);
+                testCase.verifyEqual(fixed.(sprintf("CA_ROTOR%d_PY", n)), r.motor_pos_frd_m(2, n + 1), "corrected PY " + n);
+                testCase.verifyEqual(fixed.(sprintf("CA_ROTOR%d_KM", n)), r.motor_spin_dir(n + 1) * r.yaw_torque_per_thrust_m, "corrected KM " + n);
+                testCase.verifyEqual(fixed.(sprintf("CA_ROTOR%d_PZ", n)), 0);
+                testCase.verifyEqual(fixed.(sprintf("CA_ROTOR%d_CT", n)), 6.5);
+            end
+        end
+
+        function hoverThrottleIsDerivedFromStaticMap(testCase)
+            % Hover command from the plant map: thrust per motor = weight / 4, inverse of T = kF (w0 + c (w1 - w0))^2.
+            p = rigid_body_params().rigid_body_params;
+            thrust = p.mass_kg * p.gravity_m_s2 / 4;
+            speed = sqrt(thrust / p.motor_thrust_coeff_n_s2);
+            command = (speed - p.motor_speed_min_rad_s) / (p.motor_speed_max_rad_s - p.motor_speed_min_rad_s);
+
+            testCase.verifyEqual(command, 0.7287, "AbsTol", 1e-4);
+            testCase.verifyEqual(plant.staticMotorThrust(command * ones(4, 1), p), thrust * ones(4, 1), "RelTol", 1e-12, ...
+                "the map returns weight / 4 at that command");
+        end
+
+        function everyPx4SourceCitesV118(testCase)
+            % The first #37 citations named PX4 commit 35836139; every PX4 number is now checked against tag v1.18.0.
+            root = fileparts(fileparts(mfilename("fullpath")));
+            files = dir(fullfile(root, "config", "**", "*.m"));
+            for k = 1:numel(files)
+                text = fileread(fullfile(files(k).folder, files(k).name));
+                testCase.verifyFalse(contains(text, "35836139"), files(k).name + " cites the old PX4 commit");
+            end
+            for file = ["ctrl/px4_default_gains.m", "alloc/allocation_params.m", "vehicle/motor_params.m", ...
+                    "vehicle/rigid_body_params.m", "profiles/px4_v1_18_sitl.m", "profiles/x500_corrected.m", "px4/px4_param_manifest.m"]
+                testCase.verifySubstring(fileread(fullfile(root, "config", file)), "v1.18.0", file + " names the PX4 tag");
+            end
+            for file = ["vehicle/motor_params.m", "vehicle/rigid_body_params.m", "profiles/x500_corrected.m"]
+                testCase.verifySubstring(fileread(fullfile(root, "config", file)), "bb0b9cf9", file + " names the SDF commit");
+            end
+        end
+
+        function profilesDifferOnlyInAllocAndThrust(testCase)
+            % The profile files hold exactly the 14 profile parameters (no plant or other field), all of which differ;
+            % merged with the shared config the two effective sets then differ in these names only.
+            rawSitl = px4_v1_18_sitl().px4_v1_18_sitl;
+            rawFixed = x500_corrected().x500_corrected;
+            expected = ["THR_MDL_FAC"; "MPC_THR_HOVER"];
+            for n = 0:3
+                expected = [expected; compose("CA_ROTOR%d_" + ["PX"; "PY"; "KM"], n)]; %#ok<AGROW>
+            end
+            testCase.verifyEqual(sort(string(fieldnames(rawSitl))), sort(expected), "sitl profile fields");
+            testCase.verifyEqual(sort(string(fieldnames(rawFixed))), sort(expected), "corrected profile fields");
+            for name = expected'
+                testCase.verifyNotEqual(rawSitl.(name), rawFixed.(name), name + " differs between the profiles");
+            end
+
+            sitl = px4test.effectiveParams("px4_v1_18_sitl");
+            fixed = px4test.effectiveParams("x500_corrected");
+            names = string(fieldnames(sitl));
+            testCase.verifyEqual(sort(names), sort(string(fieldnames(fixed))), "same parameter names in both profiles");
+            differing = names(arrayfun(@(n) ~isequal(sitl.(n), fixed.(n)), names));
+            testCase.verifyEqual(sort(differing), sort(expected));
+            testCase.verifyEqual([sitl.THR_MDL_FAC sitl.MPC_THR_HOVER fixed.THR_MDL_FAC fixed.MPC_THR_HOVER], [0 0.6 0.67 0.59]);
         end
     end
 end

@@ -8,6 +8,10 @@ function build_dictionary(root)
     if nargin < 1
         root = fileparts(fileparts(mfilename("fullpath")));
     end
+    [found, info] = fileattrib(root);   % absolute path: dir() returns absolute folders
+    if found && info.directory
+        root = info.Name;
+    end
     name = "model_data.sldd";
     file = fullfile(root, name);
 
@@ -46,6 +50,10 @@ function entries = collectEntries(root)
     entries = icd_buses();
 
     files = dir(fullfile(root, "config", "**", "*.m"));
+    % config/px4/ holds the PX4 parameter manifest (a table) and its checker (takes an argument): bookkeeping,
+    % not model data.
+    px4Dir = string(fullfile(root, "config", "px4"));
+    files(arrayfun(@(f) string(f.folder) == px4Dir || startsWith(string(f.folder), px4Dir + filesep), files)) = [];
     for k = 1:numel(files)
         [~, fn] = fileparts(files(k).name);
         addpath(files(k).folder);

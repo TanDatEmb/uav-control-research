@@ -1,32 +1,37 @@
 function entries = px4_default_gains()
 %PX4_DEFAULT_GAINS PX4 multicopter default controller parameters as published (one dictionary entry).
-%   Values and units exactly as in the PX4-Autopilot parameter files (BSD-3-Clause), field name = parameter name in
-%   lower case. Not converted to SI here: PX4 rate gains act on a normalised torque, and the conversion to N m is
-%   defined together with the allocator normalisation (ADR-0002 D20), where the gains are used.
-%   Sources, PX4-Autopilot commit 35836139 (blob):
-%     src/modules/mc_rate_control/mc_rate_control_params.yaml (blob d6394e50): rate P, I, D, FF, K and integrator limits;
-%       rate gains are per rad/s of rate error (normalised torque, dimensionless).
-%     src/modules/mc_att_control/mc_att_control_params.yaml (e9e43018): attitude P in 1/s, yaw weight, rate limits in deg/s.
-%     src/modules/mc_pos_control/multicopter_position_control_gain_params.yaml (ec757671): position P in 1/s, velocity
-%       gains as acceleration per velocity error.
-%     src/modules/mc_pos_control/multicopter_position_control_limits_params.yaml (6593e28f): speeds in m/s, tilt in deg,
-%       thrust limits normalised 0..1.
-%     src/modules/sensors/vehicle_angular_velocity/imu_gyro_parameters.yaml: gyro and D-term low-pass cut-offs in Hz.
-%     ROMFS/px4fmu_common/init.d-posix/airframes/4001_gz_x500 (dae7ea21): CA_ROTOR0..3_KM = +-0.05, the PX4 yaw moment
-%       ratio (magnitude only here; spin signs are rigid_body_params.motor_spin_dir). Note it is 3.1 times the Gazebo
-%       momentConstant 0.016 that the plant uses (rigid_body_params.yaw_torque_per_thrust_m): an upstream difference.
-%   Units are PX4's (deg, deg/s, Hz, 1/s); consumers convert at the point of use through src/+frames (rule 8).
+%   Field names, values and units exactly as in the PX4-Autopilot parameter files (BSD-3-Clause), upper case as in
+%   PX4 (D27). Not converted to SI here: PX4 rate gains act on a normalised torque, and the conversion is done at the
+%   point of use through src/+frames (rule 8). Parameters that depend on the profile (CA_ROTORn_PX/PY/KM, THR_MDL_FAC,
+%   MPC_THR_HOVER) are in config/profiles/; the held-fixed ones are in config/px4/px4_param_manifest.m.
+%   Sources, PX4-Autopilot tag v1.18.0 (935addf1), re-read for every value:
+%     src/modules/mc_rate_control/mc_rate_control_params.yaml: rate P, I, D, FF, K, limits and MC_YAW_TQ_CUTOFF (Hz).
+%     src/modules/mc_att_control/mc_att_control_params.yaml: attitude P in 1/s, yaw weight, rate limits in deg/s,
+%       reference model MC_REF_W_N (rad/s), MC_REF_FF, MC_REF_FF_MAX (deg/s).
+%     src/modules/mc_pos_control/multicopter_position_control_gain_params.yaml and ..._limits_params.yaml,
+%       ..._position_control_params.yaml (MPC_THR_XY_MARG, MPC_VELD_LP), ..._takeoff_land_params.yaml (MPC_TKO_*,
+%       MPC_LAND_SPEED): gains per second, speeds in m/s, tilt in deg, thrust normalised 0..1.
+%     src/modules/land_detector/land_detector_params_mc.yaml: LNDMC_*; src/modules/commander/commander_params.yaml:
+%       COM_SPOOLUP_TIME, COM_DISARM_LAND (s); src/modules/sensors/vehicle_angular_velocity/imu_gyro_parameters.yaml:
+%       gyro and D-term low-pass cut-offs in Hz.
+%   MPC_LAND_SPEED is the PX4 default 0.7 m/s; the first-flight scenario overrides it with 0.4 (D-4).
     g = struct( ...
-        "mc_rollrate_p", 0.15, "mc_rollrate_i", 0.2, "mc_rollrate_d", 0.003, "mc_rollrate_ff", 0, "mc_rollrate_k", 1, "mc_rr_int_lim", 0.3, ...
-        "mc_pitchrate_p", 0.15, "mc_pitchrate_i", 0.2, "mc_pitchrate_d", 0.003, "mc_pitchrate_ff", 0, "mc_pitchrate_k", 1, "mc_pr_int_lim", 0.3, ...
-        "mc_yawrate_p", 0.2, "mc_yawrate_i", 0.1, "mc_yawrate_d", 0, "mc_yawrate_ff", 0, "mc_yawrate_k", 1, "mc_yr_int_lim", 0.3, ...
-        "mc_roll_p", 4, "mc_pitch_p", 4, "mc_yaw_p", 2.8, "mc_yaw_weight", 0.4, ...                   % 1/s, -
-        "mc_rollrate_max", 220, "mc_pitchrate_max", 220, "mc_yawrate_max", 200, ...                   % deg/s
-        "mpc_xy_p", 0.95, "mpc_z_p", 1, ...                                                           % 1/s
-        "mpc_xy_vel_p_acc", 1.8, "mpc_xy_vel_i_acc", 0.4, "mpc_xy_vel_d_acc", 0.2, ...                % m/s^2 per m/s, per m (I), per m/s^2 (D)
-        "mpc_z_vel_p_acc", 4, "mpc_z_vel_i_acc", 2, "mpc_z_vel_d_acc", 0, ...
-        "mpc_xy_vel_max", 12, "mpc_z_vel_max_up", 3, "mpc_z_vel_max_dn", 1.5, ...                     % m/s
-        "mpc_tiltmax_air", 45, "mpc_tiltmax_lnd", 12, "mpc_thr_min", 0.12, "mpc_thr_max", 1, ...      % deg, deg, -, -
-        "imu_gyro_cutoff", 40, "imu_dgyro_cutoff", 20, "ca_rotor_km", 0.05);                         % Hz, Hz, -
+        "MC_ROLLRATE_P", 0.15, "MC_ROLLRATE_I", 0.2, "MC_ROLLRATE_D", 0.003, "MC_ROLLRATE_FF", 0, "MC_ROLLRATE_K", 1, "MC_RR_INT_LIM", 0.3, ...
+        "MC_PITCHRATE_P", 0.15, "MC_PITCHRATE_I", 0.2, "MC_PITCHRATE_D", 0.003, "MC_PITCHRATE_FF", 0, "MC_PITCHRATE_K", 1, "MC_PR_INT_LIM", 0.3, ...
+        "MC_YAWRATE_P", 0.2, "MC_YAWRATE_I", 0.1, "MC_YAWRATE_D", 0, "MC_YAWRATE_FF", 0, "MC_YAWRATE_K", 1, "MC_YR_INT_LIM", 0.3, ...
+        "MC_YAW_TQ_CUTOFF", 2, ...                                                                    % Hz
+        "MC_ROLL_P", 4, "MC_PITCH_P", 4, "MC_YAW_P", 2.8, "MC_YAW_WEIGHT", 0.4, ...                   % 1/s, -
+        "MC_ROLLRATE_MAX", 220, "MC_PITCHRATE_MAX", 220, "MC_YAWRATE_MAX", 200, ...                   % deg/s
+        "MC_REF_W_N", 50, "MC_REF_FF", 0, "MC_REF_FF_MAX", 100, ...                                   % rad/s, -, deg/s
+        "MPC_XY_P", 0.95, "MPC_Z_P", 1, ...                                                           % 1/s
+        "MPC_XY_VEL_P_ACC", 1.8, "MPC_XY_VEL_I_ACC", 0.4, "MPC_XY_VEL_D_ACC", 0.2, ...                % m/s^2 per m/s, per m (I), per m/s^2 (D)
+        "MPC_Z_VEL_P_ACC", 4, "MPC_Z_VEL_I_ACC", 2, "MPC_Z_VEL_D_ACC", 0, ...
+        "MPC_XY_VEL_MAX", 12, "MPC_Z_VEL_MAX_UP", 3, "MPC_Z_VEL_MAX_DN", 1.5, ...                     % m/s
+        "MPC_TILTMAX_AIR", 45, "MPC_TILTMAX_LND", 12, "MPC_THR_MIN", 0.12, "MPC_THR_MAX", 1, ...      % deg, deg, -, -
+        "MPC_THR_XY_MARG", 0.3, "MPC_VELD_LP", 5, ...                                                 % -, Hz
+        "MPC_TKO_RAMP_T", 3, "MPC_TKO_SPEED", 1.5, "MPC_LAND_SPEED", 0.7, ...                         % s, m/s, m/s
+        "LNDMC_Z_VEL_MAX", 0.25, "LNDMC_XY_VEL_MAX", 1.5, "LNDMC_ROT_MAX", 20, ...                    % m/s, m/s, deg/s
+        "COM_SPOOLUP_TIME", 1, "COM_DISARM_LAND", 2, ...                                              % s, s
+        "IMU_GYRO_CUTOFF", 40, "IMU_DGYRO_CUTOFF", 20);                                               % Hz, Hz
     entries.px4_default_gains = g;
 end
