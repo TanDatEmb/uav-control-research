@@ -78,7 +78,9 @@ classdef ctrlAttitudeCodegenTest < matlab.unittest.TestCase
             codegen("-config:mex", "frames.quatCanonical", "-args", {[1; 0; 0; 0]}, "-o", "canMex");
             codegen("-config:mex", "frames.quatScaleYaw", "-args", {[1; 0; 0; 0], 0.4}, "-o", "yawMex");
             testCase.addTeardown(@() clear("twoMex", "rotMex", "canMex", "yawMex"));
-            for v = {[0.5; 0.1; -0.2; 0.3], [-0.5; 0.1; -0.2; 0.3], [0; 0; 0; -1], [0; -1; 0; 0], [0; 0; 2; -1], [0; 0; 0; 0]}
+            f = double(eps("single"));
+            for v = {[0.5; 0.1; -0.2; 0.3], [-0.5; 0.1; -0.2; 0.3], [0; 0; 0; -1], [0; -1; 0; 0], [0; 0; 2; -1], [0; 0; 0; 0], ...
+                    [-1e-8; 1; 0; 0], [-1e-8; -1; 0; 0], [-f; 1; 0; 0], [-2 * f; 1; 0; 0], [-1e-6; 1; 0; 0], [1e-8; -1; 0; 0], [0; 1e-8; 0; -1]}
                 testCase.verifyEqual(canMex(v{1}), frames.quatCanonical(v{1}));
             end
             for v = {[cos(0.5); 0.3; -0.2; sin(0.5)], [1 + 1e-12; 0; 0; -1 - 1e-12], [-0.3; 0; 0; 0.9], [0; 0; 0; 1]}

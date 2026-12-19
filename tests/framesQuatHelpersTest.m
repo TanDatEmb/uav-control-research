@@ -125,6 +125,8 @@ classdef framesQuatHelpersTest < matlab.unittest.TestCase
             testCase.verifyError(@() frames.quatCanonical([NaN; 0; 0; 0]), "frames:nonfinite");
             testCase.verifyError(@() frames.quatScaleYaw([1; 0; 0], 0.4), "frames:size");
             testCase.verifyError(@() frames.quatScaleYaw([1; 0; 0; 0], NaN), "frames:nonfinite");
+            testCase.verifyError(@() frames.quatScaleYaw([1; 0; 0; 0], single(0.4)), "frames:type");
+            testCase.verifyError(@() frames.quatScaleYaw([1; 0; 0; 0], 1i), "frames:type");
             testCase.verifyError(@() frames.quatScaleYaw([1; 0; 0; 0], [0.4 0.4]), "frames:size");
         end
     end

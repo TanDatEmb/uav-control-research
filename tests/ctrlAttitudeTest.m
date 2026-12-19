@@ -121,8 +121,11 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
             p = ctrlAttitudeTest.params();
             rBoth = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.5, 0, 1.0));
             rRoll = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0.5, 0, 0));
-            testCase.verifyEqual(hypot(rBoth(1), rBoth(2)), hypot(rRoll(1), rRoll(2)), "AbsTol", 1e-9);
-            testCase.verifyEqual(hypot(rBoth(1), rBoth(2)), p.MC_ROLL_P * 2 * sin(0.25), "AbsTol", 1e-9);
+            % With the yaw error the tilt error also has a pitch part, so the magnitude is taken on the gain-normalised rates
+            % (roll and pitch gains may differ).
+            tilt = @(r) hypot(r(1) / p.MC_ROLL_P, r(2) / p.MC_PITCH_P);
+            testCase.verifyEqual(tilt(rBoth), tilt(rRoll), "AbsTol", 1e-9);
+            testCase.verifyEqual(tilt(rBoth), 2 * sin(0.25), "AbsTol", 1e-9);
             testCase.verifyEqual(rRoll, [p.MC_ROLL_P * 2 * sin(0.25); 0; 0], "AbsTol", 1e-12);
         end
 
@@ -192,10 +195,10 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
             testCase.verifyEqual(r, [deg2rad(p.MC_ROLLRATE_MAX); 0; 0], "AbsTol", 1e-9, "full attitude error pi about x, clamped");
             % roll pi - 1e-6: w = 5e-7 > FLT_EPSILON decides (mirror)
             r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.rpy(pi - 1e-6, 0, 0.3), ctrlAttitudeTest.Identity);
-            testCase.verifyEqual(r, [-deg2rad(ctrlAttitudeTest.frozen().MC_ROLLRATE_MAX); -1.1955050598; -1.0461e-6], "AbsTol", 1e-6);
+            testCase.verifyEqual(r, [-deg2rad(ctrlAttitudeTest.frozen().MC_ROLLRATE_MAX); -1.1955050598; -1.0460669276e-6], "AbsTol", 1e-9);
             % roll pi - 1e-7: w = 5e-8 < FLT_EPSILON, x decides: the sign flips (mirror)
             r = ctrlAttitudeTest.mstep(ctrlAttitudeTest.rpy(pi - 1e-7, 0, 0.3), ctrlAttitudeTest.Identity);
-            testCase.verifyEqual(r, [deg2rad(ctrlAttitudeTest.frozen().MC_ROLLRATE_MAX); 1.1955050598; 1.046e-7], "AbsTol", 1e-6);
+            testCase.verifyEqual(r, [deg2rad(ctrlAttitudeTest.frozen().MC_ROLLRATE_MAX); 1.1955050598; 1.0460669269e-7], "AbsTol", 1e-9);
         end
 
         function antipodalSetpointGivesTheSameRates(testCase)
