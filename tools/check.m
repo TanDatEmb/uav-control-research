@@ -107,9 +107,12 @@ function check(root)
     fprintf("[3/5] ICD ..................... %s\n", status(failures(before+1:end)));
 
     % 4. Truth separation (text scan; the Advisor reviews .slx wiring) --------------------
-    % Deny by default: only the top-level packages that simulate or record may name the truth bus.
+    % Deny by default (ADR-0001 D10 as amended by ADR-0004): the truth topics are the three *_groundtruth topics and
+    % plant_state (bus PlantState). Only the top-level packages +estimator (estimator.truthToEstimate), +eval and
+    % +plant may name them in src/.
     before = numel(failures);
-    truthUsers = ["+plant", "+env", "+sensors", "+logger"];
+    truthUsers = ["+estimator", "+eval", "+plant"];
+    truthTokens = ["_groundtruth", "plant_state", "PlantState"];
     srcDir = fullfile(root, "src");
     if isfolder(srcDir)
         srcEntries = dir(srcDir);   % canonical absolute path of src/
@@ -119,8 +122,15 @@ function check(root)
             rel = extractAfter(string(file), strlength(srcEntries(1).folder) + 1);
             rel = replace(rel, filesep, "/");
             top = extractBefore(rel + "/", "/");
-            if ~mf(k).isdir && ~ismember(top, truthUsers) && contains(fileread(file), "VehicleTruth")
-                failures(end+1) = "truth leak: src/" + rel + " references VehicleTruth"; %#ok<AGROW>
+            if mf(k).isdir || ismember(top, truthUsers)
+                continue
+            end
+            text = fileread(file);
+            for token = truthTokens
+                if contains(text, token)
+                    failures(end+1) = "truth leak: src/" + rel + " references " + token; %#ok<AGROW>
+                    break
+                end
             end
         end
     end

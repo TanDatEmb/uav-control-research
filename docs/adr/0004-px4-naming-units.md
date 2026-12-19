@@ -1,0 +1,56 @@
+# ADR-0004: PX4 v1.18 naming and units
+
+Status: **Accepted by the Owner** (chat, 2026-12-18, first-flight ICD rev 2; decision issue #49, including the
+answers Q1 to Q7 in section "Owner answers" below). PX4 reference: **v1.18.0**, tag e148285b, commit
+`935addf1d6bec6e955b155494a52e7eb4b750eb3`; PX4-gazebo-models commit `bb0b9cf974acf4f1bcb5f5fcf80b88841562dea9`.
+Scope: names, types and units of buses, signals, ports, logs, parameters and functions. Replaces ADR-0002 D20.
+Licence note: PX4 names and field lists are facts about an interface; no PX4 code is copied (ADR-0001 D12).
+
+**Context.** ADR-0002 D20 made names PX4-like and units SI. Each new module then needed a name mapping and a scale
+factor to reuse PX4 gains and logic, and the mapping was argued case by case.
+
+| # | Decision | Why | Reversal cost |
+|---|----------|-----|---------------|
+| D22 | **Verbatim PX4 names.** A bus, field or parameter with a PX4 v1.18.0 counterpart of the same meaning, unit and frame uses the PX4 name verbatim: the Simulink bus object takes the PX4 message type name (`VehicleLocalPosition`, from the .msg file name), and signals, ports and logs take the PX4 topic name (`vehicle_local_position`, `vehicle_local_position_groundtruth`). Same case, and the PX4 unit, including normalized thrust, torque and motor values and microsecond timestamps. | A PX4 gain, a PX4 log and a PX4 parameter file then map one to one, with no scale factor. | High once the .slx exists |
+| D23 | **Subset, never superset.** A PX4-named bus carries a subset of that message's fields, in PX4 order, with PX4 array sizes. It never carries an extra field. Extra data goes on a non-PX4 bus. | The bus then stays recognisable and a test can compare it with the .msg file (`tests/icdTest.m`, field lists in `tests/+px4test/msgFields.m`). | High |
+| D24 | **Types.** PX4 `float32` fields are `double` (a deviation, logged per field). `uint64` timestamps stay `uint64` in microseconds. `bool` is `boolean`. Seconds are derived only through `util.timeUsToS` and `util.timeSToUs`; no raw `uint64` arithmetic elsewhere. | `uint64` subtraction saturates at 0 and mixes badly with `double`; one pair of functions removes the bug class. `double` keeps the plant and the estimator free of single-precision effects. | Medium |
+| D25 | **Non-PX4 names.** Items with no PX4 counterpart use UpperCamel for the bus object (`PlantState`) and snake_case for topics, fields and parameters, with a lowercase SI suffix: `_s`, `_kg`, `_m`, `_m_s`, `_m_s2`, `_rad`, `_rad_s`, `_n`, `_nm`, `_pa`, `_v`, `_a`. `BusElement.Unit` holds the unit string. Names describe function, never vehicle or platform (ADR-0001 D14 for these). | The suffix makes a unit mistake visible at the use site. | Low |
+| D26 | **No false reuse.** A PX4 name is never used for a different meaning, unit or frame. A quantity that differs from PX4 gets a non-PX4 name. | A reader who knows PX4 must be able to trust a PX4 name. | Low |
+| D27 | **Parameters.** PX4 parameters keep their UPPER_CASE name and PX4 unit (for example deg/s for `MC_ROLLRATE_MAX`); conversion happens once, at the use site. Non-PX4 parameters follow D25. | Parameter files copy across both ways. | Low |
+| D28 | **Functions.** Functions and packages are camelCase (`+control/rateControl`) and never share a name with a bus object, ignoring case (Windows file systems are case-insensitive). | A function and a bus object of the same name clash on the MATLAB path and in the dictionary. | Low |
+| D29 | **Frames.** NED world, FRD body, Hamilton quaternion `[w x y z]` rotating FRD to NED, as PX4 and ADR-0001 D2, D3. | Unchanged; stated here so the naming rule and the frame rule sit together. | High |
+| D30 | **Version pin.** The PX4 reference tag changes only through a decision issue that lists every renamed or re-united item. | A silent bump would change names under the tests. | Medium |
+
+**Amendments to earlier ADRs** (each row's text is changed in place and marked "amended by ADR-0004"):
+
+| ADR item | Was | Becomes |
+|----------|-----|---------|
+| 0001 D4 | SI everywhere, motor speed rad/s | SI on non-PX4 items (D25); PX4-named items keep PX4 units (D22); motor speed rad/s unchanged on `actuator_outputs` and `plant_state` |
+| 0001 D5 | `motor_cmd` [0,1] x 8 + `motor_count`; plant maps command to speed | `actuator_motors.control` [0,1] normalized thrust x 12, NaN unused or disarmed; the output stage applies the THR_MDL_FAC inverse and SIM_GZ_EC_MIN/MAX to give `actuator_outputs.output` in rad/s; the plant motor model takes rad/s; `motor_count` replaced by CA_ROTOR_COUNT |
+| 0001 D6 | sensor `time_s` = time of measurement | `timestamp_sample` (uint64 us) = time of measurement; `timestamp` = publish time; periods exact in us (250, 2000, 4000, 20000) |
+| 0001 D10 | `VehicleTruth` to logger and metrics only; `check` scans for "VehicleTruth" | truth topics are the three `*_groundtruth` topics and `plant_state` (bus `PlantState`); `check` scans `src/` for `_groundtruth`, `plant_state` and `PlantState`; allow-list `+estimator`, `+eval`, `+plant` |
+| 0001 D14 | names by function, PascalCase buses | applies to non-PX4 items only (D25); PX4 counterparts follow D22 |
+| 0002 D18 | `ActuatorCommand.motor_cmd(i)` | `actuator_motors.control(i)`; order 1 FR, 2 RL, 3 FL, 4 RR unchanged |
+| 0002 D20 | PX4-like, not verbatim, SI over normalized | replaced by D22 to D30 |
+
+Unchanged: `run_experiment` output `time_s` (a non-PX4 log time vector, already D25 style).
+
+**Owner answers** (first-flight ICD rev 2, questions Q1 to Q7):
+
+- Q1 two parameter profiles, `px4_v1_18_sitl` and `x500_corrected` (done in #48).
+- Q2 the hover-thrust estimator is not part of the first flight; until it is ported, hover thrust is `MPC_THR_HOVER`.
+- Q3 state source A: an ideal estimator `estimator.truthToEstimate` builds the estimate topics from the `*_groundtruth`
+  topics; it is the only allow-listed truth reader besides `+eval` and `+plant` (D10 as amended).
+- Q4 `double` (D24). Q5 `uint64` microseconds (D24); the fallback "double in us" was not needed: the codegen spike
+  (#47, `tests/modelBuildTest.m`) shows `uint64` bus elements work in a MATLAB Function block and in generated code.
+- Q6 the sensor buses (`ImuSample`, `GnssSample`, `BaroSample`, `MagSample`, `BatteryStatus`) keep their names until M3.
+- Q7 motor arrays hold 12 slots (PX4 `NUM_CONTROLS`), NaN in unused slots.
+
+**Deviations from PX4 recorded here** (D24 and D26): `float32` fields are `double`; `vehicle_rates_setpoint.thrust_body`
+is FRD although the PX4 comment says NED (the PX4 code uses FRD); `vehicle_local_position.z_deriv`, `ax`, `ay`, `az` of
+the estimate are the truth derivatives (no estimator dynamics); `vehicle_angular_velocity_groundtruth.xyz_derivative`
+is unfiltered while the estimate's is the IMU_DGYRO_CUTOFF low-pass of PX4.
+
+Sources: first-flight spec and ICD rev 2 (Owner-approved 2026-12-18); PX4 v1.18.0 `msg/*.msg`, `msg/versioned/*.msg`,
+`src/modules/sensors/vehicle_angular_velocity/VehicleAngularVelocity.cpp`, `src/lib/mathlib/math/filter/LowPassFilter2p.hpp`,
+`AlphaFilter.hpp`.

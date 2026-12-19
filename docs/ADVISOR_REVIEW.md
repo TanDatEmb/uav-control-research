@@ -18,7 +18,7 @@ Attack hardest on: <1-3 areas you are least sure about>
 1. Each acceptance criterion: is there evidence (test or output), not just a claim?
 2. Vacuous tests: would the test still pass if the behaviour were wrong? Ask for one deliberate break that makes it fail.
 3. Frames, signs, units, quaternion order against ADR-0001. Any inline rotation or conversion outside `src/+frames/`?
-4. Truth separation: any path from `VehicleTruth` to estimator/ctrl/alloc?
+4. Truth separation: any path from a `*_groundtruth` topic or `plant_state` to ctrl/alloc, or to the estimator other than `estimator.truthToEstimate`?
 5. Touched `icd/`, ADR, AGENTS, MODULES without a `decision` issue?
 6. Scope: files outside the module, new folder/tool/dependency, drive-by edits.
 7. Hidden constants, string selectors, unseeded randomness, `rng shuffle`.

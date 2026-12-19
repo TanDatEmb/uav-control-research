@@ -1,6 +1,6 @@
 classdef plantRigidBodyTest < matlab.unittest.TestCase
     % plant: 6-DOF rigid body, Quad X static thrust/torque, fixed-step RK4 (issue #16).
-    % State x (13x1), same order as the VehicleTruth bus: [pos_ned_m(3); vel_ned_m_s(3); q_wb(4); rates_rad_s(3)].
+    % State x (13x1), same order as the state of the groundtruth topics: [pos_ned_m(3); vel_ned_m_s(3); q_wb(4); rates_rad_s(3)].
     % Inputs are a body-frame (FRD) force [N] and torque [N m], held constant over a step.
     % Expected values are hand-computed or analytic; none is produced by the code under test.
     %

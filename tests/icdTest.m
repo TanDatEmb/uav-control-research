@@ -1,42 +1,107 @@
 classdef icdTest < matlab.unittest.TestCase
-    % ICD conventions: SI units (ADR-0001 D4) and periods on the base-step grid (D6).
+    % ICD rev 2 (ADR-0004, issue #49): PX4 v1.18 names and units on the PX4 buses (D22 to D24), periods on the
+    % base-step grid (ADR-0001 D6). Expected fields: tests/+px4test/expectedBuses.m (typed from the ICD doc) and
+    % tests/+px4test/msgFields.m (PX4 v1.18.0 .msg files).
 
     properties (Constant)
         BaseStep = 0.00025;   % s, ADR-0001 D6
-        SiUnits = ["s", "kg", "rad", "rad/s", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "1", "-"];
+        % Bus objects named by PX4 message type (ADR-0004 D22); PlantState and the sensor buses are not PX4 types.
+        Px4Types = ["VehicleLocalPosition", "VehicleAttitude", "VehicleAngularVelocity", "VehicleAcceleration", ...
+            "TrajectorySetpoint", "VehicleAttitudeSetpoint", "VehicleRatesSetpoint", "VehicleTorqueSetpoint", ...
+            "VehicleThrustSetpoint", "ActuatorMotors", "ActuatorOutputs", "ActuatorArmed", "ControlAllocatorStatus", ...
+            "TakeoffStatus", "VehicleLandDetected"];
+        SensorTypes = ["ImuSample", "GnssSample", "BaroSample", "MagSample", "BatteryStatus"];   % renamed at M3 (Q6)
+        % SI units, "us" for timestamps, "1" for normalised values (range in the description), "-" for flags.
+        Units = ["s", "us", "kg", "rad", "rad/s", "rad/s^2", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "1", "-"];
         % Buses that exchange data inside the control loop: their periods divide each other.
-        LoopBuses = ["ImuSample", "VehicleState", "RateSetpoint", "TorqueThrustSetpoint", "ActuatorCommand"];
+        LoopTypes = ["VehicleAngularVelocity", "VehicleAttitude", "VehicleRatesSetpoint", "VehicleTorqueSetpoint", ...
+            "ActuatorMotors", "VehicleLocalPosition"];
     end
 
     methods (Test)
-        function everyUnitIsSi(testCase)
+        function theIcdHoldsExactlyTheExpectedBusObjects(testCase)
+            names = string(fieldnames(icd_buses()));
+            expected = [testCase.Px4Types, "PlantState", testCase.SensorTypes];
+
+            testCase.verifyEqual(sort(names), sort(expected(:)), "the pre-rev-2 buses are gone, none is missing");
+        end
+
+        function busFieldsMatchIcdDoc(testCase)
             buses = icd_buses();
-            for name = reshape(string(fieldnames(buses)), 1, [])
-                units = string({buses.(name).Elements.DocUnits});
-                testCase.verifyTrue(all(ismember(units, testCase.SiUnits)), ...
-                    name + " has a non-SI unit: " + strjoin(setdiff(units, testCase.SiUnits), ", "));
+            expected = px4test.expectedBuses();
+            for name = reshape(string(fieldnames(expected)), 1, [])
+                rows = expected.(name);
+                elements = buses.(name).Elements;
+                testCase.verifyEqual(string({elements.Name}), string(rows(:, 1))', name + " element names and order");
+                for k = 1:size(rows, 1)
+                    tag = name + "." + rows{k, 1};
+                    testCase.verifyEqual(string(elements(k).DataType), string(rows{k, 2}), tag + " type");
+                    testCase.verifyEqual(prod(elements(k).Dimensions), rows{k, 3}, tag + " size");
+                    testCase.verifyEqual(string(elements(k).DocUnits), string(rows{k, 4}), tag + " unit");
+                end
             end
         end
 
-        function motorSpeedIsInRadPerSecond(testCase)
-            elems = icd_buses().VehicleTruth.Elements;
-            names = string({elems.Name});
+        function noExtraFieldsOnPx4Buses(testCase)
+            % ADR-0004 D23: a PX4-named bus is a subset of the PX4 message, in PX4 order, with PX4 array sizes.
+            buses = icd_buses();
+            px4 = px4test.msgFields();
+            for name = testCase.Px4Types
+                elements = buses.(name).Elements;
+                names = string({elements.Name});
+                msg = px4.(name);
+                [found, where] = ismember(names, string(msg(:, 1))');
+                testCase.verifyTrue(all(found), name + " has fields PX4 does not: " + strjoin(names(~found), ", "));
+                testCase.verifyTrue(issorted(where), name + " fields are not in PX4 order");
+                for k = find(found)
+                    testCase.verifyEqual(prod(elements(k).Dimensions), msg{where(k), 3}, name + "." + names(k) + " array size");
+                end
+            end
+        end
 
-            testCase.assertTrue(ismember("motor_speed_rad_s", names));
-            element = elems(names == "motor_speed_rad_s");
-            testCase.verifyEqual(string(element.DocUnits), "rad/s");
-            testCase.verifyEqual(element.Dimensions, 8);
+        function timestampsAreUint64MicrosecondsOnEveryPx4Bus(testCase)
+            buses = icd_buses();
+            for name = [testCase.Px4Types, "PlantState"]
+                element = buses.(name).Elements(1);
+                testCase.verifyEqual(string(element.Name), "timestamp", name);
+                testCase.verifyEqual(string(element.DataType), "uint64", name);
+                testCase.verifyEqual(string(element.DocUnits), "us", name);
+            end
+        end
+
+        function everyUnitIsKnown(testCase)
+            buses = icd_buses();
+            for name = reshape(string(fieldnames(buses)), 1, [])
+                units = string({buses.(name).Elements.DocUnits});
+                testCase.verifyTrue(all(ismember(units, testCase.Units)), ...
+                    name + " has an unknown unit: " + strjoin(setdiff(units, testCase.Units), ", "));
+            end
+        end
+
+        function motorArraysHaveTwelveSlotsAndSpeedsAreRadPerSecond(testCase)
+            buses = icd_buses();
+            motors = buses.ActuatorMotors.Elements(string({buses.ActuatorMotors.Elements.Name}) == "control");
+            testCase.verifyEqual(motors.Dimensions, 12, "PX4 NUM_CONTROLS");
+            outputs = buses.ActuatorOutputs.Elements(string({buses.ActuatorOutputs.Elements.Name}) == "output");
+            testCase.verifyEqual(string(outputs.DocUnits), "rad/s");
+            testCase.verifyEqual(outputs.Dimensions, 16);
+            names = string({buses.PlantState.Elements.Name});
+            speed = buses.PlantState.Elements(names == "rotor_speed_rad_s");
+            testCase.verifyEqual(string(speed.DocUnits), "rad/s");
+            testCase.verifyEqual(speed.Dimensions, 12);
             testCase.verifyFalse(any(contains(names, "rpm", "IgnoreCase", true)));
         end
 
-        function truthIsPublishedAtThePlantStep(testCase)
-            testCase.verifyEqual(periodOf("VehicleTruth"), testCase.BaseStep);
+        function plantStateAndGroundtruthRunAtThePlantStep(testCase)
+            testCase.verifyEqual(periodOf("PlantState", "Ts"), testCase.BaseStep);
+            for name = ["VehicleLocalPosition", "VehicleAttitude", "VehicleAngularVelocity"]
+                testCase.verifyEqual(periodOf(name, "Ts_groundtruth"), testCase.BaseStep, name + " groundtruth topic");
+            end
         end
 
         function everyPeriodIsPositiveAndOnTheBaseStepGrid(testCase)
-            names = string(fieldnames(icd_buses()))';
-            for name = names
-                p = periodOf(name);
+            for name = string(fieldnames(icd_buses()))'
+                p = periodOf(name, "Ts");
                 testCase.verifyGreaterThan(p, 0, name + " period must be positive");
                 testCase.verifyEqual(p / testCase.BaseStep, round(p / testCase.BaseStep), ...
                     "AbsTol", 1e-9, name + " period is off the base-step grid");
@@ -44,18 +109,32 @@ classdef icdTest < matlab.unittest.TestCase
         end
 
         function loopPeriodsAreIntegerMultiplesOfTheShorterOnes(testCase)
-            periods = sort(arrayfun(@periodOf, testCase.LoopBuses));
+            periods = sort(arrayfun(@(n) periodOf(n, "Ts"), testCase.LoopTypes));
             for i = 1:numel(periods)
                 ratio = periods(i:end) / periods(i);
                 testCase.verifyEqual(ratio, round(ratio), "AbsTol", 1e-9);
+            end
+            testCase.verifyEqual(periodOf("VehicleAngularVelocity", "Ts"), 0.002);
+            testCase.verifyEqual(periodOf("VehicleAttitude", "Ts"), 0.004);
+            testCase.verifyEqual(periodOf("VehicleLocalPosition", "Ts"), 0.02);
+        end
+
+        function everyElementCarriesAFrameAndDescription(testCase)
+            buses = icd_buses();
+            for name = reshape(string(fieldnames(buses)), 1, [])
+                elements = buses.(name).Elements;
+                for k = 1:numel(elements)
+                    testCase.verifyTrue(contains(string(elements(k).Description), " | "), ...
+                        name + "." + elements(k).Name + " has no frame | description");
+                end
             end
         end
     end
 end
 
-function p = periodOf(name)
+function p = periodOf(name, key)
 bus = icd_buses().(name);
-tokens = regexp(string(bus.Description), "Ts=(\S+) s", "tokens", "once");
-assert(~isempty(tokens), "icdTest:noPeriod", "%s has no 'Ts=<x> s' in its description", name);
+tokens = regexp(string(bus.Description), key + "=(\S+) s", "tokens", "once");
+assert(~isempty(tokens), "icdTest:noPeriod", "%s has no '%s=<x> s' in its description", name, key);
 p = str2double(tokens);
 end
