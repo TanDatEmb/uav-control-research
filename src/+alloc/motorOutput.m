@@ -10,7 +10,7 @@ function [actuator_motors, actuator_outputs] = motorOutput(control, armed, p, ti
 %   actuator_outputs  ActuatorOutputs bus struct: noutputs = 4, output 16x1 in rad/s: slots 1 to 4 as below, zero beyond.
 %   Chain as in PX4 (FunctionMotors::updateValues, then the mixer module output range): with f = THR_MDL_FAC in
 %   (0, 1], x solves f x^2 + (1 - f) x = control, x = -b/(2f) + sqrt(b^2/(4 f^2) + control/f) with b = 1 - f, x = control
-%   for f = 0 or control <= 0; output = SIM_GZ_EC_MIN + x (SIM_GZ_EC_MAX - SIM_GZ_EC_MIN). A disarmed or NaN motor gives
+%   for f = 0 or control <= FLT_EPSILON (as FunctionMotors); output = SIM_GZ_EC_MIN + x (SIM_GZ_EC_MAX - SIM_GZ_EC_MIN). A disarmed or NaN motor gives
 %   SIM_GZ_EC_DIS (0). Error ids: alloc:input, alloc:params.
     if ~isa(control, "double") || ~isreal(control) || ~isequal(size(control), [4 1]) || any(isinf(control)) ...
             || any(control < 0) || any(control > 1)   % comparisons with NaN are false: NaN passes
@@ -31,12 +31,12 @@ function [actuator_motors, actuator_outputs] = motorOutput(control, armed, p, ti
 
     f = p.THR_MDL_FAC;
     x = control;
-    if f > 1.1920929e-07   % FLT_EPSILON as in FunctionMotors: below it the model is linear
+    if f > double(eps("single"))   % FLT_EPSILON as in FunctionMotors: below it the model is linear
         b = 1 - f;
         t1 = b / (2 * f);
         t2 = b * b / (4 * f * f);
         for i = 1:4
-            if x(i) > 0
+            if x(i) > double(eps("single"))
                 x(i) = -t1 + sqrt(t2 + x(i) / f);
             end
         end
