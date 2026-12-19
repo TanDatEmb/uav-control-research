@@ -115,6 +115,66 @@ classdef framesQuatHelpersTest < matlab.unittest.TestCase
             testCase.verifyEqual(frames.quatScaleYaw([1 + 1e-12; 0; 0; -1 - 1e-12], 0.4), [cos(0.4 * 0); 0; 0; sin(-0.4 * pi / 2)], "AbsTol", 1e-15);
         end
 
+        function bodyZYawLevelIsAPureYaw(testCase)
+            for yaw = [0 0.3 -2.5 3.1]
+                testCase.verifyEqual(frames.quatFromBodyZYaw([0; 0; 1], yaw), [cos(yaw / 2); 0; 0; sin(yaw / 2)], "AbsTol", 1e-15);
+            end
+            testCase.verifyEqual(frames.quatFromBodyZYaw([0; 0; 5], 0.3), frames.quatFromBodyZYaw([0; 0; 1], 0.3), "AbsTol", 1e-15, ...
+                "body_z need not be a unit vector");
+        end
+
+        function bodyZYawBuildsTheFrameOfTheThrustAxis(testCase)
+            % Body z is the given direction and body x stays in the vertical plane of the yaw heading, nose first.
+            bz = [0.3; -0.2; 0.8];
+            yaw = 1.1;
+            q = frames.quatFromBodyZYaw(bz, yaw);
+            testCase.verifyEqual(norm(q), 1, "AbsTol", 1e-15);
+            testCase.verifyEqual(frames.rotateBodyToWorld(q, [0; 0; 1]), bz / norm(bz), "AbsTol", 1e-15);
+            x = frames.rotateBodyToWorld(q, [1; 0; 0]);
+            testCase.verifyEqual(dot(x, [-sin(yaw); cos(yaw); 0]), 0, "AbsTol", 1e-15);
+            testCase.verifyGreaterThan(dot(x, [cos(yaw); sin(yaw); 0]), 0);
+            % inverted: the nose still points to the yaw heading
+            q = frames.quatFromBodyZYaw([0.1; 0; -1], yaw);
+            x = frames.rotateBodyToWorld(q, [1; 0; 0]);
+            testCase.verifyGreaterThan(dot(x, [cos(yaw); sin(yaw); 0]), 0);
+            testCase.verifyEqual(frames.rotateBodyToWorld(q, [0; 0; 1]), [0.1; 0; -1] / norm([0.1; 0; -1]), "AbsTol", 1e-15);
+        end
+
+        function bodyZYawCorners(testCase)
+            % Thrust in the horizontal plane: body x points down. Zero vector: level (PX4 sets body_z(3) = 1).
+            q = frames.quatFromBodyZYaw([-1; 0; 0], 0.3);
+            testCase.verifyEqual(frames.rotateBodyToWorld(q, [1; 0; 0]), [0; 0; 1], "AbsTol", 1e-15);
+            testCase.verifyEqual(frames.rotateBodyToWorld(q, [0; 0; 1]), [-1; 0; 0], "AbsTol", 1e-15);
+            q = frames.quatFromBodyZYaw([0; 1; 5e-7], 0);
+            testCase.verifyEqual(frames.rotateBodyToWorld(q, [1; 0; 0]), [0; 0; 1], "AbsTol", 1e-6, "|body_z(3)| < 1e-6");
+            testCase.verifyEqual(frames.quatFromBodyZYaw([0; 0; 0], 0.3), [cos(0.15); 0; 0; sin(0.15)], "AbsTol", 1e-15);
+            testCase.verifyEqual(frames.quatFromBodyZYaw([1e-4; 0; 0], 0), [1; 0; 0; 0], "AbsTol", 1e-4, ...
+                "squared norm below FLT_EPSILON counts as zero");
+        end
+
+        function yawOfAQuaternion(testCase)
+            testCase.verifyEqual(frames.quatToYaw([1; 0; 0; 0]), 0);
+            for yaw = [0.3 -2.5 3.1]
+                testCase.verifyEqual(frames.quatToYaw([cos(yaw / 2); 0; 0; sin(yaw / 2)]), yaw, "AbsTol", 1e-15);
+                testCase.verifyEqual(frames.quatToYaw(-[cos(yaw / 2); 0; 0; sin(yaw / 2)]), yaw, "AbsTol", 1e-15);
+            end
+            % ZYX Euler angles: the yaw is independent of roll and pitch
+            cr = cos(0.2); sr = sin(0.2); cp = cos(-0.15); sp = sin(-0.15); cy = cos(0.55); sy = sin(0.55);
+            q = [cr * cp * cy + sr * sp * sy; sr * cp * cy - cr * sp * sy; cr * sp * cy + sr * cp * sy; cr * cp * sy - sr * sp * cy];
+            testCase.verifyEqual(frames.quatToYaw(q), 1.1, "AbsTol", 1e-15);
+        end
+
+        function badYawHelperInputIsRejected(testCase)
+            testCase.verifyError(@() frames.quatFromBodyZYaw([0; 0], 0), "frames:size");
+            testCase.verifyError(@() frames.quatFromBodyZYaw([0; 0; NaN], 0), "frames:nonfinite");
+            testCase.verifyError(@() frames.quatFromBodyZYaw([0; 0; 1], NaN), "frames:nonfinite");
+            testCase.verifyError(@() frames.quatFromBodyZYaw([0; 0; 1], [0 0]), "frames:size");
+            testCase.verifyError(@() frames.quatFromBodyZYaw(single([0; 0; 1]), 0), "frames:type");
+            testCase.verifyError(@() frames.quatToYaw([1; 0; 0]), "frames:size");
+            testCase.verifyError(@() frames.quatToYaw([NaN; 0; 0; 0]), "frames:nonfinite");
+            testCase.verifyError(@() frames.quatToYaw(single([1; 0; 0; 0])), "frames:type");
+        end
+
         function badInputIsRejected(testCase)
             testCase.verifyError(@() frames.quatFromRotationVector([1; 2]), "frames:size");
             testCase.verifyError(@() frames.quatFromRotationVector([1; NaN; 0]), "frames:nonfinite");

@@ -1,26 +1,32 @@
 function log = run_loop(cfg)
-%RUN_LOOP MATLAB loop harness: plant, motors, estimator, rate control, allocation and output stage, no Simulink.
+%RUN_LOOP MATLAB loop harness: plant, motors, estimator, controllers, allocation and output stage, no Simulink.
 %   log = run_loop(cfg) runs the step functions the model will wire, at their rates with integer step counters:
 %     G0  0.25 ms (4 kHz)  propulsion.motorStep, plant.quadXWrench, plant.rk4Step
 %     G1  2 ms (500 Hz)    estimator.truthToEstimate, ctrl.saturationFlags, ctrl.rateControl, alloc.allocate,
 %                          alloc.motorOutput, and a one-sample delay on the rotor speed command
 %     G2  4 ms (250 Hz)    ctrl.attitudeControl (cfg.attitude_control true), run before the rate control of the same
 %                          instant on the estimate of that instant (no extra delay)
-%   G3 (position, takeoff, land detector, 20 ms) is added by issues #54 and #55; the attitude setpoint, the rate
-%   setpoint (when attitude control is off) and the normalised thrust come from cfg until then. Init functions are the model's (spec D8); nothing
-%   is persistent, so the same cfg gives a bit-identical log (AGENTS.md rule 9).
+%     G3  20 ms (50 Hz)    ctrl.positionControl (cfg.position_control true), run before G2 of the same instant on the
+%                          estimate of that instant; in flight (takeoff state 5, no ground contact), hover thrust signal
+%                          MPC_THR_HOVER of the profile. Takeoff and land detector come with issue #55.
+%   With position control off, the attitude setpoint, the rate setpoint (when attitude control is off) and the normalised
+%   thrust come from cfg. Init functions are the model's (spec D8); nothing is persistent, so the same cfg gives a
+%   bit-identical log (AGENTS.md rule 9).
 %   Needs src, config/vehicle, config/alloc, config/ctrl, config/estimator and config/profiles on the path.
 %   cfg fields: duration_s (s, a multiple of 0.002), initial_state (13x1 [pos NED; vel; q wxyz; rates FRD]),
 %   thrust_sp (3x1 normalised, FRD, hover is [0; 0; -MPC_THR_HOVER]); optional profile ("x500_corrected" or
 %   "px4_v1_18_sitl", default x500_corrected), rates_sp_rad_s (3x1, default 0, used when attitude_control is false),
 %   attitude_control (logical, default false), attitude_sp_times_s (1xK ascending, first 0) and attitude_sp_q (4xK unit
 %   quaternions, FRD to NED; the setpoint at time t is the column of the last time <= t; default one identity column),
-%   yawspeed_ff_rad_s (default 0). The loop is in the air: ground contact
-%   (and its effect on the truth acceleration the estimator sees) comes with the landing issue #55. The local_position
-%   heading field stays 0: the attitude controller reads vehicle_attitude.q, the heading is first needed by #54.
+%   yawspeed_ff_rad_s (default 0), position_control (logical, default false, needs attitude_control): then position_sp
+%   (3xK, m NED) with position_sp_times_s (1xK ascending, first 0; default 0) and yaw_sp (rad, default 0) drive the loop
+%   and the attitude setpoint, thrust and yaw rate feed-forward come from the position controller (thrust_sp of cfg then
+%   only sets the initial rotor speed). The loop is in the air: ground contact
+%   (and its effect on the truth acceleration the estimator sees) comes with the landing issue #55.
 %   log fields at 4 kHz, N + 1 rows from t = 0 (G1 values held between ticks): time_s, state (13 columns),
 %   rotor_speed_rad_s (4), motor_cmd_rad_s (4, applied command), rates_sp (3), torque_sp (3), control (4, actuator_motors),
-%   torque_setpoint_achieved (logical), unallocated_torque (3).
+%   torque_setpoint_achieved (logical), unallocated_torque (3), vel_sp (3, m/s NED, 0 without position control),
+%   thrust_sp (3, normalised FRD, the thrust given to the allocator).
 %   Error id: loop:config.
     cfg = checkConfig(cfg);
     dt0 = 0.00025;
@@ -50,6 +56,14 @@ function log = run_loop(cfg)
     sRate = ctrl.rateControlInit(gains);
     sAtt = ctrl.attitudeControlInit(gains);
     ratesSp = cfg.rates_sp_rad_s;
+    thrustSp = cfg.thrust_sp;
+    velSp = zeros(3, 1);
+    stepsPerPosition = 10 * stepsPerTick;   % 20 ms
+    if cfg.position_control
+        pPos = gains;
+        pPos.MPC_THR_HOVER = pAlloc.MPC_THR_HOVER;
+        sPos = ctrl.positionControlInit(pPos, true);
+    end
 
     % The loop starts with the rotors at the speed of the hover command and that command pending, no start-up transient.
     [control, status] = alloc.allocate(zeros(3, 1), cfg.thrust_sp, M, pAlloc);
@@ -62,7 +76,8 @@ function log = run_loop(cfg)
 
     log = struct("time_s", (0:nSteps)' * dt0, "state", zeros(nSteps + 1, 13), "rotor_speed_rad_s", zeros(nSteps + 1, 4), ...
         "motor_cmd_rad_s", zeros(nSteps + 1, 4), "rates_sp", zeros(nSteps + 1, 3), "torque_sp", zeros(nSteps + 1, 3), "control", zeros(nSteps + 1, 4), ...
-        "torque_setpoint_achieved", false(nSteps + 1, 1), "unallocated_torque", zeros(nSteps + 1, 3));
+        "torque_setpoint_achieved", false(nSteps + 1, 1), "unallocated_torque", zeros(nSteps + 1, 3), ...
+        "vel_sp", zeros(nSteps + 1, 3), "thrust_sp", zeros(nSteps + 1, 3));
     thrust = vehicle.motor_thrust_coeff_n_s2 * sMotor.omega_rad_s .^ 2;
     force = zeros(3, 1);
     torqueBody = zeros(3, 1);
@@ -74,12 +89,28 @@ function log = run_loop(cfg)
             dx = plant.rigidBodyDerivative(x, force, torqueBody, vehicle);
             [est, sEst] = estimator.truthToEstimate(truthTopics(x, dx, k * dt0), sEst, pEst, dt1);
             av = est.vehicle_angular_velocity;
+            if cfg.position_control && mod(k, stepsPerPosition) == 0
+                col = find(cfg.position_sp_times_s <= k * dt0 + 1e-12, 1, "last");
+                lpos = est.vehicle_local_position;
+                trajectory = struct("timestamp", lpos.timestamp, "position", cfg.position_sp(:, col), "velocity", NaN(3, 1), ...
+                    "acceleration", NaN(3, 1), "yaw", cfg.yaw_sp, "yawspeed", NaN);
+                [attSp, lposSp, ~, sPos] = ctrl.positionControl(lpos, trajectory, uint8(5), pPos.MPC_Z_VEL_MAX_UP, false, ...
+                    pPos.MPC_THR_HOVER, sPos, pPos, 10 * dt1);
+                qSp = attSp.q_d;
+                yawspeedFf = attSp.yaw_sp_move_rate;
+                thrustSp = attSp.thrust_body;
+                velSp = [lposSp.vx; lposSp.vy; lposSp.vz];
+            end
             if cfg.attitude_control && mod(k, 2 * stepsPerTick) == 0
-                col = find(cfg.attitude_sp_times_s <= k * dt0 + 1e-12, 1, "last");
-                [ratesSp, sAtt] = ctrl.attitudeControl(est.vehicle_attitude.q, cfg.attitude_sp_q(:, col), cfg.yawspeed_ff_rad_s, sAtt, gains, 2 * dt1);
+                if ~cfg.position_control
+                    col = find(cfg.attitude_sp_times_s <= k * dt0 + 1e-12, 1, "last");
+                    qSp = cfg.attitude_sp_q(:, col);
+                    yawspeedFf = cfg.yawspeed_ff_rad_s;
+                end
+                [ratesSp, sAtt] = ctrl.attitudeControl(est.vehicle_attitude.q, qSp, yawspeedFf, sAtt, gains, 2 * dt1);
             end
             [torque, sRate] = ctrl.rateControl(ratesSp, av.xyz, av.xyz_derivative, false, satPos, satNeg, sRate, gains, dt1);
-            [control, status] = alloc.allocate(torque, cfg.thrust_sp, M, pAlloc);
+            [control, status] = alloc.allocate(torque, thrustSp, M, pAlloc);
             [~, outputs] = alloc.motorOutput(control, true, pAlloc);
             [satPos, satNeg] = ctrl.saturationFlags(status.unallocated_torque, status.torque_setpoint_achieved);
             cmdApplied = cmdPending;
@@ -93,6 +124,8 @@ function log = run_loop(cfg)
         log.control(k + 1, :) = control';
         log.torque_setpoint_achieved(k + 1) = status.torque_setpoint_achieved;
         log.unallocated_torque(k + 1, :) = status.unallocated_torque';
+        log.vel_sp(k + 1, :) = velSp';
+        log.thrust_sp(k + 1, :) = thrustSp';
         if k < nSteps
             % G0: motors, wrench, plant
             [omega, thrust, sMotor] = propulsion.motorStep(cmdApplied, sMotor, pMotor, dt0);
@@ -108,7 +141,7 @@ function gt = truthTopics(x, dx, t)
     stamp = util.timeSToUs(t);
     gt = struct();
     gt.vehicle_local_position_groundtruth = struct("timestamp", stamp, "timestamp_sample", stamp, ...
-        "x", x(1), "y", x(2), "z", x(3), "vx", x(4), "vy", x(5), "vz", x(6), "heading", 0, ...
+        "x", x(1), "y", x(2), "z", x(3), "vx", x(4), "vy", x(5), "vz", x(6), "heading", frames.quatToYaw(x(7:10)), ...
         "ax", dx(4), "ay", dx(5), "az", dx(6));
     gt.vehicle_attitude_groundtruth = struct("timestamp", stamp, "timestamp_sample", stamp, "q", x(7:10));
     gt.vehicle_angular_velocity_groundtruth = struct("timestamp", stamp, "timestamp_sample", stamp, ...
@@ -146,10 +179,7 @@ function cfg = checkConfig(cfg)
         error("loop:config", "attitude_control must be a logical scalar.");
     end
     k = numel(cfg.attitude_sp_times_s);
-    if ~isa(cfg.attitude_sp_times_s, "double") || ~isreal(cfg.attitude_sp_times_s) || ~isrow(cfg.attitude_sp_times_s) ...
-            || ~all(isfinite(cfg.attitude_sp_times_s)) || cfg.attitude_sp_times_s(1) ~= 0 || any(diff(cfg.attitude_sp_times_s) <= 0)
-        error("loop:config", "attitude_sp_times_s must be a finite ascending row starting at 0.");
-    end
+    checkTimes(cfg.attitude_sp_times_s, "attitude_sp_times_s");
     if ~isa(cfg.attitude_sp_q, "double") || ~isreal(cfg.attitude_sp_q) || ~isequal(size(cfg.attitude_sp_q), [4 k]) ...
             || ~all(isfinite(cfg.attitude_sp_q), "all") || any(abs(vecnorm(cfg.attitude_sp_q) - 1) > 1e-9)
         error("loop:config", "attitude_sp_q must be 4xK finite unit quaternions, K = numel(attitude_sp_times_s).");
@@ -157,6 +187,32 @@ function cfg = checkConfig(cfg)
     if ~isa(cfg.yawspeed_ff_rad_s, "double") || ~isscalar(cfg.yawspeed_ff_rad_s) || ~isreal(cfg.yawspeed_ff_rad_s) ...
             || ~isfinite(cfg.yawspeed_ff_rad_s)
         error("loop:config", "yawspeed_ff_rad_s must be a finite real double scalar.");
+    end
+    if ~isfield(cfg, "position_control"), cfg.position_control = false; end
+    if ~islogical(cfg.position_control) || ~isscalar(cfg.position_control)
+        error("loop:config", "position_control must be a logical scalar.");
+    end
+    if cfg.position_control
+        if ~cfg.attitude_control
+            error("loop:config", "position_control needs attitude_control.");
+        end
+        if ~isfield(cfg, "position_sp"), error("loop:config", "cfg lacks position_sp."); end
+        if ~isfield(cfg, "position_sp_times_s"), cfg.position_sp_times_s = 0; end
+        if ~isfield(cfg, "yaw_sp"), cfg.yaw_sp = 0; end
+        checkTimes(cfg.position_sp_times_s, "position_sp_times_s");
+        if ~isa(cfg.position_sp, "double") || ~isreal(cfg.position_sp) ...
+                || ~isequal(size(cfg.position_sp), [3 numel(cfg.position_sp_times_s)]) || ~all(isfinite(cfg.position_sp), "all")
+            error("loop:config", "position_sp must be 3xK finite, K = numel(position_sp_times_s).");
+        end
+        if ~isa(cfg.yaw_sp, "double") || ~isscalar(cfg.yaw_sp) || ~isreal(cfg.yaw_sp) || ~isfinite(cfg.yaw_sp)
+            error("loop:config", "yaw_sp must be a finite real double scalar.");
+        end
+    end
+end
+
+function checkTimes(t, name)
+    if ~isa(t, "double") || ~isreal(t) || ~isrow(t) || ~all(isfinite(t)) || t(1) ~= 0 || any(diff(t) <= 0)
+        error("loop:config", "%s must be a finite ascending row starting at 0.", name);
     end
 end
 
