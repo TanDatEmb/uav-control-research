@@ -50,16 +50,28 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
             testCase.verifyEqual(r(3), 0.028, "AbsTol", 1e-7);
         end
 
-        function rateClampedAt220DegPerSec(testCase)
-            r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(2, 0, 0));
-            testCase.verifyEqual(r(1), 220 * pi / 180, "AbsTol", 1e-12);
-            testCase.verifyEqual(r(1), 3.8397, "AbsTol", 1e-4, "issue value");
-            r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(-2, 0, 0));
-            testCase.verifyEqual(r(1), -220 * pi / 180, "AbsTol", 1e-12);
-            r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0, 2, 0));
-            testCase.verifyEqual(r(2), 220 * pi / 180, "AbsTol", 1e-12, "pitch limit");
-            r = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.rpy(0, 0, 3.0));
-            testCase.verifyEqual(r(3), 200 * pi / 180, "AbsTol", 1e-12, "yaw limit 200 deg/s");
+        function rateIsClampedAtTheConfiguredLimits(testCase)
+            % The limits are MC_ROLLRATE_MAX, MC_PITCHRATE_MAX, MC_YAWRATE_MAX (deg/s) taken from p, not constants of the code: the
+            % expected values are computed from p, and a second parameter set shows the limit follows it.
+            p = ctrlAttitudeTest.params();
+            limit = deg2rad([p.MC_ROLLRATE_MAX; p.MC_PITCHRATE_MAX; p.MC_YAWRATE_MAX]);
+            I = ctrlAttitudeTest.Identity;
+            r = ctrlAttitudeTest.step(I, ctrlAttitudeTest.rpy(2, 0, 0));
+            testCase.verifyEqual(r(1), limit(1), "AbsTol", 1e-12);
+            testCase.verifyEqual(r(1), 3.8397, "AbsTol", 1e-4, "issue value for the PX4 default 220 deg/s");
+            r = ctrlAttitudeTest.step(I, ctrlAttitudeTest.rpy(-2, 0, 0));
+            testCase.verifyEqual(r(1), -limit(1), "AbsTol", 1e-12);
+            r = ctrlAttitudeTest.step(I, ctrlAttitudeTest.rpy(0, 2, 0));
+            testCase.verifyEqual(r(2), limit(2), "AbsTol", 1e-12, "pitch limit");
+            r = ctrlAttitudeTest.step(I, ctrlAttitudeTest.rpy(0, 0, 3.0));
+            testCase.verifyEqual(r(3), limit(3), "AbsTol", 1e-12, "yaw limit");
+            q = ctrlAttitudeTest.params("MC_ROLLRATE_MAX", 100, "MC_PITCHRATE_MAX", 90, "MC_YAWRATE_MAX", 50);
+            r = ctrlAttitudeTest.step(I, ctrlAttitudeTest.rpy(2, 0, 0), "P", q);
+            testCase.verifyEqual(r(1), deg2rad(100), "AbsTol", 1e-12, "changed roll limit");
+            r = ctrlAttitudeTest.step(I, ctrlAttitudeTest.rpy(0, 2, 0), "P", q);
+            testCase.verifyEqual(r(2), deg2rad(90), "AbsTol", 1e-12, "changed pitch limit");
+            r = ctrlAttitudeTest.step(I, ctrlAttitudeTest.rpy(0, 0, 3.0), "P", q);
+            testCase.verifyEqual(r(3), deg2rad(50), "AbsTol", 1e-12, "changed yaw limit");
         end
 
         function referenceModelCriticallyDamped(testCase)
@@ -130,7 +142,7 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
             testCase.verifyEqual(r(3), 2.8 * 2 * sin(5e-5 * 0.25), "AbsTol", 1e-12);
         end
 
-        function referenceFrequencyHasAFloorOfTenthRadPerSecond(testCase)
+        function referenceFrequencyHasALowerFloor(testCase)
             % PX4 setRefModelFrequency: MC_REF_W_N below 0.1 acts as 0.1.
             [~, s0] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity);
             qsp = ctrlAttitudeTest.rpy(0.1, 0, 0);
@@ -339,7 +351,7 @@ classdef ctrlAttitudeTest < matlab.unittest.TestCase
             testCase.verifyEqual(r2, r1, "AbsTol", 1e-12);
         end
 
-        function dtIsClampedBetween200usAnd20ms(testCase)
+        function dtIsClampedToTheAllowedRange(testCase)
             [~, s] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, ctrlAttitudeTest.Identity);
             qsp = ctrlAttitudeTest.rpy(0.1, 0, 0);
             [~, a] = ctrlAttitudeTest.step(ctrlAttitudeTest.Identity, qsp, "State", s, "Dt", 1e-6);

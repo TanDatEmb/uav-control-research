@@ -22,7 +22,7 @@ classdef framesQuatHelpersTest < matlab.unittest.TestCase
             testCase.verifyEqual(q(2:4) / norm(q(2:4)), v / norm(v), "AbsTol", 1e-14, "axis is the vector direction");
         end
 
-        function rotationVectorBelowOneE10IsIdentity(testCase)
+        function rotationVectorBelowTheThresholdIsIdentity(testCase)
             % PX4 AxisAngle: angle < 1e-10 -> identity; 2e-10 is a real rotation.
             testCase.verifyEqual(frames.quatFromRotationVector([5e-11; 0; 0]), [1; 0; 0; 0]);
             q = frames.quatFromRotationVector([2e-10; 0; 0]);
