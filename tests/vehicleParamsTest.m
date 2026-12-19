@@ -1,7 +1,6 @@
 classdef vehicleParamsTest < matlab.unittest.TestCase
     % X500 vehicle parameters (issues #37, #48): config/vehicle/rigid_body_params.m and motor_params.m,
-    % config/alloc/allocation_params.m, config/ctrl/px4_default_gains.m, config/profiles/*.m and
-    % plant.staticMotorThrust.
+    % config/alloc/allocation_params.m, config/ctrl/px4_default_gains.m and config/profiles/*.m.
     %
     % Source numbers: PX4-gazebo-models bb0b9cf9 models/x500_base/model.sdf and models/x500/model.sdf,
     % PX4-Autopilot tag v1.18.0 (935addf1) airframe 4001_gz_x500 and the parameter YAML files. The expected
@@ -98,50 +97,16 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
             testCase.verifyEqual(ratio, 1.69, "AbsTol", 0.01, "x500 hovers at about 59 % of its maximum thrust");
         end
 
-        function staticThrustMapMatchesHandValues(testCase)
-            % omega = 150 + cmd * 850 rad/s, T = kF omega^2.
+        function hoverRotorSpeedFeedsQuadXWrench(testCase)
+            % Hover: 4 T = m g with T = kF omega^2 gives omega = sqrt(m g / (4 kF)) = 769.43 rad/s, which is the command
+            % (769.43 - 150) / 850 = 0.7287 of the linear map from SIM_GZ_EC_MIN to SIM_GZ_EC_MAX.
             p = rigid_body_params().rigid_body_params;
-            kF = 8.54858e-06;
+            omega = sqrt(p.mass_kg * p.gravity_m_s2 / (4 * p.motor_thrust_coeff_n_s2));
 
-            T = plant.staticMotorThrust([0; 0.5; 1; 0.25], p);
+            [force, torque] = plant.quadXWrench(p.motor_thrust_coeff_n_s2 * omega^2 * ones(4, 1), p);
 
-            testCase.verifyEqual(T, kF * [150; 575; 1000; 362.5].^2, "RelTol", testCase.Tight);
-            testCase.verifyEqual(T(1), 0.1923430500000000, "RelTol", 1e-12, "idle thrust of the PX4 gz range");
-            testCase.verifyEqual(T(3), 8.54858, "RelTol", testCase.Tight);
-        end
-
-        function staticThrustMapIsMonotoneAndKeepsTheShape(testCase)
-            p = rigid_body_params().rigid_body_params;
-            cmd = linspace(0, 1, 11);
-
-            T = plant.staticMotorThrust(cmd, p);
-
-            testCase.verifyEqual(size(T), size(cmd));
-            testCase.verifyGreaterThan(diff(T), 0);
-            testCase.verifyEqual(plant.staticMotorThrust(cmd', p), T');
-        end
-
-        function staticThrustMapRejectsBadInput(testCase)
-            p = rigid_body_params().rigid_body_params;
-
-            testCase.verifyError(@() plant.staticMotorThrust(1.0001, p), "plant:range");
-            testCase.verifyError(@() plant.staticMotorThrust(-eps, p), "plant:range");
-            testCase.verifyError(@() plant.staticMotorThrust(NaN, p), "plant:nonfinite");
-            testCase.verifyError(@() plant.staticMotorThrust("0.5", p), "plant:type");
-            testCase.verifyError(@() plant.staticMotorThrust(0.5, rmfield(p, "motor_thrust_coeff_n_s2")), "plant:params");
-            q = p;
-            q.motor_speed_min_rad_s = 2000;   % min above max
-            testCase.verifyError(@() plant.staticMotorThrust(0.5, q), "plant:params");
-        end
-
-        function staticThrustMapFeedsQuadXWrench(testCase)
-            % Hover command: 4 T = m g gives cmd = (sqrt(m g / (4 kF)) - 150) / 850 = 0.7287.
-            p = rigid_body_params().rigid_body_params;
-            cmd = (sqrt(p.mass_kg * p.gravity_m_s2 / (4 * p.motor_thrust_coeff_n_s2)) - 150) / 850;
-
-            [force, torque] = plant.quadXWrench(plant.staticMotorThrust(cmd * ones(4, 1), p), p);
-
-            testCase.verifyEqual(cmd, 0.7287, "AbsTol", 1e-4);
+            testCase.verifyEqual(omega, 769.43, "AbsTol", 0.01);
+            testCase.verifyEqual((omega - p.motor_speed_min_rad_s) / (p.motor_speed_max_rad_s - p.motor_speed_min_rad_s), 0.7287, "AbsTol", 1e-4);
             testCase.verifyEqual(force, [0; 0; -p.mass_kg * p.gravity_m_s2], "RelTol", 1e-12);
             testCase.verifyEqual(torque, zeros(3, 1), "AbsTol", 1e-12);
         end
@@ -214,16 +179,18 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
             end
         end
 
-        function hoverThrottleIsDerivedFromStaticMap(testCase)
-            % Hover command from the plant map: thrust per motor = weight / 4, inverse of T = kF (w0 + c (w1 - w0))^2.
+        function hoverThrottleIsDerivedFromTheRotorSpeedRange(testCase)
+            % Hover command from the rotor speed range: thrust per motor = weight / 4, inverse of
+            % T = kF (w0 + c (w1 - w0))^2 (the linear ESC map of SIM_GZ_EC_MIN and SIM_GZ_EC_MAX, rigid_body_params copies).
             p = rigid_body_params().rigid_body_params;
             thrust = p.mass_kg * p.gravity_m_s2 / 4;
             speed = sqrt(thrust / p.motor_thrust_coeff_n_s2);
             command = (speed - p.motor_speed_min_rad_s) / (p.motor_speed_max_rad_s - p.motor_speed_min_rad_s);
 
             testCase.verifyEqual(command, 0.7287, "AbsTol", 1e-4);
-            testCase.verifyEqual(plant.staticMotorThrust(command * ones(4, 1), p), thrust * ones(4, 1), "RelTol", 1e-12, ...
-                "the map returns weight / 4 at that command");
+            testCase.verifyEqual(p.motor_speed_min_rad_s + command * (p.motor_speed_max_rad_s - p.motor_speed_min_rad_s), speed, ...
+                "RelTol", 1e-12, "the command maps back to the hover speed");
+            testCase.verifyEqual(p.motor_thrust_coeff_n_s2 * speed^2, thrust, "RelTol", 1e-12, "weight / 4 per rotor");
         end
 
         function everyPx4SourceCitesV118(testCase)
