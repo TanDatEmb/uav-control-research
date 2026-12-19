@@ -126,6 +126,9 @@ classdef ctrlPositionCodegenTest < matlab.unittest.TestCase
             elseif k > 340 && k <= 360      % weak climb: velocity only z below the land speed
                 sp.position = [NaN; NaN; NaN];
                 sp.velocity = [0.5; 0.2; 0.35 * sin(5 * t)];
+                if k > 350
+                    lpos.z_deriv = NaN;   % no blend
+                end
             elseif k > 360 && k <= 370
                 sp.acceleration = [NaN; NaN; 20];
                 sp.position = [0; 0; NaN];

@@ -368,16 +368,30 @@ classdef ctrlPositionTest < matlab.unittest.TestCase
             testCase.verifyEqual(att.thrust_body(3), 0.3 * p.MPC_THR_HOVER / ctrlPositionTest.G - p.MPC_THR_HOVER, "AbsTol", 1e-12);
         end
 
-        function noThrustSetpointStaysLevelWithAccDecoupleZero(testCase)
-            % The 100 m/s^2 downward acceleration must not flip the body z axis (and tilt to the limit): before takeoff and on
-            % ground contact the horizontal and vertical acceleration stay decoupled.
+        function noThrustSetpointTiltsByTheLimitWithAccDecoupleZero(testCase)
+            % PX4 does not force decoupling before takeoff or on ground contact: the 100 m/s^2 downward acceleration puts body_z
+            % at (0, 0, -1), and limitTilt's parallel corner case (rejection x = 1) tilts it by the slewed tilt limit about
+            % +pitch. The thrust stays at its minimum.
             p = ctrlPositionTest.frozen("MPC_ACC_DECOUPLE", 0);
             [att, ~, ~, s] = ctrlPositionTest.mstep("P", p, "Takeoff", 3, "SpPos", [1; 0; 0]);
-            testCase.verifyEqual(att.q_d, [1; 0; 0; 0], "AbsTol", 1e-12);
+            testCase.verifyEqual(ctrlPositionTest.tilt(att.q_d), s.tilt_limit, "AbsTol", 1e-12);
+            ctrlPositionTest.verifyQuat(testCase, att.q_d, [cos(s.tilt_limit / 2); 0; sin(s.tilt_limit / 2); 0]);
             testCase.verifyEqual(att.thrust_body, [0; 0; -0.001], "AbsTol", 1e-15);
-            att = ctrlPositionTest.mstep("P", p, "State", s, "Ground", true, "SpPos", [1; 0; 0]);
-            testCase.verifyEqual(att.q_d, [1; 0; 0; 0], "AbsTol", 1e-12);
+            [att, ~, ~, s] = ctrlPositionTest.mstep("P", p, "State", s, "Ground", true, "SpPos", [1; 0; 0]);
+            testCase.verifyEqual(ctrlPositionTest.tilt(att.q_d), s.tilt_limit, "AbsTol", 1e-12);
+            ctrlPositionTest.verifyQuat(testCase, att.q_d, [cos(s.tilt_limit / 2); 0; sin(s.tilt_limit / 2); 0]);
             testCase.verifyEqual(att.thrust_body, [0; 0; -p.MPC_THR_MIN], "AbsTol", 1e-15);
+        end
+
+        function zDerivBlendNeedsAFiniteDerivativeAndValidZ(testCase)
+            % PX4 blends only with a finite z_deriv and valid z and vz; otherwise vz is used as it is.
+            base = {"SpPos", [0; 0; NaN], "SpVel", [NaN; NaN; 0.35], "Vel", [0; 0; 0.1]};
+            [~, sp, valid] = ctrlPositionTest.mstep(base{:}, "ZDeriv", NaN);
+            testCase.verifyTrue(valid);
+            testCase.verifyEqual(sp.acceleration(3), 4 * (0.35 - 0.1), "AbsTol", 1e-12);
+            [~, sp, valid] = ctrlPositionTest.mstep(base{:}, "ZDeriv", 0.3, "Lpos", struct("z_valid", false));
+            testCase.verifyTrue(valid);
+            testCase.verifyEqual(sp.acceleration(3), 4 * (0.35 - 0.1), "AbsTol", 1e-12);
         end
 
         function tiltLimitSlewsFromZero(testCase)

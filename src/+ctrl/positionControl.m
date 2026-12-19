@@ -23,7 +23,9 @@ function [att_sp, lpos_sp, valid, s] = positionControl(lpos, traj_sp, takeoff_st
 %   tilt limit slew (0.2 rad/s), vertical velocity blend and failsafe.
 %   The hover estimate adjusts the integrator only when the previous acceleration setpoint is finite. As in PX4, a first
 %   pass that fails only in its output (position valid, velocity not) has already integrated before the failsafe pass.
-%   Difference from PX4: the vertical velocity blend keeps an invalid velocity invalid (NaN), so the failsafe descends.
+%   As in PX4, decoupling is not forced before takeoff or on ground contact: with MPC_ACC_DECOUPLE 0 the no-thrust setpoint
+%   (acceleration [0 0 100]) puts body_z upside down, and limitTilt turns it to the current tilt limit about +pitch; the
+%   thrust stays at its minimum.
 %   Error ids: ctrl:input, ctrl:params.
     checkInputs(lpos, traj_sp, takeoff_state, speed_up, ground_contact, hover_thrust, s, dt);
     g = positionParams(p);
@@ -54,7 +56,6 @@ function [att_sp, lpos_sp, valid, s] = positionControl(lpos, traj_sp, takeoff_st
     if takeoff_state < 4 || (flying && ground_contact)
         sp = emptySetpoint();
         sp.acc = [0; 0; 100];   % high downward acceleration: no thrust
-        g.decouple = true;      % with MPC_ACC_DECOUPLE 0 that acceleration would turn the body z axis over
         s.vel_int = zeros(3, 1);
     end
 
@@ -73,10 +74,11 @@ function [att_sp, lpos_sp, valid, s] = positionControl(lpos, traj_sp, takeoff_st
     lim = struct("vel_xy", g.vel_xy_max, "vel_up", speedUp, "vel_dn", pxMax(g.vel_dn_max, 0), "tilt", s.tilt_limit, ...
         "thr_min", pxMax(minimumThrust, 1e-3), "thr_max", g.thr_max);
 
-    if ~isfinite(sp.pos(3)) && isfinite(sp.vel(3)) && abs(sp.vel(3)) > double(eps("single"))
+    if ~isfinite(sp.pos(3)) && isfinite(sp.vel(3)) && abs(sp.vel(3)) > double(eps("single")) ...
+            && isfinite(lpos.z_deriv) && lpos.z_valid && lpos.v_z_valid
         % vertical velocity control only: z_deriv weighs |vz_sp| / MPC_LAND_SPEED (at most 1), vz the rest
         w = pxMin(abs(sp.vel(3)) / g.land_speed, 1);
-        x.vel(3) = lpos.z_deriv * w + x.vel(3) * (1 - w);
+        x.vel(3) = lpos.z_deriv * w + lpos.vz * (1 - w);
     end
     if ~(all(isfinite(sp.vel(1:2))) || all(isfinite(sp.pos(1:2))))
         s.vel_int(1:2) = zeros(2, 1);
