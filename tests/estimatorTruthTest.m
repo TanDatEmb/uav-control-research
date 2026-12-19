@@ -24,10 +24,16 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             gt = estimatorTruthTest.truth(1234567, [1.5; -2.5; -10.25], [0.5; -0.25; 0.125], [0.1; 0.2; -0.3], ...
                 [0.9; 0.1; -0.2; 0.3] / norm([0.9; 0.1; -0.2; 0.3]), [0.3; -0.4; 0.5], [0.01; -0.02; 0.03]);
 
+            gt.vehicle_local_position_groundtruth.timestamp_sample = uint64(1234001);
+            gt.vehicle_attitude_groundtruth.timestamp = uint64(1234569);
+            gt.vehicle_attitude_groundtruth.timestamp_sample = uint64(1234500);
+            gt.vehicle_angular_velocity_groundtruth.timestamp = uint64(1234571);
+            gt.vehicle_angular_velocity_groundtruth.timestamp_sample = uint64(1234501);
             [est, ~] = estimator.truthToEstimate(gt, estimator.truthToEstimateInit(p), p, testCase.Dt);
 
             lp = gt.vehicle_local_position_groundtruth;
             e = est.vehicle_local_position;
+            testCase.verifyEqual([lp.ax; lp.ay; lp.az], [0.01; -0.02; 0.03], "the helper wired the acceleration");
             for name = ["x", "y", "z", "vx", "vy", "vz", "ax", "ay", "az", "heading"]
                 testCase.verifyTrue(isequal(e.(name), lp.(name)), name + " is bit-identical to the truth");
             end
@@ -41,7 +47,11 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(est.vehicle_angular_velocity.xyz_derivative, ...
                 gt.vehicle_angular_velocity_groundtruth.xyz_derivative), "xyz_derivative bit-identical");
             testCase.verifyEqual(e.timestamp, uint64(1234567));
-            testCase.verifyEqual(est.vehicle_attitude.timestamp_sample, gt.vehicle_attitude_groundtruth.timestamp_sample);
+            testCase.verifyEqual(e.timestamp_sample, uint64(1234001));
+            testCase.verifyEqual(est.vehicle_attitude.timestamp, uint64(1234569));
+            testCase.verifyEqual(est.vehicle_attitude.timestamp_sample, uint64(1234500));
+            testCase.verifyEqual(est.vehicle_angular_velocity.timestamp, uint64(1234571));
+            testCase.verifyEqual(est.vehicle_angular_velocity.timestamp_sample, uint64(1234501));
         end
 
         function outputsMatchTheBusDefinitions(testCase)
@@ -68,19 +78,19 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             s = estimator.truthToEstimateInit(p);
             n = round(0.5 / testCase.Dt);
             for k = 1:(10 + n)
-                level = double(k > 10);   % 0 rad/s, then a step to 1 rad/s and 1 rad/s^2
-                gt = estimatorTruthTest.truth(uint64(k) * 2000, zeros(3, 1), zeros(3, 1), level * [1; 1; 1], ...
-                    [1; 0; 0; 0], level * [1; 1; 1], zeros(3, 1));
-                gt.vehicle_angular_velocity_groundtruth.xyz_derivative = level * [1; 1; 1];
+                level = double(k > 10) * [1; -2; 0.5];   % 0, then a step to 1, -2, 0.5 on the three axes
+                gt = estimatorTruthTest.truth(uint64(k) * 2000, zeros(3, 1), zeros(3, 1), level, ...
+                    [1; 0; 0; 0], level, zeros(3, 1));
+                gt.vehicle_angular_velocity_groundtruth.xyz_derivative = level;
                 [est, s] = estimator.truthToEstimate(gt, s, p, testCase.Dt);
             end
-            testCase.verifyEqual(est.vehicle_angular_velocity.xyz, ones(3, 1), "AbsTol", 1e-9);
-            testCase.verifyEqual(est.vehicle_angular_velocity.xyz_derivative, ones(3, 1), "AbsTol", 1e-9);
+            testCase.verifyEqual(est.vehicle_angular_velocity.xyz, [1; -2; 0.5], "AbsTol", 1e-9);
+            testCase.verifyEqual(est.vehicle_angular_velocity.xyz_derivative, [1; -2; 0.5], "AbsTol", 1e-9);
         end
 
         function rateFilterMinus3dbAt40Hz(testCase)
             gain = testCase.measuredGain(40, "xyz");
-            testCase.verifyEqual(gain, 1 / sqrt(2), "AbsTol", 0.01);
+            testCase.verifyEqual(gain, ones(3, 1) / sqrt(2), "AbsTol", 0.01);
         end
 
         function rateFilterFollowsTheSecondOrderButterworthShape(testCase)
@@ -88,7 +98,7 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             fs = 1 / testCase.Dt; fc = 40;
             for f = [4 10 40 80 120]
                 expected = 1 / sqrt(1 + (tan(pi * f / fs) / tan(pi * fc / fs))^4);
-                testCase.verifyEqual(testCase.measuredGain(f, "xyz"), expected, "AbsTol", 2e-3, sprintf("%g Hz", f));
+                testCase.verifyEqual(testCase.measuredGain(f, "xyz"), expected * ones(3, 1), "AbsTol", 2e-3, sprintf("%g Hz", f));
             end
         end
 
@@ -99,7 +109,7 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             for f = [2 20 60]
                 w = 2 * pi * f / fs;
                 expected = alpha / abs(1 - (1 - alpha) * exp(-1j * w));
-                testCase.verifyEqual(testCase.measuredGain(f, "xyz_derivative"), expected, "AbsTol", 2e-3, sprintf("%g Hz", f));
+                testCase.verifyEqual(testCase.measuredGain(f, "xyz_derivative"), expected * ones(3, 1), "AbsTol", 2e-3, sprintf("%g Hz", f));
             end
         end
 
@@ -151,12 +161,17 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             % hover, rolled by 30 deg: f = R^T (0, 0, -g) = (0, -g sin(phi), -g cos(phi))
             testCase.verifyEqual(est.vehicle_acceleration.xyz, [0; -9.80665 * sin(phi); -9.80665 * cos(phi)], "AbsTol", 1e-9);
 
-            moving = estimatorTruthTest.truth(250, zeros(3, 1), zeros(3, 1), zeros(3, 1), [1; 0; 0; 0], zeros(3, 1), zeros(3, 1));
-            moving.vehicle_local_position_groundtruth.ax = 1;
-            moving.vehicle_local_position_groundtruth.ay = 2;
-            moving.vehicle_local_position_groundtruth.az = 3;
+            moving = estimatorTruthTest.truth(250, zeros(3, 1), zeros(3, 1), zeros(3, 1), [1; 0; 0; 0], zeros(3, 1), [1; 2; 3]);
             [est, ~] = estimator.truthToEstimate(moving, estimator.truthToEstimateInit(p), p, testCase.Dt);
             testCase.verifyEqual(est.vehicle_acceleration.xyz, [1; 2; 3 - 9.80665], "AbsTol", 1e-12);
+
+            % both at once: f = R^T (a - g) with a = (1, 2, 3), g = (0, 0, 9.80665), R a roll by phi about x:
+            % R^T v = (v1, c v2 + s v3, -s v2 + c v3) for v = (1, 2, 3 - 9.80665)
+            both = estimatorTruthTest.truth(250, zeros(3, 1), zeros(3, 1), zeros(3, 1), q, zeros(3, 1), [1; 2; 3]);
+            [est, ~] = estimator.truthToEstimate(both, estimator.truthToEstimateInit(p), p, testCase.Dt);
+            v = [1; 2; 3 - 9.80665];
+            expected = [v(1); cos(phi) * v(2) + sin(phi) * v(3); -sin(phi) * v(2) + cos(phi) * v(3)];
+            testCase.verifyEqual(est.vehicle_acceleration.xyz, expected, "AbsTol", 1e-12);
         end
 
         function sameInputsGiveBitIdenticalOutput(testCase)
@@ -184,6 +199,14 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             testCase.verifyError(@() estimator.truthToEstimate(gt, s, p, NaN), "estimator:params");
             q = p; q.gyro_filter_on = 1;   % must be a logical
             testCase.verifyError(@() estimator.truthToEstimate(gt, s, q, testCase.Dt), "estimator:params");
+            for field = ["IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF", "gravity_m_s2"]
+                for bad = {NaN, Inf, [40 50], single(40), 40 + 1i}
+                    q = p; q.(field) = bad{1};
+                    testCase.verifyError(@() estimator.truthToEstimate(gt, s, q, testCase.Dt), "estimator:params", field);
+                end
+            end
+            q = p; q.gravity_m_s2 = 0;   % gravity must be positive
+            testCase.verifyError(@() estimator.truthToEstimate(gt, s, q, testCase.Dt), "estimator:params");
         end
 
         function defaultParametersKeepTheFilterOn(testCase)
@@ -197,19 +220,20 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             p = estimatorTruthTest.params(true);
             s = estimator.truthToEstimateInit(p);
             nSettle = 400; nMeasure = 500;   % 0.8 s settling, then 1 s = whole periods for the frequencies used
-            y = zeros(1, nMeasure); t = zeros(1, nMeasure);
+            amplitude = [1; -2; 0.5];   % distinct per axis: an axis mix-up changes a gain
+            y = zeros(3, nMeasure); t = zeros(1, nMeasure);
             for k = 1:(nSettle + nMeasure)
                 time = (k - 1) * testCase.Dt;
-                v = sin(2 * pi * frequencyHz * time) * [1; 1; 1];
+                v = sin(2 * pi * frequencyHz * time) * amplitude;
                 gt = estimatorTruthTest.truth(uint64(k) * 2000, zeros(3, 1), zeros(3, 1), v, [1; 0; 0; 0], v, zeros(3, 1));
                 gt.vehicle_angular_velocity_groundtruth.xyz_derivative = v;
                 [est, s] = estimator.truthToEstimate(gt, s, p, testCase.Dt);
                 if k > nSettle
-                    y(k - nSettle) = est.vehicle_angular_velocity.(field)(1);
+                    y(:, k - nSettle) = est.vehicle_angular_velocity.(field);
                     t(k - nSettle) = time;
                 end
             end
-            gain = 2 * abs(sum(y .* exp(-1j * 2 * pi * frequencyHz * t))) / nMeasure;
+            gain = 2 * abs(sum(y .* exp(-1j * 2 * pi * frequencyHz * t), 2)) / nMeasure ./ abs(amplitude);
         end
     end
 
@@ -218,13 +242,13 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             p = struct("gyro_filter_on", filterOn, "IMU_GYRO_CUTOFF", 40, "IMU_DGYRO_CUTOFF", 20, "gravity_m_s2", 9.80665);
         end
 
-        function gt = truth(timestamp, position, velocity, rates, q, rateDerivative, ~)
+        function gt = truth(timestamp, position, velocity, rates, q, rateDerivative, aWorld)
             lp = px4test.busStruct("VehicleLocalPosition");
             lp.timestamp = uint64(timestamp); lp.timestamp_sample = uint64(timestamp);
             lp.x = position(1); lp.y = position(2); lp.z = position(3);
             lp.vx = velocity(1); lp.vy = velocity(2); lp.vz = velocity(3);
             lp.heading = 0.25;
-            lp.ax = 0.125 * velocity(1); lp.ay = 0; lp.az = 0;
+            lp.ax = aWorld(1); lp.ay = aWorld(2); lp.az = aWorld(3);
             att = px4test.busStruct("VehicleAttitude");
             att.timestamp = uint64(timestamp); att.timestamp_sample = uint64(timestamp);
             att.q = q;

@@ -36,7 +36,7 @@ classdef icdTest < matlab.unittest.TestCase
                 for k = 1:size(rows, 1)
                     tag = name + "." + rows{k, 1};
                     testCase.verifyEqual(string(elements(k).DataType), string(rows{k, 2}), tag + " type");
-                    testCase.verifyEqual(prod(elements(k).Dimensions), rows{k, 3}, tag + " size");
+                    testCase.verifyEqual(elements(k).Dimensions, rows{k, 3}, tag + " size");
                     testCase.verifyEqual(string(elements(k).DocUnits), string(rows{k, 4}), tag + " unit");
                 end
             end
@@ -52,9 +52,11 @@ classdef icdTest < matlab.unittest.TestCase
                 msg = px4.(name);
                 [found, where] = ismember(names, string(msg(:, 1))');
                 testCase.verifyTrue(all(found), name + " has fields PX4 does not: " + strjoin(names(~found), ", "));
-                testCase.verifyTrue(issorted(where), name + " fields are not in PX4 order");
+                testCase.verifyTrue(issorted(where, "strictascend"), name + " fields are not in PX4 order, or repeat a field");
                 for k = find(found)
-                    testCase.verifyEqual(prod(elements(k).Dimensions), msg{where(k), 3}, name + "." + names(k) + " array size");
+                    tag = name + "." + names(k);
+                    testCase.verifyEqual(elements(k).Dimensions, msg{where(k), 3}, tag + " array size");
+                    testCase.verifyEqual(string(elements(k).DataType), px4DataType(msg{where(k), 2}), tag + " type (ADR-0004 D24)");
                 end
             end
         end
@@ -130,6 +132,18 @@ classdef icdTest < matlab.unittest.TestCase
             end
         end
     end
+end
+
+function type = px4DataType(px4Type)
+% ADR-0004 D24: float32 (and float64) -> double, bool -> boolean, integers unchanged.
+switch string(px4Type)
+    case {"float32", "float64"}
+        type = "double";
+    case "bool"
+        type = "boolean";
+    otherwise
+        type = string(px4Type);
+end
 end
 
 function p = periodOf(name, key)

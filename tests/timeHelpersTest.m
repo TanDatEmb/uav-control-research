@@ -55,6 +55,7 @@ classdef timeHelpersTest < matlab.unittest.TestCase
             testCase.verifyError(@() util.timeUsToS("250"), "util:type");
             testCase.verifyError(@() util.timeSToUs(single(1)), "util:type");
             testCase.verifyError(@() util.timeSToUs(uint64(1)), "util:type");
+            testCase.verifyError(@() util.timeSToUs(1 + 1i), "util:type");
             testCase.verifyError(@() util.timeSToUs(-1e-6), "util:range");          % negative time
             testCase.verifyError(@() util.timeSToUs(NaN), "util:range");
             testCase.verifyError(@() util.timeSToUs(Inf), "util:range");

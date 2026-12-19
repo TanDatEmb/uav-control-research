@@ -4,8 +4,8 @@ function us = timeSToUs(s)
 %   250 us base step, survives util.timeUsToS and back exactly. Shape is kept.
 %   Error ids: util:type (not a double), util:range (negative, NaN, Inf, or above 2^53 microseconds, where a double
 %   no longer holds every microsecond).
-    if ~isa(s, "double")
-        error("util:type", "Time in seconds must be a double.");
+    if ~isa(s, "double") || ~isreal(s)
+        error("util:type", "Time in seconds must be a real double.");
     end
     micro = s * 1e6;
     if ~all(isfinite(micro(:))) || any(micro(:) < 0) || any(micro(:) > 2^53)

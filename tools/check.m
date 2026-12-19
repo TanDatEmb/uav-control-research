@@ -108,10 +108,11 @@ function check(root)
 
     % 4. Truth separation (text scan; the Advisor reviews .slx wiring) --------------------
     % Deny by default (ADR-0001 D10 as amended by ADR-0004): the truth topics are the three *_groundtruth topics and
-    % plant_state (bus PlantState). Only the top-level packages +estimator (estimator.truthToEstimate), +eval and
-    % +plant may name them in src/.
+    % plant_state (bus PlantState). Only the top-level packages +eval and +plant, and the one file
+    % +estimator/truthToEstimate.m, may name them in src/ (a real estimator added to +estimator later is not exempt).
     before = numel(failures);
-    truthUsers = ["+estimator", "+eval", "+plant"];
+    truthUsers = ["+eval", "+plant"];
+    truthFiles = "+estimator/truthToEstimate.m";
     truthTokens = ["_groundtruth", "plant_state", "PlantState"];
     srcDir = fullfile(root, "src");
     if isfolder(srcDir)
@@ -122,7 +123,7 @@ function check(root)
             rel = extractAfter(string(file), strlength(srcEntries(1).folder) + 1);
             rel = replace(rel, filesep, "/");
             top = extractBefore(rel + "/", "/");
-            if mf(k).isdir || ismember(top, truthUsers)
+            if mf(k).isdir || ismember(top, truthUsers) || ismember(rel, truthFiles)
                 continue
             end
             text = fileread(file);

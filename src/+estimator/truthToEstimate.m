@@ -110,4 +110,12 @@ function checkInputs(gt, s, p, dt)
             || ~isfield(p, "IMU_GYRO_CUTOFF") || ~isfield(p, "IMU_DGYRO_CUTOFF") || ~isfield(p, "gravity_m_s2")
         error("estimator:params", "p needs gyro_filter_on (logical), IMU_GYRO_CUTOFF, IMU_DGYRO_CUTOFF, gravity_m_s2.");
     end
+    if ~isFiniteRealScalar(p.IMU_GYRO_CUTOFF) || ~isFiniteRealScalar(p.IMU_DGYRO_CUTOFF) ...
+            || ~isFiniteRealScalar(p.gravity_m_s2) || p.gravity_m_s2 <= 0
+        error("estimator:params", "IMU_GYRO_CUTOFF, IMU_DGYRO_CUTOFF and gravity_m_s2 must be finite real double scalars, gravity > 0.");
+    end
+end
+
+function ok = isFiniteRealScalar(x)
+    ok = isa(x, "double") && isscalar(x) && isreal(x) && isfinite(x);
 end
