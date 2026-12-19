@@ -370,8 +370,8 @@ classdef ctrlPositionTest < matlab.unittest.TestCase
 
         function noThrustSetpointTiltsByTheLimitWithAccDecoupleZero(testCase)
             % PX4 does not force decoupling before takeoff or on ground contact: the 100 m/s^2 downward acceleration puts body_z
-            % at (0, 0, -1), and limitTilt's parallel corner case (rejection x = 1) tilts it by the slewed tilt limit about
-            % +pitch. The thrust stays at its minimum.
+            % at (0, 0, -1), and limitTilt's parallel corner case (rejection x = 1) tilts it by the slewed tilt limit toward
+            % +X NED (+pitch at zero heading). The thrust stays at its minimum.
             p = ctrlPositionTest.frozen("MPC_ACC_DECOUPLE", 0);
             [att, ~, ~, s] = ctrlPositionTest.mstep("P", p, "Takeoff", 3, "SpPos", [1; 0; 0]);
             testCase.verifyEqual(ctrlPositionTest.tilt(att.q_d), s.tilt_limit, "AbsTol", 1e-12);

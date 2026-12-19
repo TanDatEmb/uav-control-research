@@ -24,8 +24,8 @@ function [att_sp, lpos_sp, valid, s] = positionControl(lpos, traj_sp, takeoff_st
 %   The hover estimate adjusts the integrator only when the previous acceleration setpoint is finite. As in PX4, a first
 %   pass that fails only in its output (position valid, velocity not) has already integrated before the failsafe pass.
 %   As in PX4, decoupling is not forced before takeoff or on ground contact: with MPC_ACC_DECOUPLE 0 the no-thrust setpoint
-%   (acceleration [0 0 100]) puts body_z upside down, and limitTilt turns it to the current tilt limit about +pitch; the
-%   thrust stays at its minimum.
+%   (acceleration [0 0 100]) puts body_z upside down, and limitTilt turns it to the current tilt limit toward +X NED (+pitch
+%   at zero heading); the thrust stays at its minimum.
 %   Error ids: ctrl:input, ctrl:params.
     checkInputs(lpos, traj_sp, takeoff_state, speed_up, ground_contact, hover_thrust, s, dt);
     g = positionParams(p);
