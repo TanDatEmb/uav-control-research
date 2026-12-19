@@ -95,11 +95,6 @@ classdef loopRateHoldTest < matlab.unittest.TestCase
     end
 
     methods (Static, Access = private)
-        function r = at(log, t)
-            % Body rates (3x1) at time t.
-            r = log.state(round(t / 0.00025) + 1, 11:13)';
-        end
-
         function cfg = cfg(duration, rates0)
             % In the air (no contact) at 10 m, level, hover thrust of the x500_corrected profile (MPC_THR_HOVER 0.59).
             cfg = struct("duration_s", duration, "profile", "x500_corrected", ...
