@@ -217,7 +217,7 @@ Acceptance tests, preconditions and estimate: #86.
 
 ```text
 omega_ref = clip(output_i, 0, SIM_GZ_EC_MAX omega_max_scale)
-omega_ref = 0 (disarmed): d = 0 and int(e) = 0, before the current limits
+omega_ref = 0 (disarmed): the ESC coasts, d = 0, i_m = 0 (no braking), int(e) = 0; the rest of this block is skipped
 i_ff = k_Q omega_ref^2 / K_t + i_0,   d_ff = (K_e omega_ref + R_m i_ff) / V_bus
 e = omega_ref - omega,   d = sat(d_ff + K_p e + K_i int(e), 0, 1)
 integrator frozen while saturated: duty at 0 or 1, or a current limit active (including i_m held at 0 with braking off)
@@ -245,6 +245,7 @@ Acceptance tests, preconditions and estimate: #86.
 ```text
 u = clip((output_i - SIM_GZ_EC_MIN) / (SIM_GZ_EC_MAX - SIM_GZ_EC_MIN), 0, 1),  d = d_idle + (1 - d_idle) u
 d = 0 when not armed or output_i < SIM_GZ_EC_MIN       (disarmed: output_i = SIM_GZ_EC_DIS = 0)
+the ESC then coasts: i_m = 0 (no braking)
 battery_current_a = d i_m / eta_esc  when d i_m >= 0,   d i_m eta_esc  when d i_m < 0
 ```
 
@@ -254,7 +255,7 @@ battery_current_a = d i_m / eta_esc  when d i_m >= 0,   d i_m eta_esc  when d i_
 | esc_efficiency | 0.95 | assumed: typical BLHeli ESC |
 
 Thrust vs command becomes nonlinear and voltage dependent, as on a real vehicle. PX4 then needs THR_MDL_FAC and MC_BAT_SCALE_EN set in the vehicle profile; First-flight gates stay on L0/L1.
-Open (#88): whether the L1 current limits and `esc_braking` apply at L2, and whether a disarmed ESC (d = 0) coasts or brakes; with neither limit, d = 0 at 1000 rad/s gives i_m = -104 A.
+L2 applies the same current limit parameter as L1, `esc_current_max_a`. A disarmed ESC coasts at L1 and L2, the BLHeli/AM32 default (Owner 2026-12-20).
 Acceptance tests, preconditions and estimate: #88.
 
 ### 7.5 Rotor dynamics on body
