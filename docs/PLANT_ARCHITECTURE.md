@@ -77,7 +77,7 @@ Rotor inertia: the SDF rotor Iyy 2.61e-5 kg m^2 (mass 16.1 g) equals a uniform r
 - `plant.wrenchSum(rotorWrench, p_rotor, aero, external)`: sum of F_i and r_i x F_i + M_i about the origin. `aero` and `external` both have the `ExternalWrench` type (force and torque at the origin); `aero` is zero at L0.
 - `plant.rotorEnvironment(x, wind_ned_m_s, air_density_kg_m3)`: `RotorEnvironment` from x_k (L0: zero wind, 1.225); `+plant` is an allow-listed truth reader (ADR-0001 D10). L0 `MassProperties` and `PowerBus` are constants from config (#85).
 - Level selectors: enumeration classes (D9), e.g. `PropellerModel.gzHover`, `MotorModel.gzLag`. Unused fields of the state struct exist from day one.
-- Per-rotor fault and test knobs in `p_rotor(i)`: `thrust_scale`, `torque_scale`, `time_constant_scale`, `omega_max_scale`, all 1 at L0. `thrust_scale` multiplies T_i only and `torque_scale` multiplies Q_i only; `time_constant_scale` multiplies tau_up and tau_down (Motor L0 only, L1 has no time constant); `omega_max_scale` multiplies the 1000 rad/s limit (L0 speed clamp, L1 reference cap; no effect at L2). "Motor 3 at 80 %" thrust = `p_rotor(3).thrust_scale = 0.8` in the scenario.
+- Per-rotor fault and test knobs in `p_rotor(i)`: `thrust_scale`, `torque_scale`, `time_constant_scale`, `omega_max_scale`, all 1 at L0. `thrust_scale` multiplies T_i only and `torque_scale` multiplies Q_i only (the Q seen by both the shaft and the body); `time_constant_scale` multiplies tau_up and tau_down (Motor L0 only; Motor L1 has no time constant); `omega_max_scale` multiplies the 1000 rad/s limit (Motor L0 speed clamp, ESC L1 reference cap; no effect at ESC L2). "Motor 3 at 80 %" thrust = `p_rotor(3).thrust_scale = 0.8` in the scenario.
 
 ## 6. For Each spike and Rotor skeleton
 
@@ -149,7 +149,7 @@ Acceptance tests, preconditions and estimate: #59.
 ```text
 U = omega R,  mu = |v_perp| / U,  lambda_c = V_c / U,  lambda = lambda_c + lambda_i
 C_T = (sigma a / 2) [ theta_75 / 3 (1 + 1.5 mu^2) - lambda / 2 ]
-lambda_i = C_T / (2 sqrt(mu^2 + lambda^2))          (solve for the total inflow lambda: Newton from lambda_h, <= 10 iterations, tol 1e-12; lambda_i as the unknown needs more)
+lambda_i = C_T / (2 sqrt(mu^2 + lambda^2))          (solve for the total inflow lambda: Newton from lambda_h, <= 10 iterations, tol 1e-12)
 C_Q = kappa lambda_i C_T + lambda_c C_T + (sigma C_d0 / 8)(1 + 4.65 mu^2)
 T = rho A U^2 C_T,  Q = rho A U^2 R C_Q
 Calibration (hover): theta_75 = 3 (2 C_T,h / (sigma a) + lambda_h / 2),  C_d0 = 8 (C_Q,h - kappa lambda_h C_T,h) / sigma
@@ -169,7 +169,7 @@ H_i as L1
 Result at omega_h (thrust ratio to hover, sigma 0.064 / 0.091 / 0.118): climb 2 m/s 0.889 / 0.861 / 0.838; descent 1.5 m/s 1.072 / 1.092 / 1.107; forward 5 m/s 1.100 / 1.125 / 1.145; forward 10 m/s 1.284 / 1.358 / 1.417. Sigma (+-30 %) shifts the effects by <= 3 points up to forward 5 m/s and <= 8 points at 10 m/s; hover is exact for any sigma.
 Rolling-moment sign: advancing blade of a CCW rotor (seen from above) is on the right when v_perp points forward, so it rolls left: M = -s_i mu_1 omega v_perp. gz omits s_i, so its four x500 rolling moments add (4 mu_1 omega_h x 5 m/s = 0.015 N m) instead of cancelling. L2 leaves gz parity here on purpose.
 Validity: Glauert inflow invalid in descent -2 v_h < V_c < 0 at low mu (vortex ring), with the local v_h = lambda_h omega R of the rotor (5.80 m/s only at omega_h). Below V_c = -0.5 v_h, L2 limits lambda_c to -0.5 lambda_h (holding lambda) and sets `propeller_model_valid = false`. PX4 default auto descent 1.5 m/s = 0.26 v_h at omega_h, inside the range.
-For omega_i < 1 rad/s the inflow solve is skipped (U -> 0): T = k_F omega^2, Q = k_Q omega^2.
+For omega_i < 1 rad/s the inflow solve is skipped (U -> 0): T = (rho / 1.225) k_F omega^2, Q = (rho / 1.225) k_Q omega^2, `propeller_model_valid = true`. The model is meant for mu <= 0.3; a slow rotor in wind is far outside that (to settle with M3 wind).
 Acceptance tests, preconditions and estimate: #60.
 
 **L3** (on need, three independent logical switches, each needs L2):
@@ -216,9 +216,11 @@ Acceptance tests, preconditions and estimate: #86.
 **L1 governor** (closed-loop speed, active braking):
 
 ```text
+omega_ref = clip(output_i, 0, SIM_GZ_EC_MAX omega_max_scale)
+omega_ref = 0 (disarmed): d = 0 and int(e) = 0, before the current limits
 i_ff = k_Q omega_ref^2 / K_t + i_0,   d_ff = (K_e omega_ref + R_m i_ff) / V_bus
 e = omega_ref - omega,   d = sat(d_ff + K_p e + K_i int(e), 0, 1)
-integrator frozen while saturated: duty at 0 or 1, or a current limit active
+integrator frozen while saturated: duty at 0 or 1, or a current limit active (including i_m held at 0 with braking off)
 current limit: i_m <= i_max (d reduced to (K_e omega + R_m i_max) / V_bus)
 braking on: i_m >= -i_brake (d raised to (K_e omega - R_m i_brake) / V_bus);  off: i_m = max(0, (d V_bus - K_e omega) / R_m)
 battery_current_a = d i_m   (lossless at L1)
@@ -234,7 +236,7 @@ K_i = K_p / (5 tau_up)
 | esc_brake_current_max_a | 20 | assumed |
 | esc_braking | true | assumed (BLHeli/AM32 damped/complementary PWM) |
 
-Derived values (gains, C_d0, K_e) are computed from unrounded inputs, e.g. J_r = 3.1968e-5.
+Derived values (gains, C_d0, K_e) are computed from unrounded inputs, e.g. J_r = 3.1966e-5.
 gz asymmetry: gz has tau_down = 2 tau_up. A governor is symmetric in small signal; up/down differ only at large steps (d = 1 vs braking limit). Accepted: L1 matches gz tau_up, documents the down difference.
 Acceptance tests, preconditions and estimate: #86.
 
