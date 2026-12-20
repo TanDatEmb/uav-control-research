@@ -2,7 +2,7 @@
 
 Rule: a milestone is done only when every acceptance line passes. Numeric targets are **initial**:
 calibrate them in the first issue of the milestone, then freeze them.
-Out of scope until M2 passes: Variant Subsystems, Model Reference, Monte Carlo, fault injection, App Designer.
+Out of scope until M2 passes: Model Reference, Monte Carlo, fault injection, App Designer. Fidelity levels are enums dispatched in code, not Variant Subsystems (ADR-0005 D31).
 
 ## M0 Foundation
 - Repo bootstrapped from this pack; ruleset on.
@@ -27,7 +27,7 @@ Accept (initial targets):
 ## First flight (after M1, before M2): vertical slice
 A quad flies under a PX4-style cascade early; realism arrives later as drop-in replacements that need no controller edits (decision #19, Owner approved 2026-12-18; conventions: ADR-0002).
 - Ideal estimator `estimator.truthToEstimate` in `src/+estimator/` (ADR-0004, Owner answer Q3): builds `vehicle_local_position`, `vehicle_attitude`, `vehicle_angular_velocity` and `vehicle_acceleration` from the `*_groundtruth` topics, with PX4's gyro filters; it is the only allow-listed truth reader besides `+eval` and `+plant` (`check` step 4). The sensor buses stay unused until M3, which adds real sensors; M4 replaces the estimator.
-- Static propulsion stand-in: `actuator_outputs` (rad/s) to thrust and torque through `plant.quadXWrench` (motor order D18). M2 replaces it.
+- Propulsion: the rotor group at L0 (gz hover parity), `actuator_outputs` (rad/s) through `propulsion.rotorArrayStep` and `plant.wrenchSum` (motor order D18; #85, ADR-0005). M2 adds levels (`docs/PLANT_ARCHITECTURE.md`).
 - Cascaded controllers as in PX4 (ADR-0002 D19): rate loop 500 Hz, attitude loop 250 Hz, then velocity and position loops; geometry-based Quad X allocator (`vehicle_torque_setpoint` and `vehicle_thrust_setpoint` -> `actuator_motors`, motor order D18).
 - One runnable top-level `.slx` wiring plant, static propulsion, ideal estimator, controllers and allocator. It needs an owner row in `docs/MODULES.md` (AGENTS rule 6) and a `decision` issue; the same issue covers the wider `ctrl` scope (velocity and position loops, sample times as integer multiples of 0.25 ms per D6) and any new setpoint bus in `icd/`.
 - Stand-ins keep the ICD bus interfaces, so M2 (propulsion) and M4 (estimator) replace them without controller edits.
@@ -42,13 +42,13 @@ Accept (initial targets; calibrate in the first issue of the milestone from meas
 - All runs: no motor saturation in steady state, fewer than 5 % saturated samples during step and disturbance transients (run durations fixed in the calibration issue; needs a maximum thrust per motor in `config/vehicle/`, added with the static propulsion stand-in).
 
 ## M2 Propulsion and power
-- Motor dynamics (asymmetric up/down time constants), ESC limits, battery equivalent circuit, voltage sag.
-- First Variant only now: static vs dynamic motor (two implementations exist).
+- Rotor group levels L1 and L2: propeller gz full parity (#59) and BEMT (#60), DC motor and ESC governor (#86), rotor momentum on the body (#87), ESC duty map (#88); battery levels (#61). Design: `docs/PLANT_ARCHITECTURE.md`.
+- Each level is an enum member or logical switch in code with a test that L0 output is unchanged (ADR-0005 D31, D34).
 Accept: thrust and motor speed limited by command, voltage and rate limits; energy and power computed;
 parameters trace to a datasheet or a thrust-stand/flight log (state which).
 
 ## M3 Environment and sensors
-Wind/turbulence, drag (quadratic + linear rotor drag), IMU/GNSS/baro/mag with own sample times, noise, bias, delay, dropout.
+Wind/turbulence, quadratic body drag (linear rotor drag is propeller L1 in M2), IMU/GNSS/baro/mag with own sample times, noise, bias, delay, dropout.
 Accept: each sensor passes its statistics test; sensors read truth, autopilot never does (the first-flight ideal estimator is the one allow-listed exception).
 
 ## M4 Basic autopilot

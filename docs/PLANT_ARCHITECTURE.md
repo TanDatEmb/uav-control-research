@@ -1,0 +1,290 @@
+# Plant architecture and fidelity levels
+
+Design reference for the plant blocks and their fidelity levels. Decisions: ADR-0005. Acceptance tests and estimates
+live in the issue named in each section; this file holds the design (blocks, ladders, equations, parameters, order).
+Reference vehicle: PX4 gz x500 only (PX4 v1.18.0, PX4-gazebo-models bb0b9cf9). Repo state when written: main 913a4a3.
+Status: stage 1 (skeleton) and stage 2 (Rotor group) approved by the Owner 2026-12-20. Battery, environment, sensors,
+estimator and rigid-body levels carry names only until their stage is approved. Change this file only through a PR.
+
+## 1. Principles
+
+- One scalar Rotor model run CA_ROTOR_COUNT times (For Each, fallback A), ESC / motor+shaft / propeller split (ADR-0005 D33).
+- Level switch = enum in a non-tunable parameter, dispatched in code (D31). State at gz `base_link` (D32).
+- Fixed ports, superset state, L0-unchanged test per level (D34). L0 = gz hover parity; propeller L1 = gz full parity (D36).
+- Battery outside the Rotor, previous-step current (D34).
+
+## 2. Block list and data flow (G0 = 0.25 ms)
+
+```
+actuator_outputs (500 Hz, ZOH) ─┐
+                                ▼
+ env ──rotor_environment──▶ [Rotor x N  (For Each)] ──rotor_wrench──▶ [Wrench sum] ──▶ [Rigid body + contact (rk4Step)] ──▶ x_k+1
+  ▲                          ESC ▸ Motor+shaft ▸ Propeller       ▲            ▲                    ▲
+  │                                  │ battery_current_a          │ body_aero  │ external_wrench    │ mass_properties
+  │                          [Unit Delay] ─▶ [Battery] ─power_bus─┘            │ (scenario)         │
+  └──────────────── x_k (Unit Delay) ── [Body aero] ───────────────────────────┘                  [Mass properties]
+```
+
+All plant-side inputs use the start-of-step state x_k (Unit Delay), the same order as run_loop (rotor, wrench, rk4). No algebraic loop.
+
+| # | Block | Package (MODULES owner row) | Inputs | Outputs | State (superset) |
+|---|---|---|---|---|---|
+| 1 | Mass properties | `plant` | scenario events (later) | `mass_properties` | none at L0 |
+| 2 | Rigid body + ground contact | `plant` | total wrench at origin, `mass_properties` | x (13), x_dot, `*_groundtruth`, `plant_state` | x |
+| 3 | Rotor (ESC, motor+shaft, propeller) x N | `propulsion` | `actuator_outputs.output(i)`, `power_bus`, `rotor_environment` | row i of `rotor_wrench`, `rotor_telemetry` | per rotor: omega, motor current, ESC integrator, rotor angle |
+| 4 | Wrench sum | `plant` | `rotor_wrench`, body aero wrench, `external_wrench` | force_body_n, torque_body_nm at origin | none |
+| 5 | Battery | `power` | sum of `battery_current_a` (previous step) | `power_bus`, `BatteryStatus` (10 Hz) | SOC, RC voltage, temperature |
+| 6 | Environment | `env` (wind, density); `RotorEnvironment` assembled from x_k by `plant.rotorEnvironment` (#84) | x_k, scenario seed | `rotor_environment` (and air data for aero, sensors) | wind filter states |
+| 7 | Body aerodynamics | `env` (or new `aero` row) | air velocity, density, attitude | aero wrench at origin | none |
+| 8 | Sensors | `sensors` | truth topics, env, (rotor vibration) | `ImuSample` ... `MagSample` | bias, delay buffers |
+| 9 | Estimator | `estimator` | sensor buses (truth at L0) | estimate topics | filter states |
+| 10 | Controller + allocator | `ctrl`, `alloc` | estimate topics | `actuator_motors`, `actuator_outputs` | unchanged ports |
+
+## 3. Fixed interface signals
+
+Buses `MassProperties`, `RotorEnvironment`, `PowerBus`, `RotorWrench`, `RotorTelemetry`, `ExternalWrench`: ADR-0005 D35
+(fields, sizes, units, L0 values), implemented in `icd/icd_buses.m` by #84.
+
+## 4. Level ladders (names only; content in later stages)
+
+| Block | L0 (today, = gz hover) | L1 | L2 | L3 | Existing issue it absorbs |
+|---|---|---|---|---|---|
+| Rigid body | CG at origin, diag inertia, constant mass | CG offset + full inertia tensor (params) | mass properties as time-varying signal (payload attach/release) | flexible arm modes (vibration path) | M1 code (extend) |
+| Ground contact | placeholder feet (0.10 m) | x500 skid geometry (0.227 m) | terrain height / slope | | ADR-0003 |
+| Propeller | T = kF w^2, Q = km T | + gz rotor drag and rolling moment (gz full parity) | BEMT: C_T, C_Q vs advance ratio and density | ground effect, vortex ring state, imbalance vibration (on need) | #59 (L1), #60 (L2) |
+| Motor + shaft | gz first-order speed lag tau up 12.5 ms / down 25 ms | DC motor: J_r w_dot = Kt i - Q - Q_f, current limit, voltage headroom | + winding inductance, temperature (on need) | | #86 (L1) |
+| ESC | pass-through speed command | closed-loop speed (governor) with active braking | open-loop duty map (BLHeli/AM32 style), efficiency | | #86 (L1), #88 (L2) |
+| Rotor dynamics on body | reaction torque only | + J_r w_dot reaction and gyroscopic -w_b x h_r | | | #87 (L1) |
+| Battery | ideal, constant voltage | OCV(SOC) + R0 + coulomb count | + 1 RC | + temperature, capacity derate | #61 (battery stage) |
+| Atmosphere | ISA sea level constant | ISA vs altitude + temperature offset | | | #63 (part) |
+| Wind | none | constant + Dryden, seeded (D15) | discrete gusts, shear | | #63 |
+| Body aero | none | quadratic drag per axis | centre-of-pressure moment, propwash/blockage | | #63 |
+| Sensors | truth topics | gz SDF noise (IMU, baro, mag, GNSS) | bias walk, delay, dropout | rotor-vibration coupling, clipping | #64 |
+| Estimator | truthToEstimate | simple filter | EKF2 subset | | #65, #66 |
+| Controller | PX4 v1.18 | research controllers on the same ports | | | unchanged |
+
+Parity notes for M5.2 (#68), from gz-sim8/9 MulticopterMotorModel.cc: gz computes thrust from the joint speed set on the previous physics step (one extra physics-step lag), and the rotor links spin at w/10 (rotorVelocitySlowdownSim 10), so gz gyroscopic effects are 10x too small. Neither is a model we should copy above L0; both explain small log differences.
+
+Rotor inertia: the SDF rotor Iyy 2.61e-5 kg m^2 (mass 16.1 g) equals a uniform rod of 0.14 m, half the 0.279 m diameter; a full-length rod gives 1.04e-4. ADR-0005 D37 keeps the gz value (J_r = 3.20e-5 with the motor bell).
+
+## 5. Code pattern (shared by .slx and run_loop)
+
+- `propulsion.rotorStep(omega_ref_rad_s, s, env, power, pr, level, dt)`: scalar, one rotor. `pr` = one element of `p_rotor`; `level` = struct of enums from non-tunable `p_propulsion.level` (not partitioned).
+- `propulsion.rotorArrayStep(...)`: loops i = 1..CA_ROTOR_COUNT over `rotorStep`, fills NaN in unused slots. run_loop calls this; the fallback block calls this.
+- `plant.wrenchSum(rotorWrench, p_rotor, aero, external)`: sum of F_i and r_i x F_i + M_i about the origin.
+- `plant.rotorEnvironment(x, wind_ned_m_s, air_density_kg_m3)`: `RotorEnvironment` from x_k (L0: zero wind, 1.225); `+plant` is an allow-listed truth reader (ADR-0001 D10). L0 `MassProperties` and `PowerBus` are constants from config (#85).
+- Level selectors: enumeration classes (D9), e.g. `PropellerModel.gzHover`, `MotorModel.gzLag`. Unused fields of the state struct exist from day one.
+- Per-rotor fault and test knobs in `p_rotor(i)`: `thrust_scale`, `torque_scale`, `time_constant_scale`, `omega_max_scale`, all 1 at L0. "Motor 3 at 80 %" = `p_rotor(3).thrust_scale = 0.8` in the scenario.
+
+## 6. For Each spike and Rotor skeleton
+
+- Spike (#83): For Each + MATLAB Function + partitioned `p_rotor` struct array + codegen, against a test-local scalar
+  function (the real `rotorStep` does not exist yet). Fallback A if any criterion fails (ADR-0005 D33).
+- Rotor skeleton (#85): `rotorStep`, `rotorStepInit`, `rotorArrayStep`, `plant.wrenchSum`, `plant.rotorEnvironment`,
+  `config/vehicle/rotor_params.m`, level enums with L0 members; L0 only, no new physics; `run_loop` switches to it.
+  `motorStep` and `quadXWrench` stay as the L0 test oracle.
+- Impact: #56 draws the Rotor (For Each or fallback A), Wrench sum, Unit Delays and L0 constant blocks for mass
+  properties, battery and external wrench. #57 applies the impulse through `ExternalWrench`.
+
+## 7. Rotor group (propeller, motor+shaft, ESC, rotor dynamics on body)
+
+Every Rotor-group level up to L2 is defined from gz x500 values plus assumed prop, motor and ESC values (each marked, with its source where one exists). About 24 h of work before the on-need items; L0 stays gz hover parity.
+
+Rules: ADR-0005 D34, D36, D37. Strict rigor + mutation (dynamics). Values marked assumed follow D37.
+
+### 7.1 Notation (per rotor i, FRD)
+
+| Symbol | Meaning |
+|---|---|
+| omega_i >= 0 | rotor speed, rad/s |
+| s_i | spin, +1 CCW seen from above (gz `ccw`), -1 CW |
+| a_i | unit thrust axis, L0 [0 0 -1] (up) |
+| r_i | hub position from body origin, m (x500: (+-0.174, +-0.174, -0.06)) |
+| v_i | hub air velocity = air_velocity_frd_m_s + body_rates x r_i (body minus wind, as gz) |
+| V_c = v_i . a_i | axial velocity, > 0 = climb |
+| v_perp = v_i - V_c a_i | in-plane velocity |
+| Row i of `RotorWrench` | F_i = T_i a_i + H_i ; M_i = -s_i Q_i a_i + M_roll,i + M_gyro,i |
+
+Reference values from gz (PX4-gazebo-models bb0b9cf9, ISA sea level, m = 2.0643 kg):
+
+| Quantity | Value | Derivation |
+|---|---|---|
+| D, R | 0.2794 m, 0.1397 m | 1345 mesh (13 in) x scale 0.84615 = 11 in |
+| A | 0.06131 m^2 | pi R^2 |
+| k_F | 8.54858e-6 N s^2 | gz motorConstant |
+| k_Q | 1.36777e-7 N m s^2 | k_F x momentConstant 0.016 |
+| T_h, omega_h | 5.061 N, 769.4 rad/s (7348 rpm) | m g / 4 ; sqrt(T_h / k_F) |
+| Q_h, P_h | 0.0810 N m, 62.3 W per rotor (249 W shaft total) | k_Q omega_h^2 ; Q_h omega_h |
+| T/W at 1000 rad/s | 1.69 | 4 k_F 1000^2 / (m g) |
+| C_T, C_Q (propeller, n in rev/s) | 0.0452, 0.00259 | k_F (2 pi)^2 / (rho D^4) ; k_Q (2 pi)^2 / (rho D^5) |
+| C_T, C_Q (rotor, omega R) | 5.832e-3, 6.680e-4 | k_F / (rho pi R^4) ; k_Q / (rho pi R^5) |
+| lambda_h, v_h | 0.0540, 5.80 m/s | sqrt(C_T / 2) ; sqrt(T_h / (2 rho A)) |
+| Figure of merit | 0.47 | C_T^1.5 / (sqrt(2) C_Q): plausible for a small prop (0.4-0.65) |
+
+### 7.2 Propeller
+
+**L0 gzHover** (today): T = k_F omega^2, Q = k_Q omega^2, H = 0, M_roll = 0.
+
+**L1 gzFull** (gz full parity, #59). gz-sim MulticopterMotorModel (Martin and Salaun 2010):
+
+```text
+H_i      = -lambda_1 omega_i v_perp
+M_roll,i = -mu_1 omega_i v_perp            (gz: no s_i, same sign for every rotor)
+```
+
+| Param | Value | Source |
+|---|---|---|
+| rotor_drag_coeff (lambda_1) | 8.06428e-5 N s^2 / m | gz rotorDragCoefficient |
+| rolling_moment_coeff (mu_1) | 1e-6 N m s^2 / m | gz rollingMomentCoefficient |
+
+Size: at omega_h, H = 0.062 N per rotor per m/s, 0.248 N/(m/s) for the vehicle (linear drag of the rotors); M_roll = 7.7e-4 N m per rotor per m/s. gz uses the rotor link velocity (= v_i above) and the previous physics step speed (not copied).
+
+Acceptance tests, preconditions and estimate: #59.
+
+**L2 bemt** (#60): uniform-inflow blade element momentum with linear twist and Glauert inflow (Leishman, Principles of Helicopter Aerodynamics, ch. 2-3), calibrated so that at V = 0 and rho = 1.225 it returns k_F and k_Q exactly.
+
+```text
+U = omega R,  mu = |v_perp| / U,  lambda_c = V_c / U,  lambda = lambda_c + lambda_i
+C_T = (sigma a / 2) [ theta_75 / 3 (1 + 1.5 mu^2) - lambda / 2 ]
+lambda_i = C_T / (2 sqrt(mu^2 + lambda^2))          (solve: Newton, <= 10 iterations, tol 1e-12)
+C_Q = kappa lambda_i C_T + lambda_c C_T + (sigma C_d0 / 8)(1 + 4.65 mu^2)
+T = rho A U^2 C_T,  Q = rho A U^2 R C_Q
+Calibration (hover): theta_75 = 3 (2 C_T,h / (sigma a) + lambda_h / 2),  C_d0 = 8 (C_Q,h - kappa lambda_h C_T,h) / sigma
+M_roll,i = -s_i mu_1 omega_i v_perp                 (sign fix, see below)
+H_i as L1
+```
+
+| Param | Value | Source |
+|---|---|---|
+| radius_m | 0.1397 | gz mesh scale (derived) |
+| solidity (sigma) | 0.0911 | assumed: 2 blades, chord 20 mm at 0.75 R (Holybro 1045 class, no datasheet) |
+| lift_slope_per_rad (a) | 5.7 | assumed: thin airfoil with low-Re reduction (Leishman) |
+| induced_power_factor (kappa) | 1.15 | assumed: Leishman typical |
+| pitch_75_rad (theta_75) | 0.1484 (8.50 deg) | derived (calibration) |
+| profile_drag_coeff (C_d0) | 0.0268 | derived (calibration) |
+
+Result at omega_h (thrust ratio to hover, sigma 0.064 / 0.091 / 0.118): climb 2 m/s 0.89 / 0.86 / 0.84; descent 1.5 m/s 1.07 / 1.09 / 1.11; forward 5 m/s 1.10 / 1.12 / 1.15; forward 10 m/s 1.28 / 1.36 / 1.42. Sigma (+-30 %) shifts the effects by <= 3 points; hover is exact for any sigma.
+Rolling-moment sign: advancing blade of a CCW rotor (seen from above) is on the right when v_perp points forward, so it rolls left: M = -s_i mu_1 omega v_perp. gz omits s_i, so its four x500 rolling moments add (4 mu_1 omega_h x 5 m/s = 0.015 N m) instead of cancelling. L2 leaves gz parity here on purpose.
+Validity: Glauert inflow invalid in descent -2 v_h < V_c < 0 at low mu (vortex ring). L2 holds lambda at the V_c = -0.5 v_h value below that and sets `propeller_model_valid = false`. PX4 default auto descent 1.5 m/s = 0.26 v_h, inside the range.
+Acceptance tests, preconditions and estimate: #60.
+
+**L3** (on need, three independent logical switches, each needs L2):
+
+| Effect | Model | Params | x500 size | Hours |
+|---|---|---|---|---|
+| ground_effect | T_IGE = T / (1 - (R / (4 z_h))^2), z_h = height_agl_m - r_i . down_axis_frd, clamp z_h / R >= 0.5 (Cheeseman-Bennett) | none new | on skids z_h / R = 2.05: +1.5 % thrust | 2 |
+| vortex_ring | empirical induced velocity for -2 v_h < V_c < 0 (Leishman 2006 curve fit), replaces the L2 hold | fit coeffs (later stage) | matters only for fast vertical descent (> 0.5 v_h = 2.9 m/s) | 4 |
+| imbalance | F = m_p e omega^2 [cos psi, sin psi] in the rotor plane, psi_dot = s_i omega (rotor angle state), e = G / omega_h | prop mass 0.016077 kg (gz), G = 6.3 mm/s (assumed, ISO 21940-11 grade G6.3) | 0.078 N at 122 Hz | 2 |
+
+Imbalance is only visible with Sensors L3 (vibration coupling); plant step 0.25 ms samples 122 Hz at 33 points per turn.
+
+### 7.3 Motor + shaft
+
+**L0 gzLag** (today, exact gz FirstOrderFilter): omega_k+1 = alpha omega_k + (1 - alpha) omega_ref, alpha = exp(-dt / tau), tau = tau_up (0.0125 s) if omega_ref > omega_k else tau_down (0.025 s). omega_dot for 7.5 = (omega_k+1 - omega_k) / dt.
+
+**L1 dcMotor** (#86), quasi-static electrics:
+
+```text
+i_m = (d V_bus - K_e omega) / R_m          (d and current limits from ESC)
+J_r omega_dot = K_t i_m - Q_f - Q(omega, env),  Q_f = K_t i_0 for omega > 0,  omega >= 0
+K_e = K_t = 60 / (2 pi K_v)
+Integration: one RK4 step per G0, d and V_bus held (ZOH), Q from the selected propeller level.
+```
+
+| Param | Value | Source |
+|---|---|---|
+| motor_kv_rpm_v | 920 | assumed: Holybro X500 V2 motor 2216 KV920 (Holybro product listing) |
+| K_e = K_t | 1.0380e-2 V s/rad | derived |
+| winding_resistance_ohm (R_m) | 0.10 | assumed: typical 2216 class, no Holybro value found |
+| no_load_current_a (i_0) | 0.4 (Q_f = 4.15e-3 N m) | assumed, same |
+| rotor_inertia_kg_m2 (J_r) | 3.20e-5 | gz rotor Izz 2.650e-5 + bell 5.47e-6 (assumed 30 g thin shell at 13.5 mm) |
+
+Checks against gz: hover needs i_m 8.20 A, d 0.595, 72.2 W electrical per rotor, 289 W and 19.5 A from 14.8 V (lossless ESC). 1000 rad/s needs 11.74 V (2.93 V/cell), so below that bus voltage the motor can no longer reach gz's maximum speed. Full duty at 14.8 V gives 1230 rad/s (23 % headroom; ESC caps the reference at 1000). Open-loop small-signal tau at hover J_r / (2 k_Q omega_h + K_t K_e / R_m) = 24.8 ms (gz tau_down 25 ms; not used).
+J_r: gz value (ADR-0005 D37); a full-length rod would give 1.046e-4, a real blade lies between.
+Acceptance tests, preconditions and estimate: #86.
+
+**L2** (on need, two switches): winding_inductance: L di/dt = d V_bus - R_m i - K_e omega, L = 30 uH (assumed), tau_e = 0.3 ms = 1.2 G0, so an exact exponential update per step with omega frozen; no effect visible at the 500 Hz control rate, default off. winding_temperature: R_m(T) = R_20 (1 + 0.00393 (T - 20)), C_th T_dot = i^2 R_m - (T - T_amb) / R_th, C_th and R_th assumed (to set from a bench test); matters for endurance and hot hover only.
+
+### 7.4 ESC
+
+**L0 passThrough** (today): omega_ref = min(output_i, 1000) (gz clamps the top only; PX4 output already >= 150 armed).
+
+**L1 governor** (closed-loop speed, active braking):
+
+```text
+i_ff = k_Q omega_ref^2 / K_t + i_0,   d_ff = (K_e omega_ref + R_m i_ff) / V_bus
+e = omega_ref - omega,   d = sat(d_ff + K_p e + K_i int(e), 0, 1),   integrator frozen while saturated
+current limit: i_m <= i_max (d reduced to (K_e omega + R_m i_max) / V_bus);  braking on: i_m >= -i_brake, off: i_m >= 0
+battery_current_a = d i_m   (lossless at L1)
+K_p = (J_r / tau_up - 2 k_Q omega_h - K_t K_e / R_m) R_m / (K_t V_nom)   -> small-signal tau at hover = gz tau_up
+K_i = K_p / (5 tau_up)
+```
+
+| Param | Value | Source |
+|---|---|---|
+| governor_kp | 8.26e-4 1/(rad/s) | derived (tau_up 12.5 ms, V_nom 14.8 V) |
+| governor_ki | 1.32e-2 1/(rad/s s) | derived (integral time 5 tau_up = 62.5 ms) |
+| esc_current_max_a | 20 | assumed: X500-class 20 A ESC, verify against the kit |
+| esc_brake_current_max_a | 20 | assumed |
+| esc_braking | true | assumed (BLHeli/AM32 damped/complementary PWM) |
+
+gz asymmetry: gz has tau_down = 2 tau_up. A governor is symmetric in small signal; up/down differ only at large steps (d = 1 vs braking limit). Accepted: L1 matches gz tau_up, documents the down difference.
+Acceptance tests, preconditions and estimate: #86.
+
+**L2 dutyMap** (BLHeli/AM32 default, no governor):
+
+```text
+u = clip((output_i - SIM_GZ_EC_MIN) / (SIM_GZ_EC_MAX - SIM_GZ_EC_MIN), 0, 1),  d = d_idle + (1 - d_idle) u
+battery_current_a = d i_m / eta_esc
+```
+
+| Param | Value | Source |
+|---|---|---|
+| esc_duty_idle | 0.110 | derived: steady 150 rad/s (SIM_GZ_EC_MIN) at 14.8 V |
+| esc_efficiency | 0.95 | assumed: typical BLHeli ESC |
+
+Thrust vs command becomes nonlinear and voltage dependent, as on a real vehicle. PX4 then needs THR_MDL_FAC and MC_BAT_SCALE_EN set in the vehicle profile; First-flight gates stay on L0/L1.
+Acceptance tests, preconditions and estimate: #88.
+
+### 7.5 Rotor dynamics on body
+
+**L0 reactionOnly**: M_i = -s_i Q_i a_i.
+
+**L1 momentum**: rotor angular momentum h_i = s_i J_r omega_i a_i; torque on the body
+
+```text
+M_gyro,i = -s_i J_r (omega_dot_i a_i + omega_i (body_rates x a_i))
+omega_dot_i = (omega_k+1 - omega_k) / dt   (step average, so the body receives exactly -delta h_i)
+```
+
+Size at x500 values: a 100 rad/s step at tau 12.5 ms gives a peak 0.256 N m per rotor, 3.2 x the hover drag torque 0.081 N m: it dominates yaw transients. gz applies it at 1/10 (rotorVelocitySlowdownSim 10): 0.026 N m. Gyroscopic: 0.074 N m per rotor at p = 3 rad/s, but the net is J_r (body_rates x a) sum(s_i omega_i): 4.8e-3 N m for a 50 rad/s yaw differential. L1 leaves gz parity on purpose.
+Acceptance tests, preconditions and estimate: #87.
+
+### 7.6 Order and hours (Rotor group)
+
+| Step | Content | Issue | Hours | Needs |
+|---|---|---|---|---|
+| 1 | Propeller L1 | #59 | 3 | skeleton |
+| 2 | Motor L1 + ESC L1 (Battery L1 separate, #61) | #86 | 9 | step 1 |
+| 3 | Rotor dynamics L1 | #87 | 3 | skeleton |
+| 4 | Propeller L2 | #60 | 6 | step 1 |
+| 5 | ESC L2 | #88 | 3 | step 2, Battery L1 |
+| later | Propeller L3 (2 + 4 + 2), Motor L2 (4) | none until needed | 12 | on need |
+
+Total before "later": 24 h.
+
+## 8. Dependency order
+
+1. #55 -> spike #83 -> bus decision #84 -> Rotor skeleton #85 -> #56 -> #57 (First flight done). The spike has no file overlap with #55 and #84.
+2. Propeller L1 (#59, gz full parity) - needed before any moving-flight SITL comparison.
+3. Motor+shaft L1 + ESC L1 (#86); Battery L1 (#61, battery stage) - voltage only matters once the motor model reads it.
+4. Rotor dynamics on body L1 (#87); Propeller L2 (#60, BEMT; density constant 1.225 until Atmosphere L1); ESC L2 (#88).
+5. Environment: Atmosphere L1, Wind L1, Body aero L1 (#63); Rigid body L1 (params only).
+6. Sensors L1-L2 (#64) -> Estimator L1 (#65) -> M5.2 SITL comparison (#68).
+7. Later, on need: Propeller L3, Battery L2-L3, Rigid body L2-L3, Sensors L3, Estimator L2.
+
+## 9. Sources
+
+repo main fde4033 and 913a4a3 (`src/+plant`, `src/+propulsion`, `config/vehicle`, `icd/icd_buses.m`, ADR-0001/0002/0004, ROADMAP); first-flight spec (Owner-approved 2026-12-18; decisions in #19 and ADR-0004); PX4-gazebo-models bb0b9cf9 `models/x500/model.sdf`, `models/x500_base/model.sdf`; gz-sim `src/systems/multicopter_motor_model/MulticopterMotorModel.cc` (gz-sim8 and gz-sim9 branches, identical in the force code); MathWorks For Each Subsystem reference and "Repeat an Algorithm Using a For Each Subsystem" (limitations).
+
+gz-sim `FirstOrderFilter` (same file); Leishman, Principles of Helicopter Aerodynamics, 2nd ed., ch. 2-3 and 5 (BEMT, Glauert inflow, ground effect); Holybro 2216 KV920 product listing (KV, 10x4.5 prop); ISO 21940-11 balance grades.

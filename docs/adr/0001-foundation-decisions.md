@@ -1,8 +1,8 @@
 # ADR-0001: Foundation decisions
 
-Status: **Proposed.** Accepted by the owner: **D1, D12, D16, D17** (2026-12-17; D16 amended 2026-12-18, #20) and **D2, D3, D4, D5, D6**
-(2026-12-18, #9; under D4 motor speed is rad/s; D6 is the revision decided in #9). D7-D11 and D13-D15 pending
-owner acceptance (edit this line when done).
+Status: **Proposed.** Accepted by the owner: **D1, D12, D16, D17** (2026-12-17; D16 amended 2026-12-18, #20), **D2, D3, D4, D5, D6**
+(2026-12-18, #9; under D4 motor speed is rad/s; D6 is the revision decided in #9), **D7, D8, D10, D14** (2026-12-18, #19)
+and **D9** (2026-12-20, kept as is by ADR-0005 D31). D11, D13 and D15 pending owner acceptance (edit this line when done).
 Rows D4, D5, D6, D10 and D14 are amended by ADR-0004 (marked in the row; the amended text is the current one).
 Repo: `TanDatEmb/uav-control-research`.
 Scope: everything that is expensive to change once two or more modules depend on it.

@@ -1,0 +1,46 @@
+# ADR-0005: Plant architecture and fidelity levels
+
+Status: **Accepted by the Owner** (chat, 2026-12-20: stage 1 "Duyệt cả bốn", stage 2 "Duyệt cả hai"; decision issue #82).
+D35 is implemented in `icd/icd_buses.m` by #84; the D33 spike result is recorded by #83.
+Scope: how the plant is split into blocks, how each block gains fidelity, and the fixed interfaces between them.
+Design reference (equations, parameters, level ladders, order): `docs/PLANT_ARCHITECTURE.md`.
+Reference vehicle: PX4 gz x500 only (PX4 v1.18.0, PX4-gazebo-models bb0b9cf9). A real airframe is a new vehicle
+profile in `config/vehicle/` (ADR-0001 D14), never an edit of the x500 values.
+
+| # | Decision | Why | Reversal cost |
+|---|----------|-----|---------------|
+| D31 | **Fidelity level per block = enumeration class in a non-tunable parameter** (`p_propulsion.level`, later one per module), dispatched inside the code. `tools/run_loop.m` and the model run the same code at every level. No Variant Subsystem (ADR-0001 D9 unchanged). | `modelMatchesRunLoop` (#56) must run every level, which a Simulink-only variant cannot; D9 forbids a Variant Subsystem before a second implementation exists. | Medium |
+| D32 | **Plant state at the body origin = gz `base_link`.** The centre of mass is an input, `MassProperties.cg_frd_m` (L0 = 0). | gz ground truth is the `base_link` pose; a payload or CG shift then needs no state redefinition. | High |
+| D33 | **One scalar Rotor model (ESC, motor+shaft, propeller) run CA_ROTOR_COUNT times**: a For Each Subsystem over `propulsion.rotorStep` in the model; fallback A = one MATLAB Function block over `propulsion.rotorArrayStep` if the spike (#83) fails. Per-rotor differences and fault knobs live in config `p_rotor(i)` (`thrust_scale`, `torque_scale`, `time_constant_scale`, `omega_max_scale`, all 1 at L0). No clickable per-rotor library blocks (option D rejected). Spike result: *(set by #83)*. | One source for any rotor count; both forms call the same scalar function, so a fallback costs no code. | Low |
+| D34 | **Fixed interfaces, superset state.** Each block's step function has fixed inputs, outputs and a state struct sized for its highest planned level; a new level fills fields, never adds ports. Each new level ships one enum member or logical switch (non-tunable) and a test that L0 output is unchanged (<= 1e-12). Rotor wrench row i acts at hub i and `plant.wrenchSum` sums it about the origin. Plant-side inputs use the start-of-step state x_k; battery current enters one step late (Unit Delay). | Redrawing the `.slx` and re-testing every gate for each new effect costs more than sizing once. One-step current delay: error <= R0 dI, about 12 mV (0.08 % of 14.8 V). | High once #56 lands |
+| D35 | **Interface buses** (non-PX4, ADR-0004 D25 naming, 12 rotor slots, CA_ROTOR_COUNT used, unused = NaN): table below. No PX4 bus changes. Hub position, spin and axis are parameters (`p_rotor(i).position_frd_m`, `.spin_dir`, `.axis_frd`), not signals. | They cross module boundaries (AGENTS rule 4). | High |
+| D36 | **Parity.** L0 = the current model = gz parity in hover. Propeller L1 = gz full parity (rotor drag and rolling moment as gz, gz sign). Above L1 a level leaves gz parity on purpose where `docs/PLANT_ARCHITECTURE.md` says so: physical rolling-moment sign at propeller L2; full rotor momentum (gz uses w/10); gz's previous-step thrust lag is not copied. | One level is the SITL comparison target (#68); higher levels are physics. | Medium |
+| D37 | **Values.** Rotor inertia J_r = 3.20e-5 kg m^2 (gz rotor Izz plus an assumed motor bell). Motor, ESC and propeller values with no datasheet (winding resistance, no-load current, inductance, thermal, ESC current limits, solidity, lift slope, induced power factor, balance grade) are marked `assumed` with their source in config and replaced by bench data only in a real airframe profile. Derived numbers are computed in `config/vehicle/rotor_params.m`, never typed. | gz is the reference; assumed values change current, saturation voltage and heat, not hover speed. | Low |
+| D38 | **Reserved level names.** `PropellerModel` gzHover, gzFull, bemt; `MotorModel` gzLag, dcMotor; `EscModel` passThrough, governor, dutyMap; `RotorBodyModel` reactionOnly, momentum; logical switches in `p_propulsion` (false at L0) ground_effect, vortex_ring, imbalance, winding_inductance, winding_temperature. Each enum class is created with its L0 member (#85); each later member by the issue that implements it. | Names fixed once keep config, tests and logs stable. | Low |
+
+**D35 buses**
+
+| Bus | Field | Size | Unit, frame | L0 value |
+|---|---|---|---|---|
+| `MassProperties` | mass_kg | 1 | kg | 2.0643 (SDF) |
+| | inertia_kg_m2 | 3x3 | kg m^2, FRD about CG | SDF diagonal |
+| | cg_frd_m | 3 | m, FRD from body origin | 0 |
+| `RotorEnvironment` | air_density_kg_m3 | 1 | kg/m^3 | 1.225 |
+| | air_velocity_frd_m_s | 3 | m/s, FRD, body minus wind, at origin | from x_k |
+| | body_rates_frd_rad_s | 3 | rad/s, FRD | from x_k |
+| | height_agl_m | 1 | m, origin above ground | from x_k |
+| | down_axis_frd | 3 | -, unit NED down in FRD | from x_k |
+| `PowerBus` | bus_voltage_v | 1 | V | 14.8 |
+| `RotorWrench` | force_frd_n | 3x12 | N, FRD, at hub i | [0 0 -T_i] |
+| | moment_frd_nm | 3x12 | N m, FRD (reaction, rolling, gyroscopic) | [0 0 s_i k_m T_i] |
+| `RotorTelemetry` | rotor_speed_rad_s, rotor_thrust_n | 12 | rad/s, N | as `plant_state` today |
+| | motor_current_a, battery_current_a | 12 | A | 0 |
+| | esc_duty | 12 | - | 0 |
+| | winding_temperature_degc | 12 | degC (as PX4 `BatteryStatus.temperature`) | 25 |
+| | propeller_model_valid | 12 | logical | true |
+| `ExternalWrench` | force_frd_n, torque_frd_nm | 3, 3 | N, N m, FRD at origin | 0 (scenario impulse) |
+
+`RotorTelemetry` is logged outside the For Each (buses cannot be logged inside one). `plant_state` gains nothing.
+
+Rejected: Variant Subsystems per level (D31); clickable per-rotor library blocks (D33, option D); state at the CG (D32).
+Revisit when: the For Each spike fails (D33 goes to fallback A); a second airframe needs a rotor count above 12 (D5).
