@@ -20,8 +20,8 @@ classdef ctrlSequencerTest < matlab.unittest.TestCase
         function scenarioValues(testCase)
             sc = scenario_first_flight().scenario_first_flight;
             testCase.verifyEqual([sc.arm_time_s sc.duration_s], [0.5 45]);
-            testCase.verifyEqual(sc.land_speed, 0.7);
-            testCase.verifyEqual(sc.land_speed, px4_default_gains().px4_default_gains.MPC_LAND_SPEED);
+            testCase.verifyEqual(sc.land_speed_m_s, 0.7);
+            testCase.verifyEqual(sc.land_speed_m_s, px4_default_gains().px4_default_gains.MPC_LAND_SPEED);
         end
 
         function sequencerArmsAtArmTime(testCase)

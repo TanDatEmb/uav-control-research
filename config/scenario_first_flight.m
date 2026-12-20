@@ -7,5 +7,5 @@ function entries = scenario_first_flight()
         "arm_time_s", 0.5, ...          % s
         "phase_end_s", [15 25 32], ...  % s, end of each position phase; landing from the last one
         "offset_m", [0 2 2; 0 0 0; -2.5 -2.5 -3], ... % m NED from home, one column per position phase
-        "land_speed", 0.7);             % m/s down, = MPC_LAND_SPEED (Owner decision B-3 on #55)
+        "land_speed_m_s", 0.7);         % m/s down, = MPC_LAND_SPEED (Owner decision B-3 on #55)
 end

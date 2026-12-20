@@ -7,7 +7,7 @@ function [traj_sp, actuator_armed, s] = flightSequencer(lpos, land_detected, s, 
 %     s               state from ctrl.flightSequencerInit, returned updated
 %     p, sc           as ctrl.flightSequencerInit
 %   traj_sp           TrajectorySetpoint: position home + offset_m(:, i) in phase i (yaw 0, yawspeed NaN); after
-%                     phase_end_s(3) the last x and y are held and z descends at land_speed (position z NaN)
+%                     phase_end_s(3) the last x and y are held and z descends at land_speed_m_s (position z NaN)
 %   actuator_armed    ActuatorArmed: arms once at arm_time_s and never again. A takeoff is seen when landed goes from true
 %                     to false while armed; after one, COM_DISARM_LAND of landed disarms (PX4 commander auto disarm).
 %   Error id: ctrl:input.
@@ -43,7 +43,7 @@ function [traj_sp, actuator_armed, s] = flightSequencer(lpos, land_detected, s, 
     velocity = NaN(3, 1);
     if phase == 4
         position(3) = NaN;
-        velocity(3) = sc.land_speed;
+        velocity(3) = sc.land_speed_m_s;
     end
     traj_sp = struct("timestamp", now, "position", position, "velocity", velocity, "acceleration", NaN(3, 1), ...
         "yaw", 0, "yawspeed", NaN);
