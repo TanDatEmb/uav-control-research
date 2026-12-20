@@ -71,6 +71,34 @@ classdef ctrlLandDetectorTest < matlab.unittest.TestCase
             testCase.verifyEqual(ctrlLandDetectorTest.runTicks(60, "Accel", [0; 0; -2.1]), [17 34 51], "not free fall");
         end
 
+        function landedNeedsNoDescendSetpoint(testCase)
+            % On the ground without a descent setpoint: the states hold while maybe landed or landed. More thrust clears
+            % maybe landed and landed at once; ground contact then needs the descent again from the next tick.
+            s = ctrl.landDetectorInit(ctrlLandDetectorTest.frozen(), false);
+            [out, s] = ctrlLandDetectorTest.step(s, 0, "SpVz", NaN);
+            testCase.verifyEqual([out.ground_contact out.maybe_landed out.landed], [true true true]);
+            [out, s] = ctrlLandDetectorTest.step(s, 1, "SpVz", NaN, "Throttle", 0.2);
+            testCase.verifyEqual([out.ground_contact out.maybe_landed out.landed], [true false false]);
+            out = ctrlLandDetectorTest.step(s, 2, "SpVz", NaN, "Throttle", 0.2);
+            testCase.verifyEqual([out.ground_contact out.maybe_landed out.landed], [false false false]);
+        end
+
+        function freefallTakesThreeTenthsOfASecond(testCase)
+            % Maybe landed rises at k 34. Free fall (300 ms, 15 ticks) starting at k 19 blocks it; starting at k 20 it is
+            % one tick late.
+            for onset = [19 20]
+                s = ctrl.landDetectorInit(ctrlLandDetectorTest.frozen(), true);
+                maybe = false(1, 40);
+                for k = 0:39
+                    accel = [0; 0; -9.80665];
+                    if k >= onset, accel = [0; 0; -1]; end
+                    [out, s] = ctrlLandDetectorTest.step(s, k, "Accel", accel);
+                    maybe(k + 1) = out.maybe_landed;
+                end
+                testCase.verifyEqual(find(maybe) - 1, repmat(34, 1, onset - 19), "free fall from k " + onset);
+            end
+        end
+
         function disarmedIsLanded(testCase)
             % From the ground start: disarmed stays landed although the same inputs armed clear all three states.
             s = ctrl.landDetectorInit(ctrlLandDetectorTest.frozen(), false);

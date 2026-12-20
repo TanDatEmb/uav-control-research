@@ -10,8 +10,8 @@ function log = run_loop(cfg)
 %                          estimate of that instant; without a flight sequence: in flight (takeoff state 5, no ground
 %                          contact), hover thrust signal MPC_THR_HOVER of the profile. With cfg.flight_sequence, in this order:
 %                          ctrl.flightSequencer, ctrl.takeoffStep, ctrl.positionControl, ctrl.landDetector. The land detector
-%                          output is used from the next 20 ms tick; it reads the thrust of the latest G1 tick. No hover
-%                          thrust estimate (NaN).
+%                          output is used from the next tick, also by the rate control of the same instant; it reads the
+%                          thrust of the latest G1 tick. No hover thrust estimate (NaN).
 %   With position control off, the attitude setpoint, the rate setpoint (when attitude control is off) and the normalised
 %   thrust come from cfg. Init functions are the model's (spec D8); nothing is persistent, so the same cfg gives a
 %   bit-identical log (AGENTS.md rule 9).
@@ -27,10 +27,11 @@ function log = run_loop(cfg)
 %   only sets the initial rotor speed).
 %   flight_sequence (scenario struct, config/scenario_first_flight.m; needs position_control): the loop starts disarmed on
 %   the ground (initial_state from plant.groundRestState), the sequencer replaces position_sp and yaw_sp, the ground contact
-%   of config/vehicle acts on the plant and on the truth acceleration, a disarmed vehicle has stopped rotors and a reset
-%   rate integrator, and the rate integrator is frozen while maybe landed or landed. Without it the loop is in the air.
+%   of config/vehicle acts on the plant and on the truth acceleration, a disarmed vehicle has stopped rotors and the rate
+%   controller held at ctrl.rateControlInit, and the rate integrator is frozen while maybe landed or landed. Without it the
+%   loop is in the air.
 %   log fields at 4 kHz, N + 1 rows from t = 0 (G1 values held between ticks): time_s, state (13 columns),
-%   rotor_speed_rad_s (4), motor_cmd_rad_s (4, applied command), rates_sp (3), torque_sp (3), control (4, actuator_motors),
+%   rotor_speed_rad_s (4), motor_cmd_rad_s (4, applied command), rates_sp (3), torque_sp (3), control (4, allocator output; actuator_motors is NaN when disarmed),
 %   torque_setpoint_achieved (logical), unallocated_torque (3), vel_sp (3, m/s NED, 0 without position control),
 %   thrust_sp (3, normalised FRD, the thrust given to the allocator), takeoff_state (uint8, 0 without a flight sequence),
 %   armed, ground_contact, maybe_landed, landed, in_contact (logical; in_contact is the plant's contact force, updated at G1).
@@ -121,6 +122,7 @@ function log = run_loop(cfg)
             end
             [est, sEst] = estimator.truthToEstimate(truthTopics(x, dx, k * dt0), sEst, pEst, dt1);
             av = est.vehicle_angular_velocity;
+            rateLanded = landDetected.maybe_landed || landDetected.landed;   % of the previous tick, before G3 below
             if cfg.position_control && mod(k, stepsPerPosition) == 0
                 lpos = est.vehicle_local_position;
                 if sequence
@@ -160,10 +162,10 @@ function log = run_loop(cfg)
                 [ratesSp, sAtt] = ctrl.attitudeControl(est.vehicle_attitude.q, qSp, yawspeedFf, sAtt, gains, 2 * dt1);
             end
             if ~armed
-                sRate.rate_int = zeros(3, 1);   % PX4 resets the rate integrator while disarmed
+                sRate = ctrl.rateControlInit(gains);   % integrator reset on disarm is the caller's (ctrl.rateControl)
             end
-            [torque, sRate] = ctrl.rateControl(ratesSp, av.xyz, av.xyz_derivative, ...
-                landDetected.maybe_landed || landDetected.landed, satPos, satNeg, sRate, gains, dt1);
+            [torque, sRate] = ctrl.rateControl(ratesSp, av.xyz, av.xyz_derivative, ~armed || rateLanded, satPos, satNeg, ...
+                sRate, gains, dt1);
             [control, status] = alloc.allocate(torque, thrustSp, M, pAlloc);
             thrustG1 = thrustSp;
             [~, outputs] = alloc.motorOutput(control, armed, pAlloc);

@@ -16,7 +16,8 @@ function h = hysteresisStep(h, new_state, now_us)
         if h.state
             wait = h.from_true_us;
         end
-        if now_us >= h.last_us + wait
+        % ADR-0004 D24: no raw uint64 arithmetic; the round trip through seconds is exact to the microsecond
+        if now_us >= util.timeSToUs(util.timeUsToS(h.last_us) + util.timeUsToS(wait))
             h.state = h.requested;
         end
     end

@@ -1,8 +1,8 @@
 classdef loopFirstFlightTest < matlab.unittest.TestCase
     % The whole first-flight scenario in the closed loop (issue #55, tools/run_loop.m with flight_sequence): x500_corrected
     % resting on the ground, disarmed. Prediction: rampup at 1.5 s, takeoff detected 2.24 s, flight 4.5 s, first contact
-    % 36.30 s at 0.71 m/s, landed 39.34 s, disarm 41.34 s. No performance gates here (issue #57); the measured values are
-    % logged.
+    % 36.30 s at 0.71 m/s, landed 39.34 s, disarm 41.34 s (one tick more here: the sequencer reads the land detector from
+    % the previous tick). No performance gates here (issue #57); the measured values are logged.
 
     methods (TestClassSetup)
         function addFolders(testCase)
@@ -35,6 +35,7 @@ classdef loopFirstFlightTest < matlab.unittest.TestCase
                 homeZ - min(z), z(end) - homeZ));
 
             testCase.verifyEqual(state([true; diff(state) ~= 0])', [1 2 4 5 3 1], "takeoff state sequence");
+            testCase.verifyGreaterThan(t(takeoff), t(rampup), "no takeoff detected before the rampup");
             testCase.verifyGreaterThan(t(landed), t(contact), "landed after the first contact");
             testCase.verifyGreaterThan(homeZ - min(z), 2.5, "it flew");
             testCase.verifyFalse(log.armed(end), "ends disarmed");

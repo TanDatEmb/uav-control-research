@@ -24,7 +24,6 @@ classdef ctrlTakeoffLandCodegenTest < matlab.unittest.TestCase
         function sixFunctionsGenerateAndMatchMatlab(testCase)
             p = px4_default_gains().px4_default_gains;
             p.MPC_THR_HOVER = 0.59;
-            p.MPC_LAND_CRWL = 0.3;
             sc = scenario_first_flight().scenario_first_flight;
             sc.phase_end_s = [6 7 8];
 

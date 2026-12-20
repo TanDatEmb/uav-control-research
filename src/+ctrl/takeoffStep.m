@@ -73,7 +73,8 @@ function checkInputs(armed, landed, traj_sp, lpos, dt)
         error("ctrl:input", "traj_sp and lpos must be TrajectorySetpoint and VehicleLocalPosition structs.");
     end
     if numel(traj_sp.position) ~= 3 || numel(traj_sp.velocity) ~= 3 || numel(traj_sp.acceleration) ~= 3 ...
-            || ~isa(lpos.timestamp, "uint64") || ~isa(dt, "double") || ~isscalar(dt) || ~isfinite(dt)
-        error("ctrl:input", "Setpoints must be 3x1, the timestamp uint64 and dt a finite double.");
+            || ~isa(lpos.timestamp, "uint64") || ~isa(dt, "double") || ~isscalar(dt) || ~isreal(dt) || ~isfinite(dt) ...
+            || ~(dt > 0)
+        error("ctrl:input", "Setpoints must be 3x1, the timestamp uint64 and dt a finite double above 0.");
     end
 end
