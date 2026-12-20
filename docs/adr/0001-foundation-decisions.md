@@ -30,4 +30,4 @@ Scope: everything that is expensive to change once two or more modules depend on
 | D17 | **One shared GitHub account.** Ruleset: PR required, linear history, no force-push, 0 required approvals. An agent merges only after the owner says "merge" in chat for that specific PR. | Owner decision. Soft control: the account cannot tell agent from owner, so the rule and the advisor protocol carry the weight. | Low |
 
 ## Open items for the owner
-- Accept the remaining decisions (D7-D11, D13-D15), or change them.
+- Accept the remaining decisions (D11, D13, D15), or change them.
