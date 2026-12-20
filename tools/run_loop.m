@@ -27,9 +27,9 @@ function log = run_loop(cfg)
 %   only sets the initial rotor speed).
 %   flight_sequence (scenario struct, config/scenario_first_flight.m; needs position_control): the loop starts disarmed on
 %   the ground (initial_state from plant.groundRestState), the sequencer replaces position_sp and yaw_sp, the ground contact
-%   of config/vehicle acts on the plant and on the truth acceleration, a disarmed vehicle has stopped rotors and the rate
-%   controller held at ctrl.rateControlInit, and the rate integrator is frozen while maybe landed or landed. Without it the
-%   loop is in the air.
+%   of config/vehicle acts on the plant and on the truth acceleration, a disarmed vehicle has stopped rotors and a zero rate
+%   integrator (the yaw torque filter is kept), and the rate integrator is frozen while maybe landed or landed. Without it
+%   the loop is in the air.
 %   log fields at 4 kHz, N + 1 rows from t = 0 (G1 values held between ticks): time_s, state (13 columns),
 %   rotor_speed_rad_s (4), motor_cmd_rad_s (4, applied command), rates_sp (3), torque_sp (3), control (4, allocator
 %   output; actuator_motors is NaN when disarmed),
@@ -164,7 +164,7 @@ function log = run_loop(cfg)
                 [ratesSp, sAtt] = ctrl.attitudeControl(est.vehicle_attitude.q, qSp, yawspeedFf, sAtt, gains, 2 * dt1);
             end
             if ~armed
-                sRate = ctrl.rateControlInit(gains);   % integrator reset on disarm is the caller's (ctrl.rateControl)
+                sRate = ctrl.rateControlResetIntegral(sRate);
             end
             [torque, sRate] = ctrl.rateControl(ratesSp, av.xyz, av.xyz_derivative, ~armed || rateLanded, satPos, satNeg, ...
                 sRate, gains, dt1);

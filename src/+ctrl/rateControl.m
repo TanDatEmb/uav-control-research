@@ -16,7 +16,7 @@ function [torque_sp, s] = rateControl(rates_sp, rates, angular_accel, landed, sa
 %     per axis, if not landed: e is cut to <= 0 under positive saturation and to >= 0 under negative saturation;
 %       i <- clamp(i + max(0, 1 - (e / rad(400))^2) (K I) e dt, +-limit).
 %   Then the yaw torque passes AlphaFilter (alpha = dt / (tau_f + dt), tau_f = 1 / (2 pi MC_YAW_TQ_CUTOFF); cutoff 0
-%   gives alpha = 1) whose state starts at 0. The integrator reset on disarm is the caller's rateControlInit.
+%   gives alpha = 1) whose state starts at 0. The integrator reset on disarm is the caller's rateControlResetIntegral.
 %   Error ids: ctrl:input, ctrl:params.
     checkInputs(rates_sp, rates, angular_accel, landed, sat_pos, sat_neg, s, dt);
     g = rateParams(p);

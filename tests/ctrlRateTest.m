@@ -195,6 +195,17 @@ classdef ctrlRateTest < matlab.unittest.TestCase
             testCase.verifyEqual(s.yaw_torque_filtered, 0);
         end
 
+        function resetIntegralZeroesOnlyTheIntegrator(testCase)
+            % PX4 RateControl::resetIntegral on disarm: the yaw torque filter is never reset.
+            [~, s] = ctrlRateTest.step([0.1; -0.2; 0.3], zeros(3, 1));
+            testCase.verifyNotEqual(s.rate_int, zeros(3, 1));
+            testCase.verifyNotEqual(s.yaw_torque_filtered, 0);
+            r = ctrl.rateControlResetIntegral(s);
+            testCase.verifyEqual(r.rate_int, zeros(3, 1));
+            testCase.verifyEqual(r.yaw_torque_filtered, s.yaw_torque_filtered);
+            testCase.verifyEqual(fieldnames(r), fieldnames(s));
+        end
+
         function sameInputsGiveBitIdenticalOutputs(testCase)
             [t1, s1] = ctrlRateTest.step([0.3; -0.2; 0.1], [0.1; 0.1; -0.1], "Accel", [1; 2; 3]);
             [t2, s2] = ctrlRateTest.step([0.3; -0.2; 0.1], [0.1; 0.1; -0.1], "Accel", [1; 2; 3]);
