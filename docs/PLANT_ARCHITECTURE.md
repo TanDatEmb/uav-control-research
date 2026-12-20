@@ -192,6 +192,7 @@ Imbalance is only visible with Sensors L3 (vibration coupling); plant step 0.25 
 i_m = (d V_bus - K_e omega) / R_m          (d and current limits from ESC)
 J_r omega_dot = K_t i_m - Q_f - Q(omega, env),  Q_f = K_t i_0 for omega > 0,  omega >= 0
 K_e = K_t = 60 / (2 pi K_v)
+Coasting ESC (disarmed): i_m = 0 over the whole step, not the i_m formula at d = 0 (that would brake).
 Integration: one RK4 step per G0, d and V_bus held (ZOH), Q from the selected propeller level.
 ```
 
@@ -217,7 +218,7 @@ Acceptance tests, preconditions and estimate: #86.
 
 ```text
 omega_ref = clip(output_i, 0, SIM_GZ_EC_MAX omega_max_scale)
-omega_ref = 0 (disarmed): the ESC coasts, d = 0, i_m = 0 (no braking), int(e) = 0; the rest of this block is skipped
+omega_ref = 0 (disarmed): the ESC coasts: d = 0, i_m = 0 (no braking), battery_current_a = 0, int(e) = 0; the governor and limits below are skipped
 i_ff = k_Q omega_ref^2 / K_t + i_0,   d_ff = (K_e omega_ref + R_m i_ff) / V_bus
 e = omega_ref - omega,   d = sat(d_ff + K_p e + K_i int(e), 0, 1)
 integrator frozen while saturated: duty at 0 or 1, or a current limit active (including i_m held at 0 with braking off)
@@ -245,7 +246,8 @@ Acceptance tests, preconditions and estimate: #86.
 ```text
 u = clip((output_i - SIM_GZ_EC_MIN) / (SIM_GZ_EC_MAX - SIM_GZ_EC_MIN), 0, 1),  d = d_idle + (1 - d_idle) u
 d = 0 when not armed or output_i < SIM_GZ_EC_MIN       (disarmed: output_i = SIM_GZ_EC_DIS = 0)
-the ESC then coasts: i_m = 0 (no braking)
+the ESC then coasts: i_m = 0, battery_current_a = 0 (no braking)
+current limit: i_m <= esc_current_max_a, as L1, by reducing d to (K_e omega + R_m i_max) / V_bus
 battery_current_a = d i_m / eta_esc  when d i_m >= 0,   d i_m eta_esc  when d i_m < 0
 ```
 
@@ -256,6 +258,7 @@ battery_current_a = d i_m / eta_esc  when d i_m >= 0,   d i_m eta_esc  when d i_
 
 Thrust vs command becomes nonlinear and voltage dependent, as on a real vehicle. PX4 then needs THR_MDL_FAC and MC_BAT_SCALE_EN set in the vehicle profile; First-flight gates stay on L0/L1.
 L2 applies the same current limit parameter as L1, `esc_current_max_a`. A disarmed ESC coasts at L1 and L2, the BLHeli/AM32 default (Owner 2026-12-20).
+Open (#88): braking while armed at L2 (whether `esc_braking` and `esc_brake_current_max_a` apply); with no limit, a step from 1000 rad/s to d_idle at 14.8 V gives i_m = -87.5 A.
 Acceptance tests, preconditions and estimate: #88.
 
 ### 7.5 Rotor dynamics on body
