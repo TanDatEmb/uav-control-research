@@ -140,8 +140,8 @@ classdef ctrlTakeoffTest < matlab.unittest.TestCase
             testCase.verifyError(@() ctrlTakeoffTest.step(s, 0, "Armed", 1), "ctrl:input");
             testCase.verifyError(@() ctrlTakeoffTest.step(s, 0, "P", rmfield(p, "MPC_TKO_RAMP_T")), "ctrl:params");
             testCase.verifyError(@() ctrl.takeoffStepInit(p, 0), "ctrl:input");
-            for dt = [0 -0.02 0.02i]
-                testCase.verifyError(@() ctrlTakeoffTest.step(s, 0, "Dt", dt), "ctrl:input", "dt = " + num2str(dt));
+            for bad = {0, -0.02, 0.02i}   % a cell: in one array the complex entry would make all of them complex
+                testCase.verifyError(@() ctrlTakeoffTest.step(s, 0, "Dt", bad{1}), "ctrl:input", "dt = " + num2str(bad{1}));
             end
         end
     end

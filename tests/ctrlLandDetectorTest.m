@@ -83,6 +83,17 @@ classdef ctrlLandDetectorTest < matlab.unittest.TestCase
             testCase.verifyEqual([out.ground_contact out.maybe_landed out.landed], [false false false]);
         end
 
+        function maybeLandedDropsTheDescendRequirement(testCase)
+            % The setpoint goes away after maybe landed rose (k 34): landed still follows at k 51.
+            s = ctrl.landDetectorInit(ctrlLandDetectorTest.frozen(), true);
+            for k = 0:51
+                spVz = 0.4;
+                if k > 34, spVz = NaN; end
+                [out, s] = ctrlLandDetectorTest.step(s, k, "SpVz", spVz);
+            end
+            testCase.verifyEqual([out.ground_contact out.maybe_landed out.landed], [true true true]);
+        end
+
         function freefallTakesThreeTenthsOfASecond(testCase)
             % Maybe landed rises at k 34. Free fall (300 ms, 15 ticks) starting at k 19 blocks it; starting at k 20 it is
             % one tick late.
