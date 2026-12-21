@@ -8,7 +8,7 @@ estimator and rigid-body levels carry names only until their stage is approved. 
 
 ## 1. Principles
 
-- One scalar Rotor model run CA_ROTOR_COUNT times (For Each, fallback A), ESC / motor+shaft / propeller split (ADR-0005 D33).
+- One scalar Rotor model run CA_ROTOR_COUNT times (one MATLAB Function block over `propulsion.rotorArrayStep`, fallback A), ESC / motor+shaft / propeller split (ADR-0005 D33).
 - Level switch = enum in a non-tunable parameter, dispatched in code (D31). State at gz `base_link` (D32).
 - Fixed ports, superset state, L0-unchanged test per level (D34). L0 = gz hover parity; propeller L1 = gz full parity (D36).
 - Battery outside the Rotor, previous-step current (D34).
@@ -17,7 +17,7 @@ estimator and rigid-body levels carry names only until their stage is approved. 
 
 ```
 actuator_outputs (500 Hz, ZOH) ──┐
-rotor_environment ───────────────┼──▶ [Rotor x N (For Each)] ──rotor_wrench──▶ [Wrench sum] ──▶ [Rigid body + contact (rk4Step)] ──▶ x_k+1
+rotor_environment ───────────────┼──▶ [Rotor (rotorArrayStep)] ──rotor_wrench──▶ [Wrench sum] ──▶ [Rigid body + contact (rk4Step)] ──▶ x_k+1
 power_bus ───────────────────────┘      ESC ▸ Motor+shaft ▸ Propeller             ▲   ▲                       ▲
                                                                                   │   │                       │
 x_k ──▶ [Body aero] ── aero wrench ───────────────────────────────────────────────┘   │                       │
@@ -82,11 +82,12 @@ Rotor inertia: the SDF rotor Iyy 2.61e-5 kg m^2 (mass 16.1 g) equals a uniform r
 ## 6. For Each spike and Rotor skeleton
 
 - Spike (#83): For Each + MATLAB Function + partitioned `p_rotor` struct array + codegen, against a test-local scalar
-  function (the real `rotorStep` does not exist yet). Fallback A if any criterion fails (ADR-0005 D33).
+  function. For Each worked but cost about 7x at run time; the Owner chose fallback A (ADR-0005 D33): the Rotor is one
+  MATLAB Function block over `propulsion.rotorArrayStep`.
 - Rotor skeleton (#85): `rotorStep`, `rotorStepInit`, `rotorArrayStep`, `plant.wrenchSum`, `plant.rotorEnvironment`,
   `config/vehicle/rotor_params.m`, level enums with L0 members; L0 only, no new physics; `run_loop` switches to it.
   `motorStep` and `quadXWrench` stay as the L0 test oracle.
-- Impact: #56 draws the Rotor (For Each or fallback A), Wrench sum, Unit Delays and L0 constant blocks for mass
+- Impact: #56 draws the Rotor (one MATLAB Function block over `propulsion.rotorArrayStep`), Wrench sum, Unit Delays and L0 constant blocks for mass
   properties, battery and external wrench. #57 applies the impulse through `ExternalWrench`.
 
 ## 7. Rotor group (propeller, motor+shaft, ESC, rotor dynamics on body)
