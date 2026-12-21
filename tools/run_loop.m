@@ -15,7 +15,8 @@ function log = run_loop(cfg)
 %   With position control off, the attitude setpoint, the rate setpoint (when attitude control is off) and the normalised
 %   thrust come from cfg. Init functions are the model's (spec D8); nothing is persistent, so the same cfg gives a
 %   bit-identical log (AGENTS.md rule 9).
-%   Needs src, config/vehicle, config/alloc, config/ctrl, config/estimator and config/profiles on the path.
+%   Needs src, config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power on
+%   the path. Parameters and initial conditions come from models.loopSetup (shared with models/uav_first_flight.slx).
 %   cfg fields: duration_s (s, a multiple of 0.002), initial_state (13x1 [pos NED; vel; q wxyz; rates FRD]),
 %   thrust_sp (3x1 normalised, FRD, hover is [0; 0; -MPC_THR_HOVER]); optional profile ("x500_corrected" or
 %   "px4_v1_18_sitl", default x500_corrected), rates_sp_rad_s (3x1, default 0, used when attitude_control is false),
@@ -39,76 +40,59 @@ function log = run_loop(cfg)
 %   thrust_sp (3, normalised FRD, the thrust given to the allocator), takeoff_state (uint8, 0 without a flight sequence),
 %   armed, ground_contact, maybe_landed, landed, in_contact (logical; in_contact is the plant's contact force, updated at G1).
 %   Error id: loop:config.
-    cfg = checkConfig(cfg);
-    dt0 = 0.00025;
-    dt1 = 0.002;
-    stepsPerTick = 8;
-    nSteps = round(cfg.duration_s / dt0);
+    [p, ic, cfg] = models.loopSetup(cfg);   % parameters, initial conditions and cfg defaults, shared with the model
+    dt0 = p.dt0;
+    dt1 = p.dt1;
+    stepsPerTick = p.steps_per_tick;
+    nSteps = p.n_steps;
+    vehicle = p.vehicle;
+    gains = p.gains;
+    pAlloc = p.alloc;
+    pRotor = p.rotor;
+    pPropulsion = p.propulsion;
+    nRotor = p.n_rotor;
+    groundZ = p.ground_z_ned_m;
+    wind = p.wind_ned_m_s;
+    airDensity = p.air_density_kg_m3;
+    power = p.power;
+    bodyAero = p.body_aero;
+    pEst = p.est;
+    M = p.M;
 
-    vehicle = rigid_body_params().rigid_body_params;
-    motor = motor_params().motor_params;
-    gains = px4_default_gains().px4_default_gains;
-    pAlloc = feval(cfg.profile).(cfg.profile);
-    for source = {allocation_params().allocation_params, motor}
-        names = fieldnames(source{1});
-        for k = 1:numel(names)
-            pAlloc.(names{k}) = source{1}.(names{k});
-        end
-    end
-    rotor = rotor_params();
-    pRotor = rotor.p_rotor;
-    pPropulsion = rotor.p_propulsion;
-    nRotor = numel(pRotor);
-    groundZ = ground_contact_params().ground_contact_params.ground_z_ned_m;
-    wind = zeros(3, 1);          % m/s NED, until #63
-    airDensity = 1.225;          % kg/m^3, until #63
-    power = struct("bus_voltage_v", 14.8);   % V, L0 PowerBus constant (not read by the rotor group at L0)
-    bodyAero = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));   % ExternalWrench, zero at L0
-    pEst = struct("gyro_filter_on", estimator_params().estimator_params.gyro_filter_on, ...
-        "IMU_GYRO_CUTOFF", gains.IMU_GYRO_CUTOFF, "IMU_DGYRO_CUTOFF", gains.IMU_DGYRO_CUTOFF, ...
-        "gravity_m_s2", vehicle.gravity_m_s2);
-
-    M = alloc.mixMatrix(alloc.effectivenessMatrix(pAlloc));
-    x = cfg.initial_state;
-    sEst = estimator.truthToEstimateInit(pEst);
-    sRate = ctrl.rateControlInit(gains);
-    sAtt = ctrl.attitudeControlInit(gains);
-    ratesSp = cfg.rates_sp_rad_s;
-    thrustSp = cfg.thrust_sp;
-    velSp = zeros(3, 1);
-    stepsPerPosition = 10 * stepsPerTick;   % 20 ms
-    sequence = ~isempty(cfg.flight_sequence);
-    armed = true;
-    takeoffState = uint8(0);
-    landDetected = struct("timestamp", uint64(0), "ground_contact", false, "maybe_landed", false, "landed", false, ...
-        "has_low_throttle", false, "vertical_movement", false, "horizontal_movement", false, "rotational_movement", false);
+    x = ic.x0;
+    sEst = ic.est;
+    sRate = ic.rate;
+    sAtt = ic.att;
+    ratesSp = ic.rates_sp;
+    thrustSp = ic.thrust_sp;
+    velSp = ic.vel_sp;
+    stepsPerPosition = p.steps_per_position;
+    sequence = p.sequence;
+    armed = ic.armed;
+    takeoffState = ic.takeoff_state;
+    landDetected = ic.land_detected;
     inContact = false;
-    rateLanded = sequence;   % the flight sequence starts landed
-    thrustG1 = zeros(3, 1);   % thrust of the latest G1 tick, for the land detector
+    rateLanded = ic.rate_landed;
+    thrustG1 = ic.thrust_g1;
     if cfg.position_control
-        pPos = gains;
-        pPos.MPC_THR_HOVER = pAlloc.MPC_THR_HOVER;
-        sPos = ctrl.positionControlInit(pPos, ~sequence);
+        pPos = p.pos;
+        sPos = ic.pos;
     end
     if sequence
-        contact = ground_contact_params().ground_contact_params;
-        armed = false;
-        sSeq = ctrl.flightSequencerInit(pPos, cfg.flight_sequence);
-        sTko = ctrl.takeoffStepInit(pPos, false);
-        sLand = ctrl.landDetectorInit(pPos, false);
-        landDetected.ground_contact = true;
-        landDetected.maybe_landed = true;
-        landDetected.landed = true;
+        contact = p.contact;
+        sSeq = ic.seq;
+        sTko = ic.tko;
+        sLand = ic.land;
     end
 
-    % The loop starts with the rotors at the speed of the hover command and that command pending, no start-up transient.
-    [control, status] = alloc.allocate(zeros(3, 1), cfg.thrust_sp, M, pAlloc);
-    [~, outputs] = alloc.motorOutput(control, armed, pAlloc);
-    cmdPending = outputs.output;
+    control = ic.control;
+    status = ic.status;
+    cmdPending = ic.actuator_outputs.output;
     cmdApplied = cmdPending;
-    sRotor = propulsion.rotorArrayStepInit(pRotor, cmdApplied(1:nRotor));
+    sRotor = ic.rotor;
     torque = zeros(3, 1);
-    [satPos, satNeg] = ctrl.saturationFlags(status.unallocated_torque, status.torque_setpoint_achieved);
+    satPos = ic.sat_pos;
+    satNeg = ic.sat_neg;
 
     log = struct("time_s", (0:nSteps)' * dt0, "state", zeros(nSteps + 1, 13), "rotor_speed_rad_s", zeros(nSteps + 1, 4), ...
         "motor_cmd_rad_s", zeros(nSteps + 1, 4), "rates_sp", zeros(nSteps + 1, 3), "torque_sp", zeros(nSteps + 1, 3), "control", zeros(nSteps + 1, 4), ...
@@ -116,11 +100,9 @@ function log = run_loop(cfg)
         "vel_sp", zeros(nSteps + 1, 3), "thrust_sp", zeros(nSteps + 1, 3), "takeoff_state", zeros(nSteps + 1, 1, "uint8"), ...
         "armed", false(nSteps + 1, 1), "ground_contact", false(nSteps + 1, 1), "maybe_landed", false(nSteps + 1, 1), ...
         "landed", false(nSteps + 1, 1), "in_contact", false(nSteps + 1, 1));
-    % Wrench of the initial speeds: a step with the command equal to the speed leaves the speed unchanged. L0 only:
-    % a level with an ESC integrator or rotor momentum (#86, #87) needs its own initial wrench here.
-    [rotorWrench, rotorTelemetry] = propulsion.rotorArrayStep(cmdApplied, sRotor, ...
-        plant.rotorEnvironment(x, wind, airDensity, groundZ), power, pRotor, pPropulsion, dt0);
-    [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, bodyAero, cfg.external_wrench);
+    rotorTelemetry = ic.rotor_telemetry;
+    force = ic.force;
+    torqueBody = ic.torque;
 
     for k = 0:nSteps
         if mod(k, stepsPerTick) == 0
@@ -133,7 +115,7 @@ function log = run_loop(cfg)
             else
                 dx = plant.rigidBodyDerivative(x, force, torqueBody, vehicle);
             end
-            [est, sEst] = estimator.truthToEstimate(truthTopics(x, dx, k * dt0), sEst, pEst, dt1);
+            [est, sEst] = estimator.truthToEstimate(plant.truthTopics(x, dx, k * dt0), sEst, pEst, dt1);
             av = est.vehicle_angular_velocity;
             if cfg.position_control && mod(k, stepsPerPosition) == 0
                 lpos = est.vehicle_local_position;
@@ -217,105 +199,3 @@ function log = run_loop(cfg)
     end
 end
 
-function gt = truthTopics(x, dx, t)
-% The three *_groundtruth topics from the plant state (only the fields truthToEstimate reads).
-    stamp = util.timeSToUs(t);
-    gt = struct();
-    gt.vehicle_local_position_groundtruth = struct("timestamp", stamp, "timestamp_sample", stamp, ...
-        "x", x(1), "y", x(2), "z", x(3), "vx", x(4), "vy", x(5), "vz", x(6), "heading", frames.quatToYaw(x(7:10)), ...
-        "ax", dx(4), "ay", dx(5), "az", dx(6));
-    gt.vehicle_attitude_groundtruth = struct("timestamp", stamp, "timestamp_sample", stamp, "q", x(7:10));
-    gt.vehicle_angular_velocity_groundtruth = struct("timestamp", stamp, "timestamp_sample", stamp, ...
-        "xyz", x(11:13), "xyz_derivative", dx(11:13));
-end
-
-function cfg = checkConfig(cfg)
-    if ~isstruct(cfg) || ~isscalar(cfg)
-        error("loop:config", "cfg must be a scalar struct.");
-    end
-    for name = ["duration_s", "initial_state", "thrust_sp"]
-        if ~isfield(cfg, name)
-            error("loop:config", "cfg lacks %s.", name);
-        end
-    end
-    if ~isfield(cfg, "profile"), cfg.profile = "x500_corrected"; end
-    if ~isfield(cfg, "rates_sp_rad_s"), cfg.rates_sp_rad_s = zeros(3, 1); end
-    if ~(ischar(cfg.profile) || (isstring(cfg.profile) && isscalar(cfg.profile))) ...
-            || ~any(strcmp(char(cfg.profile), {'x500_corrected', 'px4_v1_18_sitl'}))
-        error("loop:config", "profile must be ""x500_corrected"" or ""px4_v1_18_sitl"".");
-    end
-    cfg.profile = char(cfg.profile);
-    if ~isa(cfg.duration_s, "double") || ~isscalar(cfg.duration_s) || ~isreal(cfg.duration_s) || ~isfinite(cfg.duration_s) ...
-            || cfg.duration_s <= 0 || abs(cfg.duration_s / 0.002 - round(cfg.duration_s / 0.002)) > 1e-9
-        error("loop:config", "duration_s must be a positive multiple of 0.002 s.");
-    end
-    checkVector(cfg.initial_state, 13, "initial_state");
-    checkVector(cfg.thrust_sp, 3, "thrust_sp");
-    checkVector(cfg.rates_sp_rad_s, 3, "rates_sp_rad_s");
-    if ~isfield(cfg, "attitude_control"), cfg.attitude_control = false; end
-    if ~isfield(cfg, "attitude_sp_times_s"), cfg.attitude_sp_times_s = 0; end
-    if ~isfield(cfg, "attitude_sp_q"), cfg.attitude_sp_q = [1; 0; 0; 0]; end
-    if ~isfield(cfg, "yawspeed_ff_rad_s"), cfg.yawspeed_ff_rad_s = 0; end
-    if ~islogical(cfg.attitude_control) || ~isscalar(cfg.attitude_control)
-        error("loop:config", "attitude_control must be a logical scalar.");
-    end
-    k = numel(cfg.attitude_sp_times_s);
-    checkTimes(cfg.attitude_sp_times_s, "attitude_sp_times_s");
-    if ~isa(cfg.attitude_sp_q, "double") || ~isreal(cfg.attitude_sp_q) || ~isequal(size(cfg.attitude_sp_q), [4 k]) ...
-            || ~all(isfinite(cfg.attitude_sp_q), "all") || any(abs(vecnorm(cfg.attitude_sp_q) - 1) > 1e-9)
-        error("loop:config", "attitude_sp_q must be 4xK finite unit quaternions, K = numel(attitude_sp_times_s).");
-    end
-    if ~isa(cfg.yawspeed_ff_rad_s, "double") || ~isscalar(cfg.yawspeed_ff_rad_s) || ~isreal(cfg.yawspeed_ff_rad_s) ...
-            || ~isfinite(cfg.yawspeed_ff_rad_s)
-        error("loop:config", "yawspeed_ff_rad_s must be a finite real double scalar.");
-    end
-    if ~isfield(cfg, "external_wrench")
-        cfg.external_wrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
-    end
-    if ~isstruct(cfg.external_wrench) || ~isscalar(cfg.external_wrench) ...
-            || ~isequal(sort(string(fieldnames(cfg.external_wrench))), ["force_frd_n"; "torque_frd_nm"])
-        error("loop:config", "external_wrench must be an ExternalWrench struct (force_frd_n, torque_frd_nm).");
-    end
-    checkVector(cfg.external_wrench.force_frd_n, 3, "external_wrench.force_frd_n");
-    checkVector(cfg.external_wrench.torque_frd_nm, 3, "external_wrench.torque_frd_nm");
-    cfg.external_wrench = struct("force_frd_n", cfg.external_wrench.force_frd_n, ...
-        "torque_frd_nm", cfg.external_wrench.torque_frd_nm);   % ICD field order
-    if ~isfield(cfg, "position_control"), cfg.position_control = false; end
-    if ~islogical(cfg.position_control) || ~isscalar(cfg.position_control)
-        error("loop:config", "position_control must be a logical scalar.");
-    end
-    if ~isfield(cfg, "flight_sequence"), cfg.flight_sequence = []; end
-    if ~isempty(cfg.flight_sequence) && (~isstruct(cfg.flight_sequence) || ~cfg.position_control)
-        error("loop:config", "flight_sequence must be a scenario struct and needs position_control.");
-    end
-    if cfg.position_control
-        if ~cfg.attitude_control
-            error("loop:config", "position_control needs attitude_control.");
-        end
-    end
-    if cfg.position_control && isempty(cfg.flight_sequence)
-        if ~isfield(cfg, "position_sp"), error("loop:config", "cfg lacks position_sp."); end
-        if ~isfield(cfg, "position_sp_times_s"), cfg.position_sp_times_s = 0; end
-        if ~isfield(cfg, "yaw_sp"), cfg.yaw_sp = 0; end
-        checkTimes(cfg.position_sp_times_s, "position_sp_times_s");
-        if ~isa(cfg.position_sp, "double") || ~isreal(cfg.position_sp) ...
-                || ~isequal(size(cfg.position_sp), [3 numel(cfg.position_sp_times_s)]) || ~all(isfinite(cfg.position_sp), "all")
-            error("loop:config", "position_sp must be 3xK finite, K = numel(position_sp_times_s).");
-        end
-        if ~isa(cfg.yaw_sp, "double") || ~isscalar(cfg.yaw_sp) || ~isreal(cfg.yaw_sp) || ~isfinite(cfg.yaw_sp)
-            error("loop:config", "yaw_sp must be a finite real double scalar.");
-        end
-    end
-end
-
-function checkTimes(t, name)
-    if ~isa(t, "double") || ~isreal(t) || ~isrow(t) || ~all(isfinite(t)) || t(1) ~= 0 || any(diff(t) <= 0)
-        error("loop:config", "%s must be a finite ascending row starting at 0.", name);
-    end
-end
-
-function checkVector(x, n, name)
-    if ~isa(x, "double") || ~isreal(x) || issparse(x) || ~isequal(size(x), [n 1]) || ~all(isfinite(x))
-        error("loop:config", "%s must be a finite real %dx1 double.", name, n);
-    end
-end
