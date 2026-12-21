@@ -1,0 +1,374 @@
+classdef forEachRotorSpikeTest < matlab.unittest.TestCase
+    % For Each rotor spike (issue #83, ADR-0005 D33): can one scalar rotor function run CA_ROTOR_COUNT times in a
+    % For Each Subsystem, with the 1x4 struct array p_rotor partitioned per iteration, the whole p_propulsion (enum
+    % level and logical switch) non-tunable, per-iteration persistent state, and code generation? The models are built
+    % in a temporary folder, so no .slx is committed. Kept as a regression test for #56.
+    %
+    % Tolerance of forEachMatchesMatlabLoop: the block runs the same function on the same inputs, so 1e-12 (the
+    % issue's figure, absolute, thrust in N of order 1) is far above rounding; a real difference is a state or
+    % parameter handling bug. Criterion 8 (runtime) is measured and logged, never asserted.
+
+    properties (Constant)
+        Dt = 0.00025;           % s, plant step
+        Steps = 4000;           % samples compared with the MATLAB loop
+        RotorCount = 4;         % CA_ROTOR_COUNT of the x500
+        OutputSlots = 16;       % actuator_outputs.output
+    end
+
+    properties
+        Folder
+    end
+
+    methods (TestClassSetup)
+        function addFolders(testCase)
+            root = fileparts(fileparts(mfilename("fullpath")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "src")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "tests")));
+        end
+    end
+
+    methods (TestMethodSetup)
+        function makeFolder(testCase)
+            fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            testCase.Folder = string(fixture.Folder);
+            testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(testCase.Folder));
+            testCase.addTeardown(@() forEachRotorSpikeTest.closeAll());
+        end
+    end
+
+    methods (Static)
+        function closeAll()
+            % Only what the tests create: other open models and dictionaries of the user stay untouched.
+            for model = ["spike_foreach", "spike_foreach_b", "spike_fallback"]
+                if bdIsLoaded(model), close_system(model, 0); end
+                try Simulink.data.dictionary.closeAll(char(model + ".sldd"), "-discard"); catch, end %#ok<NOCOM>
+            end
+        end
+
+        function pr = defaultRotors()
+            pr = repmat(struct("thrust_scale", 1, "time_constant_scale", 1), 1, forEachRotorSpikeTest.RotorCount);
+        end
+
+        function pp = defaultPropulsion()
+            pp = struct("level", spikeForEach.SpikeLevel.L1, "use_speed_limit", true);
+        end
+
+        function opts = options(varargin)
+            opts = struct("name", "spike_foreach", "variant", "foreach", "pr", forEachRotorSpikeTest.defaultRotors(), ...
+                "pp", forEachRotorSpikeTest.defaultPropulsion(), "prTunable", true, "steps", forEachRotorSpikeTest.Steps);
+            for k = 1:2:numel(varargin)
+                opts.(varargin{k}) = varargin{k + 1};
+            end
+        end
+
+        function model = buildModel(folder, opts)
+            % src (16x1) -> Selector (outside) -> For Each over the first 4 slots -> To Workspace, or the same in
+            % one MATLAB Function block (fallback A).
+            name = char(opts.name);
+            dt = forEachRotorSpikeTest.Dt;
+            dictFile = [name '.sldd'];
+            dict = Simulink.data.dictionary.create(fullfile(folder, dictFile));
+            section = getSection(dict, "Design Data");
+            addEntry(section, "p_rotor", forEachRotorSpikeTest.parameter(opts.pr));
+            addEntry(section, "p_propulsion", forEachRotorSpikeTest.parameter(opts.pp));
+            saveChanges(dict);
+            new_system(name);
+            model = string(name);
+            set_param(name, "DataDictionary", dictFile, "Solver", "FixedStepDiscrete", "SolverType", "Fixed-step", ...
+                "FixedStep", num2str(dt), "StopTime", num2str((opts.steps - 1) * dt), "EnableMultiTasking", "off", ...
+                "DefaultParameterBehavior", "Inlined");
+            forEachRotorSpikeTest.addFunctionBlock(name + "/src", forEachRotorSpikeTest.sourceScript(), dt, {});
+            add_block("simulink/Sinks/To Workspace", name + "/ylog", "VariableName", "ylog", "SaveFormat", "Array", "SampleTime", "-1");
+            if opts.variant == "foreach"
+                add_block("simulink/Signal Routing/Selector", name + "/Sel", "NumberOfDimensions", "1", ...
+                    "InputPortWidth", num2str(forEachRotorSpikeTest.OutputSlots), "IndexMode", "One-based", ...
+                    "IndexOptionArray", {'Index vector (dialog)'}, "IndexParamArray", {'1:4'});
+                forEachRotorSpikeTest.addForEach(name + "/FE", opts);
+                add_line(name, "src/1", "Sel/1");
+                add_line(name, "Sel/1", "FE/1");
+                add_line(name, "FE/1", "ylog/1");
+                ports = get_param(name + "/FE", "PortHandles");
+                set_param(ports.Outport(1), "DataLogging", "on", "DataLoggingNameMode", "Custom", "DataLoggingName", "rotor_thrust");
+            else
+                forEachRotorSpikeTest.addFunctionBlock(name + "/rotors", forEachRotorSpikeTest.fallbackScript(), dt, ...
+                    {"p_rotor", false; "p_propulsion", false});
+                add_line(name, "src/1", "rotors/1");
+                add_line(name, "rotors/1", "ylog/1");
+            end
+        end
+
+        function p = parameter(value)
+            p = Simulink.Parameter(value);
+            p.CoderInfo.StorageClass = "Auto";   % with DefaultParameterBehavior Inlined: a constant in the code
+        end
+
+        function addForEach(path, opts)
+            % Mask parameter p_rotor (the whole 1x4 struct array), partitioned by the For Each block along dim 2.
+            add_block("simulink/Ports & Subsystems/For Each Subsystem", path);
+            mask = Simulink.Mask.create(char(path));
+            mask.addParameter("Type", "edit", "Name", "p_rotor", "Prompt", "p_rotor", "Value", "p_rotor", "Tunable", "on");
+            set_param(path + "/For Each", "SubsysMaskParameterPartition", {'on'}, ...
+                "SubsysMaskParameterPartitionDimension", {'2'}, "SubsysMaskParameterPartitionWidth", {'1'});
+            delete_line(path, "In1/1", "Out1/1");
+            forEachRotorSpikeTest.addFunctionBlock(path + "/rotor", forEachRotorSpikeTest.rotorScript(), [], ...
+                {"p_rotor", opts.prTunable; "p_propulsion", false});
+            add_line(path, "In1/1", "rotor/1");
+            add_line(path, "rotor/1", "Out1/1");
+        end
+
+        function addFunctionBlock(path, script, dt, parameters)
+            % parameters: n-by-2 cell, {name, tunable}. An empty dt keeps the inherited sample time.
+            add_block("simulink/User-Defined Functions/MATLAB Function", path);
+            chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(path));
+            chart.Script = char(script);
+            if ~isempty(dt)
+                chart.ChartUpdate = "DISCRETE";
+                chart.SampleTime = num2str(dt);
+            end
+            for k = 1:size(parameters, 1)
+                d = Stateflow.Data(chart);
+                d.Name = parameters{k, 1};
+                d.Scope = "Parameter";
+                d.Tunable = parameters{k, 2};
+            end
+        end
+
+        function s = sourceScript()
+            s = join([ ...
+                "function u = src()"
+                "%#codegen"
+                "persistent k"
+                "if isempty(k), k = 0; end"
+                "u = spikeForEach.command(k, 0.00025);"
+                "k = k + 1;"
+                "end"], newline);
+        end
+
+        function s = rotorScript()
+            s = join([ ...
+                "function y = rotor(u)"
+                "%#codegen"
+                "persistent s"
+                "if isempty(s), s = spikeForEach.spikeRotorInit(); end"
+                "[y, s] = spikeForEach.spikeRotor(u, s, p_rotor, p_propulsion, 0.00025);"
+                "end"], newline);
+        end
+
+        function s = fallbackScript()
+            s = join([ ...
+                "function y = rotors(u)"
+                "%#codegen"
+                "persistent s"
+                "if isempty(s), s = repmat(spikeForEach.spikeRotorInit(), 1, 4); end"
+                "y = zeros(4, 1);"
+                "for i = 1:4"
+                "    [y(i), s(i)] = spikeForEach.spikeRotor(u(i), s(i), p_rotor(i), p_propulsion, 0.00025);"
+                "end"
+                "end"], newline);
+        end
+
+        function y = simulate(model)
+            out = sim(model);
+            y = squeeze(out.ylog);
+            if size(y, 2) ~= forEachRotorSpikeTest.RotorCount, y = y'; end
+        end
+
+        function y = matlabLoop(pr, pp, steps)
+            % The same scalar function in a plain MATLAB loop: one state per rotor.
+            y = zeros(steps, forEachRotorSpikeTest.RotorCount);
+            s = repmat(spikeForEach.spikeRotorInit(), 1, forEachRotorSpikeTest.RotorCount);
+            for k = 0:steps - 1
+                u = spikeForEach.command(k, forEachRotorSpikeTest.Dt);
+                for i = 1:forEachRotorSpikeTest.RotorCount
+                    [y(k + 1, i), s(i)] = spikeForEach.spikeRotor(u(i), s(i), pr(i), pp, forEachRotorSpikeTest.Dt);
+                end
+            end
+        end
+    end
+
+    methods (Test)
+        function forEachBuildsAndRunsFixedStep(testCase)
+            % Criterion 1: 4 iterations over the first 4 of 16 slots, Selector outside the For Each, fixed step 0.25 ms.
+            opts = forEachRotorSpikeTest.options();
+            model = forEachRotorSpikeTest.buildModel(testCase.Folder, opts);
+            set_param(model, "SimulationCommand", "update");
+            testCase.verifyEqual(string(get_param(model, "SimulationStatus")), "stopped");
+            testCase.verifyEqual(string(get_param(model, "SolverType")), "Fixed-step");
+            testCase.verifyEqual(str2double(get_param(model, "FixedStep")), forEachRotorSpikeTest.Dt, "AbsTol", 0);
+            testCase.verifyEqual(string(get_param(model + "/Sel", "Parent")), model, "Selector sits outside the For Each");
+            testCase.verifyEqual(string(get_param(model + "/FE/For Each", "BlockType")), "ForEach");
+            feval(model, [], [], [], "compile");
+            selectorPorts = get_param(model + "/Sel", "CompiledPortWidths");
+            rotorPorts = get_param(model + "/FE/rotor", "CompiledPortWidths");
+            testCase.verifyEqual([selectorPorts.Inport selectorPorts.Outport], [forEachRotorSpikeTest.OutputSlots forEachRotorSpikeTest.RotorCount]);
+            testCase.verifyEqual([rotorPorts.Inport rotorPorts.Outport], [1 1], "one scalar per iteration");
+            feval(model, [], [], [], "term");
+            compiled = get_param(model + "/FE/rotor", "CompiledSampleTime");
+            testCase.verifyEqual(compiled(:)', [forEachRotorSpikeTest.Dt, 0], "AbsTol", 0);
+            y = forEachRotorSpikeTest.simulate(model);
+            testCase.verifySize(y, [forEachRotorSpikeTest.Steps, forEachRotorSpikeTest.RotorCount]);
+        end
+
+        function pRotorIsPartitionedPerIteration(testCase)
+            % Criterion 2: changing p_rotor(3).thrust_scale changes only output 3, by exactly that factor.
+            base = forEachRotorSpikeTest.options();
+            yBase = forEachRotorSpikeTest.simulate(forEachRotorSpikeTest.buildModel(testCase.Folder, base));
+            pr = forEachRotorSpikeTest.defaultRotors();
+            pr(3).thrust_scale = 1.5;
+            changed = forEachRotorSpikeTest.options("name", "spike_foreach_b", "pr", pr);
+            yChanged = forEachRotorSpikeTest.simulate(forEachRotorSpikeTest.buildModel(testCase.Folder, changed));
+            for i = [1 2 4]
+                testCase.verifyEqual(yChanged(:, i), yBase(:, i), "AbsTol", 0, "output " + i + " unchanged");
+            end
+            testCase.verifyEqual(yChanged(:, 3), 1.5 * yBase(:, 3), "AbsTol", 1e-12);
+            testCase.verifyGreaterThan(max(abs(yBase(:, 3))), 1, "output 3 really moves");
+        end
+
+        function eachIterationReadsItsOwnElement(testCase)
+            % Criterion 2, stronger: all four elements differ; each output equals the loop with its own element.
+            pr = forEachRotorSpikeTest.defaultRotors();
+            for i = 1:4
+                pr(i).thrust_scale = 1 + 0.1 * i;
+                pr(i).time_constant_scale = 1 + 0.25 * i;
+            end
+            opts = forEachRotorSpikeTest.options("pr", pr);
+            y = forEachRotorSpikeTest.simulate(forEachRotorSpikeTest.buildModel(testCase.Folder, opts));
+            expected = forEachRotorSpikeTest.matlabLoop(pr, opts.pp, forEachRotorSpikeTest.Steps);
+            testCase.verifyLessThanOrEqual(max(abs(y - expected), [], "all"), 1e-12);
+        end
+
+        function wholePropulsionStructReachesEveryIteration(testCase)
+            % Criteria 2b, 4 and 9: the block receives the whole p_propulsion (enum level, logical switch) next to
+            % p_rotor(i); both effects reach all four iterations. L0 vs L1 is the factor 1/0.9 in kF.
+            opts = forEachRotorSpikeTest.options();
+            testCase.verifyClass(opts.pp.level, "spikeForEach.SpikeLevel");
+            testCase.verifyClass(opts.pp.use_speed_limit, "logical");
+            yL1 = forEachRotorSpikeTest.simulate(forEachRotorSpikeTest.buildModel(testCase.Folder, opts));
+            pp = opts.pp;
+            pp.level = spikeForEach.SpikeLevel.L0;
+            L0 = forEachRotorSpikeTest.options("name", "spike_foreach_b", "pp", pp);
+            yL0 = forEachRotorSpikeTest.simulate(forEachRotorSpikeTest.buildModel(testCase.Folder, L0));
+            testCase.verifyEqual(yL1, 0.9 * yL0, "AbsTol", 1e-12, "level reaches every rotor");
+            % The logical switch: speeds reach 900 rad/s in the run, so the limit must bite (L1 values below the unlimited loop).
+            unlimited = opts.pp;
+            unlimited.use_speed_limit = false;
+            free = forEachRotorSpikeTest.matlabLoop(forEachRotorSpikeTest.defaultRotors(), unlimited, forEachRotorSpikeTest.Steps);
+            limited = forEachRotorSpikeTest.matlabLoop(forEachRotorSpikeTest.defaultRotors(), opts.pp, forEachRotorSpikeTest.Steps);
+            testCase.verifyGreaterThan(max(abs(free - limited), [], "all"), 1e-3, "the switch changes the output");
+            testCase.verifyEqual(yL1, limited, "AbsTol", 1e-12, "the switch reaches every rotor");
+        end
+
+        function parametersAreNonTunableConstantsExceptPRotor(testCase)
+            % Criteria 2 and 4: p_propulsion non-tunable; p_rotor tunable (the partitioned mask parameter).
+            model = forEachRotorSpikeTest.buildModel(testCase.Folder, forEachRotorSpikeTest.options());
+            testCase.verifyEqual(string(get_param(model, "DefaultParameterBehavior")), "Inlined");
+            chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(model + "/FE/rotor"));
+            data = chart.find("-isa", "Stateflow.Data", "Scope", "Parameter");
+            names = string({data.Name});
+            tunable = containers.Map(cellstr(names), {data.Tunable});
+            testCase.verifyFalse(tunable("p_propulsion"));
+            testCase.verifyTrue(tunable("p_rotor"));
+        end
+
+        function partitionedPRotorMustBeTunable(testCase)
+            % Criterion 2 (parameter list of #56): a non-tunable p_rotor in the block cannot reference the partitioned
+            % mask parameter. The rule for #56 is therefore p_rotor tunable, p_propulsion non-tunable.
+            opts = forEachRotorSpikeTest.options("prTunable", false);
+            model = forEachRotorSpikeTest.buildModel(testCase.Folder, opts);
+            try
+                sim(model);
+                message = "";
+            catch err
+                message = string(err.message);
+            end
+            testCase.verifySubstring(message, "cannot reference partitioned mask parameter");
+        end
+
+        function persistentStateIsPerIteration(testCase)
+            % Criterion 3: identical parameters, different commands per slot: the four states must differ and each
+            % must follow its own command history (a shared persistent would couple them).
+            opts = forEachRotorSpikeTest.options();
+            y = forEachRotorSpikeTest.simulate(forEachRotorSpikeTest.buildModel(testCase.Folder, opts));
+            expected = forEachRotorSpikeTest.matlabLoop(opts.pr, opts.pp, forEachRotorSpikeTest.Steps);
+            testCase.verifyLessThanOrEqual(max(abs(y - expected), [], "all"), 1e-12);
+            for i = 1:3
+                testCase.verifyGreaterThan(max(abs(y(:, i) - y(:, i + 1))), 1, "rotors " + i + " and " + (i + 1) + " differ");
+            end
+        end
+
+        function forEachMatchesMatlabLoop(testCase)
+            % Criterion 5: 4000 steps, max abs difference <= 1e-12 against a plain MATLAB loop over the same function.
+            opts = forEachRotorSpikeTest.options();
+            y = forEachRotorSpikeTest.simulate(forEachRotorSpikeTest.buildModel(testCase.Folder, opts));
+            expected = forEachRotorSpikeTest.matlabLoop(opts.pr, opts.pp, forEachRotorSpikeTest.Steps);
+            testCase.verifySize(y, size(expected));
+            testCase.verifyLessThanOrEqual(max(abs(y - expected), [], "all"), 1e-12);
+            testCase.verifyGreaterThan(max(abs(expected(end, :) - expected(1, :))), 1, "the state really moved");
+        end
+
+        function fallbackBlockMatchesForEach(testCase)
+            % Fallback A (one MATLAB Function block over the same function) gives the same numbers.
+            opts = forEachRotorSpikeTest.options();
+            yFor = forEachRotorSpikeTest.simulate(forEachRotorSpikeTest.buildModel(testCase.Folder, opts));
+            alt = forEachRotorSpikeTest.options("name", "spike_fallback", "variant", "fallback");
+            yAlt = forEachRotorSpikeTest.simulate(forEachRotorSpikeTest.buildModel(testCase.Folder, alt));
+            testCase.verifyLessThanOrEqual(max(abs(yFor - yAlt), [], "all"), 1e-12);
+        end
+
+        function outputsAreLoggedAtTheForEachBoundary(testCase)
+            % Criterion 7: signal logging on the For Each output port, plus the To Workspace sink on the same line.
+            opts = forEachRotorSpikeTest.options();
+            model = forEachRotorSpikeTest.buildModel(testCase.Folder, opts);
+            set_param(model, "SignalLogging", "on", "SignalLoggingName", "logsout");
+            out = sim(model);
+            element = out.logsout.getElement("rotor_thrust");
+            testCase.verifyNotEmpty(element);
+            logged = squeeze(element.Values.Data);
+            if size(logged, 2) ~= forEachRotorSpikeTest.RotorCount, logged = logged'; end
+            testCase.verifyEqual(logged, forEachRotorSpikeTest.simulate(model), "AbsTol", 0);
+            testCase.verifySize(logged, [forEachRotorSpikeTest.Steps, forEachRotorSpikeTest.RotorCount]);
+        end
+
+        function codeGenerationBuilds(testCase)
+            % Criterion 6: generate code for the model. Target: the sim target of #47 (the model compiled and run in
+            % normal mode above) plus Simulink Coder grt, code only, when licensed. The generated code must keep
+            % p_rotor tunable (a parameter, not folded) and p_propulsion folded.
+            testCase.assumeTrue(license("test", "MATLAB_Coder") == 1, "MATLAB Coder needed");
+            testCase.assumeTrue(license("test", "Real-Time_Workshop") == 1 && license("checkout", "Real-Time_Workshop"), "Simulink Coder needed");
+            model = forEachRotorSpikeTest.buildModel(testCase.Folder, forEachRotorSpikeTest.options());
+            set_param(model, "SystemTargetFile", "grt.tlc", "GenCodeOnly", "on", "SaveOutput", "off", "GenerateReport", "off");
+            slbuild(char(model));
+            source = fileread(fullfile(char(testCase.Folder), char(model + "_grt_rtw"), char(model + ".c")));
+            testCase.verifyNotEmpty(regexp(source, "thrust_scale", "once"), "p_rotor stays a parameter in the code");
+            testCase.verifyEmpty(regexp(source, "use_speed_limit", "once"), "p_propulsion is folded into the code");
+        end
+
+        function runtimeAgainstSingleFunctionBlock(testCase)
+            % Criterion 8: measured, reported, never asserted (machine dependent). Above 1.5x the Owner chooses.
+            steps = 200000;   % 50 s of simulated time, long enough that start-up noise is small
+            tFor = forEachRotorSpikeTest.timeRun(testCase.Folder, forEachRotorSpikeTest.options("steps", steps), 3);
+            tAlt = forEachRotorSpikeTest.timeRun(testCase.Folder, ...
+                forEachRotorSpikeTest.options("name", "spike_fallback", "variant", "fallback", "steps", steps), 3);
+            ratio = tFor / tAlt;
+            testCase.log(1, sprintf("runtime For Each %.3f s, one MATLAB Function block %.3f s, ratio %.2f (%d steps, normal mode)", ...
+                tFor, tAlt, ratio, steps));
+            fprintf("forEachRotorSpikeTest runtime: For Each %.3f s, MATLAB Function block %.3f s, ratio %.2f\n", tFor, tAlt, ratio);
+            testCase.verifyTrue(isfinite(ratio) && ratio > 0, "both runs timed");
+        end
+    end
+
+    methods (Static, Access = private)
+        function t = timeRun(folder, opts, repeats)
+            % Best of repeats of sim() minus a short run of the same model (removes compile and start-up cost).
+            model = forEachRotorSpikeTest.buildModel(folder, opts);
+            set_param(model, "StopTime", num2str(100 * forEachRotorSpikeTest.Dt));
+            sim(model);
+            short = inf;
+            for k = 1:repeats, tic; sim(model); short = min(short, toc); end
+            set_param(model, "StopTime", num2str((opts.steps - 1) * forEachRotorSpikeTest.Dt));
+            long = inf;
+            for k = 1:repeats, tic; sim(model); long = min(long, toc); end
+            t = long - short;
+        end
+    end
+end
