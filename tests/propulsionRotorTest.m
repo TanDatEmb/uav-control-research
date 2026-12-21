@@ -188,6 +188,20 @@ classdef propulsionRotorTest < matlab.unittest.TestCase
             testCase.verifyError(@() propulsion.rotorStepInit(NaN), "propulsion:input");
         end
 
+        function forceAndReactionFollowTheThrustAxis(testCase)
+            % A tilted axis a = (0.6, 0, -0.8): F = T a and M = -s Q a for every rotor (spin +1, +1, -1, -1).
+            [pr, pp] = propulsionRotorTest.params();
+            a = [0.6; 0; -0.8];
+            for i = 1:4
+                pr(i).axis_frd = a;
+            end
+            [w, tel] = propulsionRotorTest.oneStep([600; 700; 800; 900], pr, pp);
+            T = 8.54858e-6 * [600 700 800 900].^2;
+            testCase.verifyEqual(tel.rotor_thrust_n(1:4)', T, "AbsTol", 1e-12);
+            testCase.verifyEqual(w.force_frd_n(:, 1:4), a * T, "AbsTol", 1e-12);
+            testCase.verifyEqual(w.moment_frd_nm(:, 1:4), -a * (0.016 * T .* [1 1 -1 -1]), "AbsTol", 1e-12);
+        end
+
         function rotorArrayStepInitFillsTheFirstNSlots(testCase)
             % Criterion 10: 1x12, slots 1..N at omega0 (scalar or Nx1), the rest at rest.
             [pr, ~] = propulsionRotorTest.params();
@@ -281,6 +295,38 @@ classdef propulsionRotorTest < matlab.unittest.TestCase
             testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, pr, pp, 0), "propulsion:input");
             testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, pr, rmfield(pp, "level"), 0.00025), ...
                 "propulsion:params");
+            bad = pp; bad.level.propeller = 1;   % not a PropellerModel member
+            testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, pr, bad, 0.00025), "propulsion:params");
+            for f = ["ground_effect", "vortex_ring", "imbalance", "winding_inductance", "winding_temperature"]
+                bad = pp; bad.(f) = true;   % no switch is implemented at L0
+                testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, pr, bad, 0.00025), "propulsion:params", f);
+            end
+            for f = ["time_constant_up_s", "time_constant_down_s", "SIM_GZ_EC_MAX", "motor_thrust_coeff_n_s2", "rotor_moment_coeff_n_m_s2"]
+                bad = pp; bad.(f) = 0;
+                testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, pr, bad, 0.00025), "propulsion:params", f);
+            end
+            for f = ["time_constant_scale", "thrust_scale", "torque_scale", "omega_max_scale"]
+                bad = pr; bad(2).(f) = -1;
+                testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, bad, pp, 0.00025), "propulsion:params", f);
+            end
+            bad = pr; bad(1).time_constant_scale = 0;
+            testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, bad, pp, 0.00025), "propulsion:params");
+            bad = pr; bad(4).spin_dir = 0;
+            testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, bad, pp, 0.00025), "propulsion:params");
+            sBad = s; sBad(3).omega_rad_s = NaN;
+            testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), sBad, e, pw, pr, pp, 0.00025), "propulsion:input");
+            % zero scales are allowed (a failed rotor)
+            ok = pr; ok(1).thrust_scale = 0; ok(1).torque_scale = 0; ok(1).omega_max_scale = 0;
+            [w0, t0] = propulsion.rotorArrayStep(500 * ones(16, 1), propulsion.rotorArrayStepInit(ok, 500), e, pw, ok, pp, 0.00025);
+            testCase.verifyEqual([t0.rotor_speed_rad_s(1) t0.rotor_thrust_n(1) w0.moment_frd_nm(3, 1)], [0 0 0]);
+            % plant helpers
+            zw = propulsionRotorTest.zeroWrench();
+            testCase.verifyError(@() plant.wrenchSum(struct("force_frd_n", zeros(3, 4), "moment_frd_nm", zeros(3, 4)), pr, zw, zw), "plant:size");
+            testCase.verifyError(@() plant.rotorEnvironment(zeros(14, 1), zeros(3, 1), 1.225, 0), "plant:size");
+            testCase.verifyError(@() plant.rotorEnvironment([zeros(6, 1); 1; 0; 0; 0; NaN; 0; 0], zeros(3, 1), 1.225, 0), "plant:size");
+            x0 = [zeros(6, 1); 1; 0; 0; 0; zeros(3, 1)];
+            testCase.verifyError(@() plant.rotorEnvironment(x0, zeros(3, 1), 0, 0), "plant:params");
+            testCase.verifyError(@() plant.rotorEnvironment(x0, zeros(3, 1), 1.225, NaN), "plant:params");
             % NaN in the unused command slots is allowed (only the first N are read)
             [~, tel] = propulsion.rotorArrayStep([zeros(4, 1); NaN(12, 1)], s, e, pw, pr, pp, 0.00025);
             testCase.verifyEqual(tel.rotor_speed_rad_s(1:4), zeros(4, 1));

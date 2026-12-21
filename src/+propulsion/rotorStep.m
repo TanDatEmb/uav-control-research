@@ -21,11 +21,16 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %                          (the formula of propulsion.motorStep)
 %     Propeller gzHover    T = thrust_scale k_F omega^2, Q = torque_scale k_Q omega^2, H = 0
 %     Body reactionOnly    F = T a, M = -s_i Q a (a = axis_frd; L0 a = [0; 0; -1] gives M = [0; 0; s_i Q])
-%   Inputs are checked by propulsion.rotorArrayStep, the only caller in the loop and the model.
+%   Inputs are checked by propulsion.rotorArrayStep, the only caller in the loop and the model. Any level other than L0
+%   or any feature switch set raises propulsion:params (none is implemented yet).
     if p_propulsion.level.esc ~= propulsion.EscModel.passThrough || p_propulsion.level.motor ~= propulsion.MotorModel.gzLag ...
             || p_propulsion.level.propeller ~= propulsion.PropellerModel.gzHover ...
             || p_propulsion.level.rotor_body ~= propulsion.RotorBodyModel.reactionOnly
         error("propulsion:params", "Only the L0 levels exist (ADR-0005 D38).");
+    end
+    if p_propulsion.ground_effect || p_propulsion.vortex_ring || p_propulsion.imbalance ...
+            || p_propulsion.winding_inductance || p_propulsion.winding_temperature
+        error("propulsion:params", "The ADR-0005 D38 feature switches are not implemented yet; all must be false.");
     end
 
     % ESC passThrough

@@ -114,7 +114,8 @@ function log = run_loop(cfg)
         "vel_sp", zeros(nSteps + 1, 3), "thrust_sp", zeros(nSteps + 1, 3), "takeoff_state", zeros(nSteps + 1, 1, "uint8"), ...
         "armed", false(nSteps + 1, 1), "ground_contact", false(nSteps + 1, 1), "maybe_landed", false(nSteps + 1, 1), ...
         "landed", false(nSteps + 1, 1), "in_contact", false(nSteps + 1, 1));
-    % Wrench of the initial speeds: a step with the command equal to the speed leaves the speed unchanged.
+    % Wrench of the initial speeds: a step with the command equal to the speed leaves the speed unchanged. L0 only:
+    % a level with an ESC integrator or rotor momentum (#86, #87) needs its own initial wrench here.
     [rotorWrench, rotorTelemetry] = propulsion.rotorArrayStep(cmdApplied, sRotor, ...
         plant.rotorEnvironment(x, wind, airDensity, groundZ), power, pRotor, pPropulsion, dt0);
     [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, noWrench, noWrench);
