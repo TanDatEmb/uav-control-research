@@ -2,7 +2,7 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
     % For Each rotor spike (issue #83, ADR-0005 D33): can one scalar rotor function run CA_ROTOR_COUNT times in a
     % For Each Subsystem, with the 1x4 struct array p_rotor partitioned per iteration, the whole p_propulsion (enum
     % level and logical switch) non-tunable, per-iteration persistent state, and code generation? The models are built
-    % in a temporary folder, so no .slx is committed. Kept as a regression test for #56.
+    % in a temporary folder, so no .slx is committed. Kept as the spike record: the Owner chose fallback A (ADR-0005 D33), so the For Each parts apply only if For Each is revisited.
     %
     % Tolerance of forEachMatchesMatlabLoop: the block runs the same function on the same inputs, so 1e-12 (the
     % issue's figure, absolute, thrust in N of order 1) is far above rounding; a real difference is a state or
@@ -275,7 +275,7 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
         end
 
         function parametersAreNonTunableConstantsExceptPRotor(testCase)
-            % Criteria 2 and 4: p_propulsion non-tunable; p_rotor tunable (the partitioned mask parameter).
+            % Criteria 2 and 4: p_propulsion non-tunable; p_rotor tunable (For Each only: the partitioned mask parameter).
             model = forEachRotorSpikeTest.buildModel(testCase.Folder, forEachRotorSpikeTest.options());
             testCase.verifyEqual(string(get_param(model, "DefaultParameterBehavior")), "Inlined");
             chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(model + "/FE/rotor"));
@@ -288,7 +288,7 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
 
         function partitionedPRotorMustBeTunable(testCase)
             % Criterion 2 (parameter list of #56): a non-tunable p_rotor in the block cannot reference the partitioned
-            % mask parameter. The rule for #56 is therefore p_rotor tunable, p_propulsion non-tunable.
+            % mask parameter. With For Each the rule is therefore p_rotor tunable, p_propulsion non-tunable (the Owner chose fallback A, so #56 does not need it).
             opts = forEachRotorSpikeTest.options("prTunable", false);
             model = forEachRotorSpikeTest.buildModel(testCase.Folder, opts);
             try
