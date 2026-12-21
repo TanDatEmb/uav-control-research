@@ -10,9 +10,11 @@ classdef icdTest < matlab.unittest.TestCase
             "TrajectorySetpoint", "VehicleAttitudeSetpoint", "VehicleRatesSetpoint", "VehicleTorqueSetpoint", ...
             "VehicleThrustSetpoint", "ActuatorMotors", "ActuatorOutputs", "ActuatorArmed", "ControlAllocatorStatus", ...
             "TakeoffStatus", "VehicleLandDetected"];
+        % Rotor-group interface buses (ADR-0005 D35), not PX4 types.
+        RotorGroupTypes = ["MassProperties", "RotorEnvironment", "PowerBus", "RotorWrench", "RotorTelemetry", "ExternalWrench"];
         SensorTypes = ["ImuSample", "GnssSample", "BaroSample", "MagSample", "BatteryStatus"];   % renamed at M3 (Q6)
         % SI units, "us" for timestamps, "1" for normalised values (range in the description), "-" for flags.
-        Units = ["s", "us", "kg", "rad", "rad/s", "rad/s^2", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "1", "-"];
+        Units = ["s", "us", "kg", "rad", "rad/s", "rad/s^2", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "kg*m^2", "kg/m^3", "degC", "1", "-"];
         % Buses that exchange data inside the control loop: their periods divide each other.
         LoopTypes = ["VehicleAngularVelocity", "VehicleAttitude", "VehicleRatesSetpoint", "VehicleTorqueSetpoint", ...
             "ActuatorMotors", "VehicleLocalPosition"];
@@ -21,7 +23,7 @@ classdef icdTest < matlab.unittest.TestCase
     methods (Test)
         function theIcdHoldsExactlyTheExpectedBusObjects(testCase)
             names = string(fieldnames(icd_buses()));
-            expected = [testCase.Px4Types, "PlantState", testCase.SensorTypes];
+            expected = [testCase.Px4Types, "PlantState", testCase.RotorGroupTypes, testCase.SensorTypes];
 
             testCase.verifyEqual(sort(names), sort(expected(:)), "the pre-rev-2 buses are gone, none is missing");
         end
@@ -29,6 +31,9 @@ classdef icdTest < matlab.unittest.TestCase
         function busFieldsMatchIcdDoc(testCase)
             buses = icd_buses();
             expected = px4test.expectedBuses();
+            covered = string(fieldnames(expected));
+            nonSensor = setdiff(string(fieldnames(buses)), testCase.SensorTypes');
+            testCase.verifyEqual(sort(covered), sort(nonSensor), "expectedBuses lists every non-sensor bus");
             for name = reshape(string(fieldnames(expected)), 1, [])
                 rows = expected.(name);
                 elements = buses.(name).Elements;
@@ -95,7 +100,9 @@ classdef icdTest < matlab.unittest.TestCase
         end
 
         function plantStateAndGroundtruthRunAtThePlantStep(testCase)
-            testCase.verifyEqual(periodOf("PlantState", "Ts"), testCase.BaseStep);
+            for name = ["PlantState", testCase.RotorGroupTypes]
+                testCase.verifyEqual(periodOf(name, "Ts"), testCase.BaseStep, name);
+            end
             for name = ["VehicleLocalPosition", "VehicleAttitude", "VehicleAngularVelocity"]
                 testCase.verifyEqual(periodOf(name, "Ts_groundtruth"), testCase.BaseStep, name + " groundtruth topic");
             end
