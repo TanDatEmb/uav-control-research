@@ -1,0 +1,29 @@
+function entries = rotor_params()
+%ROTOR_PARAMS Rotor-group parameters at L0 (two dictionary entries: p_rotor, p_propulsion), ADR-0005 D33, D37, D38.
+%   p_rotor: 1xN struct array, N = CA_ROTOR_COUNT (4), one element per rotor in PX4 order (ADR-0002 D18). Hub position
+%   and spin come from rigid_body_params (the PX4-gazebo-models bb0b9cf9 x500 SDF values), never typed here and not
+%   from the PX4 allocation profile (its PX/PY/KM differ). axis_frd is the unit thrust axis, up = FRD -z. The four
+%   scales are per-rotor fault and test knobs (docs/PLANT_ARCHITECTURE.md section 5), all 1 at L0.
+%   p_propulsion (non-tunable): fidelity levels (L0), the logical feature switches (false at L0), and the shared
+%   constants of propulsion.rotorStep from motor_params and rigid_body_params; k_Q = k_F * momentConstant is computed.
+    rb = rigid_body_params().rigid_body_params;
+    motor = motor_params().motor_params;
+    n = size(rb.motor_pos_frd_m, 2);
+    pRotor = repmat(struct("position_frd_m", zeros(3, 1), "spin_dir", 1, "axis_frd", [0; 0; -1], ...
+        "thrust_scale", 1, "torque_scale", 1, "time_constant_scale", 1, "omega_max_scale", 1), 1, n);
+    for i = 1:n
+        pRotor(i).position_frd_m = rb.motor_pos_frd_m(:, i);   % m, hub i from the body origin, FRD
+        pRotor(i).spin_dir = rb.motor_spin_dir(i);             % +1 CCW, -1 CW seen from above
+    end
+    entries.p_rotor = pRotor;
+    entries.p_propulsion = struct( ...
+        "level", struct("propeller", propulsion.PropellerModel.gzHover, "motor", propulsion.MotorModel.gzLag, ...
+            "esc", propulsion.EscModel.passThrough, "rotor_body", propulsion.RotorBodyModel.reactionOnly), ...
+        "ground_effect", false, "vortex_ring", false, "imbalance", false, ...
+        "winding_inductance", false, "winding_temperature", false, ...
+        "time_constant_up_s", motor.time_constant_up_s, ...          % s
+        "time_constant_down_s", motor.time_constant_down_s, ...      % s
+        "SIM_GZ_EC_MAX", motor.SIM_GZ_EC_MAX, ...                    % rad/s, rotor speed limit (PX4 name, D27)
+        "motor_thrust_coeff_n_s2", rb.motor_thrust_coeff_n_s2, ...   % N s^2/rad^2, k_F
+        "rotor_moment_coeff_nm_s2", rb.motor_thrust_coeff_n_s2 * rb.yaw_torque_per_thrust_m);   % N m s^2/rad^2, k_Q
+end

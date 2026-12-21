@@ -1,7 +1,7 @@
 function log = run_loop(cfg)
 %RUN_LOOP MATLAB loop harness: plant, motors, estimator, controllers, allocation and output stage, no Simulink.
 %   log = run_loop(cfg) runs the step functions the model will wire, at their rates with integer step counters:
-%     G0  0.25 ms (4 kHz)  propulsion.motorStep, plant.quadXWrench, plant.rk4Step
+%     G0  0.25 ms (4 kHz)  plant.rotorEnvironment, propulsion.rotorArrayStep, plant.wrenchSum, plant.rk4Step
 %     G1  2 ms (500 Hz)    estimator.truthToEstimate, ctrl.saturationFlags, ctrl.rateControl, alloc.allocate,
 %                          alloc.motorOutput, and a one-sample delay on the rotor speed command
 %     G2  4 ms (250 Hz)    ctrl.attitudeControl (cfg.attitude_control true), run before the rate control of the same
@@ -25,6 +25,8 @@ function log = run_loop(cfg)
 %   (3xK, m NED) with position_sp_times_s (1xK ascending, first 0; default 0) and yaw_sp (rad, default 0) drive the loop
 %   and the attitude setpoint, thrust and yaw rate feed-forward come from the position controller (thrust_sp of cfg then
 %   only sets the initial rotor speed).
+%   external_wrench (optional, ExternalWrench struct: force_frd_n 3x1 N and torque_frd_nm 3x1 N m, FRD at the body origin,
+%   constant over the run; default zero) is added by plant.wrenchSum at every G0 step; a time-varying impulse is #57.
 %   flight_sequence (scenario struct, config/scenario_first_flight.m; needs position_control): the loop starts disarmed on
 %   the ground (initial_state from plant.groundRestState), the sequencer replaces position_sp and yaw_sp, the ground contact
 %   of config/vehicle acts on the plant and on the truth acceleration, a disarmed vehicle has stopped rotors and a zero rate
@@ -53,8 +55,15 @@ function log = run_loop(cfg)
             pAlloc.(names{k}) = source{1}.(names{k});
         end
     end
-    pMotor = struct("time_constant_up_s", motor.time_constant_up_s, "time_constant_down_s", motor.time_constant_down_s, ...
-        "SIM_GZ_EC_MAX", motor.SIM_GZ_EC_MAX, "motor_thrust_coeff_n_s2", vehicle.motor_thrust_coeff_n_s2);
+    rotor = rotor_params();
+    pRotor = rotor.p_rotor;
+    pPropulsion = rotor.p_propulsion;
+    nRotor = numel(pRotor);
+    groundZ = ground_contact_params().ground_contact_params.ground_z_ned_m;
+    wind = zeros(3, 1);          % m/s NED, until #63
+    airDensity = 1.225;          % kg/m^3, until #63
+    power = struct("bus_voltage_v", 14.8);   % V, L0 PowerBus constant (not read by the rotor group at L0)
+    bodyAero = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));   % ExternalWrench, zero at L0
     pEst = struct("gyro_filter_on", estimator_params().estimator_params.gyro_filter_on, ...
         "IMU_GYRO_CUTOFF", gains.IMU_GYRO_CUTOFF, "IMU_DGYRO_CUTOFF", gains.IMU_DGYRO_CUTOFF, ...
         "gravity_m_s2", vehicle.gravity_m_s2);
@@ -95,9 +104,9 @@ function log = run_loop(cfg)
     % The loop starts with the rotors at the speed of the hover command and that command pending, no start-up transient.
     [control, status] = alloc.allocate(zeros(3, 1), cfg.thrust_sp, M, pAlloc);
     [~, outputs] = alloc.motorOutput(control, armed, pAlloc);
-    cmdPending = outputs.output(1:4);
+    cmdPending = outputs.output;
     cmdApplied = cmdPending;
-    sMotor = propulsion.motorStepInit(pMotor, cmdApplied);
+    sRotor = propulsion.rotorArrayStepInit(pRotor, cmdApplied(1:nRotor));
     torque = zeros(3, 1);
     [satPos, satNeg] = ctrl.saturationFlags(status.unallocated_torque, status.torque_setpoint_achieved);
 
@@ -107,14 +116,16 @@ function log = run_loop(cfg)
         "vel_sp", zeros(nSteps + 1, 3), "thrust_sp", zeros(nSteps + 1, 3), "takeoff_state", zeros(nSteps + 1, 1, "uint8"), ...
         "armed", false(nSteps + 1, 1), "ground_contact", false(nSteps + 1, 1), "maybe_landed", false(nSteps + 1, 1), ...
         "landed", false(nSteps + 1, 1), "in_contact", false(nSteps + 1, 1));
-    thrust = vehicle.motor_thrust_coeff_n_s2 * sMotor.omega_rad_s .^ 2;
-    force = zeros(3, 1);
-    torqueBody = zeros(3, 1);
+    % Wrench of the initial speeds: a step with the command equal to the speed leaves the speed unchanged. L0 only:
+    % a level with an ESC integrator or rotor momentum (#86, #87) needs its own initial wrench here.
+    [rotorWrench, rotorTelemetry] = propulsion.rotorArrayStep(cmdApplied, sRotor, ...
+        plant.rotorEnvironment(x, wind, airDensity, groundZ), power, pRotor, pPropulsion, dt0);
+    [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, bodyAero, cfg.external_wrench);
 
     for k = 0:nSteps
         if mod(k, stepsPerTick) == 0
             % G1: the estimator reads the truth at the start of the tick; the command computed now is applied next tick.
-            [force, torqueBody] = plant.quadXWrench(thrust, vehicle);
+            % force and torqueBody: the rotor wrench of the latest G0 step
             if sequence
                 [contactForce, contactTorque] = plant.contactWrench(x, contact);
                 inContact = any(contactForce ~= 0);
@@ -173,11 +184,11 @@ function log = run_loop(cfg)
             [~, outputs] = alloc.motorOutput(control, armed, pAlloc);
             [satPos, satNeg] = ctrl.saturationFlags(status.unallocated_torque, status.torque_setpoint_achieved);
             cmdApplied = cmdPending;
-            cmdPending = outputs.output(1:4);
+            cmdPending = outputs.output;
         end
         log.state(k + 1, :) = x';
-        log.rotor_speed_rad_s(k + 1, :) = sMotor.omega_rad_s';
-        log.motor_cmd_rad_s(k + 1, :) = cmdApplied';
+        log.rotor_speed_rad_s(k + 1, :) = rotorTelemetry.rotor_speed_rad_s(1:nRotor)';
+        log.motor_cmd_rad_s(k + 1, :) = cmdApplied(1:nRotor)';
         log.rates_sp(k + 1, :) = ratesSp';
         log.torque_sp(k + 1, :) = torque';
         log.control(k + 1, :) = control';
@@ -192,15 +203,16 @@ function log = run_loop(cfg)
         log.landed(k + 1) = landDetected.landed;
         log.in_contact(k + 1) = inContact;
         if k < nSteps
-            % G0: motors, wrench, plant
-            [omega, thrust, sMotor] = propulsion.motorStep(cmdApplied, sMotor, pMotor, dt0);
-            [force, torqueBody] = plant.quadXWrench(thrust, vehicle);
+            % G0: rotor group from the start-of-step state x_k, wrench about the origin, plant
+            env = plant.rotorEnvironment(x, wind, airDensity, groundZ);
+            [rotorWrench, rotorTelemetry, sRotor] = propulsion.rotorArrayStep(cmdApplied, sRotor, env, power, ...
+                pRotor, pPropulsion, dt0);
+            [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, bodyAero, cfg.external_wrench);
             if sequence
                 x = plant.rk4Step(x, force, torqueBody, dt0, vehicle, contact);
             else
                 x = plant.rk4Step(x, force, torqueBody, dt0, vehicle);
             end
-            sMotor.omega_rad_s = omega;
         end
     end
 end
@@ -257,6 +269,17 @@ function cfg = checkConfig(cfg)
             || ~isfinite(cfg.yawspeed_ff_rad_s)
         error("loop:config", "yawspeed_ff_rad_s must be a finite real double scalar.");
     end
+    if ~isfield(cfg, "external_wrench")
+        cfg.external_wrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
+    end
+    if ~isstruct(cfg.external_wrench) || ~isscalar(cfg.external_wrench) ...
+            || ~isequal(sort(string(fieldnames(cfg.external_wrench))), ["force_frd_n"; "torque_frd_nm"])
+        error("loop:config", "external_wrench must be an ExternalWrench struct (force_frd_n, torque_frd_nm).");
+    end
+    checkVector(cfg.external_wrench.force_frd_n, 3, "external_wrench.force_frd_n");
+    checkVector(cfg.external_wrench.torque_frd_nm, 3, "external_wrench.torque_frd_nm");
+    cfg.external_wrench = struct("force_frd_n", cfg.external_wrench.force_frd_n, ...
+        "torque_frd_nm", cfg.external_wrench.torque_frd_nm);   % ICD field order
     if ~isfield(cfg, "position_control"), cfg.position_control = false; end
     if ~islogical(cfg.position_control) || ~isscalar(cfg.position_control)
         error("loop:config", "position_control must be a logical scalar.");
@@ -292,7 +315,7 @@ function checkTimes(t, name)
 end
 
 function checkVector(x, n, name)
-    if ~isa(x, "double") || ~isreal(x) || ~isequal(size(x), [n 1]) || ~all(isfinite(x))
+    if ~isa(x, "double") || ~isreal(x) || issparse(x) || ~isequal(size(x), [n 1]) || ~all(isfinite(x))
         error("loop:config", "%s must be a finite real %dx1 double.", name, n);
     end
 end

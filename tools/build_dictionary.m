@@ -3,6 +3,9 @@ function build_dictionary(root)
 %   The project runs it at startup; the .sldd is generated and never committed.
 %   Every .m file under config/ is a zero-argument function returning a scalar struct;
 %   each field becomes one dictionary entry. config/ may be absent. Buses come from icd/ only.
+%   root/src (when present) is on the path while the entries are built and stored, so config values of the
+%   enumeration classes in src/ (e.g. propulsion.PropellerModel, ADR-0005 D31) resolve with the project closed;
+%   the caller's path is restored afterwards.
 %   build_dictionary(root) builds the dictionary of another repo root.
 
     if nargin < 1
@@ -20,6 +23,11 @@ function build_dictionary(root)
     Simulink.data.dictionary.closeAll(name, "-discard");
     if isfile(file)
         delete(file);
+    end
+    origPath = path;
+    restorePath = onCleanup(@() path(origPath));
+    if isfolder(fullfile(root, "src"))
+        addpath(fullfile(root, "src"));   % enums of the config values; on top, so this root's src wins
     end
     entries = collectEntries(root);
 
@@ -39,8 +47,9 @@ function build_dictionary(root)
 end
 
 function entries = collectEntries(root)
-    origPath = path;
-    restorePath = onCleanup(@() path(origPath));
+    % icd/ and config/ are on the path only while the entries are collected; root/src stays for the whole build.
+    innerPath = path;
+    restoreInner = onCleanup(@() path(innerPath));
 
     % Without this, a missing file would silently resolve to another icd_buses on the path.
     if ~isfile(fullfile(root, "icd", "icd_buses.m"))
