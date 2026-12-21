@@ -131,6 +131,40 @@ classdef projectTest < matlab.unittest.TestCase
             testCase.verifyClass(values{names == "gain"}, "Simulink.Parameter");
         end
 
+        function enumConfigBuildsWithTheProjectClosedAndSrcOffThePath(testCase)
+            % config/vehicle/rotor_params.m holds propulsion.*Model enums (ADR-0005 D31): build_dictionary(root) must
+            % resolve them from root/src with no project open and no src folder on the caller's path (issue #85).
+            repo = fileparts(fileparts(mfilename("fullpath")));
+            mkdir(fullfile(testCase.Root, "config", "vehicle"));
+            for f = ["rotor_params.m", "rigid_body_params.m", "motor_params.m"]
+                copyfile(fullfile(repo, "config", "vehicle", f), fullfile(testCase.Root, "config", "vehicle", f));
+            end
+            original = path;
+            testCase.addTeardown(@() path(original));
+            entries = string(split(original, pathsep));
+            entries = entries(endsWith(entries, filesep + "src") | contains(entries, filesep + "src" + filesep));
+            for e = reshape(entries, 1, [])
+                rmpath(e);
+            end
+            testCase.assertEmpty(matlab.project.rootProject);
+            testCase.assertEmpty(which("propulsion.PropellerModel"), "src is off the path");
+            cleanPath = path;
+
+            build_dictionary(testCase.Root);
+
+            testCase.verifyEqual(path, cleanPath, "the caller's path is restored");
+            testCase.verifyEmpty(which("propulsion.PropellerModel"));
+            addpath(fullfile(testCase.Root, "src"));   % to read the enum values back
+            [names, values] = testCase.dictionaryEntries();
+            testCase.verifyTrue(all(ismember(["p_rotor", "p_propulsion", "rigid_body_params", "motor_params"], names)));
+            level = values{names == "p_propulsion"}.level;
+            testCase.verifyEqual(level.propeller, propulsion.PropellerModel.gzHover);
+            testCase.verifyEqual(level.motor, propulsion.MotorModel.gzLag);
+            testCase.verifyEqual(level.esc, propulsion.EscModel.passThrough);
+            testCase.verifyEqual(level.rotor_body, propulsion.RotorBodyModel.reactionOnly);
+            testCase.verifyNumElements(values{names == "p_rotor"}, 4);
+        end
+
         function duplicateEntryNameErrors(testCase)
             testCase.writeConfig("first.m", "s = struct('mass_kg', 1);");
             testCase.writeConfig("second.m", "s = struct('mass_kg', 2);");
