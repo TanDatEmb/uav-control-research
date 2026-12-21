@@ -1,7 +1,7 @@
 # ADR-0005: Plant architecture and fidelity levels
 
 Status: **Accepted by the Owner** (chat, 2026-12-20: stage 1 "Duyệt cả bốn", stage 2 "Duyệt cả hai"; decision issue #82).
-D35 is implemented in `icd/icd_buses.m` by #84; the D33 spike result is recorded by #83.
+D35 implemented in `icd/icd_buses.m` (#84); the D33 spike result is recorded by #83.
 Scope: how the plant is split into blocks, how each block gains fidelity, and the fixed interfaces between them.
 Design reference (equations, parameters, level ladders, order): `docs/PLANT_ARCHITECTURE.md`.
 Reference vehicle: PX4 gz x500 only (PX4 v1.18.0, PX4-gazebo-models bb0b9cf9). A real airframe is a new vehicle
@@ -42,6 +42,7 @@ profile in `config/vehicle/` (ADR-0001 D14), never an edit of the x500 values.
 
 `RotorTelemetry` is logged at the rotor block output (buses cannot be logged inside a For Each, should it be revisited). `plant_state` gains nothing.
 `ExternalWrench` is also the type of the body-aero input of `plant.wrenchSum` (zero at L0). Unit suffixes added to ADR-0004 D25: `_kg_m2`, `_kg_m3`, `_degc` (`icdTest.Units` gains them with #84).
+**Item 5** (#84): `RotorEnvironment` is assembled by `plant.rotorEnvironment(x, wind_ned_m_s, air_density_kg_m3, ground_z_ned_m)` from the start-of-step state x_k, with `height_agl_m = ground_z_ned_m - x(3)` (`ground_z_ned_m` from `config/vehicle/ground_contact_params.m`). `+plant` is already an allow-listed truth reader (ADR-0001 D10); `+env` supplies wind and density (L0: zero wind, 1.225 kg/m^3). Whether `+env` and `+sensors` read truth directly is decided in #63 and #64. (Owner: #84 "approved"; `ground_z_ned_m` added 2026-12-21.)
 
 Rejected: Variant Subsystems per level (D31); clickable per-rotor library blocks (D33, option D); For Each Subsystem for the Rotor (D33, Owner 2026-12-21, after #83); state at the CG (D32).
 Revisit when: a fidelity level needs native Simulink blocks per rotor (D33 goes back to For Each); a second airframe needs a rotor count above 12 (D5).
