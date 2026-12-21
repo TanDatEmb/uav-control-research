@@ -5,7 +5,7 @@ classdef px4ParamManifestTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
-            for folder = ["src", "tests", "config/vehicle", "config/ctrl", "config/alloc", "config/profiles", "config/estimator", "config/px4"]
+            for folder = ["src", "tests", "config/vehicle", "config/ctrl", "config/alloc", "config/profiles", "config/estimator", "config/px4", "config/env", "config/power"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
         end
