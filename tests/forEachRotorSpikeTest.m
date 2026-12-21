@@ -76,7 +76,7 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
             new_system(name);
             model = string(name);
             set_param(name, "DataDictionary", dictFile, "Solver", "FixedStepDiscrete", "SolverType", "Fixed-step", ...
-                "FixedStep", num2str(dt), "StopTime", num2str((opts.steps - 1) * dt), "EnableMultiTasking", "off", ...
+                "FixedStep", num2str(dt), "StopTime", sprintf("%.17g", (opts.steps - 1) * dt), "EnableMultiTasking", "off", ...
                 "DefaultParameterBehavior", "Inlined", "SignalLogging", "off");
             forEachRotorSpikeTest.addFunctionBlock(name + "/src", forEachRotorSpikeTest.sourceScript(), dt, {});
             add_block("simulink/Sinks/To Workspace", name + "/ylog", "VariableName", "ylog", "SaveFormat", "Array", "SampleTime", "-1");
@@ -217,8 +217,8 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
             rotorPorts = get_param(model + "/FE/rotor", "CompiledPortWidths");
             testCase.verifyEqual([selectorPorts.Inport selectorPorts.Outport], [forEachRotorSpikeTest.OutputSlots forEachRotorSpikeTest.RotorCount]);
             testCase.verifyEqual([rotorPorts.Inport rotorPorts.Outport], [1 1], "one scalar per iteration");
-            clear guard   % ends the compile before the next simulation
             compiled = get_param(model + "/FE/rotor", "CompiledSampleTime");
+            clear guard   % ends the compile before the next simulation
             testCase.verifyEqual(compiled(:)', [forEachRotorSpikeTest.Dt, 0], "AbsTol", 0);
             y = forEachRotorSpikeTest.simulate(model);
             testCase.verifySize(y, [forEachRotorSpikeTest.Steps, forEachRotorSpikeTest.RotorCount]);
@@ -301,10 +301,17 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
         end
 
         function partitionedMaskParameterMustBeTunable(testCase)
-            % Same rule for the mask parameter itself: "off" there is rejected too (block data tunable).
+            % Same rule for the mask parameter itself: "off" there is rejected too (block data tunable), with a less
+            % direct Stateflow error (output sizes and types cannot be determined) instead of the message above.
             opts = forEachRotorSpikeTest.options("maskTunable", "off");
             model = forEachRotorSpikeTest.buildModel(testCase.Folder, opts);
-            testCase.verifyError(@() sim(model), ?MException);
+            try
+                sim(model);
+                ids = strings(0, 1);
+            catch err
+                ids = [string(err.identifier); cellfun(@(c) string(c.identifier), err.cause(:))];
+            end
+            testCase.verifyTrue(any(ids == "Stateflow:translate:SFcnErrorStatus"), "simulation is rejected");
         end
 
         function persistentStateIsPerIteration(testCase)
@@ -370,12 +377,19 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
             folder = fullfile(char(testCase.Folder), char(model + "_grt_rtw"));
             code = @(suffix) regexprep(fileread(fullfile(folder, char(model + suffix))), "/\*.*?\*/", "");
             body = code(".c");
-            generated = [body code(".h") code("_data.c")];
-            testCase.verifyNotEmpty(regexp(body, "p_rotor\[ForEach_itr\]\.thrust_scale", "once"), "per-iteration read of p_rotor");
-            for i = 1:forEachRotorSpikeTest.RotorCount
-                testCase.verifySubstring(code("_data.c"), sprintf("%g,", 1 + 0.1 * i), "thrust_scale of rotor " + i);
+            generated = "";
+            for file = [dir(fullfile(folder, "*.c")); dir(fullfile(folder, "*.h"))]'
+                generated = generated + regexprep(string(fileread(fullfile(file.folder, file.name))), "/\*.*?\*/|//[^\n]*", "");
             end
-            testCase.verifyEmpty(regexp(generated, "use_speed_limit|p_propulsion|SpikeLevel", "once"), "p_propulsion folded");
+            testCase.verifyNotEmpty(regexp(body, "ConstP\.\w*p_rotor\[ForEach_itr\]\.thrust_scale", "once"), "per-iteration read of the p_rotor table");
+            testCase.verifyNotEmpty(regexp(body, "ConstP\.\w*p_rotor\[ForEach_itr\]\.time_constant_scale", "once"));
+            table = regexp(code("_data.c"), "ConstP\s*=\s*\{(.*)\};", "tokens", "once");
+            testCase.verifyNotEmpty(table, "constant table in the data file");
+            values = str2double(regexp(string(table{1}), "[0-9.]+(?:[eE][-+]?\d+)?", "match"));
+            expected = reshape([[pr.thrust_scale]; [pr.time_constant_scale]], 1, []);
+            testCase.verifyEqual(values, expected, "AbsTol", 1e-12, "values of the table, in rotor order");
+            testCase.verifyEmpty(regexp(generated, "use_speed_limit|p_propulsion", "once"), "p_propulsion folded in every generated file");
+            testCase.verifyEmpty(regexp([body code("_data.c")], "SpikeLevel", "once"), "no use of the enum (its typedef stays in _types.h)");
             testCase.verifySubstring(body, "7.693722E-6", "the L1 constant is folded in");
             testCase.verifyEmpty(strfind(generated, "8.54858"), "the dead L0 branch is gone");
         end
@@ -390,6 +404,7 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
             tBase = timed("base", "spike_foreach_c");
             tFor = timed("foreach", "spike_foreach");
             tAlt = timed("fallback", "spike_foreach_b");
+            testCase.assertGreaterThan(tAlt - tBase, 0, "the rotor stage of fallback A is measurable above the base");
             ratioTotal = tFor / tAlt;
             ratioRotors = (tFor - tBase) / (tAlt - tBase);
             message = sprintf("runtime, normal mode, %d steps: base %.3f s, For Each %.3f s, one MATLAB Function block %.3f s; ratio of totals %.2f, ratio of rotor stages %.2f", ...
@@ -413,7 +428,7 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
         end
 
         function t = bestOf(model, stopSteps, repeats)
-            set_param(model, "StopTime", num2str((stopSteps - 1) * forEachRotorSpikeTest.Dt));
+            set_param(model, "StopTime", sprintf("%.17g", (stopSteps - 1) * forEachRotorSpikeTest.Dt));
             sim(model);
             t = inf;
             for k = 1:repeats, tic; sim(model); t = min(t, toc); end
