@@ -288,7 +288,7 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
 
         function partitionedPRotorMustBeTunable(testCase)
             % Criterion 2 (parameter list of #56): a non-tunable p_rotor in the block cannot reference the partitioned
-            % mask parameter. With For Each the rule is therefore p_rotor tunable, p_propulsion non-tunable (the Owner chose fallback A, so #56 does not need it).
+            % mask parameter. With For Each the rule is therefore p_rotor tunable, p_propulsion non-tunable (the Owner chose fallback A, so #56 does not need tunable p_rotor; p_propulsion stays non-tunable).
             opts = forEachRotorSpikeTest.options("prTunable", false);
             model = forEachRotorSpikeTest.buildModel(testCase.Folder, opts);
             try

@@ -40,7 +40,7 @@ profile in `config/vehicle/` (ADR-0001 D14), never an edit of the x500 values.
 | | propeller_model_valid | 12 | - (boolean) | true |
 | `ExternalWrench` | force_frd_n, torque_frd_nm | 3, 3 | N, N m, FRD at origin | 0 (scenario impulse) |
 
-`RotorTelemetry` is logged at the rotor block output (outside any For Each, since buses cannot be logged inside one). `plant_state` gains nothing.
+`RotorTelemetry` is logged at the rotor block output (buses cannot be logged inside a For Each, should it be revisited). `plant_state` gains nothing.
 `ExternalWrench` is also the type of the body-aero input of `plant.wrenchSum` (zero at L0). Unit suffixes added to ADR-0004 D25: `_kg_m2`, `_kg_m3`, `_degc` (`icdTest.Units` gains them with #84).
 
 Rejected: Variant Subsystems per level (D31); clickable per-rotor library blocks (D33, option D); For Each Subsystem for the Rotor (D33, Owner 2026-12-21, after #83); state at the CG (D32).

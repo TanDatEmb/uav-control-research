@@ -8,7 +8,7 @@ estimator and rigid-body levels carry names only until their stage is approved. 
 
 ## 1. Principles
 
-- One scalar Rotor model run CA_ROTOR_COUNT times (one MATLAB Function block over `propulsion.rotorArrayStep`, ADR-0005 D33, fallback A), ESC / motor+shaft / propeller split (ADR-0005 D33).
+- One scalar Rotor model run CA_ROTOR_COUNT times (one MATLAB Function block over `propulsion.rotorArrayStep`, fallback A), ESC / motor+shaft / propeller split (ADR-0005 D33).
 - Level switch = enum in a non-tunable parameter, dispatched in code (D31). State at gz `base_link` (D32).
 - Fixed ports, superset state, L0-unchanged test per level (D34). L0 = gz hover parity; propeller L1 = gz full parity (D36).
 - Battery outside the Rotor, previous-step current (D34).
