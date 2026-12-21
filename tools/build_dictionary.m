@@ -27,7 +27,7 @@ function build_dictionary(root)
     origPath = path;
     restorePath = onCleanup(@() path(origPath));
     if isfolder(fullfile(root, "src"))
-        addpath(fullfile(root, "src"));   % enums of the config values, from this root, not the caller's
+        addpath(fullfile(root, "src"));   % enums of the config values; on top, so this root's src wins
     end
     entries = collectEntries(root);
 
@@ -47,6 +47,9 @@ function build_dictionary(root)
 end
 
 function entries = collectEntries(root)
+    % icd/ and config/ are on the path only while the entries are collected; root/src stays for the whole build.
+    innerPath = path;
+    restoreInner = onCleanup(@() path(innerPath));
 
     % Without this, a missing file would silently resolve to another icd_buses on the path.
     if ~isfile(fullfile(root, "icd", "icd_buses.m"))

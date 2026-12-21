@@ -142,16 +142,19 @@ classdef projectTest < matlab.unittest.TestCase
             original = path;
             testCase.addTeardown(@() path(original));
             entries = string(split(original, pathsep));
-            entries = entries(endsWith(entries, filesep + "src") | contains(entries, filesep + "src" + filesep));
+            srcFolders = [string(fullfile(repo, "src")), string(fullfile(testCase.Root, "src"))];
+            entries = entries(ismember(entries, srcFolders) | startsWith(entries, srcFolders + filesep));
             for e = reshape(entries, 1, [])
                 rmpath(e);
             end
             testCase.assertEmpty(matlab.project.rootProject);
             testCase.assertEmpty(which("propulsion.PropellerModel"), "src is off the path");
             cleanPath = path;
+            lastwarn("");
 
             build_dictionary(testCase.Root);
 
+            testCase.verifyEqual(string(lastwarn), "", "no warning (check fails on one)");
             testCase.verifyEqual(path, cleanPath, "the caller's path is restored");
             testCase.verifyEmpty(which("propulsion.PropellerModel"));
             addpath(fullfile(testCase.Root, "src"));   % to read the enum values back
@@ -163,6 +166,18 @@ classdef projectTest < matlab.unittest.TestCase
             testCase.verifyEqual(level.esc, propulsion.EscModel.passThrough);
             testCase.verifyEqual(level.rotor_body, propulsion.RotorBodyModel.reactionOnly);
             testCase.verifyNumElements(values{names == "p_rotor"}, 4);
+        end
+
+        function failedBuildRestoresThePath(testCase)
+            % The path is restored on the error paths too (onCleanup in build_dictionary), not only on success.
+            testCase.writeConfig("broken.m", "s = 42;");
+            before = path;
+            testCase.verifyError(@() build_dictionary(testCase.Root), "build_dictionary:config");
+            testCase.verifyEqual(path, before);
+            testCase.writeConfig("unstorable.m", "s = struct('handle', @sin);");
+            delete(fullfile(testCase.Root, "config", "broken.m"));
+            testCase.verifyError(@() build_dictionary(testCase.Root), ?MException);
+            testCase.verifyEqual(path, before);
         end
 
         function duplicateEntryNameErrors(testCase)
