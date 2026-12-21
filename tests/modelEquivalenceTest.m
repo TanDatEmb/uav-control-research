@@ -17,10 +17,17 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             "rt_attitude_sp_g2", ["dt3", "dt2"], "rt_attitude_sp_g1", ["dt3", "dt1"], "rt_armed_g1", ["dt3", "dt1"], ...
             "rt_land_detected_g1", ["dt3", "dt1"]);
         % Unit Delays: block, initial condition, sample time (the delays of run_loop, PR table).
-        DelayTable = ["x_k", "ic.x0", "p.dt0"; "force_prev", "ic.force", "p.dt0"; "torque_prev", "ic.torque", "p.dt0"; ...
-            "cmd_delay", "ic.actuator_outputs", "p.dt1"; "sat_pos_delay", "ic.sat_pos", "p.dt1"; ...
-            "sat_neg_delay", "ic.sat_neg", "p.dt1"; "thrust_delay", "ic.thrust_g1", "p.dt1"; ...
-            "land_delay", "ic.land_detected", "p.dt3"];
+        % Unit Delays: block, initial condition, sample time, source port, destination ports (sorted).
+        DelayTable = [ ...
+            "x_k", "ic.x0", "p.dt0", "rigid_body/1", "rigid_body/1 rotor_environment/1 rt_x_g1/1"; ...
+            "force_prev", "ic.force", "p.dt0", "wrench_sum/1", "rt_force_g1/1"; ...
+            "torque_prev", "ic.torque", "p.dt0", "wrench_sum/2", "rt_torque_g1/1"; ...
+            "cmd_delay", "ic.actuator_outputs", "p.dt1", "rate_control/7", "rt_cmd_g0/1"; ...
+            "sat_pos_delay", "ic.sat_pos", "p.dt1", "rate_control/8", "rate_control/6"; ...
+            "sat_neg_delay", "ic.sat_neg", "p.dt1", "rate_control/9", "rate_control/7"; ...
+            "thrust_delay", "ic.thrust_g1", "p.dt1", "rate_control/2", "rt_thrust_g3/1"; ...
+            "land_delay", "ic.land_detected", "p.dt3", "land_detector/1", ...
+            "flight_sequencer/2 position_control/5 rt_land_detected_g1/1 takeoff/2"];
     end
 
     properties (TestParameter)
@@ -73,14 +80,27 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             end
         end
 
+        function name = portName(model, port)
+            name = extractAfter(string(get_param(port, "Parent")), model + "/") + "/" + string(get_param(port, "PortNumber"));
+        end
+
         function [dp, dc, dt] = differences(a, b)
             dp = max(abs(a.state(:, 1:3) - b.state(:, 1:3)), [], 2);
             dc = max(abs(a.motor_cmd_rad_s - b.motor_cmd_rad_s), [], 2);
             dt = max(abs(a.time_s - b.time_s));
         end
 
+        function text = firstTime(t, d, th)
+            i = find(d > th, 1);
+            if isempty(i)
+                text = "none";
+            else
+                text = sprintf("%.4f s", t(i));
+            end
+        end
+
         function text = report(name, a, dp, dc, dt)
-            first = @(d, th) sprintf("%.4f s", a.time_s(find(d > th, 1)));
+            first = @(d, th) modelEquivalenceTest.firstTime(a.time_s, d, th);
             text = sprintf("%s: max position difference %.3g m (first > 1e-6 m: %s), max applied command difference " ...
                 + "%.3g rad/s (first > 1e-9: %s; max at %.4f s), max time difference %.3g s", name, max(dp), ...
                 first(dp, 1e-6), max(dc), first(dc, 1e-9), a.time_s(find(dc == max(dc), 1)), dt);
@@ -163,21 +183,20 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             crossings = strings(0, 1);
             rates = [];
             for line = reshape(lines, 1, [])
+                % Both ends of every line run at one rate (a constant source may feed any rate); a rate change
+                % happens only inside a Rate Transition block.
                 src = get_param(line, "SrcPortHandle");
+                ts = get_param(src, "CompiledSampleTime");
                 for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
-                    srcBlock = get_param(src, "Parent");
-                    dstBlock = get_param(dst, "Parent");
-                    if get_param(srcBlock, "BlockType") == "RateTransition" || get_param(dstBlock, "BlockType") == "RateTransition"
-                        continue
-                    end
-                    ts = get_param(src, "CompiledSampleTime");
                     td = get_param(dst, "CompiledSampleTime");
-                    if iscell(ts) || iscell(td) || ~(isequal(ts, td) || isinf(ts(1)))
-                        crossings(end + 1) = string(srcBlock) + " -> " + string(dstBlock); %#ok<AGROW>
+                    if ~(isequal(ts, td) || isinf(ts(1)))
+                        crossings(end + 1) = modelEquivalenceTest.portName(model, src) + " -> " ...
+                            + modelEquivalenceTest.portName(model, dst); %#ok<AGROW>
                     end
                 end
             end
-            testCase.verifyEmpty(crossings, "cross-rate edges without a Rate Transition");
+            testCase.verifyEmpty(crossings, "lines whose two ends run at different rates");
+            rates = [];
             for block = string(find_system(model, "SearchDepth", 1, "BlockType", "SubSystem"))'
                 ts = get_param(block, "CompiledSampleTime");
                 rates(end + 1) = ts(1); %#ok<AGROW>
@@ -189,8 +208,10 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(sort(extractAfter(rt, model + "/")), ...
                 sort(string(fieldnames(modelEquivalenceTest.Crossings))), "one Rate Transition per crossing of the table");
             for block = rt'
-                ts = get_param(block, "CompiledSampleTime");
-                testCase.verifyTrue(iscell(ts) && ts{1}(1) ~= ts{2}(1), block + " joins two rates");
+                ports = get_param(block, "PortHandles");
+                rates = modelEquivalenceTest.Crossings.(extractAfter(block, model + "/"));
+                actual = [get_param(ports.Inport(1), "CompiledSampleTime"); get_param(ports.Outport(1), "CompiledSampleTime")];
+                testCase.verifyEqual(actual(:, 1)', [p.(rates(1)), p.(rates(2))], "AbsTol", 1e-15, block + " from -> to");
             end
         end
 
@@ -219,10 +240,61 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             delays = string(find_system(model, "SearchDepth", 1, "BlockType", "UnitDelay"));
             testCase.verifyEqual(sort(extractAfter(delays, model + "/")), sort(modelEquivalenceTest.DelayTable(:, 1)));
             for k = 1:size(modelEquivalenceTest.DelayTable, 1)
-                block = model + "/" + modelEquivalenceTest.DelayTable(k, 1);
-                testCase.verifyEqual(string(get_param(block, "InitialCondition")), modelEquivalenceTest.DelayTable(k, 2), block);
-                testCase.verifyEqual(string(get_param(block, "SampleTime")), modelEquivalenceTest.DelayTable(k, 3), block);
+                row = modelEquivalenceTest.DelayTable(k, :);
+                block = model + "/" + row(1);
+                testCase.verifyEqual(string(get_param(block, "InitialCondition")), row(2), block);
+                testCase.verifyEqual(string(get_param(block, "SampleTime")), row(3), block);
+                ports = get_param(block, "PortHandles");
+                in = get_param(get_param(ports.Inport(1), "Line"), "SrcPortHandle");
+                testCase.verifyEqual(modelEquivalenceTest.portName(model, in), row(4), block + " input");
+                dst = get_param(get_param(ports.Outport(1), "Line"), "DstPortHandle");
+                names = arrayfun(@(h) modelEquivalenceTest.portName(model, h), dst);
+                testCase.verifyEqual(strjoin(sort(names), " "), row(5), block + " readers");
             end
+        end
+
+        function delaysShowAtEventsInTheModel(testCase)
+            % Timing in the model itself: arming at 0.5 s reaches actuator_outputs in the same G1 tick and the rotors
+            % one tick later (command delay); the 15 s horizontal step reaches attitude setpoint, rate setpoint and
+            % torque at 15.000 s (no added delay); the land detector output changes at the run_loop instant.
+            s = testCase.Flight.signals;
+            p = models.firstFlightSetup();
+            first = @(tt, mask) seconds(tt.Time(find(mask, 1)));
+            armed = first(s.actuator_armed, s.actuator_armed.armed);
+            testCase.verifyEqual(armed, 0.5, "AbsTol", 1e-9, "armed");
+            out = s.actuator_outputs.output(:, 1);
+            testCase.verifyEqual(first(s.actuator_outputs, out ~= out(1)), armed, "AbsTol", 1e-9, "actuator_outputs, same tick");
+            applied = s.actuator_outputs_applied.output(:, 1);
+            testCase.verifyEqual(first(s.actuator_outputs_applied, applied ~= applied(1)), armed + p.dt1, "AbsTol", 1e-9, ...
+                "applied one G1 tick later");
+            step = 15;
+            for name = ["vehicle_attitude_setpoint", "rates_sp", "torque_sp"]
+                tt = s.(name);
+                t = seconds(tt.Time);
+                before = find(t < step - 1e-9, 1, "last");
+                at = find(abs(t - step) < 1e-9, 1);
+                data = tt{:, 1};
+                testCase.verifyNotEqual(data(at, :), data(before, :), name + " responds at 15.000 s");
+            end
+            landed = s.vehicle_land_detected.landed;
+            t = seconds(s.vehicle_land_detected.Time);
+            k = find(~landed, 1);
+            loop = testCase.Loop;
+            testCase.verifyEqual(t(k), loop.time_s(find(~loop.landed, 1)), "AbsTol", 1e-9, "takeoff detected as in run_loop");
+        end
+
+        function shortRunLogsAreNotTransposed(testCase)
+            % 0.004 s: three G1 samples of the 3x1 torque_sp (a 3x3 block of data that a wrong orientation would
+            % transpose), compared with run_loop row by row; the external torque makes the rows differ.
+            cfg = runLoopGoldenTest.externalWrench();
+            cfg.duration_s = 0.004;
+            a = run_loop(cfg);
+            b = run_flight(cfg);
+            torque = b.signals.torque_sp;
+            testCase.assertSize(torque.Data, [3 3]);
+            testCase.assertNotEqual(torque.Data, torque.Data', "not symmetric, so a transpose would show");
+            rows = round(seconds(torque.Time) / 0.00025) + 1;
+            testCase.verifyEqual(torque.Data, a.torque_sp(rows, :), "AbsTol", 1e-12);
         end
 
         function modelRunsUnderTwoMinutes(testCase)
@@ -257,7 +329,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             k = find(seconds(s.state.Time) >= 20, 1);   % in flight, moving north
             wrench = struct("force_frd_n", reshape(s.rotor_wrench.force_frd_n(k, :), 3, 12), ...
                 "moment_frd_nm", reshape(s.rotor_wrench.moment_frd_nm(k, :), 3, 12));
-            testCase.verifyTrue(all(isnan(wrench.force_frd_n(:, 5:12)), "all"), "unused columns NaN");
+            testCase.verifyTrue(all(isnan(wrench.force_frd_n(:, 5:12)), "all"), "unused force columns NaN");
+            testCase.verifyTrue(all(isnan(wrench.moment_frd_nm(:, 5:12)), "all"), "unused moment columns NaN");
             [force, torque] = plant.wrenchSum(wrench, p.rotor, p.body_aero, p.external_wrench);
             testCase.verifyEqual(force, s.force_frd_n.Data(k, :)', "AbsTol", 1e-12);
             testCase.verifyEqual(torque, s.torque_frd_nm.Data(k, :)', "AbsTol", 1e-12);
@@ -308,6 +381,16 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             % cannot see the base workspace, and run_flight leaves the file clean.
             model = modelEquivalenceTest.Model;
             modelEquivalenceTest.close();
+            % Only what the project gives: no config subfolder and no tests/ on the path while the model loads.
+            saved = path;
+            restorePath = onCleanup(@() path(saved));
+            for folder = ["config", "config/vehicle", "config/alloc", "config/ctrl", "config/estimator", ...
+                    "config/profiles", "config/env", "config/power", "tests"]
+                if contains(path, fullfile(testCase.Root, folder) + pathsep)
+                    rmpath(fullfile(testCase.Root, folder));
+                end
+            end
+            testCase.assertEmpty(which("rigid_body_params"), "config/vehicle is off the path");
             load_system(testCase.file());
             testCase.verifyEqual(string(get_param(model, "EnableAccessToBaseWorkspace")), "off");
             workspace = get_param(model, "ModelWorkspace");
@@ -316,6 +399,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             out = sim(Simulink.SimulationInput(model).setModelParameter("StopTime", "0.1"));
             testCase.verifyEmpty(out.ErrorMessage);
             testCase.verifyFalse(bdIsDirty(model), "sim leaves the model clean");
+            path(saved);
             run_flight(runLoopGoldenTest.externalWrench());
             testCase.verifyFalse(bdIsDirty(model), "run_flight leaves the model clean");
         end

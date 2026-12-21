@@ -18,8 +18,14 @@ function log = run_flight(cfg, model)
     if isempty(cfg.flight_sequence)
         error("run_flight:config", "the first-flight model needs cfg.flight_sequence.");
     end
-    [~, name] = fileparts(string(model));
-    if ~bdIsLoaded(name)
+    [folder, name] = fileparts(string(model));
+    if bdIsLoaded(name) && folder ~= ""
+        loaded = string(get_param(name, "FileName"));
+        info = dir(model);
+        if isempty(info) || loaded ~= string(fullfile(info(1).folder, info(1).name))
+            error("run_flight:loaded", "%s is loaded from %s, not from %s; close it first.", name, loaded, model);
+        end
+    elseif ~bdIsLoaded(name)
         load_system(model);   % a file path loads without a path change
     end
     in = Simulink.SimulationInput(name);
@@ -67,7 +73,7 @@ function d = rows(ts)
     % Samples along the first dimension, whatever the signal's dimensions.
     d = ts.Data;
     n = numel(ts.Time);
-    if size(d, 1) ~= n || (ndims(d) > 2) %#ok<ISMAT>
+    if ~ts.IsTimeFirst   % time along the last dimension: move it to the first
         d = permute(d, [ndims(d), 1:ndims(d) - 1]);
     end
     d = reshape(d, n, []);

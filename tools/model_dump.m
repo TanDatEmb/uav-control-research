@@ -10,7 +10,10 @@ function lines = model_dump(model)
     lines = strings(0, 1);
     for name = ["Solver", "SolverType", "FixedStep", "StopTime", "EnableMultiTasking", "AutoInsertRateTranBlk", ...
             "DefaultParameterBehavior", "DataDictionary", "EnableAccessToBaseWorkspace", "SignalLogging", ...
-            "SignalLoggingName", "AlgebraicLoopMsg", "SingleTaskRateTransMsg", "MultiTaskRateTransMsg"]
+            "SignalLoggingName", "SaveOutput", "SaveTime", "SaveState", "SaveFormat", "AlgebraicLoopMsg", ...
+            "SingleTaskRateTransMsg", "MultiTaskRateTransMsg", "UnconnectedInputMsg", "UnconnectedOutputMsg", ...
+            "UnconnectedLineMsg", "UnitsInconsistencyMsg", "PreLoadFcn", "PostLoadFcn", "InitFcn", "StartFcn", ...
+            "PauseFcn", "ContinueFcn", "StopFcn", "PreSaveFcn", "PostSaveFcn", "CloseFcn"]
         lines(end + 1) = "model " + name + " = " + string(get_param(model, name)); %#ok<AGROW>
     end
     workspace = get_param(model, "ModelWorkspace");
@@ -29,6 +32,12 @@ function lines = model_dump(model)
         text = "block " + rel + " : " + type;
         for key = keys.(type)
             text = text + " | " + key + " = " + string(get_param(block, key));
+        end
+        for callback = ["InitFcn", "StartFcn", "StopFcn", "OpenFcn", "LoadFcn", "CopyFcn", "DeleteFcn"]
+            code = string(get_param(block, callback));
+            if code ~= ""
+                text = text + " | " + callback + " = " + code;
+            end
         end
         lines(end + 1) = text; %#ok<AGROW>
         if type == "SubSystem"

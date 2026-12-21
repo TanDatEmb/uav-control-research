@@ -360,7 +360,8 @@ function constant(path, value, type)
 end
 
 function fastToSlow(path, sampleTime)
-    % Zero-order hold at the slow hit, no delay (data integrity and deterministic transfer on).
+    % Zero-order hold at the slow hit, no delay (data integrity and deterministic transfer on). X0 is never read: the
+    % destination's first hit is at t = 0 with the source's (SingleTasking); tests/modelEquivalenceTest.m checks it.
     add_block("simulink/Signal Attributes/Rate Transition", path, "Integrity", "on", "Deterministic", "on", ...
         "X0", "0", "OutPortSampleTime", sampleTime);
 end
@@ -368,6 +369,7 @@ end
 function slowToFast(path, sampleTime)
     % Zero-order hold, no delay: in SingleTasking the slow block runs first at a shared hit. With data integrity on,
     % a slow-to-fast Rate Transition would add one slow period of delay (measured, tests/modelEquivalenceTest.m).
+    % X0 is never read (no buffer: the output is the input of the latest slow hit, the first one at t = 0).
     add_block("simulink/Signal Attributes/Rate Transition", path, "Integrity", "off", "Deterministic", "off", ...
         "X0", "0", "OutPortSampleTime", sampleTime);
 end
