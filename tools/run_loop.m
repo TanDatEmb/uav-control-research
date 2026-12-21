@@ -25,6 +25,8 @@ function log = run_loop(cfg)
 %   (3xK, m NED) with position_sp_times_s (1xK ascending, first 0; default 0) and yaw_sp (rad, default 0) drive the loop
 %   and the attitude setpoint, thrust and yaw rate feed-forward come from the position controller (thrust_sp of cfg then
 %   only sets the initial rotor speed).
+%   external_wrench (optional, ExternalWrench struct: force_frd_n 3x1 N and torque_frd_nm 3x1 N m, FRD at the body origin,
+%   constant over the run; default zero) is added by plant.wrenchSum at every G0 step; a time-varying impulse is #57.
 %   flight_sequence (scenario struct, config/scenario_first_flight.m; needs position_control): the loop starts disarmed on
 %   the ground (initial_state from plant.groundRestState), the sequencer replaces position_sp and yaw_sp, the ground contact
 %   of config/vehicle acts on the plant and on the truth acceleration, a disarmed vehicle has stopped rotors and a zero rate
@@ -36,8 +38,6 @@ function log = run_loop(cfg)
 %   torque_setpoint_achieved (logical), unallocated_torque (3), vel_sp (3, m/s NED, 0 without position control),
 %   thrust_sp (3, normalised FRD, the thrust given to the allocator), takeoff_state (uint8, 0 without a flight sequence),
 %   armed, ground_contact, maybe_landed, landed, in_contact (logical; in_contact is the plant's contact force, updated at G1).
-%   external_wrench (optional, ExternalWrench struct: force_frd_n 3x1 N and torque_frd_nm 3x1 N m, FRD at the body origin,
-%   constant over the run; default zero) is added by plant.wrenchSum at every G0 step; a time-varying impulse is #57.
 %   Error id: loop:config.
     cfg = checkConfig(cfg);
     dt0 = 0.00025;
@@ -315,7 +315,7 @@ function checkTimes(t, name)
 end
 
 function checkVector(x, n, name)
-    if ~isa(x, "double") || ~isreal(x) || ~isequal(size(x), [n 1]) || ~all(isfinite(x))
+    if ~isa(x, "double") || ~isreal(x) || issparse(x) || ~isequal(size(x), [n 1]) || ~all(isfinite(x))
         error("loop:config", "%s must be a finite real %dx1 double.", name, n);
     end
 end
