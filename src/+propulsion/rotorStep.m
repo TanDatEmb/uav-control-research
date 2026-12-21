@@ -10,7 +10,7 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %                      omega_max_scale
 %     p_propulsion     non-tunable: level (propeller, motor, esc, rotor_body enums), the logical switches of ADR-0005
 %                      D38 (false at L0), time_constant_up_s, time_constant_down_s, SIM_GZ_EC_MAX (rad/s),
-%                      motor_thrust_coeff_n_s2 (k_F, N s^2/rad^2), rotor_moment_coeff_n_m_s2 (k_Q, N m s^2/rad^2)
+%                      motor_thrust_coeff_n_s2 (k_F, N s^2/rad^2), rotor_moment_coeff_nm_s2 (k_Q, N m s^2/rad^2)
 %     dt               s, > 0
 %   y: force_frd_n and moment_frd_nm (3x1, column i of RotorWrench, acting at hub i), rotor_speed_rad_s,
 %   rotor_thrust_n, motor_current_a, battery_current_a, esc_duty, winding_temperature_degc, propeller_model_valid.
@@ -49,7 +49,7 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 
     % Propeller gzHover
     thrust = pr.thrust_scale * (p_propulsion.motor_thrust_coeff_n_s2 * omega^2);
-    torque = pr.torque_scale * (p_propulsion.rotor_moment_coeff_n_m_s2 * omega^2);
+    torque = pr.torque_scale * (p_propulsion.rotor_moment_coeff_nm_s2 * omega^2);
 
     % Rotor on body reactionOnly
     y.force_frd_n = thrust * pr.axis_frd;

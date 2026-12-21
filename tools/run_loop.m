@@ -36,6 +36,8 @@ function log = run_loop(cfg)
 %   torque_setpoint_achieved (logical), unallocated_torque (3), vel_sp (3, m/s NED, 0 without position control),
 %   thrust_sp (3, normalised FRD, the thrust given to the allocator), takeoff_state (uint8, 0 without a flight sequence),
 %   armed, ground_contact, maybe_landed, landed, in_contact (logical; in_contact is the plant's contact force, updated at G1).
+%   external_wrench (optional, ExternalWrench struct: force_frd_n 3x1 N and torque_frd_nm 3x1 N m, FRD at the body origin,
+%   constant over the run; default zero) is added by plant.wrenchSum at every G0 step; a time-varying impulse is #57.
 %   Error id: loop:config.
     cfg = checkConfig(cfg);
     dt0 = 0.00025;
@@ -61,7 +63,7 @@ function log = run_loop(cfg)
     wind = zeros(3, 1);          % m/s NED, until #63
     airDensity = 1.225;          % kg/m^3, until #63
     power = struct("bus_voltage_v", 14.8);   % V, L0 PowerBus constant (not read by the rotor group at L0)
-    noWrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));   % body aero (L0) and external
+    bodyAero = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));   % ExternalWrench, zero at L0
     pEst = struct("gyro_filter_on", estimator_params().estimator_params.gyro_filter_on, ...
         "IMU_GYRO_CUTOFF", gains.IMU_GYRO_CUTOFF, "IMU_DGYRO_CUTOFF", gains.IMU_DGYRO_CUTOFF, ...
         "gravity_m_s2", vehicle.gravity_m_s2);
@@ -118,7 +120,7 @@ function log = run_loop(cfg)
     % a level with an ESC integrator or rotor momentum (#86, #87) needs its own initial wrench here.
     [rotorWrench, rotorTelemetry] = propulsion.rotorArrayStep(cmdApplied, sRotor, ...
         plant.rotorEnvironment(x, wind, airDensity, groundZ), power, pRotor, pPropulsion, dt0);
-    [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, noWrench, noWrench);
+    [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, bodyAero, cfg.external_wrench);
 
     for k = 0:nSteps
         if mod(k, stepsPerTick) == 0
@@ -205,7 +207,7 @@ function log = run_loop(cfg)
             env = plant.rotorEnvironment(x, wind, airDensity, groundZ);
             [rotorWrench, rotorTelemetry, sRotor] = propulsion.rotorArrayStep(cmdApplied, sRotor, env, power, ...
                 pRotor, pPropulsion, dt0);
-            [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, noWrench, noWrench);
+            [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, bodyAero, cfg.external_wrench);
             if sequence
                 x = plant.rk4Step(x, force, torqueBody, dt0, vehicle, contact);
             else
@@ -267,6 +269,17 @@ function cfg = checkConfig(cfg)
             || ~isfinite(cfg.yawspeed_ff_rad_s)
         error("loop:config", "yawspeed_ff_rad_s must be a finite real double scalar.");
     end
+    if ~isfield(cfg, "external_wrench")
+        cfg.external_wrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
+    end
+    if ~isstruct(cfg.external_wrench) || ~isscalar(cfg.external_wrench) ...
+            || ~isequal(sort(string(fieldnames(cfg.external_wrench))), ["force_frd_n"; "torque_frd_nm"])
+        error("loop:config", "external_wrench must be an ExternalWrench struct (force_frd_n, torque_frd_nm).");
+    end
+    checkVector(cfg.external_wrench.force_frd_n, 3, "external_wrench.force_frd_n");
+    checkVector(cfg.external_wrench.torque_frd_nm, 3, "external_wrench.torque_frd_nm");
+    cfg.external_wrench = struct("force_frd_n", cfg.external_wrench.force_frd_n, ...
+        "torque_frd_nm", cfg.external_wrench.torque_frd_nm);   % ICD field order
     if ~isfield(cfg, "position_control"), cfg.position_control = false; end
     if ~islogical(cfg.position_control) || ~isscalar(cfg.position_control)
         error("loop:config", "position_control must be a logical scalar.");

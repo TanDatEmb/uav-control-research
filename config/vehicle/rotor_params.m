@@ -25,5 +25,5 @@ function entries = rotor_params()
         "time_constant_down_s", motor.time_constant_down_s, ...      % s
         "SIM_GZ_EC_MAX", motor.SIM_GZ_EC_MAX, ...                    % rad/s, rotor speed limit (PX4 name, D27)
         "motor_thrust_coeff_n_s2", rb.motor_thrust_coeff_n_s2, ...   % N s^2/rad^2, k_F
-        "rotor_moment_coeff_n_m_s2", rb.motor_thrust_coeff_n_s2 * rb.yaw_torque_per_thrust_m);   % N m s^2/rad^2, k_Q
+        "rotor_moment_coeff_nm_s2", rb.motor_thrust_coeff_n_s2 * rb.yaw_torque_per_thrust_m);   % N m s^2/rad^2, k_Q
 end

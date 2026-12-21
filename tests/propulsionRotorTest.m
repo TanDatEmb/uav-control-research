@@ -281,7 +281,7 @@ classdef propulsionRotorTest < matlab.unittest.TestCase
             testCase.verifyEqual([pp.time_constant_up_s pp.time_constant_down_s pp.SIM_GZ_EC_MAX], ...
                 [motor.time_constant_up_s motor.time_constant_down_s motor.SIM_GZ_EC_MAX]);
             testCase.verifyEqual(pp.motor_thrust_coeff_n_s2, 8.54858e-6);
-            testCase.verifyEqual(pp.rotor_moment_coeff_n_m_s2, 1.36777e-7, "AbsTol", 1e-12, "PLANT_ARCHITECTURE k_Q");
+            testCase.verifyEqual(pp.rotor_moment_coeff_nm_s2, 1.36777e-7, "AbsTol", 1e-12, "PLANT_ARCHITECTURE k_Q");
         end
 
         function badInputsAreRejected(testCase)
@@ -301,7 +301,7 @@ classdef propulsionRotorTest < matlab.unittest.TestCase
                 bad = pp; bad.(f) = true;   % no switch is implemented at L0
                 testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, pr, bad, 0.00025), "propulsion:params", f);
             end
-            for f = ["time_constant_up_s", "time_constant_down_s", "SIM_GZ_EC_MAX", "motor_thrust_coeff_n_s2", "rotor_moment_coeff_n_m_s2"]
+            for f = ["time_constant_up_s", "time_constant_down_s", "SIM_GZ_EC_MAX", "motor_thrust_coeff_n_s2", "rotor_moment_coeff_nm_s2"]
                 bad = pp; bad.(f) = 0;
                 testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, pr, bad, 0.00025), "propulsion:params", f);
             end

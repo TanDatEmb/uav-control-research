@@ -72,8 +72,8 @@ Rotor inertia: the SDF rotor Iyy 2.61e-5 kg m^2 (mass 16.1 g) equals a uniform r
 
 ## 5. Code pattern (shared by .slx and run_loop)
 
-- `propulsion.rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt)`: scalar, one rotor. `pr` = one element of `p_rotor`; `p_propulsion` = non-tunable struct with the level enums (`level`) and the logical feature switches of D38 (not partitioned).
-- `propulsion.rotorArrayStep(...)`: loops i = 1..CA_ROTOR_COUNT over `rotorStep`; unused slots are NaN in numeric fields and false in `propeller_model_valid`. run_loop calls this; the fallback block calls this.
+- `propulsion.rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt)`: scalar, one rotor. `pr` = one element of `p_rotor`; `p_propulsion` = non-tunable struct with the level enums (`level`), the logical feature switches of D38 (not partitioned) and the shared constants `time_constant_up_s`, `time_constant_down_s`, `SIM_GZ_EC_MAX`, `motor_thrust_coeff_n_s2` (k_F) and `rotor_moment_coeff_nm_s2` (k_Q), computed in `config/vehicle/rotor_params.m`. All of it is non-tunable: changing one in the model means a rebuild.
+- `propulsion.rotorArrayStep(...)`: loops i = 1..CA_ROTOR_COUNT over `rotorStep`; unused slots are NaN in numeric fields and false in `propeller_model_valid`. run_loop calls this; the model's Rotor block (#56) calls this: `[rotor_wrench, rotor_telemetry, s] = rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)`.
 - `plant.wrenchSum(rotorWrench, p_rotor, aero, external)`: sum of F_i and r_i x F_i + M_i about the origin. `aero` and `external` both have the `ExternalWrench` type (force and torque at the origin); `aero` is zero at L0.
 - `plant.rotorEnvironment(x, wind_ned_m_s, air_density_kg_m3, ground_z_ned_m)`: `RotorEnvironment` from x_k, `height_agl_m = ground_z_ned_m - x(3)` (L0: zero wind, 1.225); `+plant` is an allow-listed truth reader (ADR-0001 D10). L0 `MassProperties` and `PowerBus` are constants from config (#85).
 - Level selectors: enumeration classes (D9), e.g. `PropellerModel.gzHover`, `MotorModel.gzLag`. Unused fields of the state struct exist from day one.
