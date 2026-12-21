@@ -31,6 +31,9 @@ classdef icdTest < matlab.unittest.TestCase
         function busFieldsMatchIcdDoc(testCase)
             buses = icd_buses();
             expected = px4test.expectedBuses();
+            covered = string(fieldnames(expected));
+            nonSensor = setdiff(string(fieldnames(buses)), testCase.SensorTypes');
+            testCase.verifyEqual(sort(covered), sort(nonSensor), "expectedBuses lists every non-sensor bus");
             for name = reshape(string(fieldnames(expected)), 1, [])
                 rows = expected.(name);
                 elements = buses.(name).Elements;
@@ -97,7 +100,9 @@ classdef icdTest < matlab.unittest.TestCase
         end
 
         function plantStateAndGroundtruthRunAtThePlantStep(testCase)
-            testCase.verifyEqual(periodOf("PlantState", "Ts"), testCase.BaseStep);
+            for name = ["PlantState", testCase.RotorGroupTypes]
+                testCase.verifyEqual(periodOf(name, "Ts"), testCase.BaseStep, name);
+            end
             for name = ["VehicleLocalPosition", "VehicleAttitude", "VehicleAngularVelocity"]
                 testCase.verifyEqual(periodOf(name, "Ts_groundtruth"), testCase.BaseStep, name + " groundtruth topic");
             end
