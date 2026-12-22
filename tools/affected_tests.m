@@ -10,8 +10,8 @@ function selection = affected_tests(root, base)
 %   depends on every repo file whose name it contains outside whole-line comments:
 %     package function      "pkg.name", or the bare name in the same folder or after import pkg
 %     private function      the bare name in the folder above or in the private folder
-%     any other file        the bare name; for a name that is one plain word (check) only name( or @name
-%     models/x.slx          depends on the tools/build_*.m script that names it
+%     any other file        the bare name; for a .m file named by one plain word (check) only name( or @name
+%     models/x.slx          depends on every tools/build_*.m script
 %     dir(fullfile(root, "folder", "**", ...))   depends on every file below that folder
 %     git ls-files, or a "**" that names no folder   depends on the whole repo: runs on every change
 %   Too many matches only cost time. A name put together at run time is missed: the full check before the merge covers it.
@@ -82,18 +82,14 @@ function [needs, wholeRepo] = dependencies(root, files)
     for i = 1:n
         text(i) = codeText(root, files(i));
     end
-    scripts = startsWith(files, "tools/build_") & endsWith(files, ".m");
-    for i = find(endsWith(files, ".slx"))'
-        [~, name] = fileparts(files(i));
-        text(i) = strjoin(text(scripts & contains(text, name)), newline);
-    end
     words = arrayfun(@(t) unique(string(regexp(t, '\w+', 'match'))), text, "UniformOutput", false);
     folder = string(arrayfun(@(f) string(fileparts(f)), files));
     needs = false(n);
+    needs(endsWith(files, ".slx"), startsWith(files, "tools/build_") & endsWith(files, ".m")) = true;
     for j = 1:n
         [parent, name] = fileparts(files(j));
         for i = find(cellfun(@(w) any(w == name), words))'
-            needs(i, j) = names(text(i), folder(i), string(parent), string(name));
+            needs(i, j) = needs(i, j) || names(text(i), folder(i), string(parent), string(name), endsWith(files(j), ".m"));
         end
     end
     wholeRepo = contains(text, "ls-files");
@@ -119,7 +115,7 @@ function found = tokens(text, pattern)
     found = string([found{:}]);
 end
 
-function tf = names(text, folder, parent, name)
+function tf = names(text, folder, parent, name, isCode)
     % text (of a file in folder) contains the word name: does it mean the file parent/name?
     packages = string(regexp(parent, '(?<=\+)\w+', 'match'));
     if endsWith(parent, "/private")
@@ -128,7 +124,7 @@ function tf = names(text, folder, parent, name)
         qualified = regexptranslate("escape", strjoin([packages, name], "."));
         tf = folder == parent || ~isempty(regexp(text, "(?<!\w)" + qualified + "(?!\w)", "once")) ...
             || ~isempty(regexp(text, "\<import\s+" + packages(1) + "\.", "once"));
-    elseif ~isempty(regexp(name, '^[a-z]+$', "once"))
+    elseif isCode && ~isempty(regexp(name, '^[a-z]+$', "once"))
         tf = ~isempty(regexp(text, "(?<![\w.])" + name + "\s*\(|@" + name + "(?!\w)", "once"));
     else
         tf = true;
@@ -145,7 +141,8 @@ function text = codeText(root, file)
 end
 
 function [ok, lines] = git(root, args)
-    [status, out] = system(sprintf('git -C "%s" -c core.quotePath=false %s', root, args));
+    % --no-pager: system() gives git a terminal, so git diff would wait in a pager.
+    [status, out] = system(sprintf('git --no-pager -C "%s" -c core.quotePath=false %s', root, args));
     ok = status == 0;
     lines = splitlines(string(out));
     lines = lines(lines ~= "");
