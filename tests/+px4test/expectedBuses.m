@@ -4,8 +4,8 @@ function expected = expectedBuses()
 %   One struct field per bus object (PX4 message type, plus PlantState and the D35 buses). Each entry is a Nx4 cell
 %   {element name, Simulink data type, dimension, unit}, in the order of the doc, which is PX4 field order for
 %   the 15 PX4 types. PX4 float32 is double (ADR-0004 D24); timestamps are uint64 in us; normalised values carry
-%   the unit "1" with the range in the description.
-    u = "us"; one = "1"; none = "-";
+%   the unit "1" with the range in the description; flags, counts, bitfields and indices carry "" (ADR-0004 D25).
+    u = "us"; one = "1"; none = "";
     expected.VehicleLocalPosition = {
         "timestamp", "uint64", 1, u; "timestamp_sample", "uint64", 1, u
         "xy_valid", "boolean", 1, none; "z_valid", "boolean", 1, none; "v_xy_valid", "boolean", 1, none; "v_z_valid", "boolean", 1, none
