@@ -3,7 +3,7 @@
 MATLAB/Simulink UAV simulation and autopilot research platform: configurable multirotor plant with
 realistic propulsion, power, sensors and disturbances, then a PX4-style autopilot (no embedded build).
 
-Status: bootstrap. Plan and acceptance criteria: [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Status: first-flight vertical slice (plant, rotor group, PX4-style cascade, one top-level model). Plan and acceptance criteria: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 Standard: **MATLAB R2025b** (everyone, exact release).
 
 ## Start
@@ -21,7 +21,7 @@ matlab -batch "addpath('tools'); check"
 | `models/` | `.slx` wiring only, one owner each |
 | `config/` | Vehicle and scenario data as code |
 | `tests/` | Unit and regression tests |
-| `tools/` | `check.m` local quality gate, dictionary builder |
+| `tools/` | `check.m` local quality gate, dictionary and model builders, `run_loop`, `run_flight`, hover trim and linearization; `tools/dev/` dev jobs and oracles outside `check` |
 | `docs/` | ADRs, module table, roadmap, advisor review protocol |
 
 Folders appear when their first content lands; do not create empty ones.

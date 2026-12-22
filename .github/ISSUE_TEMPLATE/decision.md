@@ -15,3 +15,8 @@ labels: [decision]
 
 ## Owner approval
 <!-- owner comments "approved" before implementation starts -->
+
+## Labels and milestone (set at creation, AGENTS.md)
+<!-- label `module:<name>` (plus `decision` if it is one) and a milestone; none fits -> say so here -->
+Labels: 
+Milestone: 
