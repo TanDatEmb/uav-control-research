@@ -11,7 +11,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
     % Criterion 9 (external wrench, 2 s, no touchdown): position <= 1e-6 m, command <= 1e-9 rad/s, events as 1d.
     % Cause (D3): the compiled blocks compute norm() as MATLAB Coder does (scaled sum of squares), 1 ulp from MATLAB's
     % norm; the first one is norm(bodyZ) in ctrl.positionControl at 15.000 s, raised to 15 ulp of thrust x by acos/sin
-    % in limitTilt. run_loop with only that norm replaced by Coder's gives the model's gap: 2.25e-8 rad/s before the
+    % in limitTilt. run_loop with every norm() of ctrl.positionControl
+    % replaced by Coder's (tools/coder_norm_gap.m) gives the model's gap: 2.25e-8 rad/s before the
     % touchdown at 36.296 s, 2.87e-4 after. 1b and 1c are 10x those gaps, rounded up to one significant digit. D2 (20
     % seeds of +-1 ulp on thrust_body every position step from 15 s) gave at most 7.4e-6 rad/s. Measured with MATLAB
     % R2025b on glnxa64 (x86_64, Intel Core i7-12700H); reproduce with tools/coder_norm_gap.m (not part of check).
@@ -114,8 +115,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 max([0; dc(~before)])));
             testCase.verifyLessThanOrEqual(dt, 1e-12, "same time stamps");
             testCase.verifyLessThanOrEqual(max(dp), 1e-6, "1a position, m");
-            testCase.verifyLessThanOrEqual(max([0; dc(before)]), limits(1), "1b applied motor command before touchdown, rad/s");
-            testCase.verifyLessThanOrEqual(max([0; dc(~before)]), limits(2), "1c applied motor command after touchdown, rad/s");
+            testCase.verifyLessThanOrEqual(max([0; dc(before)]), limits(1), "applied motor command before touchdown (1b, 9), rad/s");
+            testCase.verifyLessThanOrEqual(max([0; dc(~before)]), limits(2), "applied motor command after touchdown (1c, 9), rad/s");
         end
 
         function k = touchdown(a, ev)

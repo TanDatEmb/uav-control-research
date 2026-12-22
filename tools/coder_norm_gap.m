@@ -12,11 +12,15 @@ function gap = coder_norm_gap()
     root = fileparts(fileparts(mfilename("fullpath")));
     folder = tempname;
     mkdir(folder);
-    cleanup = onCleanup(@() removeFolder(folder));
+    previous = path;
+    cleanup = onCleanup(@() teardown(previous, folder));   % path first, then the folder
 
     pos = fileread(fullfile(root, "src", "+ctrl", "positionControl.m"));
     pos = replaceOnce(pos, "= positionControl(", "= positionControlCoderNorm(");
     pos = regexprep(pos, "(?<![\w.])norm\(", "coderNorm(");
+    if count(pos, "coderNorm(") < 1
+        error("coder_norm_gap:source", "no norm() found in ctrl.positionControl.");
+    end
     writeFile(fullfile(folder, "positionControlCoderNorm.m"), pos);
     copyfile(fullfile(root, "src", "+ctrl", "private"), fullfile(folder, "private"));
     writeFile(fullfile(folder, "coderNorm.m"), strjoin([ ...
@@ -42,8 +46,15 @@ function gap = coder_norm_gap()
     loop = replaceOnce(loop, "ctrl.positionControl(", "positionControlCoderNorm(");
     writeFile(fullfile(folder, "runLoopCoderNorm.m"), loop);
 
+    % This repo's code first (not another checkout on the path), the copies above all of it.
+    for sub = ["src", "tools", "tests", "config", "config/vehicle", "config/alloc", "config/ctrl", "config/estimator", ...
+            "config/profiles", "config/env", "config/power"]
+        addpath(fullfile(root, sub));
+    end
     addpath(folder);
-    restore = onCleanup(@() rmpath(folder));
+    for name = ["runLoopCoderNorm", "positionControlCoderNorm", "coderNorm"]
+        assert(startsWith(which(name), folder), "coder_norm_gap: %s must come from the temporary folder.", name);
+    end
     cfg = runLoopGoldenTest.firstFlight();
     [a, events] = run_loop(cfg);
     b = runLoopCoderNorm(cfg);
@@ -59,7 +70,13 @@ function gap = coder_norm_gap()
     end
     fprintf("Coder norm in positionControl: command gap %.3g rad/s before the touchdown, %.3g after, first > 1e-9 " ...
         + "at %.4f s\n", gap.before, gap.after, gap.first_over_1e9_s);
-    clear restore cleanup
+end
+
+function teardown(previous, folder)
+    path(previous);
+    if isfolder(folder)
+        rmdir(folder, "s");
+    end
 end
 
 function text = replaceOnce(text, old, new)
@@ -71,12 +88,9 @@ end
 
 function writeFile(file, text)
     fid = fopen(file, "w");
+    if fid < 0
+        error("coder_norm_gap:write", "cannot write %s.", file);
+    end
     closer = onCleanup(@() fclose(fid));
     fprintf(fid, "%s", text);
-end
-
-function removeFolder(folder)
-    if isfolder(folder)
-        rmdir(folder, "s");
-    end
 end
