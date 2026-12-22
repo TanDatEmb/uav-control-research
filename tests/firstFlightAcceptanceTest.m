@@ -134,7 +134,7 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
             peak = largest([sc.impulse_start_s, sc.duration_s]);
             distance = vecnorm(log.state(:, 1:3) - sc.position_ned_m', 2, 2);
             testCase.log(1, sprintf("S6 peak deviation %.4g m (predicted 0.048), last above 0.01 m %.4g s after the impulse", ...
-                peak, max(log.time_s(distance > 0.01 & log.time_s >= sc.impulse_start_s)) - finish));
+                peak, max([-Inf; log.time_s(distance > 0.01 & log.time_s >= sc.impulse_start_s)]) - finish));
             testCase.verifyLessThanOrEqual(largest([sc.impulse_start_s - 5, sc.impulse_start_s]), 1e-3, "quiet before the impulse");
             testCase.verifyEqual(peak, 0.048, "RelTol", 0.3, "the impulse disturbs the hover as predicted");
             testCase.gate("S6 deviation from 5 s after the impulse on, m", largest([finish + 5, sc.duration_s]), 0.01);

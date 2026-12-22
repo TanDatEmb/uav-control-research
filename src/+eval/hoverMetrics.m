@@ -6,7 +6,7 @@ function m = hoverMetrics(time_s, state, position_ned_m, q_wb, window_s)
 %     position_error_max_m      largest distance from the hover position, m
 %     attitude_error_max_rad    largest rotation angle between the attitude and q_wb, rad
 %   Error id: eval:input (sizes, non-finite values, a window outside the log).
-    if ~iscolumn(time_s) || ~isequal(size(state), [numel(time_s) 13]) || ~all(isfinite([time_s, state]), "all") ...
+    if isempty(time_s) || ~iscolumn(time_s) || ~isequal(size(state), [numel(time_s) 13]) || ~all(isfinite([time_s, state]), "all") ...
             || ~all(diff(time_s) > 0) || ~all(abs(vecnorm(state(:, 7:10), 2, 2) - 1) < 1e-6)
         error("eval:input", "time_s must be ascending, state Nx13 with unit quaternions, both finite.");
     end

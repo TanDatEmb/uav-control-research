@@ -9,7 +9,7 @@ function m = touchdownMetrics(time_s, state, contact, flight_time_s, landed_time
 %     landed_after_s   first landed sample at or after the contact minus contact_s, s; Inf if it never lands
 %   Error ids: eval:input (sizes, already in contact at flight_time_s), eval:noContact.
     tiny = 1e-9;   % s, far below a sample
-    if ~iscolumn(time_s) || ~isequal(size(state), [numel(time_s) 13]) || ~all(isfinite([time_s, state]), "all") ...
+    if isempty(time_s) || ~iscolumn(time_s) || ~isequal(size(state), [numel(time_s) 13]) || ~all(isfinite([time_s, state]), "all") ...
             || ~all(diff(time_s) > 0) || ~iscolumn(landed_time_s) || ~all(isfinite(landed_time_s)) ...
             || ~islogical(landed) || ~isequal(size(landed), size(landed_time_s))
         error("eval:input", "time_s must be ascending, state Nx13, landed_time_s and landed Kx1 (landed logical), all finite.");
@@ -34,7 +34,7 @@ function m = touchdownMetrics(time_s, state, contact, flight_time_s, landed_time
     if isempty(down)
         m.landed_after_s = Inf;
     else
-        m.landed_after_s = landed_time_s(down) - m.contact_s;
+        m.landed_after_s = max(0, landed_time_s(down) - m.contact_s);
     end
 end
 
