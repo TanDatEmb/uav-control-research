@@ -19,7 +19,7 @@ function buses = icd_buses()
 %
 %   Every element MUST carry units and frame: this function errors if one is missing. Units are strings Simulink knows
 %   (ADR-0004 D25): '' for a flag, count, bitfield or index, '1' for a dimensionless value, never '-' (Simulink R2025b
-%   rejects it). A double therefore always has a unit. A frame that does not apply is '-'.
+%   rejects it). So boolean, uint8, uint16 and uint32 elements have no unit, all others have one. A frame that does not apply is '-'.
 %   Additions come through an issue labelled `decision` plus an ADR update.
 
     E = @(name, dim, type, units, frame, desc) ...
@@ -246,9 +246,10 @@ function buses = icd_buses()
             e = d.elems(k);
             % Enforced here, on the raw definition (a check on the built Description would be vacuous).
             noUnit = strlength(string(e.units)) == 0;
-            if (noUnit && string(e.type) == "double") || string(e.units) == "-" || strlength(string(e.frame)) == 0
+            unitless = ismember(string(e.type), ["boolean", "uint8", "uint16", "uint32"]);   % flag, count, bitfield, index
+            if noUnit ~= unitless || string(e.units) == "-" || strlength(string(e.frame)) == 0
                 error('icd_buses:incomplete', ...
-                    ['Element %s.%s needs units and frame (units: '''' only for a flag, count, bitfield or index, ' ...
+                    ['Element %s.%s needs units and frame (units: '''' exactly for a flag, count, bitfield or index, ' ...
                     '''1'' for a dimensionless value; frame: ''-'' only when truly not applicable).'], ...
                     d.name, e.name);
             end

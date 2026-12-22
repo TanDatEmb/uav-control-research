@@ -130,15 +130,20 @@ classdef icdTest < matlab.unittest.TestCase
         end
 
         function onlyFlagsCountsBitfieldsAndIndicesHaveNoUnit(testCase)
-            % ADR-0004 D25: a physical or normalised value is a double and always has a unit.
+            % ADR-0004 D25, by type: values (double) and timestamps (uint64) have a unit, the rest has none.
             buses = icd_buses();
             for name = reshape(string(fieldnames(buses)), 1, [])
                 for element = reshape(buses.(name).Elements, 1, [])
                     tag = name + "." + element.Name;
-                    if element.DataType == "double"
-                        testCase.verifyNotEqual(string(element.DocUnits), "", tag + " is a double without a unit");
-                    elseif element.DataType == "boolean"
-                        testCase.verifyEqual(string(element.DocUnits), "", tag + " is a flag with a unit");
+                    switch string(element.DataType)
+                        case "double"
+                            testCase.verifyNotEqual(string(element.DocUnits), "", tag + " is a double without a unit");
+                        case "uint64"
+                            testCase.verifyEqual(string(element.DocUnits), "us", tag + " is a timestamp");
+                        case {"boolean", "uint8", "uint16", "uint32"}
+                            testCase.verifyEqual(string(element.DocUnits), "", tag + " is a flag, count, bitfield or index");
+                        otherwise
+                            testCase.verifyFail(tag + " has the type " + element.DataType + " without a unit rule");
                     end
                 end
             end
@@ -198,6 +203,8 @@ set_param(model, "UnitsInconsistencyMsg", "warning", "SolverType", "Fixed-step",
 add_block("simulink/Sources/In1", model + "/in", "OutDataTypeStr", "Bus: " + busName, "BusOutputAsStruct", "on");
 add_block("simulink/Sinks/Out1", model + "/out");
 add_line(model, "in/1", "out/1");
+previous = warning("on", "Simulink:Unit:UndefinedUnitUsageInObj");   % a silenced warning would pass every unit
+restoreWarning = onCleanup(@() warning(previous));
 set_param(model, "SimulationCommand", "update");
 end
 
