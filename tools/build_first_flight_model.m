@@ -123,6 +123,7 @@ function file = buildModel(root, folder, schedule)
     readers = cell(0, 3);   % scope, block, input signals
     periods = dictionary(["g0", "g1", "g2", "g3"], ["0.25 ms", "2 ms", "4 ms", "20 ms"]);
     for row = schedule([schedule.inModel])
+        assert(row.enabled == "", row.block + ": the model builds every row, so a row of the model has a fallback instead");
         path = scopePath(m, row.scope) + "/" + row.block;
         group = rateGroup(row.scope);
         period = "p.dt" + extractAfter(group, "g");

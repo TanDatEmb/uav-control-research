@@ -8,7 +8,8 @@ function [log, events] = run_loop(cfg, schedule)
 %   instant. Without a flight sequence: in flight (takeoff state 5, no ground contact flags), hover thrust signal
 %   MPC_THR_HOVER of the profile. With cfg.flight_sequence the land detector output is used from the next 20 ms tick by
 %   all its readers, the rate control included; it reads the thrust of the latest G1 tick. No hover thrust estimate (NaN).
-%   run_loop(cfg, schedule) executes another table (tests).
+%   run_loop(cfg, schedule) executes another table (tests). Without a flight sequence the log fields takeoff_state and
+%   in_contact stay 0 and false; ground contact acts in every run. Error id: run_loop:order (a row reads a later row).
 %   With position control off, the attitude setpoint, the rate setpoint (when attitude control is off) and the normalised
 %   thrust come from cfg. Init functions are the model's (spec D8); nothing is persistent, so the same cfg gives a
 %   bit-identical log (AGENTS.md rule 9).
@@ -85,7 +86,9 @@ function [log, events] = run_loop(cfg, schedule)
     iTelemetry = at.rotor_telemetry;
     for k = 0:nSteps
         group = due(mod(k, cycle) + 1);
-        v(delayOut{group}) = v(delayIn{group});
+        if k > 0   % at the first hit a delay gives its initial value
+            v(delayOut{group}) = v(delayIn{group});
+        end
         for r = slow{group}   % G1 to G3
             if one(r)
                 v{out{r}} = call{r}(v);
@@ -164,11 +167,10 @@ function [run, v, at] = compile(schedule, p, ic)
         if schedule(r).enabled ~= "", keep(r) = p.(schedule(r).enabled); end
     end
     rows = schedule(keep);
-    names = unique(["rates_sp", "rotor_telemetry", signalNames(schedule)], "stable");
+    names = unique(signalNames(schedule), "stable");
     at = struct();
     for k = 1:numel(names), at.(names(k)) = k; end
     v = cell(1, numel(names));
-    v{at.rates_sp} = ic.rates_sp;                 % kept without attitude control
     v{at.rotor_telemetry} = ic.rotor_telemetry;   % logged before the first G0 step
 
     n = numel(rows);
@@ -198,23 +200,9 @@ function [run, v, at] = compile(schedule, p, ic)
         if kind(r) == "clock", continue, end
         run.call{r} = rowFunction(call, run.hasState(r), p, ic);
         run.one(r) = isscalar(run.out{r}) && ~run.hasState(r) && kind(r) == "function";
-        if kind(r) == "constant"
+        if kind(r) == "constant" || kind(r) == "delay"   % a delay: its initial value
             v{run.out{r}} = run.call{r}(v);
-        elseif kind(r) == "delay"   % the first hit copies the initial value from the input
-            initial = run.call{r}(v);
-            v{run.out{r}} = initial;
-            v{run.in{r}} = initial;
         end
-    end
-
-    % Order: at a shared hit every row reads values of this instant, as in the model, where Simulink sorts by the lines.
-    made = ["rates_sp", signalNames(rows(kind == "constant" | kind == "delay"), true)];
-    for r = find(kind == "function" | kind == "clock")
-        missing = setdiff(extractBefore(rows(r).inputs + ":", ":"), made);
-        if ~isempty(missing)
-            error("run_loop:order", "row %s reads %s before a row makes it.", rows(r).block, join(missing, ", "));
-        end
-        made = [made, rows(r).outputs(:, 1)']; %#ok<AGROW>
     end
 
     % Which rows hit: the pattern repeats every G3 tick; run.due maps the step in the cycle to one of the patterns.
@@ -230,6 +218,36 @@ function [run, v, at] = compile(schedule, p, ic)
         run.delays{g} = find(kind == "delay" & due);
         run.slow{g} = find(work & due & every > steps(1));
     end
+    checkOrder(rows, run, at, [find(work & every > steps(1)), run.fast], numel(names));
+end
+
+function checkOrder(rows, run, at, order, nSignals)
+    % At a shared hit every row reads values of this instant, as in the model, where Simulink sorts the blocks by their
+    % lines. order holds the rows as they run: G1 to G3, then G0. Every row that makes an input must come before.
+    kind = [rows.kind];
+    made = zeros(1, nSignals);   % position in order of the last row that makes the signal
+    exists = false(1, nSignals);
+    exists([run.out{:}]) = true;
+    for i = 1:numel(order), made(run.out{order(i)}) = i; end
+    for i = 1:numel(order)
+        bad = run.in{order(i)};
+        bad = bad(~exists(bad) | made(bad) >= i);
+        if ~isempty(bad)
+            names = string(fieldnames(at));
+            error("run_loop:order", "row %s reads %s before a row makes it.", rows(order(i)).block, join(names(bad), ", "));
+        end
+    end
+    if ~all(exists([run.in{kind == "delay"}]))
+        error("run_loop:order", "a delay has an input that no row makes.");
+    end
+    % run_loop logs every signal but these two at the G1 hits only.
+    fast = setdiff([run.out{run.fast}], [at.x_k, at.rotor_telemetry]);
+    slow = ["actuator_outputs_prev", "rates_sp", "torque_sp", "control", "torque_setpoint_achieved", "unallocated_torque", ...
+        "vel_sp", "thrust_sp", "actuator_armed", "vehicle_land_detected", "takeoff_status", "in_contact", "rate_landed", ...
+        "trajectory_setpoint", "sequence_taken_off", "sequence_disarmed"];
+    if any(ismember(arrayfun(@(name) at.(name), slow), fast))
+        error("run_loop:order", "a signal that is logged at the G1 hits is made by a G0 row.");
+    end
 end
 
 function f = rowFunction(call, hasState, p, ic) %#ok<INUSD> p and ic are captured by the function handle
@@ -241,10 +259,9 @@ function f = rowFunction(call, hasState, p, ic) %#ok<INUSD> p and ic are capture
     end
 end
 
-function names = signalNames(schedule, outputsOnly)
+function names = signalNames(schedule)
     names = strings(1, 0);
     for row = schedule
-        if nargin < 2, names = [names, extractBefore(row.inputs + ":", ":")]; end %#ok<AGROW>
-        names = [names, row.outputs(:, 1)']; %#ok<AGROW>
+        names = [names, extractBefore(row.inputs + ":", ":"), row.outputs(:, 1)']; %#ok<AGROW>
     end
 end

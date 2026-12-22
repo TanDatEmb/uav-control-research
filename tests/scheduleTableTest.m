@@ -54,6 +54,39 @@ classdef scheduleTableTest < matlab.unittest.TestCase
                 testCase.verifyError(@() run_loop(cfg, scheduleTableTest.swapped(pair(1), pair(2))), "run_loop:order", ...
                     pair(1) + " and " + pair(2));
             end
+            % The 4 ms timeline replaces the setpoint of the 20 ms row, so it must come before its reader too.
+            testCase.verifyError(@() run_loop(cfg, scheduleTableTest.swapped("attitude_timeline", "mc_att_control")), ...
+                "run_loop:order");
+            % A slower row may not read a G0 row of the same instant, wherever the row stands.
+            schedule = models.firstFlightSchedule();
+            row = [schedule.block] == "truth_publisher";
+            schedule(row).inputs = replace(schedule(row).inputs, "force_frd_n_prev", "force_frd_n");
+            testCase.verifyError(@() run_loop(cfg, schedule), "run_loop:order");
+        end
+
+        function everyRowOfTheModelHasNoSwitch(testCase)
+            rows = models.firstFlightSchedule();
+            testCase.verifyEqual([rows(~[rows.inModel]).block], "attitude_timeline", "the only row that is not in the model");
+            testCase.verifyTrue(all([rows([rows.inModel]).enabled] == ""));
+        end
+
+        function truthTopicsReachOnlyTheEstimator(testCase)
+            % ADR-0001 D10: the text scan of check allows this file, so the rows are checked here.
+            for row = models.firstFlightSchedule()
+                testCase.verifyEqual(any(contains(row.outputs(:, 1), "_groundtruth")), row.block == "truth_publisher", row.block);
+                testCase.verifyEqual(any(contains(row.inputs, "_groundtruth")), row.block == "estimator", row.block);
+                if ~ismember(row.block, ["truth_publisher", "estimator"])
+                    testCase.verifyFalse(contains(row.call + row.fallback, "_groundtruth"), row.block);
+                end
+            end
+        end
+
+        function rateControlAloneKeepsTheRateSetpoint(testCase)
+            % Without attitude control the row mc_att_control gives the initial rate setpoint at every tick.
+            cfg = rmfield(scheduleTableTest.air(0.1), "attitude_control");
+            cfg.rates_sp_rad_s = [0.2; 0; 0];
+            log = run_loop(cfg);
+            testCase.verifyEqual(log.rates_sp, repmat([0.2 0 0], numel(log.time_s), 1));
         end
 
         function aChangedRowChangesLoopAndModel(testCase)
