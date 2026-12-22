@@ -17,7 +17,9 @@ function buses = icd_buses()
 %   they are published by the plant at the base step (Ts_groundtruth in the description). The sensor buses
 %   (ImuSample ... BatteryStatus) are not part of the first flight and keep their names and `time_s` until M3.
 %
-%   Every element MUST carry units and frame: this function errors if one is missing.
+%   Every element MUST carry units and frame: this function errors if one is missing. Units are strings Simulink knows
+%   (ADR-0004 D25): '' for a flag, count, bitfield or index, '1' for a dimensionless value, never '-' (Simulink R2025b
+%   rejects it). A double therefore always has a unit. A frame that does not apply is '-'.
 %   Additions come through an issue labelled `decision` plus an ADR update.
 
     E = @(name, dim, type, units, frame, desc) ...
@@ -34,10 +36,10 @@ function buses = icd_buses()
         'desc', 'Position, velocity and acceleration estimate (PX4 vehicle_local_position; groundtruth topic from the plant)', 'elems', [ ...
         E('timestamp', 1, 'uint64', 'us', '-', US),
         E('timestamp_sample', 1, 'uint64', 'us', '-', US_SAMPLE),
-        E('xy_valid', 1, 'boolean', '-', '-', 'Horizontal position valid'),
-        E('z_valid', 1, 'boolean', '-', '-', 'Vertical position valid'),
-        E('v_xy_valid', 1, 'boolean', '-', '-', 'Horizontal velocity valid'),
-        E('v_z_valid', 1, 'boolean', '-', '-', 'Vertical velocity valid'),
+        E('xy_valid', 1, 'boolean', '', '-', 'Horizontal position valid'),
+        E('z_valid', 1, 'boolean', '', '-', 'Vertical position valid'),
+        E('v_xy_valid', 1, 'boolean', '', '-', 'Horizontal velocity valid'),
+        E('v_z_valid', 1, 'boolean', '', '-', 'Vertical velocity valid'),
         E('x', 1, 'double', 'm', 'NED', 'North position relative to home'),
         E('y', 1, 'double', 'm', 'NED', 'East position relative to home'),
         E('z', 1, 'double', 'm', 'NED', 'Down position relative to home'),
@@ -49,9 +51,9 @@ function buses = icd_buses()
         E('ay', 1, 'double', 'm/s^2', 'NED', 'East acceleration'),
         E('az', 1, 'double', 'm/s^2', 'NED', 'Down acceleration'),
         E('heading', 1, 'double', 'rad', 'NED', 'Euler yaw, -pi to pi'),
-        E('dist_bottom_valid', 1, 'boolean', '-', '-', 'Distance to ground valid (constant false: no range sensor)'),
+        E('dist_bottom_valid', 1, 'boolean', '', '-', 'Distance to ground valid (constant false: no range sensor)'),
         E('dist_bottom', 1, 'double', 'm', '-', 'Distance to ground (constant 0)'),
-        E('dist_bottom_sensor_bitfield', 1, 'uint8', '-', '-', 'Distance sensor bitset (constant 0)') ]);
+        E('dist_bottom_sensor_bitfield', 1, 'uint8', '', '-', 'Distance sensor bitset (constant 0)') ]);
 
     defs(end+1) = struct('name', 'VehicleAttitude', 'ts', 0.004, 'tsGt', 0.00025, ...
         'desc', 'Attitude estimate (PX4 vehicle_attitude; groundtruth topic from the plant)', 'elems', [ ...
@@ -95,7 +97,7 @@ function buses = icd_buses()
         E('pitch', 1, 'double', 'rad/s', 'FRD', 'Pitch rate setpoint'),
         E('yaw', 1, 'double', 'rad/s', 'FRD', 'Yaw rate setpoint'),
         E('thrust_body', 3, 'double', '1', 'FRD', 'Normalised thrust, -1 to 1 (PX4 comment says NED; the frame is FRD)'),
-        E('reset_integral', 1, 'boolean', '-', '-', 'Reset the rate integrator') ]);
+        E('reset_integral', 1, 'boolean', '', '-', 'Reset the rate integrator') ]);
 
     defs(end+1) = struct('name', 'VehicleTorqueSetpoint', 'ts', 0.002, 'tsGt', NaN, ...
         'desc', 'Normalised torque setpoint from the rate controller (PX4 vehicle_torque_setpoint)', 'elems', [ ...
@@ -113,45 +115,45 @@ function buses = icd_buses()
         'desc', 'Normalised motor thrust from the allocator (PX4 actuator_motors)', 'elems', [ ...
         E('timestamp', 1, 'uint64', 'us', '-', US),
         E('timestamp_sample', 1, 'uint64', 'us', '-', US_SAMPLE),
-        E('reversible_flags', 1, 'uint16', '-', '-', 'Bitset of reversible motors (always 0)'),
+        E('reversible_flags', 1, 'uint16', '', '-', 'Bitset of reversible motors (always 0)'),
         E('control', 12, 'double', '1', 'motor index, ADR-0002 D18', 'Normalised thrust, 0 to 1 used, NaN = disarmed or unused slot') ]);
 
     defs(end+1) = struct('name', 'ActuatorOutputs', 'ts', 0.002, 'tsGt', NaN, ...
         'desc', 'Rotor speed commands of the output stage (PX4 actuator_outputs)', 'elems', [ ...
         E('timestamp', 1, 'uint64', 'us', '-', US),
-        E('noutputs', 1, 'uint32', '-', '-', 'Number of outputs'),
+        E('noutputs', 1, 'uint32', '', '-', 'Number of outputs'),
         E('output', 16, 'double', 'rad/s', 'rotor index', 'Rotor speed command: SIM_GZ_EC_MIN to SIM_GZ_EC_MAX armed, SIM_GZ_EC_DIS disarmed') ]);
 
     defs(end+1) = struct('name', 'ActuatorArmed', 'ts', 0.02, 'tsGt', NaN, ...
         'desc', 'Arming state from the scenario (PX4 actuator_armed)', 'elems', [ ...
         E('timestamp', 1, 'uint64', 'us', '-', US),
-        E('armed', 1, 'boolean', '-', '-', 'Armed'),
-        E('lockdown', 1, 'boolean', '-', '-', 'Lockdown'),
-        E('kill', 1, 'boolean', '-', '-', 'Kill switch') ]);
+        E('armed', 1, 'boolean', '', '-', 'Armed'),
+        E('lockdown', 1, 'boolean', '', '-', 'Lockdown'),
+        E('kill', 1, 'boolean', '', '-', 'Kill switch') ]);
 
     defs(end+1) = struct('name', 'ControlAllocatorStatus', 'ts', 0.002, 'tsGt', NaN, ...
         'desc', 'Allocation result for the rate controller (PX4 control_allocator_status)', 'elems', [ ...
         E('timestamp', 1, 'uint64', 'us', '-', US),
-        E('torque_setpoint_achieved', 1, 'boolean', '-', '-', 'Torque setpoint achieved (unallocated norm squared below 1e-6)'),
+        E('torque_setpoint_achieved', 1, 'boolean', '', '-', 'Torque setpoint achieved (unallocated norm squared below 1e-6)'),
         E('unallocated_torque', 3, 'double', '1', 'FRD', 'Torque setpoint minus allocated torque, normalised'),
-        E('thrust_setpoint_achieved', 1, 'boolean', '-', '-', 'Thrust setpoint achieved'),
+        E('thrust_setpoint_achieved', 1, 'boolean', '', '-', 'Thrust setpoint achieved'),
         E('unallocated_thrust', 3, 'double', '1', 'FRD', 'Thrust setpoint minus allocated thrust, normalised') ]);
 
     defs(end+1) = struct('name', 'TakeoffStatus', 'ts', 0.02, 'tsGt', NaN, ...
         'desc', 'Takeoff state machine state (PX4 takeoff_status)', 'elems', [ ...
         E('timestamp', 1, 'uint64', 'us', '-', US),
-        E('takeoff_state', 1, 'uint8', '-', '-', 'TAKEOFF_STATE constant, 0 to 5') ]);
+        E('takeoff_state', 1, 'uint8', '', '-', 'TAKEOFF_STATE constant, 0 to 5') ]);
 
     defs(end+1) = struct('name', 'VehicleLandDetected', 'ts', 0.02, 'tsGt', NaN, ...
         'desc', 'Landing state (PX4 vehicle_land_detected)', 'elems', [ ...
         E('timestamp', 1, 'uint64', 'us', '-', US),
-        E('ground_contact', 1, 'boolean', '-', '-', 'Ground contact'),
-        E('maybe_landed', 1, 'boolean', '-', '-', 'Maybe landed'),
-        E('landed', 1, 'boolean', '-', '-', 'Landed'),
-        E('has_low_throttle', 1, 'boolean', '-', '-', 'Low throttle'),
-        E('vertical_movement', 1, 'boolean', '-', '-', 'Vertical movement'),
-        E('horizontal_movement', 1, 'boolean', '-', '-', 'Horizontal movement'),
-        E('rotational_movement', 1, 'boolean', '-', '-', 'Rotational movement') ]);
+        E('ground_contact', 1, 'boolean', '', '-', 'Ground contact'),
+        E('maybe_landed', 1, 'boolean', '', '-', 'Maybe landed'),
+        E('landed', 1, 'boolean', '', '-', 'Landed'),
+        E('has_low_throttle', 1, 'boolean', '', '-', 'Low throttle'),
+        E('vertical_movement', 1, 'boolean', '', '-', 'Vertical movement'),
+        E('horizontal_movement', 1, 'boolean', '', '-', 'Horizontal movement'),
+        E('rotational_movement', 1, 'boolean', '', '-', 'Rotational movement') ]);
 
     defs(end+1) = struct('name', 'PlantState', 'ts', 0.00025, 'tsGt', NaN, ...
         'desc', 'Plant internals for logger and metrics only, not a PX4 message (ADR-0004 D25)', 'elems', [ ...
@@ -160,7 +162,7 @@ function buses = icd_buses()
         E('rotor_thrust_n', 12, 'double', 'N', 'rotor index', 'Rotor thrusts, unused slots NaN'),
         E('force_body_n', 3, 'double', 'N', 'FRD', 'Total force on the body including contact'),
         E('torque_body_nm', 3, 'double', 'N*m', 'FRD', 'Total torque on the body including contact'),
-        E('in_contact', 1, 'boolean', '-', '-', 'Ground contact active (ADR-0003 contact model)') ]);
+        E('in_contact', 1, 'boolean', '', '-', 'Ground contact active (ADR-0003 contact model)') ]);
 
     % Rotor-group interface buses (ADR-0005 D35): not PX4 messages, 12 rotor slots of which CA_ROTOR_COUNT are used;
     % unused slots are NaN in numeric fields and false in propeller_model_valid. No timestamp field (D35).
@@ -196,7 +198,7 @@ function buses = icd_buses()
         E('battery_current_a', 12, 'double', 'A', 'rotor index', 'Battery-side ESC currents, discharge positive, unused slots NaN (L0: 0)'),
         E('esc_duty', 12, 'double', '1', 'rotor index', 'ESC duty, 0 to 1, unused slots NaN (L0: 0)'),
         E('winding_temperature_degc', 12, 'double', 'degC', 'rotor index', 'Motor winding temperature, unused slots NaN (L0: 25)'),
-        E('propeller_model_valid', 12, 'boolean', '-', 'rotor index', 'Propeller model inside its valid range, unused slots false (L0: true)') ]);
+        E('propeller_model_valid', 12, 'boolean', '', 'rotor index', 'Propeller model inside its valid range, unused slots false (L0: true)') ]);
 
     defs(end+1) = struct('name', 'ExternalWrench', 'ts', 0.00025, 'tsGt', NaN, ...
         'desc', 'External force and torque on the body at the origin; also the type of the body-aero input of plant.wrenchSum (ADR-0005 D35)', 'elems', [ ...
@@ -208,26 +210,26 @@ function buses = icd_buses()
         E('time_s',       1, 'double',  's',     '-',   'Measurement time since sim start'), ...
         E('gyro_rad_s',   3, 'double',  'rad/s', 'FRD', 'Angular rate of body w.r.t. inertial'), ...
         E('accel_m_s2',   3, 'double',  'm/s^2', 'FRD', 'Specific force (hover = [0 0 -g])'), ...
-        E('valid',        1, 'boolean', '-',     '-',   'Sample valid') ]);
+        E('valid',        1, 'boolean', '',     '-',   'Sample valid') ]);
 
     defs(end+1) = struct('name', 'GnssSample', 'ts', 0.1, 'tsGt', NaN, ...
         'desc', 'Simulated GNSS output', 'elems', [ ...
         E('time_s',       1, 'double',  's',     '-',   'Measurement time since sim start'), ...
         E('pos_ned_m',    3, 'double',  'm',     'NED', 'Position relative to home'), ...
         E('vel_ned_m_s',  3, 'double',  'm/s',   'NED', 'Velocity'), ...
-        E('fix_valid',    1, 'boolean', '-',     '-',   'Fix available') ]);
+        E('fix_valid',    1, 'boolean', '',     '-',   'Fix available') ]);
 
     defs(end+1) = struct('name', 'BaroSample', 'ts', 0.02, 'tsGt', NaN, ...
         'desc', 'Simulated barometer output', 'elems', [ ...
         E('time_s',       1, 'double',  's',     '-',   'Measurement time since sim start'), ...
         E('pressure_pa',  1, 'double',  'Pa',    '-',   'Static pressure (raw, no altitude sign ambiguity)'), ...
-        E('valid',        1, 'boolean', '-',     '-',   'Sample valid') ]);
+        E('valid',        1, 'boolean', '',     '-',   'Sample valid') ]);
 
     defs(end+1) = struct('name', 'MagSample', 'ts', 0.02, 'tsGt', NaN, ...
         'desc', 'Simulated magnetometer output', 'elems', [ ...
         E('time_s',       1, 'double',  's',     '-',   'Measurement time since sim start'), ...
         E('field_T',      3, 'double',  'T',     'FRD', 'Magnetic flux density'), ...
-        E('valid',        1, 'boolean', '-',     '-',   'Sample valid') ]);
+        E('valid',        1, 'boolean', '',     '-',   'Sample valid') ]);
 
     defs(end+1) = struct('name', 'BatteryStatus', 'ts', 0.1, 'tsGt', NaN, ...
         'desc', 'Battery telemetry visible to the autopilot', 'elems', [ ...
@@ -243,9 +245,11 @@ function buses = icd_buses()
         for k = 1:numel(d.elems)
             e = d.elems(k);
             % Enforced here, on the raw definition (a check on the built Description would be vacuous).
-            if strlength(string(e.units)) == 0 || strlength(string(e.frame)) == 0
+            noUnit = strlength(string(e.units)) == 0;
+            if (noUnit && string(e.type) == "double") || string(e.units) == "-" || strlength(string(e.frame)) == 0
                 error('icd_buses:incomplete', ...
-                    'Element %s.%s needs units and frame (use ''-'' only when truly not applicable).', ...
+                    ['Element %s.%s needs units and frame (units: '''' only for a flag, count, bitfield or index, ' ...
+                    '''1'' for a dimensionless value; frame: ''-'' only when truly not applicable).'], ...
                     d.name, e.name);
             end
             be = Simulink.BusElement;
