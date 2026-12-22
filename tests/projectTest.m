@@ -555,12 +555,20 @@ classdef projectTest < matlab.unittest.TestCase
         end
 
         function bad = busMismatches(testCase)
-            % Names that are missing, extra or different from icd_buses() and the signal objects of the model lines
-            % (models.signalObjects, ADR-0006 D78 rule 6), the only entries without config/.
+            % Names that are missing, extra or different from icd_buses(), the signal objects of the model lines
+            % (models.signalObjects, ADR-0006 D78 rule 6) and the variant selectors at L0 (D77), the only entries without config/.
             buses = icd_buses();
             signals = testCase.modelSignals();
             for name = reshape(string(fieldnames(signals)), 1, [])
                 buses.(name) = signals.(name);
+            end
+            for part = reshape(string(fieldnames(variant_sets().x500_L0)), 1, [])
+                level = variant_sets().x500_L0.(part);
+                buses.("variant_" + part) = Simulink.Parameter(level);
+                for member = reshape(enumeration(level), 1, [])
+                    buses.("variant_" + part + "_" + string(member)) = ...
+                        Simulink.VariantExpression(char("variant_" + part + " == " + int32(member)));
+                end
             end
             expected = string(fieldnames(buses));
             [names, values] = testCase.dictionaryEntries();

@@ -16,7 +16,7 @@ function signals = signalObjects()
         "battery_current_a", "A", "Battery current of each motor, 0 at level gzLag"
         "winding_temperature_degc", "degC", "Motor winding temperature, held at level gzLag"
         "rotor_speed_rad_s", "rad/s", "Rotor speed, 12 slots, NaN after the last rotor"
-        "rotor_thrust_n", "N", "Thrust along the rotor axis"
+        "propeller_thrust_n", "N", "Thrust of the propeller along the rotor axis"
         "rotor_torque_nm", "N*m", "Aerodynamic torque about the rotor axis, magnitude"
         "rotor_drag_frd_n", "N", "In-plane rotor drag force on the hub, FRD"
         "rotor_rolling_frd_nm", "N*m", "Rolling moment on the hub, FRD"

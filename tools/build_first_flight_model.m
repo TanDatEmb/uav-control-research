@@ -12,7 +12,8 @@ function file = build_first_flight_model(folder)
 %   Fixed-step discrete, base 0.25 ms, SingleTasking (ADR-0001 D6 as amended by #56); the model has no continuous
 %   states (RK4 lives in plant.rk4Step). Every block runs the same src/ function as tools/run_loop.m, in the same
 %   order and with the same delays. Layers (ADR-0006 D43 to D47, #97): top level, one subsystem per rate group, blocks.
-%   All subsystems are virtual, so they do not change the execution order.
+%   All subsystems are virtual, so they do not change the execution order, but for the Variant Subsystems of the swappable
+%   parts (ADR-0006 D77, #152; now propeller_aero) and their choices.
 %     scenario      mass_properties_l0; g0: clock_g0, external_wrench_events (constant wrench plus events).
 %     vehicle       g0 0.25 ms: x_delay (state x_k), rotor_environment_step, battery, body_aero_l0, rotor_group (esc,
 %                   motor_electrical, motor_mechanical, propeller_aero, hub_wrench, telemetry: the five stages of
@@ -125,7 +126,7 @@ function file = buildModel(root, folder)
         "esc", "ESC: command to speed reference\n" + level + "esc", ...
         "motor_electrical", "Motor: current and voltage\n" + level + "motor", ...
         "motor_mechanical", "Motor: shaft speed\n" + level + "motor", ...
-        "propeller_aero", "Propeller: thrust, torque, drag\n" + level + "propeller", ...
+        "propeller_aero", "Propeller: thrust, torque, drag", ...
         "hub_wrench", "Force and moment at each hub\n" + level + "rotor_body", ...
         "telemetry", "Rotor telemetry bus", ...
         "wrench_sum", "Sum of forces and moments", ...
@@ -178,24 +179,26 @@ function file = buildModel(root, folder)
         "end"
         "[rotor_speed_rad_s, s] = propulsion.motorMechanicalStep(shaft_ref_rad_s, s, p.rotor, p.propulsion, p.dt0);"
         "end"]);
-    fn(rotor, "propeller_aero", ["rotor_speed_rad_s", "rotor_environment"], ["rotor_thrust_n", ""; ...
-        "rotor_torque_nm", ""; "rotor_drag_frd_n", ""; "rotor_rolling_frd_nm", ""; "propeller_model_valid", "boolean"], false, [ ...
-        "function [rotor_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm, propeller_model_valid] = ..."
+    swappable(rotor, "propeller_aero", "propeller", ["rotor_speed_rad_s", "rotor_environment"], ["propeller_thrust_n", ""; ...
+        "rotor_torque_nm", ""; "rotor_drag_frd_n", ""; "rotor_rolling_frd_nm", ""; "propeller_model_valid", "boolean"], [ ...
+        "function [propeller_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm, propeller_model_valid] = ..."
         "    propeller_aero_step(rotor_speed_rad_s, rotor_environment)"
-        "[rotor_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm, propeller_model_valid] = ..."
-        "    propulsion.propellerStep(rotor_speed_rad_s, rotor_environment, p.rotor, p.propulsion);"
+        "p_propulsion = p.propulsion;"
+        "p_propulsion.level.propeller = propulsion.PropellerModel.<member>;   % level of this choice (ADR-0006 D77 rule 5)"
+        "[propeller_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm, propeller_model_valid] = ..."
+        "    propulsion.propellerStep(rotor_speed_rad_s, rotor_environment, p.rotor, p_propulsion);"
         "end"]);
-    fn(rotor, "hub_wrench", ["rotor_thrust_n", "rotor_torque_nm", "rotor_drag_frd_n", "rotor_rolling_frd_nm"], ...
+    fn(rotor, "hub_wrench", ["propeller_thrust_n", "rotor_torque_nm", "rotor_drag_frd_n", "rotor_rolling_frd_nm"], ...
         ["rotor_wrench", "Bus: RotorWrench"], false, [ ...
-        "function rotor_wrench = hub_wrench_step(rotor_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm)"
-        "rotor_wrench = propulsion.hubWrench(rotor_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm, ..."
+        "function rotor_wrench = hub_wrench_step(propeller_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm)"
+        "rotor_wrench = propulsion.hubWrench(propeller_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm, ..."
         "    p.rotor, p.propulsion);"
         "end"]);
-    fn(rotor, "telemetry", ["rotor_speed_rad_s", "rotor_thrust_n", "motor_current_a", "battery_current_a", "esc_duty", ...
+    fn(rotor, "telemetry", ["rotor_speed_rad_s", "propeller_thrust_n", "motor_current_a", "battery_current_a", "esc_duty", ...
         "winding_temperature_degc", "propeller_model_valid"], ["rotor_telemetry", "Bus: RotorTelemetry"], false, [ ...
-        "function rotor_telemetry = telemetry_step(rotor_speed_rad_s, rotor_thrust_n, motor_current_a, battery_current_a, ..."
+        "function rotor_telemetry = telemetry_step(rotor_speed_rad_s, propeller_thrust_n, motor_current_a, battery_current_a, ..."
         "    esc_duty, winding_temperature_degc, propeller_model_valid)"
-        "rotor_telemetry = struct('rotor_speed_rad_s', rotor_speed_rad_s, 'rotor_thrust_n', rotor_thrust_n, ..."
+        "rotor_telemetry = struct('rotor_speed_rad_s', rotor_speed_rad_s, 'rotor_thrust_n', propeller_thrust_n, ..."
         "    'motor_current_a', motor_current_a, 'battery_current_a', battery_current_a, 'esc_duty', esc_duty, ..."
         "    'winding_temperature_degc', winding_temperature_degc, 'propeller_model_valid', propeller_model_valid);"
         "end"]);
@@ -422,6 +425,31 @@ function file = buildModel(root, folder)
         end
     end
 
+    function swappable(scope, block, part, inputs, outputs, script)
+        % A Variant Subsystem on the selector variant_<part> with one choice per level (ADR-0006 D77). For the lines it is
+        % one block. The script is that of the choice; <member> stands for its level.
+        path = scopePath(m, scope) + "/" + block;
+        members = reshape(string(enumeration(variant_sets().x500_L0.(part))), 1, []);
+        variant_subsystem(path, inputs, outputs(:, 1)', [members; "variant_" + part + "_" + members]');
+        for member = members
+            step = block + "_step";
+            addFunction(path + "/" + member + "/" + step, "p.dt" + extractAfter(rateGroup(scope), "g"), inputs, outputs, ...
+                false, replace(script, "<member>", member));
+            describe(path + "/" + member + "/" + step, [icons(block), "level: " + member, periods(rateGroup(scope))]);
+            for q = 1:numel(inputs)
+                add_line(path + "/" + member, inputs(q) + "/1", step + "/" + q, "autorouting", "smart");
+            end
+            for q = 1:size(outputs, 1)
+                line = add_line(path + "/" + member, step + "/" + q, outputs(q, 1) + "/1", "autorouting", "smart");
+                set_param(line, "Name", outputs(q, 1));   % the signal object belongs to the Variant Subsystem output (D78)
+            end
+        end
+        readers(end + 1, :) = {scope, block, inputs};
+        for q = 1:size(outputs, 1)
+            produce(outputs(q, 1), scope, block + "/" + q, false, outputs(q, 2));
+        end
+    end
+
     function constant(scope, block, value, type, signal)
         if nargin < 5, signal = block; end
         add_block("simulink/Sources/Constant", scopePath(m, scope) + "/" + block, "Value", value, "OutDataTypeStr", type, ...
@@ -574,15 +602,18 @@ function nameLine(m, signal)
 end
 
 function scopes = subsystems(name)
-    scopes = reshape(string(find_system(name, "BlockType", "SubSystem", "SFBlockType", "NONE")), 1, []);
+    % Variant Subsystems and their choices, inactive ones too, come with the others.
+    scopes = reshape(string(find_system(name, "MatchFilter", @Simulink.match.allVariants, "BlockType", "SubSystem", ...
+        "SFBlockType", "NONE")), 1, []);
 end
 
 function showPropagatedNames(name)
     % Downstream of a subsystem or of an input port the producer's name shows as <name>; it is not typed again.
-    ports = string(find_system(name, "LookUnderMasks", "none", "BlockType", "Inport"));
+    ports = string(find_system(name, "LookUnderMasks", "none", "MatchFilter", @Simulink.match.allVariants, ...
+        "BlockType", "Inport"));
     for block = [subsystems(name), reshape(ports, 1, [])]
         for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
-            if string(get_param(port, "Name")) == ""
+            if string(get_param(port, "Name")) == "" && get_param(port, "Line") ~= -1   % a variant choice has no lines
                 set_param(port, "ShowPropagatedSignals", "on");
             end
         end
@@ -596,7 +627,8 @@ function addAreas(name, periods)
         if ~isKey(periods, group), continue, end
         box = get_param(scope, "Position");
         margin = [30 40 30 40];   % left, top, right, bottom; smaller where another block is near
-        others = setdiff(string(find_system(get_param(scope, "Parent"), "SearchDepth", 1, "Type", "Block")), ...
+        others = setdiff(string(find_system(get_param(scope, "Parent"), "SearchDepth", 1, ...
+            "MatchFilter", @Simulink.match.allVariants, "Type", "Block")), ...
             [scope, string(get_param(scope, "Parent"))]);
         for other = reshape(others, 1, [])
             p = get_param(other, "Position");
