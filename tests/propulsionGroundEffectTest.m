@@ -44,25 +44,31 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
                 "height_agl_m", 10, "down_axis_frd", testCase.Down);
             [~, tel] = propulsion.rotorArrayStep(769.4 * ones(16, 1), s, env, struct("bus_voltage_v", 14.8), ...
                 entries.p_rotor, entries.p_propulsion, 0.00025);
-            for height = [8.001 * testCase.R, 2, 10, 1000]
+            testCase.assertGreaterThan(tel.rotor_thrust_n(1), 5);
+            for height = [8 * testCase.R - 0.06, 2, 10, 1000]
                 factor = propulsion.groundEffectFactor(height, testCase.Down, testCase.Hub, testCase.R);
                 testCase.verifyEqual(factor * tel.rotor_thrust_n(1), tel.rotor_thrust_n(1));
             end
+            testCase.verifyGreaterThan(propulsion.groundEffectFactor(7.9 * testCase.R - 0.06, testCase.Down, testCase.Hub, testCase.R), 1);
         end
 
         function gainFallsWithoutStepsToOne(testCase)
-            heights = testCase.R * (0.3:0.001:9);
+            ratio = 0.3:0.001:9;
+            heights = testCase.R * ratio;
             factor = zeros(size(heights));
             for k = 1:numel(heights)
                 factor(k) = propulsion.groundEffectFactor(heights(k), testCase.Down, zeros(3, 1), testCase.R);
             end
             testCase.verifyLessThanOrEqual(max(diff(factor)), 1e-15, "never rises with height");
             testCase.verifyLessThan(max(abs(diff(factor))), 2e-3, "no step");
-            near = abs(heights - 4 * testCase.R) < 0.1 * testCase.R | abs(heights - 8 * testCase.R) < 0.1 * testCase.R;
-            testCase.verifyLessThan(max(abs(diff(factor(near), 2))), 1e-3);
-            % halfway through the fade (6 R) the gain is half of Cheeseman-Bennett: 0.5 * (576/575 - 1)
-            half = propulsion.groundEffectFactor(6 * testCase.R, testCase.Down, zeros(3, 1), testCase.R);
-            testCase.verifyEqual(half, 1 + 0.5 / 575, "AbsTol", 1e-12);
+            % Second derivative over z_h / R from 3.5 to 9: a step or a kink at 4 R or 8 R would give 0.4 or more.
+            testCase.verifyLessThan(max(abs(diff(factor(ratio > 3.5), 2))) / 0.001^2, 0.02, "no kink");
+            % The gain is 1 / ((4 z_h / R)^2 - 1) times 27/32, 1/2, 5/32 at 5 R, 6 R, 7 R.
+            expected = 1 + [27/32 / 399, 1/2 / 575, 5/32 / 783];
+            for k = 1:3
+                fade = propulsion.groundEffectFactor((4 + k) * testCase.R, testCase.Down, zeros(3, 1), testCase.R);
+                testCase.verifyEqual(fade, expected(k), "AbsTol", 1e-12);
+            end
         end
 
         function heldBelowHalfARadius(testCase)

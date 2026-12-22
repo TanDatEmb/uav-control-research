@@ -16,9 +16,9 @@ function factor = groundEffectFactor(height_agl_m, down_axis_frd, position_frd_m
     fadeStartRatio = 4;     % z_h / R, full formula up to here
     fadeEndRatio = 8;       % z_h / R, no ground effect from here
 
-    hubHeight = height_agl_m - sum(position_frd_m .* down_axis_frd);
+    hubHeight = height_agl_m - position_frd_m' * down_axis_frd;
     ratio = max(hubHeight / radius_m, heldRatio);
-    gain = 1 / (1 - (1 / (4 * ratio))^2) - 1;
+    gain = 1 / ((4 * ratio)^2 - 1);   % 1 / (1 - (R / (4 z_h))^2) - 1
     u = min(max((ratio - fadeStartRatio) / (fadeEndRatio - fadeStartRatio), 0), 1);
     factor = 1 + (1 - u^2 * (3 - 2 * u)) * gain;
 end
