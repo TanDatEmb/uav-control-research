@@ -41,8 +41,8 @@ function [log, events] = run_loop(cfg)
 %   armed, ground_contact, maybe_landed, landed, in_contact (logical; in_contact is the plant's contact force, updated at G1).
 %   [log, events] = run_loop(cfg) also returns the discrete events the model is checked against, at 4 kHz like log
 %   (all false or 0 without a flight sequence): rate_landed (the landed flag the rate control used, logical),
-%   sequence_time_us (uint64, the time stamp ctrl.flightSequencer last ran with), sequence_taken_off and
-%   sequence_disarmed (its state taken_off and disarm.state, logical).
+%   sequence_setpoint (6: position and velocity of the latest trajectory setpoint of ctrl.flightSequencer, m and m/s
+%   NED, NaN where unset), sequence_taken_off and sequence_disarmed (its state taken_off and disarm.state, logical).
 %   Error id: loop:config.
     [p, ic, cfg] = models.loopSetup(cfg);   % parameters, initial conditions and cfg defaults, shared with the model
     dt0 = p.dt0;
@@ -88,7 +88,6 @@ function [log, events] = run_loop(cfg)
         sTko = ic.tko;
         sLand = ic.land;
     end
-    sequenceTime = uint64(0);
 
     control = ic.control;
     status = ic.status;
@@ -106,8 +105,10 @@ function [log, events] = run_loop(cfg)
         "armed", false(nSteps + 1, 1), "ground_contact", false(nSteps + 1, 1), "maybe_landed", false(nSteps + 1, 1), ...
         "landed", false(nSteps + 1, 1), "in_contact", false(nSteps + 1, 1));
     wantEvents = nargout > 1;
-    events = struct("rate_landed", false(nSteps + 1, 1), "sequence_time_us", zeros(nSteps + 1, 1, "uint64"), ...
-        "sequence_taken_off", false(nSteps + 1, 1), "sequence_disarmed", false(nSteps + 1, 1));
+    if wantEvents
+        events = struct("rate_landed", false(nSteps + 1, 1), "sequence_setpoint", zeros(nSteps + 1, 6), ...
+            "sequence_taken_off", false(nSteps + 1, 1), "sequence_disarmed", false(nSteps + 1, 1));
+    end
     rotorTelemetry = ic.rotor_telemetry;
     force = ic.force;
     torqueBody = ic.torque;
@@ -129,7 +130,6 @@ function [log, events] = run_loop(cfg)
                 lpos = est.vehicle_local_position;
                 rateLanded = landDetected.maybe_landed || landDetected.landed;   % previous 20 ms tick, as G3 reads it
                 if sequence
-                    sequenceTime = lpos.timestamp;
                     [trajectory, actuatorArmed, sSeq] = ctrl.flightSequencer(lpos, landDetected, sSeq, pPos, cfg.flight_sequence);
                     armed = actuatorArmed.armed;
                     [takeoffStatus, speedUp, sTko] = ctrl.takeoffStep(armed, landDetected.landed, trajectory, lpos, sTko, ...
@@ -196,7 +196,7 @@ function [log, events] = run_loop(cfg)
         if wantEvents
             events.rate_landed(k + 1) = rateLanded;
             if sequence
-                events.sequence_time_us(k + 1) = sequenceTime;
+                events.sequence_setpoint(k + 1, :) = [trajectory.position', trajectory.velocity'];
                 events.sequence_taken_off(k + 1) = sSeq.taken_off;
                 events.sequence_disarmed(k + 1) = sSeq.disarm.state;
             end

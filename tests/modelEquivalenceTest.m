@@ -95,11 +95,16 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             name = extractAfter(string(get_param(port, "Parent")), model + "/") + "/" + string(get_param(port, "PortNumber"));
         end
 
-        function verifySplit(testCase, name, a, b)
-            % Criteria 1a-1c (and 9) of the header; the events of 1d are checked by the callers.
+        function verifySplit(testCase, name, a, ev, b, landing)
+            % Criteria 1a-1c (and 9) of the header; the events of 1d are checked by the callers. landing: the run
+            % has a touchdown after takeoff.
             testCase.assertSize(b.state, size(a.state), "same number of 4 kHz rows");
+            for x = {a.state(:, 1:3), a.motor_cmd_rad_s, a.time_s, b.state(:, 1:3), b.motor_cmd_rad_s, b.time_s}
+                testCase.assertTrue(all(isfinite(x{1}), "all"), "finite position, command and time");
+            end
             [dp, dc, dt] = modelEquivalenceTest.differences(a, b);
-            k = modelEquivalenceTest.touchdown(a);
+            k = modelEquivalenceTest.touchdown(a, ev);
+            testCase.assertEqual(isfinite(k), landing, "touchdown after takeoff");
             before = 1:numel(a.time_s) < k;
             testCase.log(1, modelEquivalenceTest.report(name, a, dp, dc, dt) + sprintf( ...
                 "; touchdown %s, command gap before %.3g, after %.3g rad/s", ...
@@ -111,9 +116,9 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifyLessThanOrEqual(max([0; dc(~before)]), 3e-3, "1c applied motor command after touchdown, rad/s");
         end
 
-        function k = touchdown(a)
-            % Row of the first touchdown after takeoff: in_contact rises after it has been false; Inf if none.
-            k = find(diff(a.in_contact) > 0, 1) + 1;
+        function k = touchdown(a, ev)
+            % Row of the first touchdown after takeoff: in_contact rises once the sequencer has taken off; Inf if none.
+            k = find(diff(a.in_contact) > 0 & ev.sequence_taken_off(1:end - 1), 1) + 1;
             if isempty(k)
                 k = Inf;
             end
@@ -125,15 +130,16 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             dt = max(abs(a.time_s - b.time_s));
         end
 
-        function e = loopEvents(a, ev, sc)
-            % The discrete events of run_loop, one row per 4 kHz step (Owner decision D1 of 2026-12-21).
+        function e = loopEvents(a, ev)
+            % The discrete events of run_loop, one row per 4 kHz step (Owner decision D1 of 2026-12-21). The phase
+            % of the flight sequence is its trajectory setpoint (position and velocity).
             e = struct("in_contact", a.in_contact, "armed", a.armed, "ground_contact", a.ground_contact, ...
                 "maybe_landed", a.maybe_landed, "landed", a.landed, "takeoff_state", double(a.takeoff_state), ...
-                "rate_landed", ev.rate_landed, "sequence_phase", modelEquivalenceTest.phase(ev.sequence_time_us, sc), ...
+                "rate_landed", ev.rate_landed, "sequence_setpoint", ev.sequence_setpoint, ...
                 "sequence_taken_off", ev.sequence_taken_off, "sequence_disarmed", ev.sequence_disarmed);
         end
 
-        function e = modelEvents(b, n, dt0, sc)
+        function e = modelEvents(b, n, dt0)
             % The same events from the model's logged signals, held between samples (the value a reader sees at
             % step k is the latest sample at or before k * dt0).
             s = b.signals;
@@ -145,37 +151,42 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 "landed", hold(s.vehicle_land_detected, s.vehicle_land_detected.landed), ...
                 "takeoff_state", double(hold(s.takeoff_status, s.takeoff_status.takeoff_state)), ...
                 "rate_landed", hold(s.rate_landed, s.rate_landed.Data), ...
-                "sequence_phase", modelEquivalenceTest.phase(hold(s.trajectory_setpoint, ...
-                s.trajectory_setpoint.timestamp), sc), ...
+                "sequence_setpoint", hold(s.trajectory_setpoint, [s.trajectory_setpoint.position, ...
+                s.trajectory_setpoint.velocity]), ...
                 "sequence_taken_off", hold(s.sequence_taken_off, s.sequence_taken_off.Data), ...
                 "sequence_disarmed", hold(s.sequence_disarmed, s.sequence_disarmed.Data));
         end
 
         function y = holdSteps(tt, v, n, dt0)
-            k = round(seconds(tt.Time) / dt0);   % step index of every sample (0-based)
+            time = seconds(tt.Time);
+            k = round(time / dt0);   % step index of every sample (0-based)
             assert(k(1) == 0 && all(diff(k) > 0), "samples from step 0 in order");
+            assert(max(abs(time - k * dt0)) <= 1e-9, "samples on the 4 kHz grid");
+            assert(k(end) < n && k(end) + (k(end) - k(end - 1)) >= n, "samples up to the end of the run");
             idx = zeros(n, 1);
             idx(k + 1) = 1:numel(k);
             idx = cummax(idx);
             y = v(idx, :);
         end
 
-        function ph = phase(timeUs, sc)
-            % Phase of ctrl.flightSequencer at the time stamp it ran with (1 to 3 position phases, 4 descent).
-            ph = 1 + sum(double(timeUs) >= double(util.timeSToUs(sc.phase_end_s)), 2);
-        end
-
         function text = verifyEvents(testCase, ea, eb, t)
             % Every event switches on the same step index over the whole run (criterion 1d).
             text = strings(0, 1);
             for name = string(fieldnames(ea))'
-                sa = find(diff(ea.(name)) ~= 0);
-                sb = find(diff(eb.(name)) ~= 0);
+                sa = modelEquivalenceTest.switches(ea.(name));
+                sb = modelEquivalenceTest.switches(eb.(name));
                 testCase.verifyEqual(sb, sa, "switch steps of " + name);
+                testCase.verifyEqual(eb.(name), ea.(name), "values of " + name + " at every step");
                 times = sprintf("%.4f ", t(sa + 1));
                 text(end + 1) = sprintf("%s: %d switches (%s)", name, numel(sa), strtrim(times)); %#ok<AGROW>
             end
             testCase.log(1, join(text, newline));
+        end
+
+        function k = switches(x)
+            % Steps after which a row differs from the next (NaN equal to NaN).
+            same = x(1:end - 1, :) == x(2:end, :) | (isnan(x(1:end - 1, :)) & isnan(x(2:end, :)));
+            k = find(~all(same, 2));
         end
 
         function text = firstTime(t, d, th)
@@ -228,14 +239,14 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
     methods (Test)
         function modelMatchesRunLoop(testCase)
             % Criteria 1a-1c; 1d is discreteEventsSwitchOnTheSameStep.
-            modelEquivalenceTest.verifySplit(testCase, "first flight 45 s", testCase.Loop, testCase.Flight);
+            modelEquivalenceTest.verifySplit(testCase, "first flight 45 s", testCase.Loop, testCase.LoopEvents, ...
+                testCase.Flight, true);
         end
 
         function discreteEventsSwitchOnTheSameStep(testCase)
-            sc = runLoopGoldenTest.firstFlight().flight_sequence;
             a = testCase.Loop;
-            ea = modelEquivalenceTest.loopEvents(a, testCase.LoopEvents, sc);
-            eb = modelEquivalenceTest.modelEvents(testCase.Flight, numel(a.time_s), a.time_s(2), sc);
+            ea = modelEquivalenceTest.loopEvents(a, testCase.LoopEvents);
+            eb = modelEquivalenceTest.modelEvents(testCase.Flight, numel(a.time_s), a.time_s(2));
             modelEquivalenceTest.verifyEvents(testCase, ea, eb, a.time_s);
         end
 
@@ -244,10 +255,9 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             cfg = runLoopGoldenTest.externalWrench();
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg);
-            modelEquivalenceTest.verifySplit(testCase, "external wrench 2 s", a, b);
-            sc = cfg.flight_sequence;
-            modelEquivalenceTest.verifyEvents(testCase, modelEquivalenceTest.loopEvents(a, ev, sc), ...
-                modelEquivalenceTest.modelEvents(b, numel(a.time_s), a.time_s(2), sc), a.time_s);
+            modelEquivalenceTest.verifySplit(testCase, "external wrench 2 s", a, ev, b, false);
+            modelEquivalenceTest.verifyEvents(testCase, modelEquivalenceTest.loopEvents(a, ev), ...
+                modelEquivalenceTest.modelEvents(b, numel(a.time_s), a.time_s(2)), a.time_s);
             cfg.external_wrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
             base = run_loop(cfg);
             testCase.verifyGreaterThan(max(abs(base.state(:, 1:13) - b.state(:, 1:13)), [], "all"), 1e-6, ...
