@@ -79,7 +79,8 @@ end
 
 function files = gateFiles()
     % A change here runs every test. They work on the root they are given, a throwaway repo in the tests, so a test that
-    % calls check needs these files but not the dictionary and model they build in this repo (buildPlanTest covers that).
+    % calls check needs these files but not the dictionary and model they build in this repo
+    % (buildPlanTest covers that), nor the developer jobs, which check never runs.
     files = ["buildfile.m", "tools/check.m", "tools/run_tests.m", "tools/affected_tests.m", "tools/repo_build_plan.m", ...
         "tools/run_build_task.m", "tools/merge_test_results.m", "tools/test_workers.m", "tools/set_cache_folders.m"];
 end
@@ -103,7 +104,7 @@ function [needs, wholeRepo] = dependencies(root, files)
     end
     scanner = ~ismember(files, gateFiles());
     built = ["tools/build_dictionary.m", "tools/build_first_flight_model.m", "models/uav_first_flight.slx"];
-    needs(~scanner, ismember(files, built)) = false;
+    needs(~scanner, ismember(files, built) | startsWith(files, "tools/dev/")) = false;
     wholeRepo = scanner & contains(text, "ls-files");
     needs(scanner & contains(text, "model_data"), files == "tools/build_dictionary.m") = true;   % generated, so not in files
     for i = find(scanner & contains(text, "dir("))'
