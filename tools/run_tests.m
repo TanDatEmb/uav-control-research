@@ -156,6 +156,10 @@ function printSlowest(tests)
     [file, ~, group] = unique(tests.file);
     seconds = accumarray(group, tests.duration_s, [numel(file), 1]);
     [seconds, order] = sort(seconds, "descend");
-    order = order(1:min(5, end));
+    order = order(1:min(10, end));
     fprintf("Slowest test files: %s\n", strjoin(compose("%s %.0f s", file(order), seconds(1:numel(order))), ", "));
+    slow = sortrows(tests, "duration_s", "descend");
+    slow = slow(1:min(15, end), :);
+    fprintf("Slowest tests (of %.0f s in all):\n", sum(tests.duration_s));
+    fprintf("%s", compose("  %6.1f s  %s\n", slow.duration_s, slow.name));
 end
