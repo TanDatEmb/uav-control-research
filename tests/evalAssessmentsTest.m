@@ -58,6 +58,25 @@ classdef evalAssessmentsTest < matlab.unittest.TestCase
             testCase.verifyEqual(eval.neverExceeds([0; 1; 2], [1; 4; 4], 3).worst_time_s, 1);
         end
 
+        function infiniteLimitStillReportsTheLargestSample(testCase)
+            a = eval.neverExceeds((0:4)', [9; 1; 2; 3; 9], Inf, [1 3]);
+            testCase.verifyEqual(a, struct("pass", true, "worst_value", 3, "worst_time_s", 3));
+        end
+
+        function windowEndsSurviveRounding(testCase)
+            % 3 * 0.1 is above 0.3 by 1 ulp: the sample at 0.3 s still belongs to a window that ends or starts there.
+            t = (0:10)' * 0.1;
+            y = double((0:10)' == 3);
+            testCase.verifyEqual(eval.neverExceeds(t, y, 0.5, [0 0.3]).worst_value, 1);
+            testCase.verifyEqual(eval.neverExceeds(t, y, 0.5, [0.3 1]).worst_value, 1);
+        end
+
+        function firstOfEqualWorstOnesIsReported(testCase)
+            testCase.verifyEqual(eval.withinBand([1; 2; 3], [0; 1; -1], [-1 1], [1 3]).worst_time_s, 2);
+            t = (0:7)';
+            testCase.verifyEqual(eval.whenThen(t, t == 1 | t == 4, t == 2 | t == 5, 1).worst_time_s, 1);
+        end
+
         function limitIsCheckedInTheWindowOnly(testCase)
             a = eval.neverExceeds((0:4)', [9; 1; 2; 1; 9], 3, [1 3]);
             testCase.verifyEqual(a, struct("pass", true, "worst_value", 2, "worst_time_s", 2));
@@ -117,7 +136,11 @@ classdef evalAssessmentsTest < matlab.unittest.TestCase
                 @() eval.neverExceeds(t, y, NaN), @() eval.neverExceeds(t, y, [1 2]), ...
                 @() eval.neverExceeds(t, [0; Inf; 0; 0], 1), @() eval.neverExceeds(t, y, 1, [0 4]), ...
                 @() eval.whenThen(t, y, true(4, 1), 1), @() eval.whenThen(t, true(4, 1), true(3, 1), 1), ...
-                @() eval.whenThen(t, true(4, 1), true(4, 1), -1), @() eval.whenThen(t, true(4, 1), true(4, 1), NaN)};
+                @() eval.whenThen(t, true(4, 1), true(4, 1), -1), @() eval.whenThen(t, true(4, 1), true(4, 1), NaN), ...
+                @() eval.whenThen(t, true(4, 1), false(4, 1), Inf), @() eval.whenThen(t, true(4, 1), true(4, 1), 1 + 1i), ...
+                @() eval.withinBand(t, y, [-Inf Inf], [0 3]), @() eval.withinBand(t, y, [-1 1i], [0 3]), ...
+                @() eval.withinBand(t, y, [-1 1], [0 3i]), @() eval.withinBand([false; true], [0; 0], [-1 1], [0 1]), ...
+                @() eval.neverExceeds(t, y, 1i)};
             for k = 1:numel(bad)
                 testCase.verifyError(bad{k}, "eval:input", func2str(bad{k}));
             end

@@ -33,6 +33,19 @@ classdef compareBaselineTest < matlab.unittest.TestCase
             testCase.verifyEqual(report.max_difference, zeros(3, 1));
         end
 
+        function baselineIsReadFromItsFile(testCase)
+            file = fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder, "b.mat");
+            baseline = testCase.baseline();
+            save(file, "-struct", "baseline");
+            testCase.verifyTrue(compare_baseline(testCase.signals(), file));
+        end
+
+        function missingTimeStampIsRejected(testCase)
+            s = testCase.signals();
+            s.time_s(3) = NaN;
+            testCase.verifyError(@() compare_baseline(s, testCase.baseline()), "compare_baseline:signals");
+        end
+
         function oneMicrometreInOneSampleOfOneColumnFails(testCase)
             s = testCase.signals();
             s.position_ned_m(41, 2) = s.position_ned_m(41, 2) + 1e-6;

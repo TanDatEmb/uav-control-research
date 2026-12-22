@@ -140,6 +140,10 @@ classdef runCampaignTest < matlab.unittest.TestCase
             c = testCase.pick("roll_step");
             c.events = move;
             testCase.verifyError(@() case_config(c), "run_campaign:cases", "position event with the position loop open");
+            c.events = tilt;
+            c.events.duration_s = 1;
+            testCase.verifyError(@() case_config(c), "run_campaign:cases", "a setpoint holds until the next one");
+            c.events = tilt;
             c.events.type = "gust";
             testCase.verifyError(@() case_config(c), "run_campaign:cases", "unknown type");
         end
@@ -186,7 +190,8 @@ classdef runCampaignTest < matlab.unittest.TestCase
             state = repmat([0 0 -10 0 0 0 1 0 0 0 0 0 0], 21, 1);
             state(3, 3) = -9.8;      % 2 s
             state(11, 1) = 0.05;     % 10 s, before 10.3 s
-            state(12, 1) = 0.007;    % 11 s
+            state(12, 1) = 0.004;    % 11 s, the first sample of the window
+            state(16, 1) = 0.007;    % 15 s, the largest one
             m = eval.caseMetrics(c, struct(), struct("time_s", t, "state", state));
             testCase.verifyEqual(m.peak_deviation_m, 0.2, "AbsTol", 1e-12);
             testCase.verifyEqual(m.late_deviation_m, 0.007, "AbsTol", 1e-12);

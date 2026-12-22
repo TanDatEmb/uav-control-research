@@ -91,6 +91,34 @@ classdef modelAirStartTest < matlab.unittest.TestCase
             testCase.verifyEqual(log.state(end, 6), 0.08915136, "AbsTol", 1e-8);
         end
 
+        function setpointFunctionsGenerate(testCase)
+            % MEX of both timeline functions against MATLAB, on and around the step at 0.5 s.
+            testCase.assumeTrue(license("test", "MATLAB_Coder") == 1 && ~isempty(which("codegen")), "MATLAB Coder needed");
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(folder));
+            cfg = modelAirStartTest.air(2);
+            cfg.attitude_sp_times_s = [0 0.5];
+            cfg.attitude_sp_q = [[1; 0; 0; 0], frames.quatFromRotationVector([0.17; 0; 0])];
+            air = models.firstFlightSetup(cfg).air;
+            air.position_sp_times_s = [0 0.5];
+            air.position_sp = [0 1; 0 2; -10 -11];
+            codegen("-config:mex", "models.airTrajectory", "-args", {uint64(0), coder.Constant(air)}, "-o", "trajectoryMex");
+            codegen("-config:mex", "models.airAttitude", "-args", {uint64(0), coder.Constant(air)}, "-o", "attitudeMex");
+            testCase.addTeardown(@() clear("trajectoryMex", "attitudeMex"));
+            column = [1 1 2 2];
+            t = uint64([0 480000 500000 2000000]);
+            for k = 1:4
+                [trajectory, armed] = trajectoryMex(t(k), air);
+                [expected, expectedArmed] = models.airTrajectory(t(k), air);
+                testCase.verifyEqual(trajectory, expected);
+                testCase.verifyEqual(armed, expectedArmed);
+                testCase.verifyEqual(trajectory.position, air.position_sp(:, column(k)));
+                attitude = attitudeMex(t(k), air);
+                testCase.verifyEqual(attitude, models.airAttitude(t(k), air));
+                testCase.verifyEqual(attitude.q_d, air.attitude_sp_q(:, column(k)));
+            end
+        end
+
         function configsTheModelCannotRunAreRejected(testCase)
             cfg = modelAirStartTest.air(0.1);
             cfg.attitude_sp_times_s = [0 0.05];   % between two 50 Hz ticks: the model would step late
