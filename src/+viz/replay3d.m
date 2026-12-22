@@ -14,14 +14,17 @@ function nFrames = replay3d(log, pRotor, file, options)
         options.FrameRate (1, 1) double {mustBePositive} = 30
         options.Visible (1, 1) logical = false
     end
+    if ~isfield(log, "signals")
+        error("viz:log", "log.signals is missing.");
+    end
     s = log.signals;
     for name = ["vehicle_local_position", "vehicle_attitude", "trajectory_setpoint", "takeoff_status"]
         if ~isfield(s, name)
             error("viz:log", "log.signals.%s is missing.", name);
         end
     end
-    if isempty(pRotor) || ~isfield(pRotor, "position_frd_m")
-        error("viz:rotor", "pRotor must be a struct array with position_frd_m.");
+    if isempty(pRotor) || ~all(isfield(pRotor, ["position_frd_m", "spin_dir"]))
+        error("viz:rotor", "pRotor must be a struct array with position_frd_m and spin_dir.");
     end
     hubs = [pRotor.position_frd_m];       % 3 x n, body FRD, m
     spin = [pRotor.spin_dir].';
@@ -58,7 +61,8 @@ function nFrames = replay3d(log, pRotor, file, options)
     for k = 1:size(hubs, 2)
         arms(k) = plot3(ax, NaN, NaN, NaN, "-", "Color", "k", "LineWidth", 2);
     end
-    rotors = scatter3(ax, NaN, NaN, NaN, 60, spin, "filled");
+    nRotor = size(hubs, 2);
+    rotors = scatter3(ax, NaN(nRotor, 1), NaN(nRotor, 1), NaN(nRotor, 1), 60, spin, "filled");
     colormap(ax, [0.85 0.2 0.2; 0.2 0.5 0.85]); clim(ax, [-1 1]);
     nose = plot3(ax, NaN, NaN, NaN, "-", "Color", [0 0.6 0], "LineWidth", 3);
     readout = text(ax, 0.02, 0.95, "", "Units", "normalized", "FontSize", 12, "VerticalAlignment", "top");
@@ -75,15 +79,17 @@ function nFrames = replay3d(log, pRotor, file, options)
         iPos = nearest(tPos, t); iAtt = nearest(tAtt, t);
         c = position(iPos, :).';
         q = quat(iAtt, :).';
-        world = zeros(3, size(hubs, 2));
-        for h = 1:size(hubs, 2)
-            world(:, h) = c + frames.rotateBodyToWorld(q, hubs(:, h));
+        world = NaN(3, size(hubs, 2)); tip = NaN(3, 1);
+        if all(isfinite(q)) && all(isfinite(c))   % a gap in the log draws nothing
+            for h = 1:size(hubs, 2)
+                world(:, h) = c + frames.rotateBodyToWorld(q, hubs(:, h));
+            end
+            tip = c + frames.rotateBodyToWorld(q, noseBody);
         end
         for h = 1:size(hubs, 2)
             set(arms(h), "XData", [c(1) world(1, h)], "YData", [c(2) world(2, h)], "ZData", [c(3) world(3, h)]);
         end
         set(rotors, "XData", world(1, :), "YData", world(2, :), "ZData", world(3, :));
-        tip = c + frames.rotateBodyToWorld(q, noseBody);
         set(nose, "XData", [c(1) tip(1)], "YData", [c(2) tip(2)], "ZData", [c(3) tip(3)]);
         set(trail, "XData", position(1:iPos, 1), "YData", position(1:iPos, 2), "ZData", position(1:iPos, 3));
         iSp = nearest(tSp, t);

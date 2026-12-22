@@ -78,6 +78,23 @@ classdef vizTest < matlab.unittest.TestCase
             end
         end
 
+        function linesAreDrawnWithStylesAndColours(testCase)
+            result = viz.plotSet(vizTest.syntheticLog(4));
+            testCase.addTeardown(@() vizTest.closeFigures(result));
+            for k = 1:9
+                testCase.verifyEqual(numel(result.axes(k).Children), nnz(arrayfun(@(s) size(s.y, 2), result.panels(k).series)), ...
+                    sprintf("one line per series column in panel %d", k));
+            end
+            lines1 = flipud(result.axes(1).Children);          % drawing order: roll, roll sp, pitch, ...
+            testCase.verifyEqual(string({lines1.LineStyle}), repmat(["-", "--"], 1, 3));
+            testCase.verifyEqual(lines1(1).Color, lines1(2).Color, "a setpoint has the colour of its estimate");
+            testCase.verifyNotEqual(lines1(1).Color, lines1(3).Color);
+            lines5 = result.axes(5).Children;                   % thrust setpoint: setpoint-only panel
+            colours = vertcat(lines5.Color);
+            testCase.verifyEqual(size(unique(colours, "rows"), 1), 3, "three distinct colours");
+            testCase.verifyEqual(lines1(1).YData(end), result.panels(1).series(1).y(end), "the plot shows the plotted data");
+        end
+
         function anglesAreInDegrees(testCase)
             panels = viz.plotData(vizTest.syntheticLog(4));
             roll = panels(1).series(1);
@@ -173,7 +190,7 @@ classdef vizTest < matlab.unittest.TestCase
             testCase.verifyEqual(reader.NumFrames, 30);
             testCase.verifyEqual(reader.FrameRate, 30, "AbsTol", 1e-9);
             testCase.verifyEqual(reader.Duration, 1, "AbsTol", 1e-6);
-            first = readFrame(reader); last = read(reader, 30);
+            first = read(reader, 1); last = read(reader, 30);
             testCase.verifyGreaterThan(nnz(first < 250), 500, "the first frame has drawn content, not a blank page");
             testCase.verifyGreaterThan(nnz(first ~= last), 200, "the vehicle and the readout move between frames");
         end
@@ -190,7 +207,7 @@ classdef vizTest < matlab.unittest.TestCase
             n = viz.replay3d(log, pRotor, fullfile(folder, "late.mp4"));
             testCase.verifyEqual(n, 30, "the duration counts from the first logged time");
             reader = VideoReader(fullfile(folder, "late.mp4"));
-            testCase.verifyGreaterThan(nnz(readFrame(reader) < 250), 500, "drawn from the first frame on");
+            testCase.verifyGreaterThan(nnz(read(reader, 1) < 250), 500, "drawn from the first frame on");
         end
 
         function replayRejectsAMissingSignalAndEmptyGeometry(testCase)
@@ -208,6 +225,15 @@ classdef vizTest < matlab.unittest.TestCase
             testCase.verifyEqual(numel(result.axes), 9);
             testCase.verifyEqual(string(result.axes(7).Title.String), "Motor speeds");
             testCase.verifyEqual(numel(result.panels(7).series), 4, "four rotors");
+            testCase.verifyEqual(string(arrayfun(@(a) string(a.Title.String), result.axes)), ...
+                ["Attitude", "Body rates", "Position NED", "Velocity NED", "Thrust setpoint", "Torque setpoint", "Motor speeds", ...
+                "Flight phase", "Saturation"], "all nine titles");
+            for k = 1:9
+                for s = result.panels(k).series
+                    testCase.verifyNotEmpty(s.t_s, "panel " + k);
+                    testCase.verifyTrue(all(isfinite(s.y), "all") || s.kind == "setpoint", "finite estimate and actuator data, panel " + k);
+                end
+            end
             again = viz.plotData(log);
             testCase.verifyEqual(again, result.panels, "same log, same plotted data");
         end
