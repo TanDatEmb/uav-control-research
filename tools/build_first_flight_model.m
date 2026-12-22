@@ -1,4 +1,4 @@
-function file = build_first_flight_model(folder)
+function file = build_first_flight_model(folder, schedule)
 %BUILD_FIRST_FLIGHT_MODEL Build models/uav_first_flight.slx: the only source of the model (issue #56, Owner Q8).
 %   file = build_first_flight_model() builds the model and returns models/uav_first_flight.slx. The committed file is
 %   replaced only when the canonical dump of the build differs from it (a rebuild of an unchanged script leaves
@@ -13,7 +13,7 @@ function file = build_first_flight_model(folder)
 %   states (RK4 lives in plant.rk4Step). Every block runs the same src/ function as tools/run_loop.m, in the same
 %   order and with the same delays. Layers (ADR-0006 D43 to D47, #97): top level, one subsystem per rate group, blocks.
 %   All subsystems are virtual, so they do not change the execution order, but for the Variant Subsystems of the swappable
-%   parts (ADR-0006 D77, #152; now propeller_aero) and their choices.
+%   parts (a row with a level, ADR-0006 D77, #152) and their choices.
 %     scenario      mass_properties_l0; g0: clock_g0, external_wrench_events (constant wrench plus events).
 %     vehicle       g0 0.25 ms: x_delay (state x_k), rotor_environment_step, battery, body_aero_l0, rotor_group (esc,
 %                   motor_electrical, motor_mechanical, propeller_aero, hub_wrench, telemetry: the five stages of
@@ -26,8 +26,9 @@ function file = build_first_flight_model(folder)
 %                   land_delay (every reader sees vehicle_land_detected one 20 ms tick late).
 %     logging       ends every logged signal; the logging itself is set at the port that produces the signal
 %                   (the motor command as the rotors see it: at its Rate Transition in vehicle/g0).
-%   buildModel holds the block rows; route draws the lines, the boundary ports and the Rate Transitions from the signal
-%   names, so a new block is one row and no hand-placed line.
+%   The blocks come from models.firstFlightSchedule, which tools/run_loop.m executes; route draws the lines, the boundary
+%   ports and the Rate Transitions from the signal names, so a new block is one row and no hand-placed line.
+%   file = build_first_flight_model(folder, schedule) builds another schedule (tests).
 %   Without a flight sequence (p.sequence false) the same blocks start in the air, as run_loop: flight_sequencer gives the
 %   position timeline p.air and stays armed, takeoff reports flight, land_detector keeps its initial output, and with
 %   p.position_loop false position_control passes on the attitude timeline. p is constant, so only one branch is compiled.
@@ -38,8 +39,11 @@ function file = build_first_flight_model(folder)
 %   MATLAB Function body (ADR-0001 D7).
     root = fileparts(fileparts(mfilename("fullpath")));
     name = "uav_first_flight";
+    if nargin < 2
+        schedule = models.firstFlightSchedule();
+    end
     if nargin >= 1
-        file = buildModel(root, folder);
+        file = buildModel(root, folder, schedule);
         return
     end
     % Default target: build in a scratch folder and replace the committed file only when the canonical dump differs,
@@ -48,7 +52,7 @@ function file = build_first_flight_model(folder)
     scratch = tempname;
     mkdir(scratch);
     cleanScratch = onCleanup(@() rmdir(scratch, "s"));
-    built = buildModel(root, scratch);
+    built = buildModel(root, scratch, schedule);
     if isfile(file) && sameDump(built, file, name)
         return
     end
@@ -85,7 +89,7 @@ function closeIfLoaded(name)
     end
 end
 
-function file = buildModel(root, folder)
+function file = buildModel(root, folder, schedule)
     name = "uav_first_flight";
     if bdIsLoaded(name)
         close_system(name, 0);
@@ -119,265 +123,35 @@ function file = buildModel(root, folder)
     m = struct("name", name, "signals", signals, "made", containers.Map("KeyType", "char", "ValueType", "char"));
     readers = cell(0, 3);   % scope, block, input signals
     periods = dictionary(["g0", "g1", "g2", "g3"], ["0.25 ms", "2 ms", "4 ms", "20 ms"]);
-    level = "level: p.propulsion.level.";
-    icons = dictionary( ...
-        "external_wrench_events", "External force and moment:\nconstant and events", ...
-        "rotor_environment_step", "Air seen by the rotors", ...
-        "esc", "ESC: command to speed reference\n" + level + "esc", ...
-        "motor_electrical", "Motor: current and voltage\n" + level + "motor", ...
-        "motor_mechanical", "Motor: shaft speed\n" + level + "motor", ...
-        "propeller_aero", "Propeller: thrust, torque, drag", ...
-        "hub_wrench", "Force and moment at each hub\n" + level + "rotor_body", ...
-        "telemetry", "Rotor telemetry bus", ...
-        "wrench_sum", "Sum of forces and moments", ...
-        "rigid_body", "Rigid body, RK4\nwith ground contact", ...
-        "truth_publisher", "Truth topics", ...
-        "estimator", "Truth to estimate\n(no sensor model yet)", ...
-        "mc_rate_control", "Rate control", ...
-        "control_allocator", "Control allocation", ...
-        "output_stage", "Motor output", ...
-        "mc_att_control", "Attitude control", ...
-        "flight_sequencer", "Flight sequence", ...
-        "takeoff", "Takeoff ramp", ...
-        "mc_pos_control", "Position control", ...
-        "land_detector", "Land detector");
-
-    % scenario ----------------------------------------------------------------------------------------------------------
-    constant("scenario", "mass_properties_l0", "p.mass_properties", "Bus: MassProperties", "mass_properties");
-    digitalClock("scenario/g0", "clock_g0", "time_plant_s");
-    fn("scenario/g0", "external_wrench_events", "time_plant_s", ["external_wrench", "Bus: ExternalWrench"], false, [ ...
-        "function external_wrench = external_wrench_step(t)"
-        "external_wrench = plant.externalWrench(p.external_wrench, p.wrench_events, round(t / p.dt0));"
-        "end"]);
-
-    % vehicle, G0 0.25 ms: rotor group and plant --------------------------------------------------------------------------
-    unitDelay("vehicle/g0", "x_delay", "x_next", "x_k", "", "ic.x0");
-    fn("vehicle/g0", "rotor_environment_step", "x_k", ["rotor_environment", "Bus: RotorEnvironment"], false, [ ...
-        "function rotor_environment = rotor_environment_step(x)"
-        "rotor_environment = plant.rotorEnvironment(x, p.wind_ned_m_s, p.air_density_kg_m3, p.ground_z_ned_m);"
-        "end"]);
-    constant("vehicle/g0", "battery", "p.power", "Bus: PowerBus", "power_bus");
-    constant("vehicle/g0", "body_aero_l0", "p.body_aero", "Bus: ExternalWrench", "body_aero");
-    rotor = "vehicle/g0/rotor_group";   % one block per physical step, each over the whole rotor array (ADR-0006 D76)
-    fn(rotor, "esc", "actuator_outputs_prev", ["omega_ref_rad_s", ""; "esc_duty", ""], false, [ ...
-        "function [omega_ref_rad_s, esc_duty] = esc_step(actuator_outputs)"
-        "[omega_ref_rad_s, esc_duty] = propulsion.escStep(actuator_outputs.output, p.rotor, p.propulsion);"
-        "end"]);
-    fn(rotor, "motor_electrical", ["omega_ref_rad_s", "power_bus"], ["shaft_ref_rad_s", ""; "motor_current_a", ""; ...
-        "battery_current_a", ""; "winding_temperature_degc", ""], true, [ ...
-        "function [shaft_ref_rad_s, motor_current_a, battery_current_a, winding_temperature_degc] = motor_electrical_step(..."
-        "    omega_ref_rad_s, power_bus)"
-        "% gzLag has no electrical state: ic.rotor holds the constant winding temperature."
-        "[shaft_ref_rad_s, motor_current_a, battery_current_a, winding_temperature_degc] = ..."
-        "    propulsion.motorElectricalStep(omega_ref_rad_s, ic.rotor, power_bus, p.rotor, p.propulsion);"
-        "end"]);
-    fn(rotor, "motor_mechanical", "shaft_ref_rad_s", ["rotor_speed_rad_s", ""], true, [ ...
-        "function rotor_speed_rad_s = motor_mechanical_step(shaft_ref_rad_s)"
-        "persistent s"
-        "if isempty(s)"
-        "    s = ic.rotor;"
-        "end"
-        "[rotor_speed_rad_s, s] = propulsion.motorMechanicalStep(shaft_ref_rad_s, s, p.rotor, p.propulsion, p.dt0);"
-        "end"]);
-    swappable(rotor, "propeller_aero", "propeller", ["rotor_speed_rad_s", "rotor_environment"], ["propeller_thrust_n", ""; ...
-        "rotor_torque_nm", ""; "rotor_drag_frd_n", ""; "rotor_rolling_frd_nm", ""; "propeller_model_valid", "boolean"], [ ...
-        "function [propeller_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm, propeller_model_valid] = ..."
-        "    propeller_aero_step(rotor_speed_rad_s, rotor_environment)"
-        "p_propulsion = p.propulsion;"
-        "p_propulsion.level.propeller = propulsion.PropellerModel.<member>;   % level of this choice (ADR-0006 D77 rule 5)"
-        "[propeller_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm, propeller_model_valid] = ..."
-        "    propulsion.propellerStep(rotor_speed_rad_s, rotor_environment, p.rotor, p_propulsion);"
-        "end"]);
-    fn(rotor, "hub_wrench", ["propeller_thrust_n", "rotor_torque_nm", "rotor_drag_frd_n", "rotor_rolling_frd_nm"], ...
-        ["rotor_wrench", "Bus: RotorWrench"], false, [ ...
-        "function rotor_wrench = hub_wrench_step(propeller_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm)"
-        "rotor_wrench = propulsion.hubWrench(propeller_thrust_n, rotor_torque_nm, rotor_drag_frd_n, rotor_rolling_frd_nm, ..."
-        "    p.rotor, p.propulsion);"
-        "end"]);
-    fn(rotor, "telemetry", ["rotor_speed_rad_s", "propeller_thrust_n", "motor_current_a", "battery_current_a", "esc_duty", ...
-        "winding_temperature_degc", "propeller_model_valid"], ["rotor_telemetry", "Bus: RotorTelemetry"], false, [ ...
-        "function rotor_telemetry = telemetry_step(rotor_speed_rad_s, propeller_thrust_n, motor_current_a, battery_current_a, ..."
-        "    esc_duty, winding_temperature_degc, propeller_model_valid)"
-        "rotor_telemetry = struct('rotor_speed_rad_s', rotor_speed_rad_s, 'rotor_thrust_n', propeller_thrust_n, ..."
-        "    'motor_current_a', motor_current_a, 'battery_current_a', battery_current_a, 'esc_duty', esc_duty, ..."
-        "    'winding_temperature_degc', winding_temperature_degc, 'propeller_model_valid', propeller_model_valid);"
-        "end"]);
-    fn("vehicle/g0", "wrench_sum", ["rotor_wrench", "body_aero", "external_wrench"], ...
-        ["force_frd_n", ""; "torque_frd_nm", ""], false, [ ...
-        "function [force_frd_n, torque_frd_nm] = wrench_sum_step(rotor_wrench, body_aero, external_wrench)"
-        "[force_frd_n, torque_frd_nm] = plant.wrenchSum(rotor_wrench, p.rotor, body_aero, external_wrench);"
-        "end"]);
-    fn("vehicle/g0", "rigid_body", ["x_k", "force_frd_n", "torque_frd_nm", "mass_properties"], ["x_next", ""], false, [ ...
-        "function x_next = rigid_body_step(x, force_frd_n, torque_frd_nm, mass_properties)"
-        "vehicle = plant.withMassProperties(p.vehicle, mass_properties);   % true mass and inertia (ADR-0006 D57)"
-        "x_next = plant.rk4Step(x, force_frd_n, torque_frd_nm, p.dt0, vehicle, p.contact);"
-        "end"]);
-    unitDelay("vehicle/g0", "force_delay", "force_frd_n", "force_frd_n_prev", "", "ic.force");
-    unitDelay("vehicle/g0", "torque_delay", "torque_frd_nm", "torque_frd_nm_prev", "", "ic.torque");
-
-    % vehicle, G1 2 ms: truth at the start of the tick (ADR-0006 D47) -----------------------------------------------------
-    digitalClock("vehicle/g1", "clock_g1", "time_inner_loop_s");
-    fn("vehicle/g1", "truth_publisher", ["x_k", "force_frd_n_prev", "torque_frd_nm_prev", "time_inner_loop_s", "mass_properties"], ...
-        ["vehicle_local_position_groundtruth", "Bus: VehicleLocalPosition"; ...
-        "vehicle_attitude_groundtruth", "Bus: VehicleAttitude"; ...
-        "vehicle_angular_velocity_groundtruth", "Bus: VehicleAngularVelocity"; "in_contact", "boolean"], false, [ ...
-        "function [vehicle_local_position_groundtruth, vehicle_attitude_groundtruth, ..."
-        "    vehicle_angular_velocity_groundtruth, in_contact] = truth_publisher_step(x, force_frd_n, torque_frd_nm, t, ..."
-        "    mass_properties)"
-        "% force and torque: the wrench of the latest G0 step (as tools/run_loop.m)."
-        "[contact_force, contact_torque] = plant.contactWrench(x, p.contact);"
-        "in_contact = any(contact_force);"
-        "dx = plant.rigidBodyDerivative(x, force_frd_n + contact_force, torque_frd_nm + contact_torque, ..."
-        "    plant.withMassProperties(p.vehicle, mass_properties));"
-        "[vehicle_local_position_groundtruth, vehicle_attitude_groundtruth, vehicle_angular_velocity_groundtruth] = ..."
-        "    plant.truthBuses(plant.truthTopics(x, dx, t));"
-        "end"]);
-
-    % flight_stack, G1 2 ms -------------------------------------------------------------------------------------------------
-    fn("flight_stack/g1", "estimator", ["vehicle_local_position_groundtruth", "vehicle_attitude_groundtruth", ...
-        "vehicle_angular_velocity_groundtruth"], ...
-        ["vehicle_local_position", "Bus: VehicleLocalPosition"; "vehicle_attitude", "Bus: VehicleAttitude"; ...
-        "vehicle_angular_velocity", "Bus: VehicleAngularVelocity"; "vehicle_acceleration", "Bus: VehicleAcceleration"], true, [ ...
-        "function [vehicle_local_position, vehicle_attitude, vehicle_angular_velocity, vehicle_acceleration] = estimator_step(..."
-        "    vehicle_local_position_groundtruth, vehicle_attitude_groundtruth, vehicle_angular_velocity_groundtruth)"
-        "persistent s"
-        "if isempty(s)"
-        "    s = ic.est;"
-        "end"
-        "gt = struct('vehicle_local_position_groundtruth', vehicle_local_position_groundtruth, ..."
-        "    'vehicle_attitude_groundtruth', vehicle_attitude_groundtruth, ..."
-        "    'vehicle_angular_velocity_groundtruth', vehicle_angular_velocity_groundtruth);"
-        "[est, s] = estimator.truthToEstimate(gt, s, p.est, p.dt1);"
-        "vehicle_local_position = est.vehicle_local_position;"
-        "vehicle_attitude = est.vehicle_attitude;"
-        "vehicle_angular_velocity = est.vehicle_angular_velocity;"
-        "vehicle_acceleration = est.vehicle_acceleration;"
-        "end"]);
-    fn("flight_stack/g1", "mc_rate_control", ["vehicle_angular_velocity", "rates_sp", "vehicle_attitude_setpoint", ...
-        "actuator_armed", "vehicle_land_detected_prev", "sat_pos_prev:boolean", "sat_neg_prev:boolean"], ...
-        ["torque_sp", ""; "thrust_sp", ""; "rate_landed", "boolean"], true, [ ...
-        "function [torque_sp, thrust_sp, rate_landed] = mc_rate_control_step(vehicle_angular_velocity, rates_sp, ..."
-        "    vehicle_attitude_setpoint, actuator_armed, vehicle_land_detected_prev, sat_pos_prev, sat_neg_prev)"
-        "persistent s"
-        "if isempty(s)"
-        "    s = ic.rate;"
-        "end"
-        "armed = actuator_armed.armed;"
-        "if ~armed"
-        "    s = ctrl.rateControlResetIntegral(s);"
-        "end"
-        "rate_landed = vehicle_land_detected_prev.maybe_landed || vehicle_land_detected_prev.landed;"
-        "[torque_sp, s] = ctrl.rateControl(rates_sp, vehicle_angular_velocity.xyz, vehicle_angular_velocity.xyz_derivative, ..."
-        "    ~armed || rate_landed, sat_pos_prev, sat_neg_prev, s, p.gains, p.dt1);"
-        "thrust_sp = vehicle_attitude_setpoint.thrust_body;"
-        "end"]);
-    fn("flight_stack/g1", "control_allocator", ["torque_sp", "thrust_sp"], ["control", ""; ...
-        "torque_setpoint_achieved", "boolean"; "unallocated_torque", ""; "sat_pos", "boolean"; "sat_neg", "boolean"], false, [ ...
-        "function [control, torque_setpoint_achieved, unallocated_torque, sat_pos, sat_neg] = control_allocator_step(..."
-        "    torque_sp, thrust_sp)"
-        "[control, status] = alloc.allocate(torque_sp, thrust_sp, p.M, p.alloc);"
-        "torque_setpoint_achieved = status.torque_setpoint_achieved;"
-        "unallocated_torque = status.unallocated_torque;"
-        "[sat_pos, sat_neg] = ctrl.saturationFlags(status.unallocated_torque, status.torque_setpoint_achieved);"
-        "end"]);
-    fn("flight_stack/g1", "output_stage", ["control", "actuator_armed"], ["actuator_motors", "Bus: ActuatorMotors"; ...
-        "actuator_outputs", "Bus: ActuatorOutputs"], false, [ ...
-        "function [actuator_motors, actuator_outputs] = output_stage_step(control, actuator_armed)"
-        "[actuator_motors, actuator_outputs] = alloc.motorOutput(control, actuator_armed.armed, p.alloc);"
-        "end"]);
-    unitDelay("flight_stack/g1", "cmd_delay", "actuator_outputs", "actuator_outputs_prev", "Bus: ActuatorOutputs", ...
-        "ic.actuator_outputs");
-    unitDelay("flight_stack/g1", "sat_pos_delay", "sat_pos", "sat_pos_prev", "", "ic.sat_pos");
-    unitDelay("flight_stack/g1", "sat_neg_delay", "sat_neg", "sat_neg_prev", "", "ic.sat_neg");
-    unitDelay("flight_stack/g1", "thrust_delay", "thrust_sp", "thrust_sp_prev", "", "ic.thrust_g1");
-
-    % flight_stack, G2 4 ms -------------------------------------------------------------------------------------------------
-    fn("flight_stack/g2", "mc_att_control", ["vehicle_attitude", "vehicle_attitude_setpoint"], ["rates_sp", ""], true, [ ...
-        "function rates_sp = mc_att_control_step(vehicle_attitude, vehicle_attitude_setpoint)"
-        "persistent s"
-        "if isempty(s)"
-        "    s = ic.att;"
-        "end"
-        "[rates_sp, s] = ctrl.attitudeControl(vehicle_attitude.q, vehicle_attitude_setpoint.q_d, ..."
-        "    vehicle_attitude_setpoint.yaw_sp_move_rate, s, p.gains, p.dt2);"
-        "end"]);
-
-    % flight_stack, G3 20 ms: flight sequence, takeoff, position control, land detector -----------------------------------
-    fn("flight_stack/g3", "flight_sequencer", ["vehicle_local_position", "vehicle_land_detected_prev"], ...
-        ["trajectory_setpoint", "Bus: TrajectorySetpoint"; "actuator_armed", "Bus: ActuatorArmed"; ...
-        "sequence_taken_off", "boolean"; "sequence_disarmed", "boolean"], true, [ ...
-        "function [trajectory_setpoint, actuator_armed, sequence_taken_off, sequence_disarmed] = flight_sequencer_step(..."
-        "    vehicle_local_position, vehicle_land_detected)"
-        "persistent s"
-        "if p.sequence"
-        "    if isempty(s)"
-        "        s = ic.seq;"
-        "    end"
-        "    [trajectory_setpoint, actuator_armed, s] = ctrl.flightSequencer(vehicle_local_position, vehicle_land_detected, s, ..."
-        "        p.pos, p.flight_sequence);"
-        "    sequence_taken_off = s.taken_off;"
-        "    sequence_disarmed = s.disarm.state;"
-        "else"
-        "    [trajectory_setpoint, actuator_armed] = models.airTrajectory(vehicle_local_position.timestamp, p.air);"
-        "    sequence_taken_off = false;"
-        "    sequence_disarmed = false;"
-        "end"
-        "end"]);
-    fn("flight_stack/g3", "takeoff", ["actuator_armed", "vehicle_land_detected_prev", "trajectory_setpoint", ...
-        "vehicle_local_position"], ["takeoff_status", "Bus: TakeoffStatus"; "speed_up_m_s", ""], true, [ ...
-        "function [takeoff_status, speed_up_m_s] = takeoff_step(actuator_armed, vehicle_land_detected, trajectory_setpoint, ..."
-        "    vehicle_local_position)"
-        "persistent s"
-        "if p.sequence"
-        "    if isempty(s)"
-        "        s = ic.tko;"
-        "    end"
-        "    [takeoff_status, speed_up_m_s, s] = ctrl.takeoffStep(actuator_armed.armed, vehicle_land_detected.landed, ..."
-        "        trajectory_setpoint, vehicle_local_position, s, p.pos, p.dt3);"
-        "else"
-        "    takeoff_status = struct('timestamp', vehicle_local_position.timestamp, 'takeoff_state', uint8(5));   % flight"
-        "    speed_up_m_s = p.pos.MPC_Z_VEL_MAX_UP;"
-        "end"
-        "end"]);
-    fn("flight_stack/g3", "mc_pos_control", ["vehicle_local_position", "trajectory_setpoint", "takeoff_status", ...
-        "speed_up_m_s", "vehicle_land_detected_prev"], ["vehicle_attitude_setpoint", "Bus: VehicleAttitudeSetpoint"; ...
-        "vel_sp", ""], true, [ ...
-        "function [vehicle_attitude_setpoint, vel_sp] = mc_pos_control_step(vehicle_local_position, trajectory_setpoint, ..."
-        "    takeoff_status, speed_up_m_s, vehicle_land_detected)"
-        "persistent s"
-        "if p.position_loop"
-        "    if isempty(s)"
-        "        s = ic.pos;"
-        "    end"
-        "    [vehicle_attitude_setpoint, position_sp, ~, s] = ctrl.positionControl(vehicle_local_position, trajectory_setpoint, ..."
-        "        takeoff_status.takeoff_state, speed_up_m_s, vehicle_land_detected.ground_contact, p.hover_thrust, s, p.pos, p.dt3);"
-        "    vel_sp = [position_sp.vx; position_sp.vy; position_sp.vz];"
-        "else"
-        "    vehicle_attitude_setpoint = models.airAttitude(vehicle_local_position.timestamp, p.air);"
-        "    vel_sp = zeros(3, 1);"
-        "end"
-        "end"]);
-    fn("flight_stack/g3", "land_detector", ["vehicle_local_position", "vehicle_angular_velocity", "vehicle_acceleration", ...
-        "thrust_sp_prev", "trajectory_setpoint", "actuator_armed"], ["vehicle_land_detected", "Bus: VehicleLandDetected"], ...
-        true, [ ...
-        "function vehicle_land_detected = land_detector_step(vehicle_local_position, vehicle_angular_velocity, ..."
-        "    vehicle_acceleration, thrust_sp_prev, trajectory_setpoint, actuator_armed)"
-        "% thrust_sp_prev: the allocator thrust of the latest G1 tick before this one (Unit Delay thrust_delay)."
-        "persistent s"
-        "if p.sequence"
-        "    if isempty(s)"
-        "        s = ic.land;"
-        "    end"
-        "    thrust = struct('timestamp', vehicle_local_position.timestamp, 'timestamp_sample', vehicle_local_position.timestamp, ..."
-        "        'xyz', thrust_sp_prev);"
-        "    [vehicle_land_detected, s] = ctrl.landDetector(vehicle_local_position, vehicle_angular_velocity, ..."
-        "        vehicle_acceleration, thrust, trajectory_setpoint, actuator_armed.armed, p.hover_thrust, s, p.pos);"
-        "else"
-        "    vehicle_land_detected = ic.land_detected;"
-        "end"
-        "end"]);
-    unitDelay("flight_stack/g3", "land_delay", "vehicle_land_detected", "vehicle_land_detected_prev", ...
-        "Bus: VehicleLandDetected", "ic.land_detected");
+    for row = schedule([schedule.inModel])
+        assert(row.enabled == "", row.block + ": the model builds every row, so a row of the model has a fallback instead");
+        path = scopePath(m, row.scope) + "/" + row.block;
+        group = rateGroup(row.scope);
+        period = "p.dt" + extractAfter(group, "g");
+        switch row.kind
+            case "constant"
+                add_block("simulink/Sources/Constant", path, "Value", row.call, "OutDataTypeStr", row.outputs(1, 2), ...
+                    "SampleTime", "inf");
+            case "clock"
+                add_block("simulink/Sources/Digital Clock", path, "SampleTime", period);
+            case "delay"
+                add_block("simulink/Discrete/Unit Delay", path, "InitialCondition", row.call, "SampleTime", period);
+            case "function"
+                if row.level == ""
+                    addFunction(path, period, row);
+                    describe(path, [row.icon, periods(group)]);
+                else
+                    addSwappable(path, period, row, periods(group));
+                end
+        end
+        readers(end + 1, :) = {row.scope, row.block, extractBefore(row.inputs + ":", ":")}; %#ok<AGROW>
+        for q = 1:size(row.outputs, 1)
+            signal = row.outputs(q, 1);
+            assert(~isKey(m.signals, signal), "two blocks produce " + signal);
+            m.signals(signal) = struct("scope", row.scope, "source", row.block + "/" + q, ...
+                "constant", row.kind == "constant", "type", row.outputs(q, 2));
+        end
+    end
 
     % Lines: every input of every block, then every logged signal to the logging block ------------------------------------
     for r = 1:size(readers, 1)
@@ -413,67 +187,6 @@ function file = buildModel(root, folder)
     end
     addAreas(name, periods);
     save_system(name, file);
-
-    % Block rows ----------------------------------------------------------------------------------------------------------
-    function fn(scope, block, inputs, outputs, withIc, script)
-        addFunction(scopePath(m, scope) + "/" + block, "p.dt" + extractAfter(rateGroup(scope), "g"), inputs, outputs, ...
-            withIc, script);
-        readers(end + 1, :) = {scope, block, extractBefore(inputs + ":", ":")};
-        describe(scopePath(m, scope) + "/" + block, [icons(block), periods(rateGroup(scope))]);
-        for q = 1:size(outputs, 1)
-            produce(outputs(q, 1), scope, block + "/" + q, false, outputs(q, 2));
-        end
-    end
-
-    function swappable(scope, block, part, inputs, outputs, script)
-        % A Variant Subsystem on the selector variant_<part> with one choice per level (ADR-0006 D77). For the lines it is
-        % one block. The script is that of the choice; <member> stands for its level.
-        path = scopePath(m, scope) + "/" + block;
-        members = reshape(string(enumeration(variant_sets().x500_L0.(part))), 1, []);
-        variant_subsystem(path, inputs, outputs(:, 1)', [members; "variant_" + part + "_" + members]');
-        for member = members
-            step = block + "_step";
-            addFunction(path + "/" + member + "/" + step, "p.dt" + extractAfter(rateGroup(scope), "g"), inputs, outputs, ...
-                false, replace(script, "<member>", member));
-            describe(path + "/" + member + "/" + step, [icons(block), "level: " + member, periods(rateGroup(scope))]);
-            for q = 1:numel(inputs)
-                add_line(path + "/" + member, inputs(q) + "/1", step + "/" + q, "autorouting", "smart");
-            end
-            for q = 1:size(outputs, 1)
-                line = add_line(path + "/" + member, step + "/" + q, outputs(q, 1) + "/1", "autorouting", "smart");
-                set_param(line, "Name", outputs(q, 1));   % the signal object belongs to the Variant Subsystem output (D78)
-            end
-        end
-        readers(end + 1, :) = {scope, block, inputs};
-        for q = 1:size(outputs, 1)
-            produce(outputs(q, 1), scope, block + "/" + q, false, outputs(q, 2));
-        end
-    end
-
-    function constant(scope, block, value, type, signal)
-        if nargin < 5, signal = block; end
-        add_block("simulink/Sources/Constant", scopePath(m, scope) + "/" + block, "Value", value, "OutDataTypeStr", type, ...
-            "SampleTime", "inf");
-        produce(signal, scope, block + "/1", true, type);
-    end
-
-    function digitalClock(scope, block, signal)
-        add_block("simulink/Sources/Digital Clock", scopePath(m, scope) + "/" + block, "SampleTime", ...
-            "p.dt" + extractAfter(rateGroup(scope), "g"));
-        produce(signal, scope, block + "/1", false, "");
-    end
-
-    function unitDelay(scope, block, input, signal, type, initial)
-        add_block("simulink/Discrete/Unit Delay", scopePath(m, scope) + "/" + block, "InitialCondition", initial, ...
-            "SampleTime", "p.dt" + extractAfter(rateGroup(scope), "g"));
-        readers(end + 1, :) = {scope, block, input};
-        produce(signal, scope, block + "/1", false, type);
-    end
-
-    function produce(signal, scope, source, isConstant, type)
-        assert(~isKey(m.signals, signal), "two blocks produce " + signal);
-        m.signals(signal) = struct("scope", scope, "source", source, "constant", isConstant, "type", type);
-    end
 end
 
 function path = scopePath(m, scope)
@@ -665,14 +378,67 @@ function rateTransition(path, from, to)
         "X0", "0", "OutPortSampleTime", "p.dt" + extractAfter(to, "g"));
 end
 
-function addFunction(path, sampleTime, inputs, outputs, withIc, script)
+function script = functionScript(row, preamble)
+    % Code of a MATLAB Function block: its state and the call of the schedule row.
+    inputs = extractBefore(row.inputs + ":", ":");
+    outputs = row.outputs(:, 1)';
+    if isscalar(outputs), left = outputs; else, left = "[" + join(outputs, ", ") + "]"; end
+    call = left + " = " + row.call + ";";
+    script = "function " + left + " = " + row.block + "_block(" + join(inputs, ", ") + ")";
+    if row.state ~= ""
+        call = "[" + join([outputs, "s"], ", ") + "] = " + row.call + ";";
+        call = ["if isempty(s)"; "    s = ic." + row.state + ";"; "end"; call];
+        script(end + 1, 1) = "persistent s";
+    end
+    if row.condition ~= ""
+        call = ["if p." + row.condition; "    " + call; "else"; "    " + left + " = " + row.fallback + ";"; "end"];
+    end
+    script = [script; preamble; call; "end"];
+end
+
+function addSwappable(path, sampleTime, row, period)
+    % Variant Subsystem with one choice per level of the row (ADR-0006 D77). Each choice runs the call of the row with its
+    % own level, a constant in the block: p.<owner> is copied to p_<owner> and the level set there.
+    parts = split(row.level, ".");
+    owner = parts(1);
+    part = parts(end);
+    default = variant_sets().x500_L0.(part);
+    inputs = extractBefore(row.inputs + ":", ":");
+    outputs = row.outputs(:, 1)';
+    members = reshape(string(enumeration(default)), 1, []);
+    variant_subsystem(path, inputs, outputs, [members; "variant_" + part + "_" + members]');
+    choice = row;
+    for field = ["call", "fallback"]
+        choice.(field) = regexprep(row.(field), "(?<![\w.])p\." + owner + "(?!\w)", "p_" + owner);
+    end
+    assert(choice.call ~= row.call, row.block + ": the call does not read p." + owner);
+    for member = members
+        inner = path + "/" + member;
+        block = row.block + "_step";
+        addFunction(inner + "/" + block, sampleTime, choice, ["p_" + owner + " = p." + owner + ";"; ...
+            "p_" + row.level + " = " + class(default) + "." + member + ";"]);
+        describe(inner + "/" + block, [row.icon, "level: " + member, period]);
+        for q = 1:numel(inputs)
+            add_line(inner, inputs(q) + "/1", block + "/" + q, "autorouting", "smart");
+        end
+        for q = 1:numel(outputs)
+            line = add_line(inner, block + "/" + q, outputs(q) + "/1", "autorouting", "smart");
+            set_param(line, "Name", outputs(q));   % the signal object belongs to the Variant Subsystem output (D78)
+        end
+    end
+end
+
+function addFunction(path, sampleTime, row, preamble)
     % MATLAB Function block: inputs inherit their type; outputs [name, type] ("" inherits); parameters p (and ic),
-    % non-tunable (constants in the generated code).
+    % non-tunable (constants in the generated code). preamble: code before the call.
+    if nargin < 4, preamble = strings(0, 1); end
     add_block("simulink/User-Defined Functions/MATLAB Function", path);
     chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(path));
-    chart.Script = char(join(script, newline));
+    chart.Script = char(join(functionScript(row, preamble), newline));
     chart.ChartUpdate = "DISCRETE";
     chart.SampleTime = char(sampleTime);
+    inputs = row.inputs;
+    outputs = row.outputs;
     for k = 1:size(outputs, 1)
         if outputs(k, 2) ~= ""
             d = chart.find("-isa", "Stateflow.Data", "Scope", "Output", "Name", char(outputs(k, 1)));
@@ -680,7 +446,7 @@ function addFunction(path, sampleTime, inputs, outputs, withIc, script)
         end
     end
     parameters = "p";
-    if withIc
+    if row.state ~= "" || contains(row.call + row.fallback, "ic.")
         parameters(end + 1) = "ic";
     end
     for name = parameters

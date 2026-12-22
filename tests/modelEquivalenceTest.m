@@ -166,7 +166,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                     next = ports.Outport(str2double(get_param(block, "Port")));
                 elseif type == "SubSystem" && string(get_param(block, "SFBlockType")) == "NONE" ...
                         && string(get_param(block, "Variant")) == "off"   % a Variant Subsystem reads like one block
-                    in = find_system(block, "MatchFilter", @Simulink.match.allVariants, "SearchDepth", 1, "BlockType", "Inport", "Port", number);
+                    in = find_system(block, "MatchFilter", @Simulink.match.allVariants, "SearchDepth", 1, ...
+                        "BlockType", "Inport", "Port", number);
                     next = cellfun(@(b) get_param(b, "PortHandles").Outport, reshape(in, 1, []));
                 end
                 if isempty(next)
@@ -597,7 +598,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             model = modelEquivalenceTest.Model;
             load_system(testCase.file());
             topics = ["vehicle_local_position", "vehicle_attitude", "vehicle_angular_velocity"] + "_groundtruth";
-            in = find_system(model + "/flight_stack", "MatchFilter", @Simulink.match.allVariants, "SearchDepth", 1, "BlockType", "Inport");
+            in = find_system(model + "/flight_stack", "MatchFilter", @Simulink.match.allVariants, ...
+                "SearchDepth", 1, "BlockType", "Inport");
             testCase.verifyEqual(sort(string(get_param(in, "PortName"))), sort(topics'), "inputs of flight_stack");
             ports = get_param(model + "/vehicle/g1/truth_publisher", "PortHandles");
             for port = ports.Outport(1:3)
