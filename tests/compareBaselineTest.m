@@ -9,11 +9,23 @@ classdef compareBaselineTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
-            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "tools")));
+            for folder = ["src", "tools", "tests"]
+                testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
+            end
         end
     end
 
     methods (Test)
+        function firstFlightMatchesItsBaseline(testCase)
+            % The committed model still gives the recorded first flight (needs the project open: bus types).
+            [~, ~, cfg] = models.firstFlightSetup();
+            testCase.addTeardown(@() modelEquivalenceTest.close());
+            file = fullfile(fileparts(mfilename("fullpath")), "baselines", "first_flight.mat");
+            [ok, report] = compare_baseline(first_flight_signals(run_flight(cfg)), file);
+            testCase.log(1, formattedDisplayText(report));
+            testCase.verifyTrue(ok);
+        end
+
         function sameSignalsPass(testCase)
             [ok, report] = compare_baseline(testCase.signals(), testCase.baseline());
             testCase.verifyTrue(ok);
