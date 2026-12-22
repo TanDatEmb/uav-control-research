@@ -53,13 +53,19 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
                     "MATLAB:validators:mustBeValidVariableName");
             end
             testCase.verifyError(@() variant_subsystem(block, "u", "y", strings(0, 2)), "MATLAB:validators:mustBeNonempty");
-            testCase.verifyEqual(getSimulinkBlockHandle(block), -1);
+            for repeated = {["a", "c"; "a", "d"], ["a", "c"; "b", "c"]}
+                testCase.verifyError(@() variant_subsystem(block, "u", "y", repeated{1}), "variant_subsystem:duplicate");
+            end
+            testCase.verifyError(@() variant_subsystem(block, "u", "u", ["a", "c"]), "variant_subsystem:duplicate");
+            testCase.verifyEqual(getSimulinkBlockHandle(block), -1);   % rejected before the model changes
         end
 
         function portsKeepTheirOrder(testCase)
             new_system("variant_ports");
             closer = onCleanup(@() close_system("variant_ports", 0));
             variant_subsystem("variant_ports/part", ["b", "a"], ["z", "x", "y"], ["one", "c_one"; "two", "c_two"]);
+            variant_subsystem("variant_ports/source", strings(1, 0), "y", ["one", "c_one"]);
+            testCase.verifyEmpty(variantSubsystemTest.portNames("variant_ports/source/one", "Inport"));
             for system = "variant_ports/part" + ["", "/one", "/two"]
                 testCase.verifyEqual(variantSubsystemTest.portNames(system, "Inport"), ["b", "a"]);
                 testCase.verifyEqual(variantSubsystemTest.portNames(system, "Outport"), ["z", "x", "y"]);
@@ -122,7 +128,7 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
             in = arrayfun(@variantSubsystemTest.input, levels);
             restoreMode = onCleanup(@() set_param(variantSubsystemTest.Model, "FastRestart", "off"));
             out = sim(in, "UseFastRestart", "on", "ShowProgress", "off");
-            testCase.verifyEqual(string({out.ErrorMessage}), ["", "", ""]);
+            testCase.assertEqual(string({out.ErrorMessage}), ["", "", ""]);
             for k = 1:3
                 testCase.verifyEqual(variantSubsystemTest.wrench(out(k)), fresh(k), "run " + k);
             end
@@ -148,6 +154,7 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
         function names = portNames(system, type)
             % In port order.
             blocks = find_system(system, "SearchDepth", 1, "MatchFilter", @Simulink.match.allVariants, "BlockType", type);
+            if isempty(blocks), names = strings(1, 0); return, end
             numbers = str2double(string(get_param(blocks, "Port")));
             [~, order] = sort(numbers);
             names = reshape(string(get_param(blocks(order), "Name")), 1, []);

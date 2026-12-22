@@ -7,10 +7,13 @@ function variant_subsystem(path, inputs, outputs, choices)
 %   The choices are empty but for their ports; the caller adds the blocks and lines inside.
     arguments
         path (1, 1) string
-        inputs (1, :) string {mustBeValidVariableName}
-        outputs (1, :) string {mustBeValidVariableName}
-        choices (:, 2) string {mustBeNonempty, mustBeValidVariableName}   % rejects (default) and an inline condition
+        inputs (1, :) string {mustBeUniqueNames}
+        outputs (1, :) string {mustBeUniqueNames}
+        choices (:, 2) string {mustBeNonempty}
     end
+    mustBeUniqueNames([inputs, outputs]);
+    mustBeUniqueNames(choices(:, 1));
+    mustBeUniqueNames(choices(:, 2));   % names only: rejects (default) and an inline condition
     add_block("simulink/Ports & Subsystems/Variant Subsystem", path);
     Simulink.SubSystem.deleteContents(path);
     addPorts(path, inputs, outputs);
@@ -20,7 +23,8 @@ function variant_subsystem(path, inputs, outputs, choices)
         addPorts(choice, inputs, outputs);
         set_param(choice, "VariantControl", choices(k, 2), "TreatAsAtomicUnit", "on");   % startup rejects a virtual choice
     end
-    set_param(path, "VariantControlMode", "expression", "VariantActivationTime", "startup", "AllowZeroVariantControls", "off");
+    set_param(path, "VariantControlMode", "expression", "VariantActivationTime", "startup", ...
+        "AllowZeroVariantControls", "off");
 end
 
 function addPorts(path, inputs, outputs)
@@ -29,5 +33,14 @@ function addPorts(path, inputs, outputs)
     end
     for k = 1:numel(outputs)
         add_block("built-in/Outport", path + "/" + outputs(k), "Position", [600, 40 * k, 630, 40 * k + 14]);
+    end
+end
+
+function mustBeUniqueNames(names)
+    % Block and variable names without a repetition; a part may have no input.
+    if isempty(names), return, end
+    mustBeValidVariableName(names);
+    if numel(unique(names)) < numel(names)
+        error("variant_subsystem:duplicate", "Names must differ: %s", strjoin(reshape(names, 1, []), ", "));
     end
 end
