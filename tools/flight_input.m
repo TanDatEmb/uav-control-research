@@ -27,7 +27,11 @@ function [in, p, ic] = flight_input(cfg, model)
     in = Simulink.SimulationInput(name);
     in = in.setVariable("p", p, "Workspace", name);
     in = in.setVariable("ic", ic, "Workspace", name);
-    % One source for the level (ADR-0006 D77 rule 5): the selector takes the level that run_loop dispatches.
-    in = in.setVariable("variant_propeller", Simulink.Parameter(p.propulsion.level.propeller));
+    % One source for the level (ADR-0006 D77 rule 5): each selector takes the level in p that run_loop dispatches.
+    levels = [models.firstFlightSchedule().level];
+    for level = levels(levels ~= "")
+        at = cellstr(split(level, "."));
+        in = in.setVariable("variant_" + at{end}, Simulink.Parameter(getfield(p, at{:})));
+    end
     in = in.setModelParameter("StopTime", sprintf("%.17g", p.n_steps * p.dt0));
 end

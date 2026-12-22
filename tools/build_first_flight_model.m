@@ -412,6 +412,9 @@ function addSwappable(path, sampleTime, row, period)
         choice.(field) = regexprep(row.(field), "(?<![\w.])p\." + owner + "(?!\w)", "p_" + owner);
     end
     assert(choice.call ~= row.call, row.block + ": the call does not read p." + owner);
+    assert(isempty(regexp(row.call + " " + row.fallback, "(?<![\w.])p(?![\w.])", "once")) && ~contains(row.condition, "."), ...
+        row.block + ": the whole p would carry the level of p, not of the choice");
+    assert(~ismember("p_" + owner, [inputs, outputs]), row.block + ": a signal is named p_" + owner);
     for member = members
         inner = path + "/" + member;
         block = row.block + "_step";

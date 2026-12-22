@@ -6,7 +6,6 @@ classdef modelVariantTest < matlab.unittest.TestCase
 
     properties (Constant)
         Model = "uav_first_flight"
-        Slots = struct("propeller", "vehicle/g0/rotor_group/propeller_aero")   % part of tools/variant_sets.m -> block
     end
 
     properties
@@ -41,6 +40,23 @@ classdef modelVariantTest < matlab.unittest.TestCase
                 "position_sp_times_s", 0, "position_sp", [1; 0; -10]);
         end
 
+        function slots = slots()
+            % One struct per swappable row of the schedule: part, level (field of p), owner (its first name), block, rate field.
+            rows = models.firstFlightSchedule();
+            rows = rows([rows.level] ~= "");
+            slots = struct("part", {}, "level", {}, "owner", {}, "block", {}, "rate", {});
+            for row = rows
+                names = split(row.level, ".");
+                slots(end + 1) = struct("part", names(end), "level", row.level, "owner", names(1), ...
+                    "block", row.scope + "/" + row.block, "rate", "dt" + extractBetween(row.scope + "/", "/g", "/")); %#ok<AGROW>
+            end
+        end
+
+        function value = level(p, slot)
+            at = cellstr(split(slot.level, "."));
+            value = getfield(p, at{:});
+        end
+
         function names = portNames(system, type)
             ports = find_system(system, "SearchDepth", 1, "MatchFilter", @Simulink.match.allVariants, "BlockType", type);
             number = str2double(string(get_param(ports, "Port")));
@@ -52,11 +68,12 @@ classdef modelVariantTest < matlab.unittest.TestCase
     methods (Test)
         function everySwappablePartIsOneSlot(testCase)
             load_system(testCase.File);
-            slots = testCase.Slots;
-            testCase.verifyEqual(sort(string(fieldnames(slots))), sort(string(fieldnames(variant_sets().x500_L0))));
-            testCase.verifyEqual(sort(modelEquivalenceTest.variants(testCase.Model)), sort(string(struct2cell(slots))));
-            for part = string(fieldnames(slots))'
-                slot = testCase.Model + "/" + slots.(part);
+            slots = testCase.slots();
+            testCase.verifyEqual(sort([slots.part]'), sort(string(fieldnames(variant_sets().x500_L0))));
+            testCase.verifyEqual(sort(modelEquivalenceTest.variants(testCase.Model)), sort([slots.block]'));
+            for entry = slots
+                part = entry.part;
+                slot = testCase.Model + "/" + entry.block;
                 for setting = ["VariantControlMode", "expression"; "VariantActivationTime", "startup"; ...
                         "AllowZeroVariantControls", "off"]'
                     testCase.verifyEqual(string(get_param(slot, setting(1))), setting(2), slot + " " + setting(1));
@@ -76,19 +93,42 @@ classdef modelVariantTest < matlab.unittest.TestCase
                     charts = sfroot().find("-isa", "Stateflow.EMChart");
                     charts = charts(startsWith(string({charts.Path}), choice + "/"));
                     testCase.assertNumElements(charts, 1, choice);
-                    level = string(regexp(charts.Script, "p_propulsion\.level\." + part + " = [\w.]+\.(\w+);", "tokens", "once"));
-                    testCase.verifyEqual(level, member, choice + " runs its own level");
+                    script = string(charts.Script);
+                    set = "p_" + entry.level + " = " + class(variant_sets().x500_L0.(part)) + "." + member + ";";
+                    testCase.verifyEqual(count(script, set), 1, choice + " runs its own level");
+                    reads = regexp(script, "(?<![\w.])p\." + entry.owner + "(?!\w)", "match");   % the copy line only
+                    testCase.verifyNumElements(reads, 1, choice + " takes the level from p nowhere else");
+                end
+            end
+        end
+
+        function everyChoiceHasTheRateOfItsGroup(testCase)
+            % Rule 7: one discrete rate inside a choice, inactive ones too; Simulink accepts two.
+            load_system(testCase.File);
+            feval(testCase.Model, [], [], [], "compile");
+            terminate = onCleanup(@() feval(testCase.Model, [], [], [], "term"));
+            p = models.firstFlightSetup();
+            for slot = testCase.slots()
+                path = testCase.Model + "/" + slot.block;
+                for member = string(enumeration(variant_sets().x500_L0.(slot.part)))'
+                    ts = get_param(path + "/" + member, "CompiledSampleTime");
+                    testCase.assertClass(ts, "double", member + " has one rate");
+                    testCase.verifyEqual(ts, [p.(slot.rate), 0], "AbsTol", 1e-15, member);
                 end
             end
         end
 
         function selectorFollowsTheParameterSet(testCase)
-            % Rule 5: one source. The set of x500_L0 is the level of config/vehicle/rotor_params.m.
-            [in, p] = flight_input(testCase.moving(), testCase.File);
-            names = string({in.Variables.Name});
-            for part = string(fieldnames(testCase.Slots))'
-                testCase.verifyEqual(in.Variables(names == "variant_" + part).Value.Value, p.propulsion.level.(part));
-                testCase.verifyEqual(variant_sets().x500_L0.(part), p.propulsion.level.(part));
+            % Rule 5: one source, here the level of config/vehicle/rotor_params.m at L0 and in a copy at L1.
+            sets = variant_sets();
+            for name = ["x500_L0", "x500_L1"]
+                if name == "x500_L1", testCase.useCopyWithGzFull(); end
+                [in, p] = flight_input(testCase.moving(), testCase.File);
+                names = string({in.Variables.Name});
+                for slot = testCase.slots()
+                    testCase.verifyEqual(testCase.level(p, slot), sets.(name).(slot.part));
+                    testCase.verifyEqual(in.Variables(names == "variant_" + slot.part).Value.Value, sets.(name).(slot.part));
+                end
             end
         end
 
@@ -100,30 +140,44 @@ classdef modelVariantTest < matlab.unittest.TestCase
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg, testCase.File);
             modelEquivalenceTest.verifySplit(testCase, "propeller gzFull 1 s", a, ev, b, false, [3e-7, 3e-7]);
-            modelEquivalenceTest.verifyEvents(testCase, modelEquivalenceTest.loopEvents(a, ev), ...
-                modelEquivalenceTest.modelEvents(b, numel(a.time_s), a.time_s(2)), a.time_s);
+            % Without a flight sequence run_loop records only these events (as tests/modelAirStartTest.m).
+            events = b.signals;
+            testCase.verifyTrue(all(a.armed) && all(events.actuator_armed.armed), "armed from the start");
+            testCase.verifyFalse(any([a.landed; a.ground_contact; ev.rate_landed; events.vehicle_land_detected.landed; ...
+                events.vehicle_land_detected.ground_contact; events.rate_landed.Data; events.in_contact.Data]), "in flight");
             testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - hover.state(end, 1:3))), 1e-4, "the drag changes the flight");
         end
 
         function fastRestartSwitchesTheLevel(testCase)
-            % L0, L1, L0 without a new compilation equal single runs, bit for bit (D77 rule 1; same code, same input).
-            in = flight_input(testCase.moving(), testCase.File);
-            in = in.setModelParameter("StopTime", "0.2");
+            % L0, L1, L0 while the model stays compiled equal separate runs, bit for bit (same code, same input). The L1 run
+            % to compare with has L1 in p as well, so a level read from the inlined p would show (D77 rules 1, 4 and 5).
+            stop = @(in) in.setModelParameter("StopTime", "0.2");
+            state = @(out) out.logsout.get("x_k").Values.Data;
+            [in, p, ic] = flight_input(testCase.moving(), testCase.File);
+            hover = state(sim(stop(in)));
+            % p and ic go to the model workspace once: set again under Fast Restart, they are ignored with a warning.
+            workspace = get_param(testCase.Model, "ModelWorkspace");
+            assignin(workspace, "p", p);
+            assignin(workspace, "ic", ic);
+            in = stop(Simulink.SimulationInput(testCase.Model));
             levels = [propulsion.PropellerModel.gzHover, propulsion.PropellerModel.gzFull, propulsion.PropellerModel.gzHover];
-            for k = 1:3
-                runs(k) = in.setVariable("variant_propeller", Simulink.Parameter(levels(k))); %#ok<AGROW>
-            end
-            fast = sim(runs, "UseFastRestart", "on", "ShowProgress", "off");
-            set_param(testCase.Model, "FastRestart", "off");
             x = cell(1, 3);
+            set_param(testCase.Model, "FastRestart", "on");
+            off = onCleanup(@() set_param(testCase.Model, "FastRestart", "off"));
             for k = 1:3
-                testCase.assertEmpty(fast(k).ErrorMessage);
-                x{k} = fast(k).logsout.get("x_k").Values.Data;
-                single = sim(runs(k));
-                testCase.verifyEqual(x{k}, single.logsout.get("x_k").Values.Data, string(levels(k)));
+                out = sim(in.setVariable("variant_propeller", Simulink.Parameter(levels(k))));
+                testCase.assertEmpty(out.ErrorMessage);
+                testCase.verifyEqual(string(get_param(testCase.Model, "SimulationStatus")), "compiled", "still compiled");
+                testCase.log(1, sprintf("run %d (%s): initialization %.2f s", k, string(levels(k)), ...
+                    out.SimulationMetadata.TimingInfo.InitializationElapsedWallTime));
+                x{k} = state(out);
             end
-            testCase.verifyEqual(x{3}, x{1});
-            testCase.verifyNotEqual(x{2}, x{1}, "the other level flies differently");
+            clear off
+            modelEquivalenceTest.close();   % without the changed workspace
+            testCase.useCopyWithGzFull();
+            full = state(sim(stop(flight_input(testCase.moving(), testCase.File))));
+            testCase.verifyEqual(x, {hover, full, hover});
+            testCase.verifyGreaterThan(max(abs(full - hover), [], "all"), 1e-5, "the levels fly differently");
         end
     end
 

@@ -119,7 +119,8 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 downstream = testCase.isSubsystem(block) || string(get_param(block, "BlockType")) == "Inport";
                 for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
                     if get_param(port, "Line") == -1   % only the choices of a Variant Subsystem and its own ports have no line
-                        testCase.verifyTrue(testCase.inVariant(block), block);
+                        testCase.verifyEqual(string(get_param(get_param(block, "Parent"), "Type")), "block", block);
+                        testCase.verifyEqual(string(get_param(get_param(block, "Parent"), "Variant")), "on", block);
                         continue
                     end
                     where = block + "/" + get_param(port, "PortNumber");
