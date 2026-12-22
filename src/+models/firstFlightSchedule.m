@@ -113,7 +113,8 @@ function rows = firstFlightSchedule()
         "External force and moment:\nconstant and events");
     fn("vehicle/g0", "air_density", "x_k", ["air_density_kg_m3", ""], ...
         "plant.airDensity(x_k, p.environment)", ...
-        "Air density at the\naltitude above sea level\nlevel: p.environment.level.atmosphere");
+        "Air density at the\naltitude above sea level");
+    rows(end).level = "environment.level.atmosphere";
     fn("vehicle/g0", "rotor_environment_step", ["x_k", "air_density_kg_m3"], ["rotor_environment", "Bus: RotorEnvironment"], ...
         "plant.rotorEnvironment(x_k, p.wind_ned_m_s, air_density_kg_m3, p.ground_z_ned_m)", "Air seen by the rotors");
     rotor = "vehicle/g0/rotor_group";
