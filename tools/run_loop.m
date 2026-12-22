@@ -68,60 +68,92 @@ function [log, events] = run_loop(cfg, schedule)
             "sequence_taken_off", false(nSteps + 1, 1), "sequence_disarmed", false(nSteps + 1, 1));
     end
 
+    % Local copies and a separate branch for rows with one output, for speed (ADR-0006 D48: at most 1.2x the old loop).
     state = run.state;
+    call = run.call;
+    out = run.out;
+    one = run.one;
+    hasState = run.hasState;
+    isClock = run.isClock;
+    fast = run.fast;
+    slow = run.slow;
+    due = run.due;
+    cycle = run.cycle;
+    delayIn = cellfun(@(r) [run.in{r}], run.delays, "UniformOutput", false);
+    delayOut = cellfun(@(r) [run.out{r}], run.delays, "UniformOutput", false);
+    iState = at.x_k;
+    iTelemetry = at.rotor_telemetry;
     for k = 0:nSteps
-        group = run.due(mod(k, run.cycle) + 1);
-        for r = run.delays{group}
-            v{run.out{r}} = v{run.in{r}};
-        end
-        for r = run.slow{group}   % G1 to G3
-            if run.isClock(r)
-                v{run.out{r}} = k * dt0;
-            elseif run.hasState(r)
-                [v{run.out{r}}, state{r}] = run.call{r}(v, state{r}, p, ic);
+        group = due(mod(k, cycle) + 1);
+        v(delayOut{group}) = v(delayIn{group});
+        for r = slow{group}   % G1 to G3
+            if one(r)
+                v{out{r}} = call{r}(v);
+            elseif hasState(r)
+                [v{out{r}}, state{r}] = call{r}(v, state{r});
+            elseif isClock(r)
+                v{out{r}} = k * dt0;
             else
-                [v{run.out{r}}] = run.call{r}(v, [], p, ic);
+                [v{out{r}}] = call{r}(v);
             end
         end
-        log.state(k + 1, :) = v{at.x_k}';
-        log.rotor_speed_rad_s(k + 1, :) = v{at.rotor_telemetry}.rotor_speed_rad_s(1:nRotor)';
-        log.motor_cmd_rad_s(k + 1, :) = v{at.actuator_outputs_prev}.output(1:nRotor)';
-        log.rates_sp(k + 1, :) = v{at.rates_sp}';
-        log.torque_sp(k + 1, :) = v{at.torque_sp}';
-        log.control(k + 1, :) = v{at.control}';
-        log.torque_setpoint_achieved(k + 1) = v{at.torque_setpoint_achieved};
-        log.unallocated_torque(k + 1, :) = v{at.unallocated_torque}';
-        log.vel_sp(k + 1, :) = v{at.vel_sp}';
-        log.thrust_sp(k + 1, :) = v{at.thrust_sp}';
-        log.armed(k + 1) = v{at.actuator_armed}.armed;
-        landed = v{at.vehicle_land_detected};
-        log.ground_contact(k + 1) = landed.ground_contact;
-        log.maybe_landed(k + 1) = landed.maybe_landed;
-        log.landed(k + 1) = landed.landed;
-        if p.sequence
-            log.takeoff_state(k + 1) = v{at.takeoff_status}.takeoff_state;
-            log.in_contact(k + 1) = v{at.in_contact};
-        end
-        if wantEvents
-            events.rate_landed(k + 1) = v{at.rate_landed};
+        log.state(k + 1, :) = v{iState}';
+        log.rotor_speed_rad_s(k + 1, :) = v{iTelemetry}.rotor_speed_rad_s(1:nRotor)';
+        if mod(k, p.steps_per_tick) == 0   % the other logged signals change only at a G1 hit; hold() fills the steps between
+            log.motor_cmd_rad_s(k + 1, :) = v{at.actuator_outputs_prev}.output(1:nRotor)';
+            log.rates_sp(k + 1, :) = v{at.rates_sp}';
+            log.torque_sp(k + 1, :) = v{at.torque_sp}';
+            log.control(k + 1, :) = v{at.control}';
+            log.torque_setpoint_achieved(k + 1) = v{at.torque_setpoint_achieved};
+            log.unallocated_torque(k + 1, :) = v{at.unallocated_torque}';
+            log.vel_sp(k + 1, :) = v{at.vel_sp}';
+            log.thrust_sp(k + 1, :) = v{at.thrust_sp}';
+            log.armed(k + 1) = v{at.actuator_armed}.armed;
+            landed = v{at.vehicle_land_detected};
+            log.ground_contact(k + 1) = landed.ground_contact;
+            log.maybe_landed(k + 1) = landed.maybe_landed;
+            log.landed(k + 1) = landed.landed;
             if p.sequence
-                trajectory = v{at.trajectory_setpoint};
-                events.sequence_setpoint(k + 1, :) = [trajectory.position', trajectory.velocity'];
-                events.sequence_taken_off(k + 1) = v{at.sequence_taken_off};
-                events.sequence_disarmed(k + 1) = v{at.sequence_disarmed};
+                log.takeoff_state(k + 1) = v{at.takeoff_status}.takeoff_state;
+                log.in_contact(k + 1) = v{at.in_contact};
             end
-        end
-        if k < nSteps
-            for r = run.fast   % G0: from the start-of-step state x_k to x_next
-                if run.isClock(r)
-                    v{run.out{r}} = k * dt0;
-                elseif run.hasState(r)
-                    [v{run.out{r}}, state{r}] = run.call{r}(v, state{r}, p, ic);
-                else
-                    [v{run.out{r}}] = run.call{r}(v, [], p, ic);
+            if wantEvents
+                events.rate_landed(k + 1) = v{at.rate_landed};
+                if p.sequence
+                    trajectory = v{at.trajectory_setpoint};
+                    events.sequence_setpoint(k + 1, :) = [trajectory.position', trajectory.velocity'];
+                    events.sequence_taken_off(k + 1) = v{at.sequence_taken_off};
+                    events.sequence_disarmed(k + 1) = v{at.sequence_disarmed};
                 end
             end
         end
+        if k < nSteps
+            for r = fast   % G0: from the start-of-step state x_k to x_next
+                if one(r)
+                    v{out{r}} = call{r}(v);
+                elseif hasState(r)
+                    [v{out{r}}, state{r}] = call{r}(v, state{r});
+                elseif isClock(r)
+                    v{out{r}} = k * dt0;
+                else
+                    [v{out{r}}] = call{r}(v);
+                end
+            end
+        end
+    end
+    log = hold(log, ["time_s", "state", "rotor_speed_rad_s"], p.steps_per_tick);
+    if wantEvents
+        events = hold(events, strings(1, 0), p.steps_per_tick);
+    end
+end
+
+function log = hold(log, everyStep, steps)
+    % Repeat the value of each G1 hit until the next one, except in the fields that are logged at every step.
+    names = string(fieldnames(log))';
+    n = size(log.(names(1)), 1);
+    row = floor((0:n - 1)' / steps) * steps + 1;
+    for name = setdiff(names, everyStep, "stable")
+        log.(name) = log.(name)(row, :);
     end
 end
 
@@ -144,7 +176,7 @@ function [run, v, at] = compile(schedule, p, ic)
     every = zeros(1, n);
     kind = [rows.kind];
     run = struct("call", {cell(1, n)}, "in", {cell(1, n)}, "out", {cell(1, n)}, "state", {cell(1, n)}, ...
-        "isClock", kind == "clock", "hasState", false(1, n));
+        "isClock", kind == "clock", "hasState", false(1, n), "one", false(1, n));
     for r = 1:n
         row = rows(r);
         inputs = extractBefore(row.inputs + ":", ":");
@@ -164,11 +196,12 @@ function [run, v, at] = compile(schedule, p, ic)
             call = regexprep(call, "(?<![\w.'])" + name + "(?![\w'])", "v{" + at.(name) + "}");
         end
         if kind(r) == "clock", continue, end
-        run.call{r} = str2func("@(v, s, p, ic) " + call);
+        run.call{r} = rowFunction(call, run.hasState(r), p, ic);
+        run.one(r) = isscalar(run.out{r}) && ~run.hasState(r) && kind(r) == "function";
         if kind(r) == "constant"
-            v{run.out{r}} = run.call{r}(v, [], p, ic);
+            v{run.out{r}} = run.call{r}(v);
         elseif kind(r) == "delay"   % the first hit copies the initial value from the input
-            initial = run.call{r}(v, [], p, ic);
+            initial = run.call{r}(v);
             v{run.out{r}} = initial;
             v{run.in{r}} = initial;
         end
@@ -196,6 +229,15 @@ function [run, v, at] = compile(schedule, p, ic)
         due = ismember(every, steps(patterns(g, :)));
         run.delays{g} = find(kind == "delay" & due);
         run.slow{g} = find(work & due & every > steps(1));
+    end
+end
+
+function f = rowFunction(call, hasState, p, ic) %#ok<INUSD> p and ic are captured by the function handle
+    % str2func cannot capture variables; passing p and ic at every call costs about a fifth of the overhead.
+    if hasState
+        f = eval("@(v, s) " + call);
+    else
+        f = eval("@(v) " + call);
     end
 end
 

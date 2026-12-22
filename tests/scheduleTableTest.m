@@ -17,6 +17,13 @@ classdef scheduleTableTest < matlab.unittest.TestCase
     end
 
     methods (Static)
+        function cfg = air(duration)
+            % Level at rest 10 m up, attitude loop closed.
+            cfg = struct("duration_s", duration, "profile", "x500_corrected", ...
+                "initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], "attitude_control", true, ...
+                "thrust_sp", [0; 0; -loopAttitudeStepTest.hoverThrust("x500_corrected")]);
+        end
+
         function schedule = swapped(first, second)
             schedule = models.firstFlightSchedule();
             a = find([schedule.block] == first);
@@ -41,7 +48,7 @@ classdef scheduleTableTest < matlab.unittest.TestCase
 
         function wrongOrderIsRejected(testCase)
             % Simulink sorts the blocks by their lines; run_loop follows the rows, so a row must not read a later one.
-            cfg = modelAirStartTest.air(0.01);
+            cfg = scheduleTableTest.air(0.01);
             for pair = ["mc_rate_control", "control_allocator"; "mc_att_control", "mc_rate_control"; ...
                     "esc", "motor_electrical"; "estimator", "mc_pos_control"]'
                 testCase.verifyError(@() run_loop(cfg, scheduleTableTest.swapped(pair(1), pair(2))), "run_loop:order", ...
@@ -51,7 +58,7 @@ classdef scheduleTableTest < matlab.unittest.TestCase
 
         function aChangedRowChangesLoopAndModel(testCase)
             % Twice the motor step in the table: both logs change, and by the same amount (classes 1a and 1b).
-            cfg = modelAirStartTest.air(0.2);
+            cfg = scheduleTableTest.air(0.2);
             cfg.attitude_sp_times_s = [0 0.02];
             cfg.attitude_sp_q = [[1; 0; 0; 0], frames.quatFromRotationVector([0.17; 0; 0])];
             schedule = models.firstFlightSchedule();
