@@ -9,10 +9,10 @@ classdef icdTest < matlab.unittest.TestCase
         Px4Types = ["VehicleLocalPosition", "VehicleAttitude", "VehicleAngularVelocity", "VehicleAcceleration", ...
             "TrajectorySetpoint", "VehicleAttitudeSetpoint", "VehicleRatesSetpoint", "VehicleTorqueSetpoint", ...
             "VehicleThrustSetpoint", "ActuatorMotors", "ActuatorOutputs", "ActuatorArmed", "ControlAllocatorStatus", ...
-            "TakeoffStatus", "VehicleLandDetected"];
+            "TakeoffStatus", "VehicleLandDetected", "BatteryStatus"];
         % Rotor-group interface buses (ADR-0005 D35), not PX4 types.
         RotorGroupTypes = ["MassProperties", "RotorEnvironment", "PowerBus", "RotorWrench", "RotorTelemetry", "ExternalWrench"];
-        SensorTypes = ["ImuSample", "GnssSample", "BaroSample", "MagSample", "BatteryStatus"];   % renamed at M3 (Q6)
+        SensorTypes = ["ImuSample", "GnssSample", "BaroSample", "MagSample"];   % renamed when sensors are built (#117)
         % SI units, "us" for timestamps, "1" for dimensionless values (range in the description), "" for
         % flags, counts, bitfields and indices (ADR-0004 D25). "-" is not a Simulink unit.
         Units = ["s", "us", "kg", "rad", "rad/s", "rad/s^2", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "kg*m^2", "kg/m^3", "degC", "1", ""];
@@ -116,6 +116,12 @@ classdef icdTest < matlab.unittest.TestCase
                 testCase.verifyEqual(p / testCase.BaseStep, round(p / testCase.BaseStep), ...
                     "AbsTol", 1e-9, name + " period is off the base-step grid");
             end
+        end
+
+        function sensorAndBatteryPeriodsAreTheApprovedOnes(testCase)
+            % Owner decision 2026-12-22 (#117, ADR-0004 Q6): IMU 1 kHz, baro and mag 50 Hz, GNSS and battery 10 Hz.
+            names = ["ImuSample", "BaroSample", "MagSample", "GnssSample", "BatteryStatus"];
+            testCase.verifyEqual(arrayfun(@(n) periodOf(n, "Ts"), names), [0.001 0.02 0.02 0.1 0.1]);
         end
 
         function loopPeriodsAreIntegerMultiplesOfTheShorterOnes(testCase)
