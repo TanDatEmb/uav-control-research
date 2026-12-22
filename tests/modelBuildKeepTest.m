@@ -36,6 +36,7 @@ classdef modelBuildKeepTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(second), testCase.committed());
             testCase.verifyEqual(modelBuildKeepTest.bytes(testCase.committed()), before, "bytes changed");
             testCase.verifyEqual(dir(testCase.committed()).datenum, stamp, "file was written");
+            testCase.verifyFalse(bdIsLoaded(testCase.Model), "model left loaded");
         end
 
         function changedScriptReplacesFile(testCase)
@@ -64,6 +65,19 @@ classdef modelBuildKeepTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(file), fullfile(folder, testCase.Model + ".slx"));
             testCase.verifyTrue(isfile(file));
             testCase.verifyEqual(modelBuildKeepTest.bytes(testCase.committed()), before, "models/ is not touched");
+            % Unlike the default target, an explicit folder is rebuilt even when the model is unchanged.
+            first = modelBuildKeepTest.bytes(file);
+            build_first_flight_model(folder);
+            testCase.verifyNotEqual(modelBuildKeepTest.bytes(file), first, "explicit folder was not rewritten");
+        end
+
+        function unreadableCommittedFileIsReplaced(testCase)
+            fid = fopen(testCase.committed(), "w");
+            fwrite(fid, "not a model");
+            fclose(fid);
+            testCase.verifyWarning(@() build_first_flight_model(), "build_first_flight_model:committedUnreadable");
+            load_system(testCase.committed());
+            testCase.verifyEqual(string(get_param(testCase.Model, "SolverType")), "Fixed-step");
         end
 
         function noScratchFolderLeft(testCase)

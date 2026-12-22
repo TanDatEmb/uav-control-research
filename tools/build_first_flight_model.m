@@ -42,20 +42,40 @@ function file = build_first_flight_model(folder)
     mkdir(scratch);
     cleanScratch = onCleanup(@() rmdir(scratch, "s"));
     built = buildModel(root, scratch);
-    if isfile(file) && isequal(dumpOf(built, name), dumpOf(file, name))
+    if isfile(file) && sameDump(built, file, name)
         return
+    end
+    if ~isfolder(fileparts(file))
+        mkdir(fileparts(file));
     end
     copyfile(built, file);
 end
 
+function same = sameDump(built, committed, name)
+    % True when both files have the same canonical dump (tools/model_dump.m). A committed file that cannot be loaded
+    % or dumped counts as different, so the build replaces it. The model is closed again either way.
+    same = false;
+    try
+        same = isequal(dumpOf(built, name), dumpOf(committed, name));
+    catch ME
+        warning("build_first_flight_model:committedUnreadable", "committed model not comparable, replacing it: %s", ...
+            ME.message);
+    end
+end
+
 function lines = dumpOf(file, name)
-    % Canonical dump (tools/model_dump.m) of a model file; the model is closed again, the caller's other models stay.
     if bdIsLoaded(name)
         close_system(name, 0);
     end
     load_system(file);
+    closer = onCleanup(@() closeIfLoaded(name));
     lines = model_dump(name);
-    close_system(name, 0);
+end
+
+function closeIfLoaded(name)
+    if bdIsLoaded(name)
+        close_system(name, 0);
+    end
 end
 
 function file = buildModel(root, folder)
