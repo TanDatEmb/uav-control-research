@@ -24,10 +24,11 @@ classdef propulsionImbalanceCodegenTest < matlab.unittest.TestCase
             angleC = 0;
             for k = 1:500
                 omega = 1000 * rand(stream);
+                spin = 2 * mod(k, 2) - 1;
                 a = randn(stream, 3, 1);
                 a = a / sqrt(sum(a.^2));
-                angleM = propulsion.rotorAngleStep(angleM, omega, -1, 0.00025);
-                angleC = angleMex(angleC, omega, -1, 0.00025);
+                angleM = propulsion.rotorAngleStep(angleM, omega, spin, 0.00025);
+                angleC = angleMex(angleC, omega, spin, 0.00025);
                 testCase.verifyEqual(angleC, angleM, "AbsTol", 1e-12);
                 testCase.verifyEqual(imbalanceMex(angleM, omega, a, 0.016, 8e-6, 0.2), ...
                     propulsion.imbalanceForce(angleM, omega, a, 0.016, 8e-6, 0.2), "AbsTol", 1e-12);

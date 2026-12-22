@@ -33,7 +33,8 @@ classdef propulsionImbalanceTest < matlab.unittest.TestCase
                 end
             end
             f = propulsion.imbalanceForce(0, 769.4, testCase.Up, testCase.Mass, testCase.Radius, 0);
-            testCase.verifyEqual(f, [0.0779288; 0; 0], "AbsTol", 1e-7);
+            testCase.verifyEqual(f(1), 0.07792875594, "RelTol", 1e-9);
+            testCase.verifyEqual(f(2:3), [0; 0]);
         end
 
         function directionFollowsTheSpin(testCase)
@@ -56,6 +57,14 @@ classdef propulsionImbalanceTest < matlab.unittest.TestCase
             end
         end
 
+        function angleZeroIsBodyXInTheRotorPlane(testCase)
+            % Axis (0.6, 0, -0.8): body x in the plane is (0.8, 0, 0.6). Axis close to body x: body y instead.
+            f = propulsion.imbalanceForce(0, 100, [0.6; 0; -0.8], 1, 1e-4, 0);
+            testCase.verifyEqual(f, [0.8; 0; 0.6], "AbsTol", 1e-12);
+            f = propulsion.imbalanceForce(0, 100, [0.95; 0; -sqrt(1 - 0.95^2)], 1, 1e-4, 0);
+            testCase.verifyEqual(f, [0; 1; 0], "AbsTol", 1e-12);
+        end
+
         function angleIntegratesAndStaysInOneTurn(testCase)
             % 4000 steps at 769.4 rad/s = 1 s: 769.4 rad = 122 turns + 2.8509... rad.
             for spin = [1, -1]
@@ -67,18 +76,21 @@ classdef propulsionImbalanceTest < matlab.unittest.TestCase
                 testCase.verifyEqual([cos(angle), sin(angle)], [cos(769.4), spin * sin(769.4)], "AbsTol", 1e-9);
             end
             testCase.verifyEqual(propulsion.rotorAngleStep(1.25, 0, 1, testCase.Dt), 1.25, "a stopped rotor keeps its angle");
+            testCase.verifyEqual(propulsion.rotorAngleStep(0, 1e-16, -1, 1), 0, "mod rounds this one up to 2 pi");
         end
 
         function zeroImbalanceKeepsTheCurrentLevelBitForBit(testCase)
             entries = rotor_params();
             pr = entries.p_rotor;
+            pp = entries.p_propulsion;
+            pp.level.propeller = propulsion.PropellerModel.gzFull;   % with in-plane forces from the air velocity
             env = struct("air_density_kg_m3", 1.225, "air_velocity_frd_m_s", [3; 1; 0], "body_rates_frd_rad_s", zeros(3, 1), ...
                 "height_agl_m", 10, "down_axis_frd", [0; 0; 1]);
-            s = propulsion.rotorArrayStepInit(pr, [150; 1000; 500; 769.4]);
+            s = propulsion.rotorArrayStepInit(pr, [150; 1000; 500; 0]);
             angle = zeros(1, 4);
             for k = 1:200
-                ref = [500 + 400 * sin(0.05 * k + [0; 1.5; 3; 4.5]); zeros(12, 1)];
-                [w, tel, s] = propulsion.rotorArrayStep(ref, s, env, struct("bus_voltage_v", 14.8), pr, entries.p_propulsion, testCase.Dt);
+                ref = [500 + 400 * sin(0.05 * k + [0; 1.5; 3]); zeros(13, 1)];   % rotor 4 stopped
+                [w, tel, s] = propulsion.rotorArrayStep(ref, s, env, struct("bus_voltage_v", 14.8), pr, pp, testCase.Dt);
                 for i = 1:4
                     omega = tel.rotor_speed_rad_s(i);
                     angle(i) = propulsion.rotorAngleStep(angle(i), omega, pr(i).spin_dir, testCase.Dt);
@@ -98,10 +110,10 @@ classdef propulsionImbalanceTest < matlab.unittest.TestCase
             for k = 1:n
                 angle = propulsion.rotorAngleStep(angle, 769.4, -1, testCase.Dt);
                 f = propulsion.imbalanceForce(angle, 769.4, testCase.Up, testCase.Mass, testCase.Radius, 0);
-                force(k) = f(1);
+                force(k) = f(1) + 1i * f(2);   % CW seen from above: +x to +y, a positive frequency
             end
             spectrum = abs(fft(force));
-            [~, peak] = max(spectrum(1:n / 2));
+            [~, peak] = max(spectrum);
             testCase.verifyLessThanOrEqual(abs((peak - 1) - 769.4 / (2 * pi)), 1);
         end
 
@@ -113,6 +125,7 @@ classdef propulsionImbalanceTest < matlab.unittest.TestCase
             wrench = struct("force_frd_n", NaN(3, 12), "moment_frd_nm", NaN(3, 12));
             wrench.force_frd_n(:, 1:4) = 0;
             wrench.moment_frd_nm(:, 1:4) = 0;
+            testCase.assertEqual(entries.p_rotor(1).position_frd_m, [0.174; 0.174; -0.06]);
             wrench.force_frd_n(:, 1) = propulsion.imbalanceForce(0, 769.4, testCase.Up, testCase.Mass, testCase.Radius, 0);
             none = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
             [force, torque] = plant.wrenchSum(wrench, entries.p_rotor, none, none);
