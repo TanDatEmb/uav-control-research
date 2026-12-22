@@ -44,15 +44,19 @@ classdef evalMetricsTest < matlab.unittest.TestCase
             y(t >= 2 & t < 2.5) = 1.3;
             late = find(t >= 6);   % the last 2 s of the window [1, 8]
             y(late) = 1 + 0.01 * (-1) .^ (1:numel(late))';
+            y(late(1)) = 1;        % 2001 samples: the other 2000 average to 1
             y(t > 8) = 5;          % after the window
             m = eval.stepMetrics(t, y, 1, 8);
-            testCase.verifyEqual(m.steady_state, 1, "AbsTol", 1e-5);
+            testCase.verifyEqual(m.steady_state, 1, "AbsTol", 1e-12);
             testCase.verifyEqual(m.rise_s, 0.8, "AbsTol", 1.001e-3);
-            testCase.verifyEqual(m.overshoot_pct, 30, "AbsTol", 1e-3);
+            testCase.verifyEqual(m.overshoot_pct, 30, "AbsTol", 1e-10);
             testCase.verifyEqual(m.settle_s, 1.5, "AbsTol", 1e-9);
             testCase.verifyError(@() eval.stepMetrics(t, -y, 1, 8), "eval:input");
             testCase.verifyError(@() eval.stepMetrics(t, y, 1, 2.5), "eval:input");
             testCase.verifyError(@() eval.stepMetrics(t, y, 1, 11), "eval:input");
+            testCase.verifyError(@() eval.stepMetrics(t, y, NaN, 8), "eval:input");
+            testCase.verifyError(@() eval.stepMetrics([t(1:end - 1); Inf], y, 1, 8), "eval:input");
+            testCase.verifyEqual(eval.stepMetrics(t, double(t >= 1), 1).settle_s, 0, "never outside the band");
         end
 
         function steadyStateWindowIsTheLastTwoSeconds(testCase)
@@ -88,6 +92,9 @@ classdef evalMetricsTest < matlab.unittest.TestCase
             testCase.verifyEqual(m.position_error_max_m, norm([8 7 19]), "AbsTol", 1e-12);
             testCase.verifyEqual(m.attitude_error_max_rad, pi, "AbsTol", 1e-12);
             testCase.verifyError(@() eval.hoverMetrics(t, state, [1; 2; -10], [1; 0; 0; 0], [1 11]), "eval:input");
+            testCase.verifyError(@() eval.hoverMetrics(t, state, [1; 2; -10], [1; 0; 0; 0], [1 NaN]), "eval:input");
+            testCase.verifyError(@() eval.hoverMetrics(t, state, [1; 2; -10], zeros(4, 1), [1 9]), "eval:input");
+            testCase.verifyError(@() eval.hoverMetrics(t, state, [1; 2; -10], [1; 0; 0; 0], [1.01 1.09]), "eval:input");
         end
 
         function touchdownAtTheFirstContactStep(testCase)
@@ -110,6 +117,9 @@ classdef evalMetricsTest < matlab.unittest.TestCase
             testCase.verifyEqual(eval.touchdownMetrics(t, state, contact, 1, tick, tick < 0.5).landed_after_s, Inf);
             testCase.verifyError(@() eval.touchdownMetrics(t, state, contact, 0.2, tick, landed), "eval:input");
             testCase.verifyError(@() eval.touchdownMetrics(t(1:5000), state(1:5000, :), contact, 1, tick, landed), "eval:noContact");
+            testCase.verifyError(@() eval.touchdownMetrics(t, state, contact, -1, tick, landed), "eval:input");
+            state(5000, 1) = NaN;
+            testCase.verifyError(@() eval.touchdownMetrics(t, state, contact, 1, tick, landed), "eval:input", "not a contact");
         end
 
         function saturationShareAndHoldRange(testCase)

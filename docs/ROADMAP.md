@@ -36,7 +36,7 @@ Accept (#57: gates from the predictions of D-3, B-3 and #57, never from measured
 - Full flight, touchdown: vertical speed at the first foot contact <= 0.8 m/s, landed within 4 s of it, scenario end 45 s.
 - Full flight, motors and time: commands in [0.05, 0.95] in the holds, fewer than 5 % saturated samples in flight, run time < 2 min.
 - Roll and pitch step of 10 deg, each axis: rise <= 0.5 s, settling <= 1.1 s, overshoot <= 10 %, steady-state error <= 0.1 deg, cross-axis peak <= 0.5 deg.
-- Yaw step of 10 deg: rise <= 0.6 s, settling <= 6.4 s, overshoot <= 10 %, steady-state error <= 0.2 deg, roll and pitch coupling <= 0.5 deg.
+- Yaw step of 10 deg: rise <= 0.6 s, settling <= 6.4 s, overshoot <= 53 % (1.3 x the prediction with the PX4 default gains), steady-state error <= 0.2 deg, roll and pitch coupling <= 0.5 deg.
 - Attitude steps run at constant hover thrust with the position loops open; the altitude change is reported, not gated.
 - Trim hover, 30 s at the exact hover thrust, position loop open: position within 1e-3 m, attitude within 0.05 deg (catches trim, thrust and gravity sign, frame and integration-drift bugs, not feedback stability or tuning).
 - Force and torque impulse in position hold (1 N forward, 1 N up and 0.1 N m roll for 0.2 s): back within 0.01 m by 5 s after the impulse and staying within it.

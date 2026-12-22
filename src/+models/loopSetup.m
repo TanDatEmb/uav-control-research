@@ -13,7 +13,7 @@ function [p, ic, cfg] = loopSetup(cfg)
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
 %         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, force and torque (wrench of the
 %         initial speeds), sat_pos and sat_neg, thrust_g1 (thrust of the latest G1 tick, for the land detector).
-%   cfg.external_wrench_events (run_loop only, not in p or ic) comes back with first_step and last_step (G0 steps).
+%   cfg.external_wrench_events is checked here and used by run_loop only (not in p or ic).
 %   Needs config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power
 %   on the path. Nothing is random or persistent: the same cfg gives the same p and ic.
     cfg = checkConfig(cfg);
@@ -155,7 +155,7 @@ function cfg = checkConfig(cfg)
     cfg.external_wrench = struct("force_frd_n", cfg.external_wrench.force_frd_n, ...
         "torque_frd_nm", cfg.external_wrench.torque_frd_nm);   % ICD field order
     if ~isfield(cfg, "external_wrench_events"), cfg.external_wrench_events = []; end
-    cfg.external_wrench_events = checkEvents(cfg.external_wrench_events);
+    checkEvents(cfg.external_wrench_events, cfg.duration_s);
     if ~isfield(cfg, "position_control"), cfg.position_control = false; end
     if ~islogical(cfg.position_control) || ~isscalar(cfg.position_control)
         error("loop:config", "position_control must be a logical scalar.");
@@ -184,10 +184,8 @@ function cfg = checkConfig(cfg)
     end
 end
 
-function events = checkEvents(events)
-    % Adds first_step and last_step: event e acts in the G0 steps k = first_step..last_step (from k dt0 to (k + 1) dt0).
+function checkEvents(events, duration)
     if isempty(events)
-        events = [];
         return
     end
     if ~isstruct(events) || ~isvector(events) || ~isequal(sort(string(fieldnames(events))), ...
@@ -205,8 +203,9 @@ function events = checkEvents(events)
         if any(round(steps) < 1) || any(abs(steps - round(steps)) > 1e-6)
             error("loop:config", "start_s and duration_s of an external wrench event must be positive multiples of 0.25 ms.");
         end
-        events(i).first_step = round(steps(1));
-        events(i).last_step = round(steps(1)) + round(steps(2)) - 1;
+        if sum(round(steps)) > round(duration / dt0)
+            error("loop:config", "an external wrench event must end within duration_s.");
+        end
     end
 end
 

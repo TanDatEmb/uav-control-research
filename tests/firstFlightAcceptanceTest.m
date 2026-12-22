@@ -5,6 +5,10 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
     %       The same metrics on the run_loop log are an oracle: every gate margin must be at least 10 x the difference.
     %   S2-S4  roll, pitch and yaw 10 deg steps, S5 trim hover, S6 impulse: in the air through tools/run_loop.m, because the
     %       model starts disarmed on the ground; modelEquivalenceTest keeps both equal.
+    % Yaw gates (Owner decision 2026-12-22 on #57): 1.3 x the prediction written before the first run, the margin of D-3 (roll
+    % rise 0.38 -> 0.5 s, settle 0.84 -> 1.1 s), rounded up: rise 0.455 -> 0.6 s, settle 4.86 -> 6.4 s, overshoot 40.2 -> 53 %.
+    % Prediction: https://github.com/TanDatEmb/uav-control-research/issues/57#issuecomment-7943765880. PX4 v1.18.0
+    % (935addf1) airframe 4001_gz_x500 overrides no yaw gain, so the 40 % comes from the PX4 defaults.
     % Motor commands are normalised over the motor speed range (0 at SIM_GZ_EC_MIN, 1 at SIM_GZ_EC_MAX).
 
     properties (Constant)
@@ -78,14 +82,14 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
         end
 
         function marginsExceedTenTimesTheOracleDifference(testCase)
-            % name, gate, direction: every S1 gate except the wall time.
-            gates = {"xy_settle_s", 9; "xy_overshoot_pct", 20; "z_settle_s", 5.2; "z_overshoot_pct", 5; "contact_vz_m_s", 0.8; ...
-                "landed_after_s", 4; "hold_min", 0.05; "hold_max", 0.95; "saturated_pct", 5};
+            % name, gate, side (1 upper limit, -1 lower limit): every S1 gate except the wall time.
+            gates = {"xy_settle_s", 9, 1; "xy_overshoot_pct", 20, 1; "z_settle_s", 5.2, 1; "z_overshoot_pct", 5, 1; ...
+                "contact_vz_m_s", 0.8, 1; "landed_after_s", 4, 1; "hold_min", 0.05, -1; "hold_max", 0.95, 1; "saturated_pct", 5, 1};
             text = "S1 metric: model, run_loop, difference, margin";
             for k = 1:size(gates, 1)
                 a = testCase.Flight.(gates{k, 1});
                 b = testCase.Oracle.(gates{k, 1});
-                margin = abs(gates{k, 2} - a);
+                margin = gates{k, 3} * (gates{k, 2} - a);
                 text(end + 1) = sprintf("%s: %.9g, %.9g, %.3g, %.4g", gates{k, 1}, a, b, abs(a - b), margin); %#ok<AGROW>
                 testCase.verifyGreaterThanOrEqual(margin, 10 * abs(a - b), gates{k, 1});
             end
@@ -101,8 +105,8 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
         end
 
         function yawStep(testCase)
-            % Rise and settle: 1.3 x the prediction on #57 (0.455 s, 4.86 s), rounded up to 0.1 s.
-            testCase.attitudeStep("S4 yaw", 3, firstFlightAcceptanceTest.YawStepDuration, [0.6 10 6.4 0.2 0.5]);
+            % Rise, overshoot and settle: 1.3 x the prediction on #57, see the header.
+            testCase.attitudeStep("S4 yaw", 3, firstFlightAcceptanceTest.YawStepDuration, [0.6 53 6.4 0.2 0.5]);
         end
 
         function trimHover(testCase)
@@ -126,14 +130,14 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
                 "force_frd_n", sc.force_frd_n, "torque_frd_nm", sc.torque_frd_nm);
             log = run_loop(cfg);
             finish = sc.impulse_start_s + sc.impulse_duration_s;
-            error = @(window) eval.hoverMetrics(log.time_s, log.state, sc.position_ned_m, [1; 0; 0; 0], window).position_error_max_m;
-            peak = error([sc.impulse_start_s, sc.duration_s]);
+            largest = @(window) eval.hoverMetrics(log.time_s, log.state, sc.position_ned_m, [1; 0; 0; 0], window).position_error_max_m;
+            peak = largest([sc.impulse_start_s, sc.duration_s]);
             distance = vecnorm(log.state(:, 1:3) - sc.position_ned_m', 2, 2);
             testCase.log(1, sprintf("S6 peak deviation %.4g m (predicted 0.048), last above 0.01 m %.4g s after the impulse", ...
-                peak, log.time_s(find(distance > 0.01, 1, "last")) - finish));
-            testCase.verifyLessThanOrEqual(error([sc.impulse_start_s - 5, sc.impulse_start_s]), 1e-3, "quiet before the impulse");
+                peak, max(log.time_s(distance > 0.01 & log.time_s >= sc.impulse_start_s)) - finish));
+            testCase.verifyLessThanOrEqual(largest([sc.impulse_start_s - 5, sc.impulse_start_s]), 1e-3, "quiet before the impulse");
             testCase.verifyEqual(peak, 0.048, "RelTol", 0.3, "the impulse disturbs the hover as predicted");
-            testCase.gate("S6 deviation from 5 s after the impulse on, m", error([finish + 5, sc.duration_s]), 0.01);
+            testCase.gate("S6 deviation from 5 s after the impulse on, m", largest([finish + 5, sc.duration_s]), 0.01);
         end
     end
 

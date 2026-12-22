@@ -9,21 +9,22 @@ function m = stepMetrics(time_s, y, step_time_s, end_time_s)
 %     settle_s       time from the step after which y stays inside the 2 % band about the final value: the sample after
 %                    the last one outside (0 if none is outside, Inf if the last sample of the window is)
 %   Error id: eval:input (sizes, non-finite values, a window not longer than 2 s, a final value that is not positive).
+    if ~iscolumn(time_s) || ~isequal(size(y), size(time_s)) || ~isreal(y) || ~all(isfinite([time_s, y]), "all") ...
+            || ~all(diff(time_s) > 0)
+        error("eval:input", "time_s and y must be Nx1, real and finite, time_s ascending.");
+    end
     if nargin < 4
         end_time_s = time_s(end);
     end
-    if ~iscolumn(time_s) || ~isequal(size(y), size(time_s)) || ~all(isfinite(y)) || ~all(diff(time_s) > 0)
-        error("eval:input", "time_s and y must be Nx1, y finite and time_s ascending.");
-    end
     tiny = 1e-9;   % s, far below a sample: the window ends fall on samples
-    if step_time_s < time_s(1) - tiny || end_time_s > time_s(end) + tiny || end_time_s - step_time_s <= 2
+    if ~(step_time_s >= time_s(1) - tiny && end_time_s <= time_s(end) + tiny && end_time_s - step_time_s > 2)
         error("eval:input", "the window must lie inside the log and be longer than 2 s.");
     end
     window = time_s >= step_time_s - tiny & time_s <= end_time_s + tiny;
     t = time_s(window) - step_time_s;
     y = y(window);
-    final = mean(y(t >= t(end) - 2 - tiny));
-    if final <= 0
+    final = mean(y(t >= end_time_s - step_time_s - 2 - tiny));
+    if ~(final > 0)   % also NaN: no sample in the last 2 s
         error("eval:input", "the response ends at %g, not in the direction of the step.", final);
     end
     m.steady_state = final;
