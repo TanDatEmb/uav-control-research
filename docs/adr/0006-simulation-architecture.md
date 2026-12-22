@@ -1,7 +1,8 @@
 # ADR-0006: Simulation architecture and bundle process
 
 Status: **Accepted by the Owner** for the decisions Q1 to Q38 (chat, 2026-12-22 08:19 UTC, "Duyệt all"; decision issue #96).
-The reversal costs and the wording of the rows are the Implementer's and become accepted when the Owner merges this ADR.
+The wording of the rows is the Implementer's and becomes accepted when the Owner merges this ADR.
+The reversal costs are estimates by the thread, not measured.
 Scope: how the Simulink model, its schedule, parameters, logs, runs and views are organised, and how the work is
 bundled and checked. Rows describe the target state; "Now" says what the repo does until the named bundle lands.
 Measured numbers: Owner's laptop, MATLAB R2025b, 2026-12-22, unless a row says otherwise.
@@ -10,7 +11,7 @@ Bundles P1 to P9 are the nine Owner-approved bundle issues (D71). Levels: **R0**
 
 ## Add-on tiers
 
-| # | Decision | Why | Reversal cost | Q |
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D39 | **Two tiers.** Every paper result reproduces at R1. Add-on products appear only as generated developer views, never in `src/`, the model or `check`. Now: the codegen tests in `check` (`tests/*CodegenTest.m`, `tests/forEachRotorSpikeTest.m`, `tests/modelEquivalenceTest.m`) need MATLAB Coder or Simulink Coder; whether they move to the dev tier is an open Owner question, and they stay in `check` until answered. | A reader of the dataset would otherwise need three add-ons (USD 9,970 list). This keeps 100 % of runs at R1 and still uses the Owner's licences for views. | High once results depend on an add-on | Q1 |
 | D40 | **Dev jobs, outside `check`:** model coverage of the campaign cases with `cvsim` (Simulink Coverage only) and a Model Advisor MAB report, as `buildtool` dev tasks. | The laptop holds Coverage, Simulink Check, PCT and Embedded Coder; inside `check` they would make the gate unrunnable for readers. | Low | Q3, Q5 |
@@ -19,7 +20,7 @@ Bundles P1 to P9 are the nine Owner-approved bundle issues (D71). Levels: **R0**
 
 ## Model structure and names
 
-| # | Decision | Why | Reversal cost | Q |
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D43 | **Four top-level blocks:** `scenario`, `flight_stack`, `vehicle`, `logging`. Environment and sensors go inside `vehicle` at M3; a fifth bridge block comes with the external bridge task (T28 of the plan). No visualization block in the loop. | Matches the truth boundary (ADR-0001 D10): everything that reads truth sits in `vehicle` or `eval`. Visualization in the loop slows a 4 kHz model. | Medium: rebuild by script, new equivalence run | Q9 |
 | D44 | **Block names = PX4 v1.18 module names where one exists** (`mc_rate_control`, `mc_att_control`, `mc_pos_control`, `control_allocator`, `land_detector`); snake_case function names otherwise. | 1:1 mapping to SITL logs (#68) and the PX4 source; topics already follow PX4 (ADR-0004 D22). | Low while the model is generated | Q10 |
@@ -29,7 +30,7 @@ Bundles P1 to P9 are the nine Owner-approved bundle issues (D71). Levels: **R0**
 
 ## Schedule table
 
-| # | Decision | Why | Reversal cost | Q |
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D48 | **One schedule table, `src/+models/firstFlightSchedule.m`**, returns a struct array; the build script generates the model from it and `run_loop` executes it. Accepted if the executor takes at most 1.2x the wall time of the hand-written loop (57 to 63 s per 45 s flight); otherwise the approved fallback is to generate the `run_loop` text from the table. **Spike first (3 h):** three rows built into virtual subsystems with the Rate Transition at the receiving inport, bit-identity against `run_loop`, and the executor speed. Above 1.2x the P3 thread stops and asks the Owner before it uses the fallback. | Typed, diffable, needs no parser, and keeps function handles and types. #47 and #56 ran 2 to 3x over on codegen and bit-identity surprises; the spike moves those before 54 h of strict work. | Medium: both executors read it | Q8, Q30 |
 | D49 | **`run_loop` stays as reference**, golden test and R0 reproduction path; campaigns run on the model. | It is 12x slower than the loaded model, but it is the only closed-loop path without a Simulink licence and the equivalence anchor (#56). | Medium: loses the anchor | Q27 |
@@ -37,7 +38,7 @@ Bundles P1 to P9 are the nine Owner-approved bundle issues (D71). Levels: **R0**
 
 ## Parameters, units and Fast Restart
 
-| # | Decision | Why | Reversal cost | Q |
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D51 | **Single parameter source.** The model reads its parameters from its model workspace, filled only by `models.firstFlightSetup`. The dictionary holds buses, enums and the ConfigSet, no parameter values. Inside `p` each value exists once (no `p.gains` beside `p.pos` and `p.att`). Now: `tools/build_dictionary.m` still adds the `config/` entries, and `p.gains` still exists; the parameter bundle removes both. | Probe: `ROLLRATE_P` and `MC_ROLL_P` set in `p.gains` changed nothing, because the model reads other copies. One function serves `run_loop` and the model, with no dictionary rebuild per config edit. | Medium | Q6 |
 | D52 | **`p` structural and inlined, `k` tunable** (gains, setpoints, impulse sizes, initial state) as `Simulink.Parameter`. Fast Restart only inside a group of cases with equal structure. Gate: an applied-change test, bit for bit. Until it lands, runs do not use Fast Restart. | Fast Restart takes 2.0 to 2.6 s against 4.9 to 5.1 s per 45 s flight, but today it ignores every change of `p` and `ic`. Saves about 22 s on 9 cases and 4.5 min on 100. Making everything tunable would un-fold the level enums that ADR-0005 D33 relies on. | Medium | Q7 |
@@ -45,14 +46,14 @@ Bundles P1 to P9 are the nine Owner-approved bundle issues (D71). Levels: **R0**
 
 ## Logging
 
-| # | Decision | Why | Reversal cost | Q |
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D54 | **Three logging sets:** `minimal` (no G0 rotor buses), `control` (G0 decimated by 10), `full` (to file). A single run uses `control`, a campaign `minimal`. | 293 MB per 45 s run, 72 % of it from `rotor_telemetry` and `rotor_wrench`; `minimal` drops about 210 MB per run. | Low | Q15 |
 | D55 | **Run outputs** go to the git-ignored `results/`; dataset files are GitHub Release assets (ADR-0001 D13). | Keeps the repo clean (AGENTS rule 11) and gives readers a versioned download per tag. | Low | Q16 |
 
 ## Runs and campaigns
 
-| # | Decision | Why | Reversal cost | Q |
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D56 | **Scenario files `config/scenario/*.m`** return a case array with an event timeline (steps, impulses, mass scale) and a seed. QGC `.plan` import at M5. | First-flight acceptance needs at least 9 cases; one runner removes the per-test setup code. | Medium: every scenario file | Q24 |
 | D57 | **Model mismatch (#33, option A, limited):** a scenario states a mass factor and an inertia factor, default 1, applied to the `MassProperties` bus only. Controllers, allocator and estimator keep the nominal values. Thrust and yaw factors are the per-rotor `thrust_scale` and `torque_scale` of ADR-0005 D33 set equal on all rotors (they replace `thrust_gain` and `yaw_torque_ratio` of the #33 text). No random source: M6 draws the factors from the scenario seed (ADR-0001 D15). Now: no block consumes the bus at L0 (#56), so the bundle that adds the factors also connects it to the rigid body. | Enables the "+10 % mass" hover of the ROADMAP with two factors and one control point. | Low | #33 |
@@ -60,7 +61,7 @@ Bundles P1 to P9 are the nine Owner-approved bundle issues (D71). Levels: **R0**
 
 ## Verification and tolerance classes
 
-| # | Decision | Why | Reversal cost | Q |
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D59 | **The gate stays `runtests` through `check`.** No Simulink Test. | Test Manager rejects plain `matlab.unittest`, so it would add a second test style that readers cannot run. | Low | Q3 |
 | D60 | **Tolerance classes are fixed up front** (table below). A thread may apply an existing class with a written cause in the PR, and the Owner reviews it there. A new class or a looser value stops and asks the Owner. | #56 waited overnight for the 1a to 1d split. This names which class applies and never loosens a gate (AGENTS rule 15). | Low | Q31 |
@@ -82,13 +83,13 @@ and `run_loop` then match bit for bit, 1b and 1c are no longer needed. Frozen fr
 
 ## Requirements
 
-| # | Decision | Why | Reversal cost | Q |
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D62 | **Requirements live in a csv file**, linked by `TestTags`, with a text trace table. A dev script builds the `.slreqx` with `slreq.new` and `slreq.add` and links to test methods and line ranges, never to generated blocks. | `slreq.import` of csv and xlsx fails on Linux ("Unregistered target"); `createLink` to a test method or a line range works. Links to generated blocks break when their SIDs shift. | Low | Q4 |
 
 ## Visualization
 
-| # | Decision | Why | Reversal cost | Q |
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D63 | **Fixed plot set:** 9 panels in PX4 Flight Review order, exported as PNG and vector PDF. | The same layout every run lets runs be compared by eye and goes straight into the paper. | Low | Q18 |
 | D64 | **3D replay after the run**, in MATLAB graphics, frame drawn from the `p_rotor` geometry, MP4 at 30 fps. | No licence and no third-party mesh (ADR-0001 D13); a live view slows the 4 kHz loop. | Low | Q19 |
@@ -97,7 +98,7 @@ and `run_loop` then match bit for bit, 1b and 1c are no longer needed. Frozen fr
 
 ## Build, cache and check speed
 
-| # | Decision | Why | Reversal cost | Q |
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D67 | **`buildfile.m` tasks** (dictionary, model, lint, test); `check` calls them and skips tasks whose inputs did not change. | `check` stays the name of the gate; a change in `src/` alone does not rebuild the model. | Low | Q22 |
 | D68 | **Simulink `CacheFolder` and `CodeGenFolder` outside the repo**, set at project startup (#95). | A new session starts in 18.8 s instead of 78.3 s (model update 3.9 s instead of 62.9 s); `slprj/` and `.slxc` stay out of the repo. | Low | Q26 |
@@ -105,7 +106,7 @@ and `run_loop` then match bit for bit, 1b and 1c are no longer needed. Frozen fr
 
 ## Process
 
-| # | Decision | Why | Reversal cost | Q |
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D70 | **The thread runs the full `check` on the PR's final head** and pastes the output with the SHA. The Owner reruns it only for strict PRs. | Removes the Owner's MATLAB run on about 11 light PRs; strict PRs (gate, dynamics, ICD, model) keep an independent run. | Low | Q28 |
 | D71 | **Bundles:** one bundle issue = one branch = one PR. The issue names its modules and the thread touches only those; one commit range and its own acceptance rows per item. Nine bundles, P1 to P9. #94 goes into P3, #79 into P4, #33 into P2 (this ADR); the fidelity ladder table goes into #59. This replaces the separate question of issue size (Q29). | Owner reviews drop from 21 to 9 and waits on the main lane from 6 to 2. The cost is a larger diff per review. P3 carries #94 because `sqrt(dot)` brings model and `run_loop` back to bit-identity, which simplifies its gate. | Low | Q29, Q37 |
