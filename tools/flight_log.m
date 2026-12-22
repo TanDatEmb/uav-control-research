@@ -12,10 +12,10 @@ function log = flight_log(out, p, ic)
         log.signals.(element.Name) = toTimetable(element.Values);
     end
     n = p.n_steps + 1;
-    state = log.signals.state;
+    state = log.signals.x_k;
     log.time_s = seconds(state.Time);
     log.state = state.Data;
-    applied = log.signals.actuator_outputs_applied;
+    applied = log.signals.actuator_outputs_prev_g0;
     log.motor_cmd_rad_s = applied.output(:, 1:p.n_rotor);
     speed = log.signals.rotor_telemetry.rotor_speed_rad_s(:, 1:p.n_rotor);
     log.rotor_speed_rad_s = [ic.rotor_telemetry.rotor_speed_rad_s(1:p.n_rotor)'; speed(1:n - 1, :)];

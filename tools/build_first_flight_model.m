@@ -101,7 +101,11 @@ function file = buildModel(root, folder)
         "SaveOutput", "off", "SaveTime", "off", "SaveState", "off", "SaveFormat", "Dataset", ...
         "AlgebraicLoopMsg", "error", "UnconnectedInputMsg", "error", "UnconnectedOutputMsg", "error", ...
         "UnconnectedLineMsg", "error", "MultiTaskRateTransMsg", "error", "SingleTaskRateTransMsg", "error", ...
-        "UnitsInconsistencyMsg", "none");   % ICD units such as "-" are not in the Simulink unit database
+        "UnitsInconsistencyMsg", "warning");
+    % Overlays (ADR-0006 D78 rules 4 and 5): colour means rate; port types show the bus name; units shown.
+    set_param(name, "SampleTimeColors", "on", "SampleTimeAnnotations", "off", "ShowPortDataTypes", "on", ...
+        "PortDataTypeDisplayFormat", "AliasTypeOnly", "ShowPortUnits", "on", "ShowLineDimensions", "off", ...
+        "ShowStorageClass", "off", "ShowDesignRanges", "off", "ShowAllPropagatedSignalLabels", "off");
     workspace = get_param(name, "ModelWorkspace");
     workspace.DataSource = "MATLAB Code";
     workspace.MATLABCode = '[p, ic] = models.firstFlightSetup();   % parameters and initial conditions (issue #56)';
@@ -112,6 +116,29 @@ function file = buildModel(root, folder)
     signals = dictionary(string.empty, struct("scope", {}, "source", {}, "constant", {}, "type", {}));
     m = struct("name", name, "signals", signals, "made", containers.Map("KeyType", "char", "ValueType", "char"));
     readers = cell(0, 3);   % scope, block, input signals
+    periods = dictionary(["g0", "g1", "g2", "g3"], ["0.25 ms", "2 ms", "4 ms", "20 ms"]);
+    level = "level: p.propulsion.level.";
+    icons = dictionary( ...
+        "external_wrench_events", "External force and moment:\nconstant and events", ...
+        "rotor_environment_step", "Air seen by the rotors", ...
+        "esc", "ESC: command to speed reference\n" + level + "esc", ...
+        "motor_electrical", "Motor: current and voltage\n" + level + "motor", ...
+        "motor_mechanical", "Motor: shaft speed\n" + level + "motor", ...
+        "propeller_aero", "Propeller: thrust, torque, drag\n" + level + "propeller", ...
+        "hub_wrench", "Force and moment at each hub\n" + level + "rotor_body", ...
+        "telemetry", "Rotor telemetry bus", ...
+        "wrench_sum", "Sum of forces and moments", ...
+        "rigid_body", "Rigid body, RK4\nwith ground contact", ...
+        "truth_publisher", "Truth topics", ...
+        "estimator", "Truth to estimate\n(no sensor model yet)", ...
+        "mc_rate_control", "Rate control", ...
+        "control_allocator", "Control allocation", ...
+        "output_stage", "Motor output", ...
+        "mc_att_control", "Attitude control", ...
+        "flight_sequencer", "Flight sequence", ...
+        "takeoff", "Takeoff ramp", ...
+        "mc_pos_control", "Position control", ...
+        "land_detector", "Land detector");
 
     % scenario ----------------------------------------------------------------------------------------------------------
     constant("scenario", "mass_properties_l0", "p.mass_properties", "Bus: MassProperties", "mass_properties");
@@ -354,34 +381,32 @@ function file = buildModel(root, folder)
             connect(m, readers{r, 1}, readers{r, 3}(k), readers{r, 2} + "/" + k);
         end
     end
-    % signal, logged name (run_flight reads these; the names that differ from the line names are renamed in a later slice)
-    logged = ["x_k", "state"; "rotor_environment", ""; "rotor_wrench", ""; "rotor_telemetry", ""; "force_frd_n", ""; ...
-        "torque_frd_nm", ""; "power_bus", ""; "mass_properties", ""; "external_wrench", ""; ...
-        "vehicle_local_position", ""; "vehicle_attitude", ""; "vehicle_angular_velocity", ""; ...
-        "vehicle_acceleration", ""; "in_contact", ""; "torque_sp", ""; "thrust_sp", ""; "control", ""; ...
-        "torque_setpoint_achieved", ""; "unallocated_torque", ""; "actuator_motors", ""; "actuator_outputs", ""; ...
-        "rate_landed", ""; "sequence_taken_off", ""; "sequence_disarmed", ""; "rates_sp", ""; ...
-        "trajectory_setpoint", ""; "actuator_armed", ""; "takeoff_status", ""; "vehicle_attitude_setpoint", ""; ...
-        "vel_sp", ""; "vehicle_land_detected", ""];
-    same = logged(:, 2) == "";
-    logged(same, 2) = logged(same, 1);
-    for k = 1:size(logged, 1)
-        toLogging(m, logged(k, 1));
+    % Logged signals: logged name = line name (D78 rule 7).
+    logged = ["x_k", "rotor_environment", "rotor_wrench", "rotor_telemetry", "force_frd_n", "torque_frd_nm", ...
+        "power_bus", "mass_properties", "external_wrench", "vehicle_local_position", "vehicle_attitude", ...
+        "vehicle_angular_velocity", "vehicle_acceleration", "in_contact", "torque_sp", "thrust_sp", "control", ...
+        "torque_setpoint_achieved", "unallocated_torque", "actuator_motors", "actuator_outputs", "rate_landed", ...
+        "sequence_taken_off", "sequence_disarmed", "rates_sp", "trajectory_setpoint", "actuator_armed", ...
+        "takeoff_status", "vehicle_attitude_setpoint", "vel_sp", "vehicle_land_detected"];
+    for signal = logged
+        toLogging(m, signal);
     end
 
     % Names at the producer's output port, then logging there (ADR-0006 D78) ----------------------------------------------
     for signal = keys(m.signals)'
         nameLine(m, signal);
     end
-    for k = 1:size(logged, 1)
-        s = m.signals(logged(k, 1));
-        logPort(outport(m, s.scope, s.source), logged(k, 2));
+    for signal = logged
+        s = m.signals(signal);
+        logPort(outport(m, s.scope, s.source), signal);
     end
-    logPort(outport(m, "vehicle/g0", "rt_actuator_outputs_prev_g0/1"), "actuator_outputs_applied");
+    logPort(outport(m, "vehicle/g0", "rt_actuator_outputs_prev_g0/1"), "actuator_outputs_prev_g0");
+    showPropagatedNames(name);
 
-    for scope = [reshape(string(find_system(name, "BlockType", "SubSystem", "SFBlockType", "NONE")), 1, []), name]
+    for scope = [subsystems(name), name]
         Simulink.BlockDiagram.arrangeSystem(scope);
     end
+    addAreas(name);
     save_system(name, file);
 
     % Block rows ----------------------------------------------------------------------------------------------------------
@@ -389,6 +414,7 @@ function file = buildModel(root, folder)
         addFunction(scopePath(m, scope) + "/" + block, "p.dt" + extractAfter(rateGroup(scope), "g"), inputs, outputs, ...
             withIc, script);
         readers(end + 1, :) = {scope, block, extractBefore(inputs + ":", ":")};
+        describe(scopePath(m, scope) + "/" + block, [icons(block), periods(rateGroup(scope))]);
         for q = 1:size(outputs, 1)
             produce(outputs(q, 1), scope, block + "/" + q, false, outputs(q, 2));
         end
@@ -535,8 +561,49 @@ function port = outport(m, scope, source)
 end
 
 function nameLine(m, signal)
+    % A line that is not a bus takes its unit and description from the signal object of the same name (D78 rule 6).
     s = m.signals(signal);
-    set_param(outport(m, s.scope, s.source), "Name", signal);
+    port = outport(m, s.scope, s.source);
+    set_param(port, "Name", signal);
+    if ~startsWith(s.type, "Bus: ") && ~endsWith(signal, "_prev")
+        set_param(port, "MustResolveToSignalObject", "on");
+    end
+end
+
+function scopes = subsystems(name)
+    scopes = reshape(string(find_system(name, "BlockType", "SubSystem", "SFBlockType", "NONE")), 1, []);
+end
+
+function showPropagatedNames(name)
+    % Downstream of a subsystem or of an input port the producer's name shows as <name>; it is not typed again.
+    ports = string(find_system(name, "LookUnderMasks", "none", "BlockType", "Inport"));
+    for block = [subsystems(name), reshape(ports, 1, [])]
+        for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
+            if string(get_param(port, "Name")) == ""
+                set_param(port, "ShowPropagatedSignals", "on");
+            end
+        end
+    end
+end
+
+function addAreas(name)
+    % One light-grey area per rate group, titled with group and period (D78 rule 4).
+    periods = struct("g0", "0.25 ms", "g1", "2 ms", "g2", "4 ms", "g3", "20 ms");
+    for scope = subsystems(name)
+        group = string(get_param(scope, "Name"));
+        if ~isfield(periods, group), continue, end
+        box = get_param(scope, "Position");
+        add_block("built-in/Area", get_param(scope, "Parent") + "/" + upper(group) + " " + periods.(group), ...
+            "Position", box + [-30 -40 30 40], "ForegroundColor", "gray", "BackgroundColor", "[0.94, 0.94, 0.94]");
+    end
+end
+
+function describe(path, text)
+    % Block icon: what the step does, the parameter that selects its level, and its rate. No dialog, so a double-click
+    % still opens the code.
+    mask = Simulink.Mask.create(path);
+    mask.Display = char("disp('" + join(text, "\n") + "')");
+    mask.IconOpaque = "opaque-with-ports";
 end
 
 function logPort(port, name)

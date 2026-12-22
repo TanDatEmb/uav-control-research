@@ -447,8 +447,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(armed, 0.5, "AbsTol", 1e-9, "armed");
             out = s.actuator_outputs.output(:, 1);
             testCase.verifyEqual(first(s.actuator_outputs, out ~= out(1)), armed, "AbsTol", 1e-9, "actuator_outputs, same tick");
-            applied = s.actuator_outputs_applied.output(:, 1);
-            testCase.verifyEqual(first(s.actuator_outputs_applied, applied ~= applied(1)), armed + p.dt1, "AbsTol", 1e-9, ...
+            applied = s.actuator_outputs_prev_g0.output(:, 1);
+            testCase.verifyEqual(first(s.actuator_outputs_prev_g0, applied ~= applied(1)), armed + p.dt1, "AbsTol", 1e-9, ...
                 "applied one G1 tick later");
             step = 15;
             for name = ["vehicle_attitude_setpoint", "rates_sp", "torque_sp"]
@@ -509,7 +509,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifySize(p.rotor(1).position_frd_m, [3 1]);
             testCase.verifySize(p.rotor(1).axis_frd, [3 1]);
             testCase.verifySize(s.rotor_wrench.force_frd_n, [height(s.rotor_wrench), 36]);
-            k = find(seconds(s.state.Time) >= 20, 1);   % in flight, moving north
+            k = find(seconds(s.x_k.Time) >= 20, 1);   % in flight, moving north
             wrench = struct("force_frd_n", reshape(s.rotor_wrench.force_frd_n(k, :), 3, 12), ...
                 "moment_frd_nm", reshape(s.rotor_wrench.moment_frd_nm(k, :), 3, 12));
             testCase.verifyTrue(all(isnan(wrench.force_frd_n(:, 5:12)), "all"), "unused force columns NaN");
@@ -523,7 +523,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             end
             [~, torqueAtOrigin] = plant.wrenchSum(wrench, moved, p.body_aero, p.external_wrench);
             testCase.verifyGreaterThan(max(abs(torqueAtOrigin - torque)), 1e-6, "hub positions change the torque");
-            testCase.verifyEqual(size(s.actuator_outputs_applied.output, 2), 16, "actuator_outputs 16 to 12 slots");
+            testCase.verifyEqual(size(s.actuator_outputs_prev_g0.output, 2), 16, "actuator_outputs 16 to 12 slots");
         end
 
         function everyFunctionCompiles(testCase)
