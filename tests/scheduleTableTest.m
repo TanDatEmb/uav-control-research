@@ -17,6 +17,22 @@ classdef scheduleTableTest < matlab.unittest.TestCase
     end
 
     methods (Static)
+        function [control, achieved, unallocated_torque, sat_pos, sat_neg] = allocatorWithYawFlags(torque_sp, thrust_sp, p, pos, neg)
+            % Called from a changed row of the table (public, because run_loop evaluates the call).
+            [control, achieved, unallocated_torque] = models.controlAllocatorStep(torque_sp, thrust_sp, p);
+            sat_pos = [false; false; pos];
+            sat_neg = [false; false; neg];
+        end
+    end
+
+    methods (Static)
+        function log = withYawFlags(cfg, pos, neg)
+            schedule = models.firstFlightSchedule();
+            row = [schedule.block] == "control_allocator";
+            schedule(row).call = "scheduleTableTest.allocatorWithYawFlags(torque_sp, thrust_sp, p, " + pos + ", " + neg + ")";
+            log = run_loop(cfg, schedule);
+        end
+
         function cfg = air(duration)
             % Level at rest 10 m up, attitude loop closed.
             cfg = struct("duration_s", duration, "profile", "x500_corrected", ...
@@ -67,11 +83,12 @@ classdef scheduleTableTest < matlab.unittest.TestCase
         function secondWriterIsRejected(testCase)
             cfg = scheduleTableTest.air(0.01);
             schedule = models.firstFlightSchedule();
-            row = [schedule.block] == "output_stage";
-            schedule(row).outputs(1, 1) = "control";
-            testCase.verifyError(@() run_loop(cfg, schedule), "run_loop:order");
+            row = [schedule.block] == "control_allocator";
+            schedule(row).outputs(schedule(row).outputs(:, 1) == "unallocated_torque", 1) = "rate_landed";
+            testCase.verifyError(@() run_loop(cfg, schedule), "run_loop:writer");
+            % The row that replaces a value outside the model comes after the row that makes it.
             testCase.verifyError(@() run_loop(cfg, scheduleTableTest.swapped("mc_pos_control", "attitude_timeline")), ...
-                "run_loop:order", "the timeline comes after the row it replaces");
+                "run_loop:writer");
         end
 
         function eventActsAtItsStep(testCase)
@@ -85,18 +102,19 @@ classdef scheduleTableTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(log.state(42, 4), before.state(42, 4));
         end
 
-        function saturatedYawDoesNotWindUp(testCase)
-            % An unreachable yaw rate: with the positive flag at the right input the integral stops after the first tick.
-            % Reference: the same loop with a frozen integral. One tick adds YAWRATE_I * error * 2 ms, about 0.002.
-            cfg = rmfield(scheduleTableTest.air(0.5), "attitude_control");
-            cfg.rates_sp_rad_s = [0; 0; 10];
-            log = run_loop(cfg);
-            testCase.assertFalse(any(log.torque_setpoint_achieved), "yaw is saturated all the time");
-            schedule = models.firstFlightSchedule();
-            row = [schedule.block] == "mc_rate_control";
-            schedule(row).call = replace(schedule(row).call, "sat_pos_prev, sat_neg_prev", "true(3, 1), true(3, 1)");
-            frozen = run_loop(cfg, schedule);
-            testCase.verifyEqual(log.torque_sp(:, 3), frozen.torque_sp(:, 3), "AbsTol", 0.005);
+        function saturationFlagsReachTheirInputs(testCase)
+            % The yaw error keeps the sign of the setpoint, so only the flag of that sign stops the yaw integral.
+            cfg = rmfield(scheduleTableTest.air(0.1), "attitude_control");
+            for way = [1 -1]
+                cfg.rates_sp_rad_s = [0; 0; way];
+                stopped = scheduleTableTest.withYawFlags(cfg, way > 0, way < 0);
+                runs = scheduleTableTest.withYawFlags(cfg, way < 0, way > 0);
+                both = scheduleTableTest.withYawFlags(cfg, true, true);
+                none = scheduleTableTest.withYawFlags(cfg, false, false);
+                testCase.verifyEqual(stopped.torque_sp, both.torque_sp, "integral stopped");
+                testCase.verifyEqual(runs.torque_sp, none.torque_sp, "integral runs");
+                testCase.verifyGreaterThan(way * runs.torque_sp(end, 3), way * stopped.torque_sp(end, 3));
+            end
         end
 
         function everyRowOfTheModelHasNoSwitch(testCase)

@@ -9,7 +9,8 @@ function [log, events] = run_loop(cfg, schedule)
 %   MPC_THR_HOVER of the profile. With cfg.flight_sequence the land detector output is used from the next 20 ms tick by
 %   all its readers, the rate control included; it reads the thrust of the latest G1 tick. No hover thrust estimate (NaN).
 %   run_loop(cfg, schedule) executes another table (tests). Without a flight sequence the log fields takeoff_state and
-%   in_contact stay 0 and false; ground contact acts in every run. Error id: run_loop:order (a row reads a later row).
+%   in_contact stay 0 and false; ground contact acts in every run. Error ids: run_loop:order (a row reads a later row),
+%   run_loop:writer (two rows make one signal).
 %   With position control off, the attitude setpoint, the rate setpoint (when attitude control is off) and the normalised
 %   thrust come from cfg. Init functions are the model's (spec D8); nothing is persistent, so the same cfg gives a
 %   bit-identical log (AGENTS.md rule 9).
@@ -231,15 +232,15 @@ function checkOrder(rows, run, at, order, isG0, nSignals)
     exists = false(1, nSignals);
     exists([run.out{:}]) = true;
     written = false(1, nSignals);
-    written([run.out{kind == "delay" | kind == "constant"}]) = true;
-    for i = 1:numel(order)
-        out = run.out{order(i)};
-        if any(written(out)) && rows(order(i)).inModel   % only a row outside the model may replace a value, after its row
-            error("run_loop:order", "row %s writes a signal that another row makes.", rows(order(i)).block);
+    for r = [find(kind == "delay" | kind == "constant"), order]
+        out = run.out{r};
+        if numel(unique(out)) < numel(out) || (any(written(out)) && rows(r).inModel)
+            % Only a row outside the model may replace a value, after the row that makes it.
+            error("run_loop:writer", "row %s writes a signal that another row or output makes.", rows(r).block);
         end
         written(out) = true;
-        made(out) = i;
     end
+    for i = 1:numel(order), made(run.out{order(i)}) = i; end
     for i = 1:numel(order)
         bad = run.in{order(i)};
         bad = bad(~exists(bad) | made(bad) >= i);
