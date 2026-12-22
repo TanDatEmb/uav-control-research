@@ -59,7 +59,7 @@ Buses `MassProperties`, `RotorEnvironment`, `PowerBus`, `RotorWrench`, `RotorTel
 | ESC | pass-through speed command | closed-loop speed (governor) with active braking | open-loop duty map (BLHeli/AM32 style), efficiency | | #86 (L1), #88 (L2) |
 | Rotor dynamics on body | reaction torque only | + J_r w_dot reaction and gyroscopic -w_b x h_r | | | #87 (L1) |
 | Battery | ideal, constant voltage | OCV(SOC) + R0 + coulomb count | + 1 RC | + temperature, capacity derate | #61 (battery stage) |
-| Atmosphere | ISA sea level constant | ISA vs altitude + temperature offset | | | #63 (part) |
+| Atmosphere | ISA sea level constant | ISA vs altitude + temperature offset | | | #119 |
 | Wind | none | constant + Dryden, seeded (D15) | discrete gusts, shear | | #63 |
 | Body aero | none | quadratic drag per axis | centre-of-pressure moment, propwash/blockage | | #63 |
 | Sensors | truth topics | gz SDF noise (IMU, baro, mag, GNSS) | bias walk, delay, dropout | rotor-vibration coupling, clipping | #64 |
@@ -78,6 +78,7 @@ Rotor inertia: the SDF rotor Iyy 2.61e-5 kg m^2 (mass 16.1 g) equals a uniform r
 - `plant.rotorEnvironment(x, wind_ned_m_s, air_density_kg_m3, ground_z_ned_m)`: `RotorEnvironment` from x_k, `height_agl_m = ground_z_ned_m - x(3)` (L0: zero wind, 1.225); `+plant` is an allow-listed truth reader (ADR-0001 D10). L0 `MassProperties` (from `rigid_body_params`, cg 0) and `PowerBus` (from `p`, `config/power/power_params.m`) are constant blocks with no consumer at L0; wind and density are constants (`config/env/environment_params.m`) until #63.
 - Level selectors: enumeration classes (D9), e.g. `PropellerModel.gzHover`, `MotorModel.gzLag`. Unused fields of the state struct exist from day one.
 - Per-rotor fault and test knobs in `p_rotor(i)`: `thrust_scale`, `torque_scale`, `time_constant_scale`, `omega_max_scale`, all 1 at L0. `thrust_scale` multiplies T_i only and `torque_scale` multiplies Q_i only (the Q seen by both the shaft and the body); `time_constant_scale` multiplies tau_up and tau_down (Motor L0 only; Motor L1 has no time constant); `omega_max_scale` multiplies the 1000 rad/s limit (Motor L0 speed clamp, ESC L1 reference cap; no effect at ESC L2). "Motor 3 at 80 %" thrust = `p_rotor(3).thrust_scale = 0.8` in the scenario.
+- `env.airDensity(altitude_amsl_m, p_env)`: density at the level `p_env.level.atmosphere` (`env.AtmosphereModel`), `p_env` = `environment_params`. L1 is the ISO 2533 troposphere with the temperature profile shifted by `temperature_offset_k`, hydrostatic pressure, 101325 Pa at sea level. It takes an altitude, not a truth topic. Not called by the loop or the model yet: wiring waits for #97 and also needs the altitude of the NED origin above sea level.
 
 ## 6. For Each spike and Rotor skeleton
 
@@ -295,7 +296,7 @@ Total before "later": 24 h.
 2. Propeller L1 (#59, gz full parity) - needed before any moving-flight SITL comparison.
 3. Motor+shaft L1 + ESC L1 (#86); Battery L1 (#61, battery stage) - voltage only matters once the motor model reads it.
 4. Rotor dynamics on body L1 (#87); Propeller L2 (#60, BEMT; density constant 1.225 until Atmosphere L1); ESC L2 (#88).
-5. Environment: Atmosphere L1, Wind L1, Body aero L1 (#63); Rigid body L1 (params only).
+5. Environment: Atmosphere L1 (#119), Wind L1, Body aero L1 (#63); Rigid body L1 (params only).
 6. Sensors L1-L2 (#64) -> Estimator L1 (#65) -> M5.2 SITL comparison (#68).
 7. Later, on need: Propeller L3, Battery L2-L3, Rigid body L2-L3, Sensors L3, Estimator L2.
 
