@@ -3,7 +3,7 @@
 Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/`) > this file > any other doc.
 
 ## Roles
-- **Owner** (human): decides, approves `decision` issues, runs `check` on the branch, merges
+- **Owner** (human): decides, approves `decision` issues, may rerun `check` on any PR, merges
   (or authorizes the Implementer to merge, see rule 13).
 - **Implementer** (default: Claude): writes code on a branch, opens PRs.
 - **Advisor** (default: agy): independent reviewer, always a *different* model from the implementer.
@@ -25,7 +25,8 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 2. Work only on an assigned issue. No issue -> stop and ask. Do not invent tasks.
 
 ## Hard rules (all roles)
-1. Never commit or push to `main`. One issue = one branch = one PR.
+1. Never commit or push to `main`. One issue = one branch = one PR. A **bundle issue** (ADR-0006 D71) is one issue with
+   several items: still one branch and one PR, with one commit range and its own acceptance rows per item.
    Branch `<type>/<issue#>-<slug>` (e.g. `feat/12-quat-integrator`), in your own worktree:
    `git worktree add ../uav-control-research-<issue#> -b <branch>`. Never switch branches in a shared checkout.
 2. At most 2 open PRs per agent; no parallel branch for the same issue.
@@ -35,7 +36,8 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
    Never bypass hooks (`--no-verify`).
 4. Do not edit `icd/`, `docs/adr/`, `AGENTS.md`, `docs/MODULES.md` unless the issue is labelled
    `decision` and the Owner approved it. A change in `icd/` needs an ADR update in the same PR.
-5. Touch only files of your issue's module. Need a change elsewhere -> separate issue.
+5. Touch only files of your issue's module; a bundle issue names its modules and you touch only those.
+   Need a change elsewhere -> separate issue.
 6. Every `.slx` has one owner (MODULES.md); never edit one you do not own.
    Algorithms live in `src/` as code (functions / System objects); models only wire them.
    A model built by a script (e.g. `tools/build_first_flight_model.m`) is changed only through that script and a
@@ -51,26 +53,57 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
     Vehicle specifics live in `config/vehicle/`.
 11. Repo is public. No clutter (results, logs, caches, `slprj/`, `*.slxc`, `*.asv`, files > 5 MB),
     no license keys, no employer or third-party proprietary data or parameters.
-12. No new top-level folder, tool or dependency without an issue. Keep docs short; no summary or
-    report files nobody asked for.
+12. No new top-level folder, tool or dependency without an issue. No add-on product (beyond MATLAB and Simulink) in
+    `src/`, the model or `check`; dev jobs and test oracles that need one live under `tools/dev/` (ADR-0006 D39 to D41;
+    the existing codegen tests are an exception until #111).
+    Keep docs short; no summary or report files nobody asked for.
 13. One shared GitHub account, so this is a rule, not a lock: an agent merges a PR **only after the Owner
-    says "merge" in chat for that PR** (ask, then wait). Agents never change repo settings or the ruleset,
-    never bypass it, never force-push.
+    says "merge" in chat for that PR** (ask, then wait). One message may say "merge" for several PRs if it names each
+    one. Agents never change repo settings or the ruleset, never bypass it, never force-push.
 14. Never invent evidence. If you cannot run MATLAB, write `check: NOT RUN`;
     never paste output you did not see.
 15. Never edit, weaken or skip a test to make it pass. If a test looks wrong, give the reason and get the
-    Advisor's agreement before changing it.
+    Advisor's agreement before changing it. A tolerance may only be an existing class of ADR-0006 D60, applied with a
+    written cause in the PR; a new class or a looser value -> stop and ask the Owner.
 
 ## Implementer: advisor review before every push
-1. `check` passes (or `NOT RUN` is stated).
+1. The tests the tier asks for pass (or `NOT RUN` is stated). See "When to run `check`".
 2. Build the request from `docs/ADVISOR_REVIEW.md` (issue, acceptance criteria, `git diff main...HEAD`, ADRs).
 3. The Advisor reviews the **local** commits, in a separate session, before they are pushed.
-4. Fix or reject each finding with a written reason. Re-review after any Blocker fix.
+4. Fix or reject each finding with a written reason. One round; a second only after Blocker or Major fixes. Minor
+   fixes need no re-review.
 5. Push only when no Blocker is open. The PR records advisor, verdict, findings, disposition.
 6. Advisor unavailable -> do not push; tell the Owner. Self-review is not a substitute.
 
+## Rigor tiers (ADR-0006 D61; the issue states its tier)
+| | Strict (P2 to P6: gate, ICD, dynamics, model, metrics) | Light (P1, P7, P8, P9) |
+|---|---|---|
+| Tests | first; golden or equivalence test where the model is touched | first |
+| Advisor | 1 round, a 2nd only after Blocker or Major fixes | same |
+| Mutation | only P3 (executor), P4 (tunable `k`), P5 (assessments); at most 15 sign, order or delay mutants each | none |
+| Codex | once on the final head, never blocking | once if quota allows |
+| `check` | full check by the thread, once, before merge | related tests by the thread; the evening check on `main` covers the rest |
+
+## Pace (ADR-0006 D72, D73)
+- PRs ready for review are reported to the Owner for the 11:00 and 16:30 slots (Asia/Ho_Chi_Minh). While a PR waits, its
+  thread may continue on a local branch from the PR head; it opens the next PR only after the merge (no stacked PRs).
+- At most 2 MATLAB processes at once on the laptop, all threads together. Check what runs before starting one, and never
+  stop a process you did not start.
+
+## When to run `check` (ADR-0006 D70, Owner 2026-12-22)
+1. **Strict PR:** one full check, on the head with the final code, before merge. The Owner's own rerun is optional.
+2. **Light PR:** the related tests only, before merge. Rule 13 (the Owner says "merge") still holds for every PR.
+3. **`main`:** one full check each evening after light PRs were merged that day. A failure there gets a fix or a revert,
+   and the Owner approves it.
+4. **Documentation after a passed run** (`*.md`, `docs/`): no new run. If a test reads the changed document, run that test.
+   The PR names the tested SHA and shows with `git diff --stat <tested SHA>..<head>` that only documentation changed.
+5. **Any other change after the pass** (code, tests, config, `icd/`, models, comments included): run again what the tier asks.
+6. **Merging `main` into the branch, or `main` moving on:** no new run if there is no conflict and no file changed on both
+   sides. The next full check covers the combination.
+
 ## Definition of done (every PR)
-- `check` output pasted, or `check: NOT RUN` (Owner runs it on the branch before merge).
+- Strict: full `check` output. Light: output of the related tests. Both run by the thread and pasted with the tested SHA.
+  No MATLAB: `check: NOT RUN`, and the Owner runs it.
 - Advisor review recorded in the PR.
 - Tests added/updated; each acceptance criterion stated pass/fail.
 
