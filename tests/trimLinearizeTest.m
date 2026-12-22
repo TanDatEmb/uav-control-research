@@ -111,6 +111,20 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
             testCase.verifyHandModel(A, B, vehicle, rotor, pp, trim.rotor_speed_rad_s);
         end
 
+        function rotorHeldOffHasZeroRowsAndColumns(testCase)
+            % A disabled fifth rotor in slot 1 (omega_max_scale 0) next to the four that hover (Codex, PR 110).
+            [vehicle, rotor, pp] = trimLinearizeTest.params();
+            five = rotor([1 1:4]);
+            five(1).omega_max_scale = 0;
+            [A, B, trim] = linearize_hover(struct("rotor", five));
+            testCase.verifyEqual(trim.rotor_speed_rad_s(1), 0);
+            testCase.verifyEqual(A(14, :), zeros(1, 18));
+            testCase.verifyEqual(A(:, 14), zeros(18, 1));
+            testCase.verifyEqual([B(14, :)'; B(:, 1)], zeros(23, 1));
+            keep = [1:13, 15:18];
+            testCase.verifyHandModel(A(keep, keep), B(keep, 2:5), vehicle, rotor, pp, trim.rotor_speed_rad_s(2:5));
+        end
+
         function lagPredictsTheRotorStep(testCase)
             % Equal time constants (no kink): A and B rows 14 to 17 give the exact lag (u - w) / tau of a held command,
             % checked with propulsion.motorStep over dt = 0.25 ms: w + (1 - exp(-dt / tau)) (u - w).
@@ -135,10 +149,8 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
             % lagPredictsTheRotorStep.
             vehicle = trimLinearizeTest.params();
             [A, ~, trim] = linearize_hover(struct());
-            stream = RandStream("mt19937ar", "Seed", 103);
-            dirX = 2 * rand(stream, 17, 1) - 1;
-            dirX(7) = 0;                                  % tangent to the unit quaternion at [1; 0; 0; 0]
-            dirX(14:17) = 100 * dirX(14:17);              % rad/s
+            % position, velocity, q (tangent to the unit quaternion at [1; 0; 0; 0]), rates, rotor speeds (rad/s)
+            dirX = [0.3; -0.7; 0.5; 0.9; -0.4; 0.6; 0; 0.8; -0.5; 0.7; -0.6; 0.4; 0.9; 70; -40; 55; -85];
             x0 = [trim.x; trim.rotor_speed_rad_s];
             err = zeros(1, 2);
             eps0 = [1e-3 5e-4];

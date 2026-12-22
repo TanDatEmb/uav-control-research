@@ -15,19 +15,21 @@ function [A, B, trim] = linearize_hover(cfg)
 %   The lag has two time constants (up and down) and the trim sits on the switch: the slope is 1/time_constant_up_s
 %   for a rising and 1/time_constant_down_s for a falling command. The central difference returns their mean
 %   (60 1/s for 80 and 40 1/s). A design that must hold for both should also check the two one-sided values.
+%   A rotor held off (omega_max_scale 0) has zero rows and columns.
 %   Error ids: trim:config, trim:noSolution.
     trim = trim_hover(cfg);
     n = numel(trim.rotor_speed_rad_s);
     x0 = [trim.x; trim.rotor_speed_rad_s];
     u0 = trim.rotor_speed_rad_s;
     f = @(x, u) [trim.rigid_body_derivative(x(1:13), x(14:end)); rotorAcceleration(x, u, trim)];
-    A = centralDifference(@(x) f(x, u0), x0, 13 + n);
-    B = centralDifference(@(u) f(x0, u), u0, 13 + n);
+    turning = u0 > 0;
+    A = centralDifference(@(x) f(x, u0), x0, 13 + n, [true(13, 1); turning]);
+    B = centralDifference(@(u) f(x0, u), u0, 13 + n, turning);
 end
 
-function J = centralDifference(f, z0, nOut)
+function J = centralDifference(f, z0, nOut, active)
     J = zeros(nOut, numel(z0));
-    for k = 1:numel(z0)
+    for k = find(active)'
         h = 1e-3 * max(1, abs(z0(k)));
         zp = z0;
         zm = z0;
