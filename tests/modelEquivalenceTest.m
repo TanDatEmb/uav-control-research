@@ -61,7 +61,9 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
         Functions = ["scenario/g0/external_wrench_events", "vehicle/g0/air_density", ...
             "vehicle/g0/rotor_environment_step", ...
             "vehicle/g0/rotor_group/esc", "vehicle/g0/rotor_group/motor_electrical", ...
-            "vehicle/g0/rotor_group/motor_mechanical", "vehicle/g0/rotor_group/propeller_aero", ...
+            "vehicle/g0/rotor_group/motor_mechanical", ...
+            "vehicle/g0/rotor_group/propeller_aero/gzHover/propeller_aero_step", ...
+            "vehicle/g0/rotor_group/propeller_aero/gzFull/propeller_aero_step", ...
             "vehicle/g0/rotor_group/hub_wrench", "vehicle/g0/rotor_group/telemetry", "vehicle/g0/wrench_sum", ...
             "vehicle/g0/rigid_body", "vehicle/g1/truth_publisher", "flight_stack/g1/estimator", ...
             "flight_stack/g1/mc_rate_control", "flight_stack/g1/control_allocator", "flight_stack/g1/output_stage", ...
@@ -126,14 +128,23 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
         end
 
         function blocks = functions(model)
-            % Paths of the MATLAB Function blocks, without the model name.
-            blocks = string(find_system(model, "LookUnderMasks", "none", "BlockType", "SubSystem", ...
-                "SFBlockType", "MATLAB Function"));
+            % Paths of the MATLAB Function blocks, without the model name, those of the inactive variant choices included.
+            blocks = string(find_system(model, "LookUnderMasks", "none", "MatchFilter", @Simulink.match.allVariants, ...
+                "BlockType", "SubSystem", "SFBlockType", "MATLAB Function"));
             blocks = extractAfter(blocks, model + "/");
         end
 
         function blocks = subsystems(model)
-            blocks = extractAfter(string(find_system(model, "BlockType", "SubSystem", "SFBlockType", "NONE")), model + "/");
+            % Without the Variant Subsystems and their choices (tests/modelVariantTest.m).
+            blocks = extractAfter(string(find_system(model, "MatchFilter", @Simulink.match.allVariants, ...
+                "BlockType", "SubSystem", "SFBlockType", "NONE")), model + "/");
+            slots = modelEquivalenceTest.variants(model);
+            blocks = blocks(~arrayfun(@(b) any(startsWith(b + "/", slots + "/")), blocks));
+        end
+
+        function blocks = variants(model)
+            blocks = extractAfter(string(find_system(model, "MatchFilter", @Simulink.match.allVariants, ...
+                "BlockType", "SubSystem", "Variant", "on")), model + "/");
         end
 
         function names = readers(model, port)
@@ -154,8 +165,10 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                     end
                     ports = get_param(parent, "PortHandles");
                     next = ports.Outport(str2double(get_param(block, "Port")));
-                elseif type == "SubSystem" && string(get_param(block, "SFBlockType")) == "NONE"
-                    in = find_system(block, "SearchDepth", 1, "BlockType", "Inport", "Port", number);
+                elseif type == "SubSystem" && string(get_param(block, "SFBlockType")) == "NONE" ...
+                        && string(get_param(block, "Variant")) == "off"   % a Variant Subsystem reads like one block
+                    in = find_system(block, "MatchFilter", @Simulink.match.allVariants, "SearchDepth", 1, ...
+                        "BlockType", "Inport", "Port", number);
                     next = cellfun(@(b) get_param(b, "PortHandles").Outport, reshape(in, 1, []));
                 end
                 if isempty(next)
@@ -351,7 +364,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(get_param(model, "EnableMultiTasking")), "off");
             feval(model, [], [], [], "compile");
             terminate = onCleanup(@() feval(model, [], [], [], "term"));
-            lines = find_system(model, "LookUnderMasks", "none", "FindAll", "on", "Type", "line");
+            lines = find_system(model, "LookUnderMasks", "none", "MatchFilter", @Simulink.match.allVariants, ...
+                "FindAll", "on", "Type", "line");
             hidden = model + "/" + modelEquivalenceTest.functions(model);   % lines inside a MATLAB Function block
             lines = lines(arrayfun(@(h) ~ismember(string(get_param(h, "Parent")), hidden), lines));
             crossings = strings(0, 1);
@@ -386,7 +400,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 group = extractBetween(block + "/", "/g", "/");
                 testCase.verifyEqual(ts(1), p.("dt" + group(1)), "AbsTol", 1e-15, block + " runs at the rate of its group");
             end
-            rt = string(find_system(model, "BlockType", "RateTransition"));
+            rt = string(find_system(model, "MatchFilter", @Simulink.match.allVariants, "BlockType", "RateTransition"));
             names = string(fieldnames(modelEquivalenceTest.Crossings));
             places = cellfun(@string, struct2cell(modelEquivalenceTest.CrossingScope));
             testCase.verifyEqual(sort(extractAfter(rt, model + "/")), sort(places + "/" + names), ...
@@ -423,7 +437,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             % The delays of run_loop (PR delay table): block, initial condition from ic, sample time from p.
             model = modelEquivalenceTest.Model;
             load_system(testCase.file());
-            delays = string(find_system(model, "BlockType", "UnitDelay"));
+            delays = string(find_system(model, "MatchFilter", @Simulink.match.allVariants, "BlockType", "UnitDelay"));
             testCase.verifyEqual(sort(extractAfter(delays, model + "/")), sort(modelEquivalenceTest.DelayTable(:, 1)));
             for k = 1:size(modelEquivalenceTest.DelayTable, 1)
                 row = modelEquivalenceTest.DelayTable(k, :);
@@ -556,11 +570,17 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             end
             % One physical step per block: each rotor block calls one function, its own (telemetry only packs the bus).
             stages = struct("esc", "escStep", "motor_electrical", "motorElectricalStep", "motor_mechanical", ...
-                "motorMechanicalStep", "propeller_aero", "propellerStep", "hub_wrench", "hubWrench", "telemetry", "rotorTelemetry");
+                "motorMechanicalStep", "propeller_aero", "propellerStep", ...
+                "hub_wrench", "hubWrench", "telemetry", "rotorTelemetry");
             for block = string(fieldnames(stages))'
-                chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(model + "/vehicle/g0/rotor_group/" + block));
-                called = string(regexp(chart.Script, "(?<=propulsion\.)\w+(?=\()", "match"));
-                testCase.verifyEqual(reshape(called, 1, []), reshape(stages.(block), 1, []), block);
+                paths = modelEquivalenceTest.functions(model);
+                paths = paths(startsWith(paths + "/", "vehicle/g0/rotor_group/" + block + "/"));   % one, or one per variant choice
+                testCase.assertNotEmpty(paths, block);
+                for path = paths'
+                    chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(model + "/" + path));
+                    called = string(regexp(chart.Script, "(?<=propulsion\.)\w+(?=\()", "match"));
+                    testCase.verifyEqual(reshape(called, 1, []), reshape(stages.(block), 1, []), path);
+                end
             end
             code = join(regexprep(readlines(fullfile(testCase.Root, "src", "+propulsion", "rotorTelemetry.m")), "%.*$", ""), newline);
             testCase.verifyEmpty(regexp(code, "\w\.\w+\(", "once"), "rotorTelemetry calls no package function");
@@ -594,7 +614,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             % ADR-0006 D43, D46, D76: four top-level blocks, virtual rate groups, one block per physical step or PX4 module.
             model = modelEquivalenceTest.Model;
             load_system(testCase.file());
-            top = string(find_system(model, "SearchDepth", 1, "Type", "Block"));
+            top = string(find_system(model, "MatchFilter", @Simulink.match.allVariants, "SearchDepth", 1, "Type", "Block"));
             testCase.verifyEqual(sort(extractAfter(top, model + "/")), ["flight_stack"; "logging"; "scenario"; "vehicle"]);
             subsystems = modelEquivalenceTest.subsystems(model);
             testCase.verifyEqual(sort(subsystems), sort(["scenario"; "scenario/g0"; "vehicle"; "vehicle/g0"; ...
@@ -611,7 +631,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             model = modelEquivalenceTest.Model;
             load_system(testCase.file());
             topics = ["vehicle_local_position", "vehicle_attitude", "vehicle_angular_velocity"] + "_groundtruth";
-            in = find_system(model + "/flight_stack", "SearchDepth", 1, "BlockType", "Inport");
+            in = find_system(model + "/flight_stack", "MatchFilter", @Simulink.match.allVariants, ...
+                "SearchDepth", 1, "BlockType", "Inport");
             testCase.verifyEqual(sort(string(get_param(in, "PortName"))), sort(topics'), "inputs of flight_stack");
             ports = get_param(model + "/vehicle/g1/truth_publisher", "PortHandles");
             for port = ports.Outport(1:3)
@@ -626,13 +647,15 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             % a subsystem or an input port carries a signal named further up, so its producer is the one checked.
             model = modelEquivalenceTest.Model;
             load_system(testCase.file());
-            blocks = string(find_system(model, "LookUnderMasks", "none", "Type", "Block"));
+            blocks = string(find_system(model, "LookUnderMasks", "none", "MatchFilter", @Simulink.match.allVariants, ...
+                "Type", "Block"));
             hidden = model + "/" + modelEquivalenceTest.functions(model) + "/";
             checked = 0;
             for block = blocks'
                 type = string(get_param(block, "BlockType"));
                 if any(startsWith(block, hidden)) || type == "Inport" ...
-                        || (type == "SubSystem" && string(get_param(block, "SFBlockType")) == "NONE")
+                        || (type == "SubSystem" && string(get_param(block, "SFBlockType")) == "NONE" ...
+                        && string(get_param(block, "Variant")) == "off")   % a Variant Subsystem names its outputs
                     continue
                 end
                 for port = reshape(get_param(block, "PortHandles").Outport, 1, [])

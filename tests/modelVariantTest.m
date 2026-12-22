@@ -1,0 +1,209 @@
+classdef modelVariantTest < matlab.unittest.TestCase
+    % The Variant Subsystems of models/uav_first_flight.slx (issue #152, ADR-0006 D77): structure, one source for the level,
+    % each level against tools/run_loop.m, and a switch under Fast Restart. The L0 flight itself is
+    % tests/modelEquivalenceTest.m. Tolerance classes of ADR-0006 D60 as in tests/modelAirStartTest.m (1a, 1b, 1d).
+    % Needs the project open (bus types and selectors from model_data.sldd).
+
+    properties (Constant)
+        Model = "uav_first_flight"
+    end
+
+    properties
+        File
+        Root
+    end
+
+    methods (TestClassSetup)
+        function setUp(testCase)
+            testCase.Root = string(fileparts(fileparts(mfilename("fullpath"))));
+            testCase.File = fullfile(testCase.Root, "models", testCase.Model + ".slx");
+            for folder = ["src", "tools", "tests", "config", "config/vehicle", "config/alloc", "config/ctrl", ...
+                    "config/estimator", "config/profiles", "config/env", "config/power"]
+                testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(testCase.Root, folder)));
+            end
+            cache = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            previous = Simulink.fileGenControl("getConfig");
+            Simulink.fileGenControl("set", "CacheFolder", cache.Folder, "CodeGenFolder", cache.Folder);
+            testCase.addTeardown(@() Simulink.fileGenControl("set", "CacheFolder", previous.CacheFolder, ...
+                "CodeGenFolder", previous.CodeGenFolder));
+            testCase.addTeardown(@() modelEquivalenceTest.close());
+            modelEquivalenceTest.close();
+        end
+    end
+
+    methods (Static)
+        function cfg = moving()
+            % In the air at 3 m/s north and 1 m/s east with roll and yaw rates, 1 s: propeller drag and rolling moment act.
+            cfg = struct("duration_s", 1, "profile", "x500_corrected", ...
+                "initial_state", [0; 0; -10; 3; 1; 0; 1; 0; 0; 0; 0.1; 0; 0.2], "attitude_control", true, ...
+                "thrust_sp", [0; 0; -loopAttitudeStepTest.hoverThrust("x500_corrected")], "position_control", true, ...
+                "position_sp_times_s", 0, "position_sp", [1; 0; -10]);
+        end
+
+        function slots = slots()
+            % One struct per swappable row of the schedule: part, level (field of p), owner (its first name), block, rate field.
+            rows = models.firstFlightSchedule();
+            rows = rows([rows.level] ~= "");
+            slots = struct("part", {}, "level", {}, "owner", {}, "block", {}, "rate", {});
+            for row = rows
+                names = split(row.level, ".");
+                slots(end + 1) = struct("part", names(end), "level", row.level, "owner", names(1), ...
+                    "block", row.scope + "/" + row.block, "rate", "dt" + regexp(row.scope, "(?<=/g)\d", "match", "once")); %#ok<AGROW>
+            end
+        end
+
+        function value = level(p, slot)
+            at = cellstr(split(slot.level, "."));
+            value = getfield(p, at{:});
+        end
+
+        function names = portNames(system, type)
+            ports = find_system(system, "SearchDepth", 1, "MatchFilter", @Simulink.match.allVariants, "BlockType", type);
+            number = str2double(string(get_param(ports, "Port")));
+            names = strings(1, numel(ports));
+            names(number) = string(get_param(ports, "Name"));
+        end
+    end
+
+    methods (Test)
+        function everySwappablePartIsOneSlot(testCase)
+            load_system(testCase.File);
+            slots = testCase.slots();
+            testCase.verifyEqual(sort([slots.part]'), sort(string(fieldnames(variant_sets().x500_L0))));
+            testCase.verifyEqual(sort(modelEquivalenceTest.variants(testCase.Model)), sort([slots.block]'));
+            for entry = slots
+                part = entry.part;
+                slot = testCase.Model + "/" + entry.block;
+                for setting = ["VariantControlMode", "expression"; "VariantActivationTime", "startup"; ...
+                        "AllowZeroVariantControls", "off"]'
+                    testCase.verifyEqual(string(get_param(slot, setting(1))), setting(2), slot + " " + setting(1));
+                end
+                choices = string(find_system(slot, "SearchDepth", 1, "MatchFilter", @Simulink.match.allVariants, ...
+                    "BlockType", "SubSystem"));
+                choices = setdiff(choices, slot);
+                members = string(enumeration(variant_sets().x500_L0.(part)));
+                testCase.verifyEqual(sort(choices), sort(slot + "/" + members), "one choice per level");
+                for member = members'
+                    choice = slot + "/" + member;
+                    testCase.verifyEqual(string(get_param(choice, "VariantControl")), "variant_" + part + "_" + member);
+                    testCase.verifyEqual(string(get_param(choice, "TreatAsAtomicUnit")), "on");
+                    for type = ["Inport", "Outport"]   % R2025b does not report a different name (D77 rule 6)
+                        testCase.verifyEqual(testCase.portNames(choice, type), testCase.portNames(slot, type), choice);
+                    end
+                    charts = sfroot().find("-isa", "Stateflow.EMChart");
+                    charts = charts(startsWith(string({charts.Path}), choice + "/"));
+                    testCase.assertNumElements(charts, 1, choice);
+                    script = string(charts.Script);
+                    set = "p_" + entry.level + " = " + class(variant_sets().x500_L0.(part)) + "." + member + ";";
+                    testCase.verifyEqual(count(script, set), 1, choice + " runs its own level");
+                    reads = regexp(script, "(?<![\w.])p\." + entry.owner + "(?!\w)", "match");   % the copy line only
+                    testCase.verifyNumElements(reads, 1, choice + " takes the level from p nowhere else");
+                end
+            end
+        end
+
+        function everyChoiceHasTheRateOfItsGroup(testCase)
+            % Rule 7: one discrete rate inside a choice, inactive ones too; Simulink accepts two.
+            load_system(testCase.File);
+            feval(testCase.Model, [], [], [], "compile");
+            terminate = onCleanup(@() feval(testCase.Model, [], [], [], "term"));
+            p = models.firstFlightSetup();
+            for slot = testCase.slots()
+                path = testCase.Model + "/" + slot.block;
+                for member = string(enumeration(variant_sets().x500_L0.(slot.part)))'
+                    ts = get_param(path + "/" + member, "CompiledSampleTime");
+                    testCase.assertClass(ts, "double", member + " has one rate");
+                    testCase.verifyEqual(ts, [p.(slot.rate), 0], "AbsTol", 1e-15, member);
+                end
+            end
+        end
+
+        function selectorFollowsTheParameterSet(testCase)
+            % Rule 5: one source, here the level of config/vehicle/rotor_params.m at L0 and in a copy at L1.
+            sets = variant_sets();
+            for name = ["x500_L0", "x500_L1"]
+                if name == "x500_L1", testCase.useCopyWithGzFull(); end
+                [in, p] = flight_input(testCase.moving(), testCase.File);
+                names = string({in.Variables.Name});
+                for slot = testCase.slots()
+                    testCase.verifyEqual(testCase.level(p, slot), sets.(name).(slot.part));
+                    testCase.verifyEqual(in.Variables(names == "variant_" + slot.part).Value.Value, sets.(name).(slot.part));
+                end
+            end
+        end
+
+        function gzFullMatchesRunLoop(testCase)
+            % A copy of config/ with propeller gzFull is the only change; run_loop and the model both read it.
+            cfg = testCase.moving();
+            hover = run_loop(cfg);
+            testCase.useCopyWithGzFull();
+            [a, ev] = run_loop(cfg);
+            b = run_flight(cfg, testCase.File);
+            modelEquivalenceTest.verifySplit(testCase, "propeller gzFull 1 s", a, ev, b, false, [3e-7, 3e-7]);
+            % Without a flight sequence run_loop records only these events (as tests/modelAirStartTest.m).
+            events = b.signals;
+            testCase.verifyTrue(all(a.armed) && all(events.actuator_armed.armed), "armed from the start");
+            testCase.verifyFalse(any([a.landed; a.ground_contact; ev.rate_landed; events.vehicle_land_detected.landed; ...
+                events.vehicle_land_detected.ground_contact; events.rate_landed.Data; events.in_contact.Data]), "in flight");
+            testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - hover.state(end, 1:3))), 1e-4, "the drag changes the flight");
+        end
+
+        function fastRestartSwitchesTheLevel(testCase)
+            % L0, L1, L0 while the model stays compiled equal separate runs, bit for bit (same code, same input). The L1 run
+            % to compare with has L1 in p as well, so a level read from the inlined p would show (D77 rules 1, 4 and 5). It
+            % starts from the ic of L0: ic.force and ic.torque hold the wrench of the initial state at the level of p, and
+            % Fast Restart keeps ic, so in a moving start the first tick (2 ms) would differ.
+            stop = @(in) in.setModelParameter("StopTime", "0.2");
+            state = @(out) out.logsout.get("x_k").Values.Data;
+            [in, p, ic] = flight_input(testCase.moving(), testCase.File);
+            hover = state(sim(stop(in)));
+            % p and ic go to the model workspace once: set again under Fast Restart, they are ignored with a warning.
+            workspace = get_param(testCase.Model, "ModelWorkspace");
+            assignin(workspace, "p", p);
+            assignin(workspace, "ic", ic);
+            in = stop(Simulink.SimulationInput(testCase.Model));
+            levels = [propulsion.PropellerModel.gzHover, propulsion.PropellerModel.gzFull, propulsion.PropellerModel.gzHover];
+            x = cell(1, 3);
+            closeModel = onCleanup(@() modelEquivalenceTest.close());   % without the changed workspace
+            set_param(testCase.Model, "FastRestart", "on");
+            off = onCleanup(@() set_param(testCase.Model, "FastRestart", "off"));
+            for k = 1:3
+                out = sim(in.setVariable("variant_propeller", Simulink.Parameter(levels(k))));
+                testCase.assertEmpty(out.ErrorMessage);
+                testCase.verifyEqual(string(get_param(testCase.Model, "SimulationStatus")), "compiled", "still compiled");
+                testCase.log(1, sprintf("run %d (%s): initialization %.2f s", k, string(levels(k)), ...
+                    out.SimulationMetadata.TimingInfo.InitializationElapsedWallTime));
+                x{k} = state(out);
+            end
+            clear off closeModel
+            testCase.useCopyWithGzFull();
+            [in, ~, icFull] = flight_input(testCase.moving(), testCase.File);
+            testCase.verifyNotEqual(icFull.force, ic.force, "the initial wrench depends on the level");
+            full = state(sim(stop(in).setVariable("ic", ic, "Workspace", testCase.Model)));
+            testCase.verifyEqual(x, {hover, full, hover});
+            testCase.verifyGreaterThan(max(abs(full - hover), [], "all"), 1e-5, "the levels fly differently");
+        end
+    end
+
+    methods
+        function useCopyWithGzFull(testCase)
+            % models.firstFlightSetup finds config/ from its own place, so a copy of it reads the copied config/.
+            copy = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+            copyfile(fullfile(testCase.Root, "config"), fullfile(copy, "config"));
+            mkdir(fullfile(copy, "src", "+models"));
+            copyfile(fullfile(testCase.Root, "src", "+models", "firstFlightSetup.m"), fullfile(copy, "src", "+models"));
+            file = fullfile(copy, "config", "vehicle", "rotor_params.m");
+            text = fileread(file);
+            old = 'propulsion.PropellerModel.gzHover';
+            testCase.assertEqual(count(text, old), 1);
+            fid = fopen(file, "w");
+            fprintf(fid, "%s", replace(text, old, 'propulsion.PropellerModel.gzFull'));
+            fclose(fid);
+            for folder = ["src", "config/vehicle"]
+                testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(copy, folder)));
+            end
+            testCase.addTeardown(@() clear("rotor_params"));
+            testCase.assertEqual(models.firstFlightSetup().propulsion.level.propeller, propulsion.PropellerModel.gzFull);
+        end
+    end
+end

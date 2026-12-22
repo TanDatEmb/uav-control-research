@@ -34,13 +34,25 @@ classdef modelDisplayTest < matlab.unittest.TestCase
     methods (Static)
         function paths = blocks()
             % Every block but the hidden content of the MATLAB Function blocks.
-            paths = string(find_system(modelDisplayTest.Model, "LookUnderMasks", "none", "Type", "Block"));
-            charts = string(find_system(modelDisplayTest.Model, "LookUnderMasks", "none", "SFBlockType", "MATLAB Function"));
+            % Inactive variant choices are included.
+            paths = string(find_system(modelDisplayTest.Model, "LookUnderMasks", "none", ...
+                "MatchFilter", @Simulink.match.allVariants, "Type", "Block"));
+            charts = string(find_system(modelDisplayTest.Model, "LookUnderMasks", "none", ...
+                "MatchFilter", @Simulink.match.allVariants, "SFBlockType", "MATLAB Function"));
             paths = paths(~arrayfun(@(b) any(startsWith(b, charts + "/")), paths))';
         end
 
         function yes = isSubsystem(block)
-            yes = string(get_param(block, "BlockType")) == "SubSystem" && string(get_param(block, "SFBlockType")) == "NONE";
+            % A Variant Subsystem counts as a block: it makes the lines at its outputs.
+            yes = string(get_param(block, "BlockType")) == "SubSystem" && string(get_param(block, "SFBlockType")) == "NONE" ...
+                && string(get_param(block, "Variant")) == "off";
+        end
+
+        function yes = inVariant(block)
+            % At or below the boundary of a Variant Subsystem.
+            slots = string(find_system(modelDisplayTest.Model, "MatchFilter", @Simulink.match.allVariants, ...
+                "BlockType", "SubSystem", "Variant", "on"));
+            yes = any(startsWith(block, slots + "/"));
         end
     end
 
@@ -68,7 +80,8 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function everyRateGroupHasItsArea(testCase)
             titles = dictionary(["g0", "g1", "g2", "g3"], ["G0 0.25 ms", "G1 2 ms", "G2 4 ms", "G3 20 ms"]);
-            areas = find_system(testCase.Model, "FindAll", "on", "Type", "annotation", "AnnotationType", "area_annotation");
+            areas = find_system(testCase.Model, "MatchFilter", @Simulink.match.allVariants, "FindAll", "on", ...
+                "Type", "annotation", "AnnotationType", "area_annotation");
             found = strings(1, 0);
             for block = testCase.blocks()
                 group = string(get_param(block, "Name"));
@@ -105,6 +118,11 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             for block = testCase.blocks()
                 downstream = testCase.isSubsystem(block) || string(get_param(block, "BlockType")) == "Inport";
                 for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
+                    if get_param(port, "Line") == -1   % only the choices of a Variant Subsystem and its own ports have no line
+                        testCase.assertEqual(string(get_param(get_param(block, "Parent"), "Type")), "block", block);
+                        testCase.verifyEqual(string(get_param(get_param(block, "Parent"), "Variant")), "on", block);
+                        continue
+                    end
                     where = block + "/" + get_param(port, "PortNumber");
                     name = string(get_param(port, "Name"));
                     if downstream && ~endsWith(name, "_log")
@@ -125,6 +143,10 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             for block = testCase.blocks()
                 type = string(get_param(block, "BlockType"));
                 if ~ismember(type, ["Inport", "Outport"]), continue, end
+                if testCase.inVariant(block)   % R2025b rejects bus element ports there (D77 rule 6)
+                    testCase.verifyEqual(string(get_param(block, "IsBusElementPort")), "off", block);
+                    continue
+                end
                 ports = get_param(block, "PortHandles");
                 isLog = contains(get_param(block, "Name"), "_log_");   % one element of a log bus, of any type
                 isBus = string(get_param([ports.Inport, ports.Outport], "CompiledBusType")) ~= "NOT_BUS";
@@ -139,7 +161,8 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             resolved = strings(0, 1);
             for block = testCase.blocks()
                 type = string(get_param(block, "BlockType"));
-                producer = ~testCase.isSubsystem(block) && type ~= "Inport" && type ~= "RateTransition";
+                producer = ~testCase.isSubsystem(block) && type ~= "Inport" && type ~= "RateTransition" ...
+                    && ~testCase.inVariant(block);   % the Variant Subsystem carries the object, not the block in a choice
                 for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
                     name = string(get_param(port, "Name"));
                     isBus = string(get_param(port, "CompiledBusType")) ~= "NOT_BUS";

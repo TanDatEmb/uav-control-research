@@ -139,7 +139,7 @@ classdef projectTest < matlab.unittest.TestCase
             build_dictionary(testCase.Root);
 
             [names, values] = testCase.dictionaryEntries();
-            expected = [string(fieldnames(icd_buses())); string(fieldnames(testCase.modelSignals())); "mass_kg"; "gain"];
+            expected = [string(fieldnames(icd_buses())); string(fieldnames(testCase.modelEntries())); "mass_kg"; "gain"];
             testCase.verifyEqual(sort(names), sort(expected));
             testCase.verifyEqual(values{names == "mass_kg"}, 1.5);
             testCase.verifyClass(values{names == "gain"}, "Simulink.Parameter");
@@ -535,6 +535,9 @@ classdef projectTest < matlab.unittest.TestCase
         end
 
         function [names, values] = dictionaryEntries(testCase)
+            original = path;
+            restore = onCleanup(@() path(original));
+            addpath(fullfile(testCase.Root, "src"));   % the enum values of the selectors
             dictionary = Simulink.data.dictionary.open(testCase.dictionaryFile());
             closeDictionary = onCleanup(@() close(dictionary));
             entries = find(getSection(dictionary, "Design Data"));
@@ -546,19 +549,31 @@ classdef projectTest < matlab.unittest.TestCase
             end
         end
 
-        function signals = modelSignals(testCase)
-            % models.signalObjects of the repo under test; src is on the path only for the call.
+        function signals = modelEntries(testCase)
+            % Entries for the model of the repo under test: models.signalObjects (ADR-0006 D78 rule 6) and the variant
+            % selectors at L0 with their conditions (D77). src is on the path only for the call.
             original = path;
             restore = onCleanup(@() path(original));
             addpath(fullfile(testCase.Root, "src"));
             signals = models.signalObjects();
+            for part = reshape(string(fieldnames(variant_sets().x500_L0)), 1, [])
+                level = variant_sets().x500_L0.(part);
+                signals.("variant_" + part) = Simulink.Parameter(level);
+                for member = reshape(enumeration(level), 1, [])
+                    signals.("variant_" + part + "_" + string(member)) = ...
+                        Simulink.VariantExpression(char("variant_" + part + " == " + int32(member)));
+                end
+            end
         end
 
         function bad = busMismatches(testCase)
-            % Names that are missing, extra or different from icd_buses() and the signal objects of the model lines
-            % (models.signalObjects, ADR-0006 D78 rule 6), the only entries without config/.
+            % Names that are missing, extra or different from icd_buses() and modelEntries, the only entries
+            % without config/.
             buses = icd_buses();
-            signals = testCase.modelSignals();
+            original = path;
+            restore = onCleanup(@() path(original));
+            addpath(fullfile(testCase.Root, "src"));   % the enum values of the selectors
+            signals = testCase.modelEntries();
             for name = reshape(string(fieldnames(signals)), 1, [])
                 buses.(name) = signals.(name);
             end

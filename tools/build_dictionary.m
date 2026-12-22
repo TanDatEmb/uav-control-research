@@ -3,7 +3,8 @@ function build_dictionary(root)
 %   The project runs it at startup; the .sldd is generated and never committed.
 %   Every .m file under config/ (but config/px4/ and config/scenario/) is a zero-argument function returning a scalar struct;
 %   each field becomes one dictionary entry. config/ may be absent. Buses come from icd/ only.
-%   The Simulink.Signal objects of the model lines come from models.signalObjects when root/src has it (ADR-0006 D78).
+%   The Simulink.Signal objects of the model lines come from models.signalObjects when root/src has it (ADR-0006 D78),
+%   and the selectors and conditions of the Variant Subsystems, at L0, from tools/variant_sets.m (ADR-0006 D77).
 %   root/src (when present) is on the path while the entries are built and stored, so config values of the
 %   enumeration classes in src/ (e.g. propulsion.PropellerModel, ADR-0005 D31) resolve with the project closed;
 %   the caller's path is restored afterwards.
@@ -45,6 +46,12 @@ function build_dictionary(root)
             signals = models.signalObjects();
             for entry = reshape(string(fieldnames(signals)), 1, [])
                 addEntry(section, char(entry), signals.(entry));   % errors on a name that config/ or icd/ already uses
+            end
+        end
+        if isfile(fullfile(root, "src", "+propulsion", "PropellerModel.m"))
+            defaults = variant_sets().x500_L0;
+            for part = reshape(string(fieldnames(defaults)), 1, [])
+                variant_selector(section, part, defaults.(part));
             end
         end
         saveChanges(dictionary);

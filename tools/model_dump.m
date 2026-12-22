@@ -26,7 +26,8 @@ function lines = model_dump(model)
         "Constant", ["Value", "OutDataTypeStr", "SampleTime"], "DigitalClock", "SampleTime", ...
         "Terminator", strings(1, 0), "SubSystem", "TreatAsAtomicUnit", "Inport", ["Port", "IsBusElementPort"], ...
         "Outport", ["Port", "IsBusElementPort"]);
-    blocks = string(find_system(model, "LookUnderMasks", "none", "Type", "Block"));
+    blocks = string(find_system(model, "LookUnderMasks", "none", "MatchFilter", @Simulink.match.allVariants, ...
+        "Type", "Block"));
     charts = blocks(arrayfun(@(b) string(get_param(b, "BlockType")) == "SubSystem" ...
         && string(get_param(b, "SFBlockType")) == "MATLAB Function", blocks));
     inside = arrayfun(@(b) any(startsWith(b, charts + "/")), blocks);   % the hidden blocks of a MATLAB Function block
@@ -44,6 +45,13 @@ function lines = model_dump(model)
         if (type == "Inport" || type == "Outport") && string(get_param(block, "IsBusElementPort")) == "on"
             text = text + " | PortName = " + string(get_param(block, "PortName")) + " | Element = " ...
                 + string(get_param(block, "Element"));
+        end
+        if type == "SubSystem" && string(get_param(block, "Variant")) == "on"
+            for key = ["VariantControlMode", "VariantActivationTime", "AllowZeroVariantControls"]
+                text = text + " | " + key + " = " + string(get_param(block, key));
+            end
+        elseif type == "SubSystem" && string(get_param(block, "VariantControl")) ~= ""
+            text = text + " | VariantControl = " + string(get_param(block, "VariantControl"));
         end
         for callback = ["InitFcn", "StartFcn", "StopFcn", "OpenFcn", "LoadFcn", "CopyFcn", "DeleteFcn"]
             code = string(get_param(block, callback));
@@ -93,7 +101,8 @@ function lines = model_dump(model)
             end
         end
     end
-    for area = reshape(find_system(model, "FindAll", "on", "Type", "annotation", "AnnotationType", "area_annotation"), 1, [])
+    for area = reshape(find_system(model, "MatchFilter", @Simulink.match.allVariants, "FindAll", "on", ...
+            "Type", "annotation", "AnnotationType", "area_annotation"), 1, [])
         lines(end + 1) = "area " + extractAfter(string(get_param(area, "Parent")), model + "/") + " : " + string(get_param(area, "Name")); %#ok<AGROW>
     end
     lines = sort(lines(:));

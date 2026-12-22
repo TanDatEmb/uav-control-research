@@ -12,7 +12,8 @@ function file = build_first_flight_model(folder, schedule)
 %   Fixed-step discrete, base 0.25 ms, SingleTasking (ADR-0001 D6 as amended by #56); the model has no continuous
 %   states (RK4 lives in plant.rk4Step). Every block runs the same src/ function as tools/run_loop.m, in the same
 %   order and with the same delays. Layers (ADR-0006 D43 to D47, #97): top level, one subsystem per rate group, blocks.
-%   All subsystems are virtual, so they do not change the execution order.
+%   All subsystems are virtual, so they do not change the execution order, but for the Variant Subsystems of the swappable
+%   parts (a row with a level, ADR-0006 D77, #152) and their choices.
 %     scenario      mass_properties_l0; g0: clock_g0, external_wrench_events (constant wrench plus events).
 %     vehicle       g0 0.25 ms: x_delay (state x_k), air_density, rotor_environment_step, battery, body_aero_l0,
 %                   rotor_group (esc,
@@ -137,8 +138,12 @@ function file = buildModel(root, folder, schedule)
             case "delay"
                 add_block("simulink/Discrete/Unit Delay", path, "InitialCondition", row.call, "SampleTime", period);
             case "function"
-                addFunction(path, period, row);
-                describe(path, [row.icon, periods(group)]);
+                if row.level == ""
+                    addFunction(path, period, row);
+                    describe(path, [row.icon, periods(group)]);
+                else
+                    addSwappable(path, period, row, periods(group));
+                end
         end
         readers(end + 1, :) = {row.scope, row.block, extractBefore(row.inputs + ":", ":")}; %#ok<AGROW>
         for q = 1:size(row.outputs, 1)
@@ -311,15 +316,18 @@ function nameLine(m, signal)
 end
 
 function scopes = subsystems(name)
-    scopes = reshape(string(find_system(name, "BlockType", "SubSystem", "SFBlockType", "NONE")), 1, []);
+    % Variant Subsystems and their choices, inactive ones too, come with the others.
+    scopes = reshape(string(find_system(name, "MatchFilter", @Simulink.match.allVariants, "BlockType", "SubSystem", ...
+        "SFBlockType", "NONE")), 1, []);
 end
 
 function showPropagatedNames(name)
     % Downstream of a subsystem or of an input port the producer's name shows as <name>; it is not typed again.
-    ports = string(find_system(name, "LookUnderMasks", "none", "BlockType", "Inport"));
+    ports = string(find_system(name, "LookUnderMasks", "none", "MatchFilter", @Simulink.match.allVariants, ...
+        "BlockType", "Inport"));
     for block = [subsystems(name), reshape(ports, 1, [])]
         for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
-            if string(get_param(port, "Name")) == ""
+            if string(get_param(port, "Name")) == "" && get_param(port, "Line") ~= -1   % a variant choice has no lines
                 set_param(port, "ShowPropagatedSignals", "on");
             end
         end
@@ -333,7 +341,8 @@ function addAreas(name, periods)
         if ~isKey(periods, group), continue, end
         box = get_param(scope, "Position");
         margin = [30 40 30 40];   % left, top, right, bottom; smaller where another block is near
-        others = setdiff(string(find_system(get_param(scope, "Parent"), "SearchDepth", 1, "Type", "Block")), ...
+        others = setdiff(string(find_system(get_param(scope, "Parent"), "SearchDepth", 1, ...
+            "MatchFilter", @Simulink.match.allVariants, "Type", "Block")), ...
             [scope, string(get_param(scope, "Parent"))]);
         for other = reshape(others, 1, [])
             p = get_param(other, "Position");
@@ -370,7 +379,7 @@ function rateTransition(path, from, to)
         "X0", "0", "OutPortSampleTime", "p.dt" + extractAfter(to, "g"));
 end
 
-function script = functionScript(row)
+function script = functionScript(row, preamble)
     % Code of a MATLAB Function block: its state and the call of the schedule row.
     inputs = extractBefore(row.inputs + ":", ":");
     outputs = row.outputs(:, 1)';
@@ -385,15 +394,51 @@ function script = functionScript(row)
     if row.condition ~= ""
         call = ["if p." + row.condition; "    " + call; "else"; "    " + left + " = " + row.fallback + ";"; "end"];
     end
-    script = [script; call; "end"];
+    script = [script; preamble; call; "end"];
 end
 
-function addFunction(path, sampleTime, row)
+function addSwappable(path, sampleTime, row, period)
+    % Variant Subsystem with one choice per level of the row (ADR-0006 D77). Each choice runs the call of the row with its
+    % own level, a constant in the block: p.<owner> is copied to p_<owner> and the level set there.
+    parts = split(row.level, ".");
+    owner = parts(1);
+    part = parts(end);
+    default = variant_sets().x500_L0.(part);
+    inputs = extractBefore(row.inputs + ":", ":");
+    outputs = row.outputs(:, 1)';
+    members = reshape(string(enumeration(default)), 1, []);
+    variant_subsystem(path, inputs, outputs, [members; "variant_" + part + "_" + members]');
+    choice = row;
+    for field = ["call", "fallback"]
+        choice.(field) = regexprep(row.(field), "(?<![\w.])p\." + owner + "(?!\w)", "p_" + owner);
+    end
+    assert(choice.call ~= row.call, row.block + ": the call does not read p." + owner);
+    assert(isempty(regexp(row.call + " " + row.fallback, "(?<![\w.])p(?![\w.])", "once")) && ~contains(row.condition, "."), ...
+        row.block + ": the whole p would carry the level of p, not of the choice");
+    assert(~ismember("p_" + owner, [inputs, outputs]), row.block + ": a signal is named p_" + owner);
+    for member = members
+        inner = path + "/" + member;
+        block = row.block + "_step";
+        addFunction(inner + "/" + block, sampleTime, choice, ["p_" + owner + " = p." + owner + ";"; ...
+            "p_" + row.level + " = " + class(default) + "." + member + ";"]);
+        describe(inner + "/" + block, [row.icon, "level: " + member, period]);
+        for q = 1:numel(inputs)
+            add_line(inner, inputs(q) + "/1", block + "/" + q, "autorouting", "smart");
+        end
+        for q = 1:numel(outputs)
+            line = add_line(inner, block + "/" + q, outputs(q) + "/1", "autorouting", "smart");
+            set_param(line, "Name", outputs(q));   % the signal object belongs to the Variant Subsystem output (D78)
+        end
+    end
+end
+
+function addFunction(path, sampleTime, row, preamble)
     % MATLAB Function block: inputs inherit their type; outputs [name, type] ("" inherits); parameters p (and ic),
-    % non-tunable (constants in the generated code).
+    % non-tunable (constants in the generated code). preamble: code before the call.
+    if nargin < 4, preamble = strings(0, 1); end
     add_block("simulink/User-Defined Functions/MATLAB Function", path);
     chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(path));
-    chart.Script = char(join(functionScript(row), newline));
+    chart.Script = char(join(functionScript(row, preamble), newline));
     chart.ChartUpdate = "DISCRETE";
     chart.SampleTime = char(sampleTime);
     inputs = row.inputs;

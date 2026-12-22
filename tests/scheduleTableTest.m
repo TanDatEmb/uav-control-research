@@ -60,6 +60,14 @@ classdef scheduleTableTest < matlab.unittest.TestCase
                 testCase.verifyTrue(row.kind == "constant" || contains(row.scope, "/g" + digitsPattern(1)), row.block);
                 testCase.verifyEqual(row.condition == "", row.fallback == "", row.block);
             end
+            levels = [rows([rows.level] ~= "").level];
+            parts = regexp(levels, "\w+$", "match", "once");
+            testCase.verifyEqual(sort(parts'), sort(string(fieldnames(variant_sets().x500_L0))), "one row per swappable part");
+            p = models.firstFlightSetup();
+            for name = levels
+                at = cellstr(split(name, "."));
+                testCase.verifyClass(getfield(p, at{:}), class(variant_sets().x500_L0.(at{end})), name);
+            end
         end
 
         function wrongOrderIsRejected(testCase)
