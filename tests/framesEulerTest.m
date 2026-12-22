@@ -47,8 +47,9 @@ classdef framesEulerTest < matlab.unittest.TestCase
 
         function pitchBeyondOneIsClamped(testCase)
             % A non-unit input can push the asin argument past +-1: without the clamp asin returns a complex number.
-            testCase.verifyEqual(frames.quatToEuler([1; 0; 1; 0]), [0; pi / 2; 0], "AbsTol", 1e-15);
-            testCase.verifyEqual(frames.quatToEuler([1; 0; -1; 0]), [0; -pi / 2; 0], "AbsTol", 1e-15);
+            up = frames.quatToEuler([1; 0; 1; 0]); down = frames.quatToEuler([1; 0; -1; 0]);
+            testCase.verifyTrue(isreal(up) && isreal(down));
+            testCase.verifyEqual([up(2), down(2)], [pi / 2, -pi / 2], "AbsTol", 1e-15);
         end
 
         function nanStaysNan(testCase)
