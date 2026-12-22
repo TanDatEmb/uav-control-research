@@ -586,7 +586,6 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             names = arrayfun(@(h) string(get_param(get_param(h, "Line"), "Name")), ports.Inport);
             testCase.verifyEqual(sort(names), ["flight_stack_log", "scenario_log", "vehicle_log"]);
         end
-        end
 
         function modelMatchesBuildScript(testCase)
             model = modelEquivalenceTest.Model;
