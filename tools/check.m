@@ -194,11 +194,11 @@ function restore(openedRoot, origPath, cacheFolders)
     if ~isempty(project) && project.RootFolder == openedRoot
         close(project);
     end
-    path(origPath);
-    if ~isempty(cacheFolders)   % the built-in call: tools/ may be off the path by now
+    if ~isempty(cacheFolders)   % the built-in call (tools/ may be off the path now); it changes the path, so before:
         Simulink.fileGenControl("set", "CacheFolder", cacheFolders.CacheFolder, ...
             "CodeGenFolder", cacheFolders.CodeGenFolder, "createDir", true);
     end
+    path(origPath);
 end
 
 function s = status(f)

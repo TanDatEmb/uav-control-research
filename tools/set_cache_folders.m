@@ -6,13 +6,8 @@ function previous = set_cache_folders(root)
 %   and creates the folder. A new MATLAB session with the same folder reuses compiled model artifacts, and slprj/
 %   and *.slxc stay out of the repo. root is the repo root: a folder at or below it is rejected with the error id
 %   set_cache_folders:insideRepo, before anything is created or changed (a symbolic link is resolved).
-%   previous holds the folders found before (fields CacheFolder, CodeGenFolder). set_cache_folders(previous)
-%   puts them back.
-    if isstruct(root)
-        restoreFolders(root);
-        previous = root;
-        return
-    end
+%   previous holds the folders found before (fields CacheFolder, CodeGenFolder); check puts them back with
+%   Simulink.fileGenControl.
     root = canonical(string(root));
     target = string(getenv("UCR_CACHE_DIR"));
     if strlength(target) == 0
@@ -40,12 +35,7 @@ function previous = set_cache_folders(root)
         error("set_cache_folders:insideRepo", "Cache folder %s resolves to %s, inside the repo %s.", ...
             target, real, root);
     end
-    restoreFolders(struct("CacheFolder", real, "CodeGenFolder", real));
-end
-
-function restoreFolders(folders)
-    Simulink.fileGenControl("set", "CacheFolder", folders.CacheFolder, "CodeGenFolder", folders.CodeGenFolder, ...
-        "createDir", true);
+    Simulink.fileGenControl("set", "CacheFolder", real, "CodeGenFolder", real, "createDir", true);
 end
 
 function p = resolve(p)
@@ -55,7 +45,6 @@ function p = resolve(p)
         p = fullfile(string(pwd), p);
     end
     current = string(filesep);
-    exists = true;
     for part = reshape(split(p, filesep), 1, [])
         if part == "" || part == "."
             continue
@@ -64,8 +53,7 @@ function p = resolve(p)
             if current == "", current = string(filesep); end
         else
             current = fullfile(current, part);
-            exists = exists && isfolder(current);
-            if exists
+            if isfolder(current)
                 current = canonical(current);
             end
         end

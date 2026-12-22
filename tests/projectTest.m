@@ -301,6 +301,7 @@ classdef projectTest < matlab.unittest.TestCase
             % Issue #95 criterion 1: UCR_CACHE_DIR wins; both folders are created.
             target = fullfile(testCase.CacheDir, "chosen");
             setenv("UCR_CACHE_DIR", target);
+            setenv("XDG_CACHE_HOME", fullfile(testCase.CacheDir, "xdg"));   % UCR_CACHE_DIR wins
 
             run(fullfile(testCase.Root, "startup.m"));
 
@@ -375,10 +376,12 @@ classdef projectTest < matlab.unittest.TestCase
             Simulink.fileGenControl("set", "CacheFolder", foundCache, "CodeGenFolder", foundCodegen, "createDir", true);
             seen = fullfile(testCase.CacheDir, "seen.txt");
             testCase.replaceTests(testCase.recordFolders(seen));
+            before = path;
 
             evalc("check(testCase.Root)");
 
             testCase.verifyEqual(nonEmptyLines(seen), [string(target); string(target)]);
+            testCase.verifyEqual(sort(split(string(path), pathsep)), sort(split(string(before), pathsep)));
             testCase.verifyEqual(string(Simulink.fileGenControl("get", "CacheFolder")), string(foundCache));
             testCase.verifyEqual(string(Simulink.fileGenControl("get", "CodeGenFolder")), string(foundCodegen));
         end
@@ -438,7 +441,9 @@ classdef projectTest < matlab.unittest.TestCase
             testCase.assertEqual(system(sprintf('ln -s "%s" "%s" && ln -s "%s" "%s"', ...
                 testCase.Root, link, sub, subLink)), 0);
             before = Simulink.fileGenControl("get", "CacheFolder");
-            for dirValue = [fullfile(link, "newdir"), link, fullfile(subLink, ".."), fullfile(subLink, "..", "newdir")]
+            gone = fullfile(testCase.CacheDir, "no_such_dir");
+            for dirValue = [fullfile(link, "newdir"), link, fullfile(subLink, ".."), fullfile(subLink, "..", "newdir"), ...
+                    fullfile(gone, "..", "link", "newdir")]
                 setenv("UCR_CACHE_DIR", dirValue);
                 testCase.verifyError(@() set_cache_folders(testCase.Root), "set_cache_folders:insideRepo", dirValue);
             end
@@ -585,11 +590,9 @@ end
 
 function rmdirQuiet(folder)
 if isfolder(folder)
-    restore = onCleanup(@() warning("on", "MATLAB:rmpath:DirNotFound"));
-    warning("off", "all");   % the folder is on the path (fileGenControl); removing it warns
+    state = warning("off", "all");   % the folder is on the path (fileGenControl); removing it warns
+    restore = onCleanup(@() warning(state));
     rmdir(folder, "s");
-    warning("on", "all");
-    clear restore
 end
 end
 
