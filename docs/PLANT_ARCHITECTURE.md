@@ -383,7 +383,7 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 | Constant current: SOC(t) = SOC(0) - I t / (3600 N_p Q_n), N_p = 1 and 2, and V_bus from 10.1 | 1e-12 relative |
 | L2 current step: U_1(t) = R_1,pack I (1 - exp(-t / tau_1)); R_1 = 0 gives L1 | 1e-12 relative; bit for bit |
 | OCV: breakpoints exact, table rises, SOC outside [0, 1] gives the end values; negative current raises SOC and V_bus | exact |
-| Parameters with \|g\| >= 1 at d = 1 are rejected; at 0.64, with d = 1 and the speed held at 1150 rad/s (motor current below 20 A, so the limit is not active), a voltage error shrinks by 0.64 per step | error id; 1e-9 |
+| Parameters with \|g\| >= 1 at d = 1 are rejected; at 0.64, with d = 1, SOC held at 1 and the speed held at 1400 rad/s (motor current 11.5 A, so the 20 A limit is not active), a voltage error shrinks by 0.64 per step | error id; 1e-9 |
 | Energy at L1: integral of (V_bus I + R_pack I^2) dt = 3600 N_p Q_n N_s x the exact integral of the OCV table from SOC(T) to SOC(0) (fails for a wrong sign or capacity) | 1e-6 relative |
 | Speed limit at d = 1, L1, SOC held: 1153 rad/s at SOC 0.2 and 948 rad/s at SOC 0.01 (predictions; needs #86) | 1 % |
 | Flight with sag, SOC(0) = 0.3, Motor and ESC L1: the First flight gates, unchanged (needs #86) | FF-xx gates |
