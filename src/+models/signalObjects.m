@@ -5,10 +5,10 @@ function signals = signalObjects()
 %   object. Copies (_prev, _g0 to _g3) have no object; bus lines take their units from icd/. "" = no unit (flags, or a
 %   vector of mixed units).
     rows = [ ...
-        "time_g0", "s", "Simulation time at the plant rate"
-        "time_g1", "s", "Simulation time at the inner-loop rate"
+        "time_plant_s", "s", "Simulation time at the plant rate"
+        "time_inner_loop_s", "s", "Simulation time at the inner-loop rate"
         "x_k", "", "Plant state: position NED (m), velocity NED (m/s), quaternion wxyz FRD to NED (1), body rates FRD (rad/s)"
-        "x_next", "", "Plant state after this step, same layout as x_k"
+        "x_next", "", "Plant state after this step: position NED (m), velocity NED (m/s), quaternion wxyz FRD to NED (1), body rates FRD (rad/s)"
         "omega_ref_rad_s", "rad/s", "Rotor speed reference from the ESC, 12 slots, NaN after the last rotor"
         "esc_duty", "1", "ESC duty cycle, 0 at level passThrough"
         "shaft_ref_rad_s", "rad/s", "Speed reference that drives the shaft"

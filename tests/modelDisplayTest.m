@@ -71,8 +71,13 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 outer = get_param(mine, "Position");
                 inner = get_param(block, "Position");
                 testCase.verifyTrue(all(outer(1:2) < inner(1:2)) && all(outer(3:4) > inner(3:4)), block + " inside its area");
-                testCase.verifyEqual(string(get_param(mine, "BackgroundColor")), ...
-                    string(get_param(areas(1), "BackgroundColor")), "one grey for all areas");
+                testCase.verifyEqual(string(get_param(mine, "BackgroundColor")), "[0.94, 0.94, 0.94]", "light grey");
+                for other = setdiff(testCase.blocks(), block)   % no other block of the same canvas touches the area
+                    if string(get_param(other, "Parent")) ~= string(get_param(block, "Parent")), continue, end
+                    p = get_param(other, "Position");
+                    apart = p(1) >= outer(3) || p(3) <= outer(1) || p(2) >= outer(4) || p(4) <= outer(2);
+                    testCase.verifyTrue(apart, other + " lies in the area of " + block);
+                end
                 found(end + 1) = block; %#ok<AGROW>
             end
             testCase.verifyNumElements(areas, numel(found), "no other area");
@@ -80,46 +85,92 @@ classdef modelDisplayTest < matlab.unittest.TestCase
         end
 
         function everyLineShowsItsName(testCase)
-            % A producer names its line; downstream of a subsystem or input port the propagated name is shown.
+            % A producer names its line; downstream of a subsystem or input port the name propagates, never typed again.
+            % The <top level>_log buses are formed at the subsystem output, so they are named there (rule 2).
+            set_param(testCase.Model, "SimulationCommand", "update");
             for block = testCase.blocks()
+                downstream = testCase.isSubsystem(block) || string(get_param(block, "BlockType")) == "Inport";
                 for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
-                    named = string(get_param(port, "Name")) ~= "";
-                    shown = string(get_param(port, "ShowPropagatedSignals")) == "on";
-                    downstream = testCase.isSubsystem(block) || string(get_param(block, "BlockType")) == "Inport";
-                    testCase.verifyTrue(named || (downstream && shown), block + "/" + get_param(port, "PortNumber"));
+                    where = block + "/" + get_param(port, "PortNumber");
+                    name = string(get_param(port, "Name"));
+                    if downstream && ~endsWith(name, "_log")
+                        testCase.verifyEqual(name, "", where);
+                        testCase.verifyEqual(string(get_param(port, "ShowPropagatedSignals")), "on", where);
+                        testCase.verifyNotEqual(string(get_param(port, "PropagatedSignals")), "", where);
+                    else
+                        testCase.verifyNotEqual(name, "", where);
+                        testCase.verifyEqual(string(get_param(port, "ShowPropagatedSignals")), "off", where);
+                    end
                 end
             end
         end
 
+        function busesCrossAtBusElementPorts(testCase)
+            % Rule 3: a bus crosses a subsystem boundary at a bus element port, any other line at Inport or Outport.
+            set_param(testCase.Model, "SimulationCommand", "update");
+            for block = testCase.blocks()
+                type = string(get_param(block, "BlockType"));
+                if ~ismember(type, ["Inport", "Outport"]), continue, end
+                ports = get_param(block, "PortHandles");
+                isLog = contains(get_param(block, "Name"), "_log_");   % one element of a log bus, of any type
+                isBus = string(get_param([ports.Inport, ports.Outport], "CompiledBusType")) ~= "NOT_BUS";
+                testCase.verifyEqual(string(get_param(block, "IsBusElementPort")) == "on", isBus || isLog, block);
+            end
+        end
+
         function linesResolveToTheirSignalObjects(testCase)
+            % Rule 6: exactly the producer ports of lines that are neither a bus nor a copy resolve to an object.
+            set_param(testCase.Model, "SimulationCommand", "update");
             objects = string(fieldnames(models.signalObjects()));
             resolved = strings(0, 1);
             for block = testCase.blocks()
                 type = string(get_param(block, "BlockType"));
-                if testCase.isSubsystem(block) || type == "Inport" || type == "RateTransition", continue, end
+                producer = ~testCase.isSubsystem(block) && type ~= "Inport" && type ~= "RateTransition";
                 for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
                     name = string(get_param(port, "Name"));
-                    if string(get_param(port, "MustResolveToSignalObject")) == "on"
-                        resolved(end + 1, 1) = name; %#ok<AGROW>
-                    else
-                        testCase.verifyFalse(ismember(name, objects), name + " has an object but does not resolve to it");
-                    end
+                    isBus = string(get_param(port, "CompiledBusType")) ~= "NOT_BUS";
+                    expected = producer && ~isBus && ~endsWith(name, "_prev");
+                    testCase.verifyEqual(string(get_param(port, "MustResolveToSignalObject")) == "on", expected, ...
+                        block + "/" + get_param(port, "PortNumber"));
+                    if expected, resolved(end + 1, 1) = name; end %#ok<AGROW>
                 end
             end
             testCase.verifyEqual(sort(resolved), sort(objects), "one line per signal object");
         end
 
+        function signalObjectsAreComplete(testCase)
+            % No unit only for flags and for the state vectors, which list their units in the description.
+            unitless = ["x_k", "x_next", "propeller_model_valid", "in_contact", "rate_landed", "torque_setpoint_achieved", ...
+                "sat_pos", "sat_neg", "sequence_taken_off", "sequence_disarmed"];
+            objects = models.signalObjects();
+            for name = string(fieldnames(objects))'
+                testCase.verifyNotEqual(string(objects.(name).Description), "", name);
+                testCase.verifyEqual(string(objects.(name).Unit) == "", ismember(name, unitless), name);
+            end
+        end
+
         function loggedNameIsTheLineName(testCase)
-            count = 0;
+            % Rule 7: the logged signals, each once, at the port of the block that makes the line.
+            expected = ["x_k", "rotor_environment", "rotor_wrench", "rotor_telemetry", "force_frd_n", "torque_frd_nm", ...
+                "power_bus", "mass_properties", "external_wrench", "vehicle_local_position", "vehicle_attitude", ...
+                "vehicle_angular_velocity", "vehicle_acceleration", "in_contact", "torque_sp", "thrust_sp", "control", ...
+                "torque_setpoint_achieved", "unallocated_torque", "actuator_motors", "actuator_outputs", ...
+                "actuator_outputs_prev_g0", "rate_landed", "sequence_taken_off", "sequence_disarmed", "rates_sp", ...
+                "trajectory_setpoint", "actuator_armed", "takeoff_status", "vehicle_attitude_setpoint", "vel_sp", ...
+                "vehicle_land_detected"];
+            logged = strings(1, 0);
             for block = testCase.blocks()
                 for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
                     if string(get_param(port, "DataLogging")) == "on"
-                        testCase.verifyEqual(string(get_param(port, "DataLoggingName")), string(get_param(port, "Name")), block);
-                        count = count + 1;
+                        name = string(get_param(port, "Name"));
+                        testCase.verifyEqual(string(get_param(port, "DataLoggingName")), name, block);
+                        testCase.verifyFalse(testCase.isSubsystem(block) || string(get_param(block, "BlockType")) == "Inport", ...
+                            block + " does not make the line");
+                        logged(end + 1) = name; %#ok<AGROW>
                     end
                 end
             end
-            testCase.verifyGreaterThan(count, 0);
+            testCase.verifyEqual(sort(logged), sort(expected));
         end
 
         function unitsAgree(testCase)

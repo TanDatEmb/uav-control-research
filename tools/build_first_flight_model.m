@@ -171,13 +171,14 @@ function file = buildModel(root, folder, schedule)
         s = m.signals(signal);
         logPort(outport(m, s.scope, s.source), signal);
     end
+    % One copy is logged too: the command that the rotors use at each G0 step (one G1 tick late), which run_loop logs.
     logPort(outport(m, "vehicle/g0", "rt_actuator_outputs_prev_g0/1"), "actuator_outputs_prev_g0");
     showPropagatedNames(name);
 
     for scope = [subsystems(name), name]
         Simulink.BlockDiagram.arrangeSystem(scope);
     end
-    addAreas(name);
+    addAreas(name, periods);
     save_system(name, file);
 end
 
@@ -297,6 +298,7 @@ end
 
 function nameLine(m, signal)
     % A line that is not a bus takes its unit and description from the signal object of the same name (D78 rule 6).
+    assert(isempty(regexp(signal, "_g[0-3]$", "once")), signal + ": _g0 to _g3 mark Rate Transition copies");
     s = m.signals(signal);
     port = outport(m, s.scope, s.source);
     set_param(port, "Name", signal);
@@ -321,14 +323,13 @@ function showPropagatedNames(name)
     end
 end
 
-function addAreas(name)
+function addAreas(name, periods)
     % One light-grey area per rate group, titled with group and period (D78 rule 4).
-    periods = struct("g0", "0.25 ms", "g1", "2 ms", "g2", "4 ms", "g3", "20 ms");
     for scope = subsystems(name)
         group = string(get_param(scope, "Name"));
-        if ~isfield(periods, group), continue, end
+        if ~isKey(periods, group), continue, end
         box = get_param(scope, "Position");
-        add_block("built-in/Area", get_param(scope, "Parent") + "/" + upper(group) + " " + periods.(group), ...
+        add_block("built-in/Area", get_param(scope, "Parent") + "/" + upper(group) + " " + periods(group), ...
             "Position", box + [-30 -40 30 40], "ForegroundColor", "gray", "BackgroundColor", "[0.94, 0.94, 0.94]");
     end
 end

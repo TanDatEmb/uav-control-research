@@ -174,6 +174,16 @@ function [run, v, at] = compile(schedule, p, ic)
         end
     end
 
+    % Order: at a shared hit every row reads values of this instant, as in the model, where Simulink sorts by the lines.
+    made = ["rates_sp", signalNames(rows(kind == "constant" | kind == "delay"), true)];
+    for r = find(kind == "function" | kind == "clock")
+        missing = setdiff(extractBefore(rows(r).inputs + ":", ":"), made);
+        if ~isempty(missing)
+            error("run_loop:order", "row %s reads %s before a row makes it.", rows(r).block, join(missing, ", "));
+        end
+        made = [made, rows(r).outputs(:, 1)']; %#ok<AGROW>
+    end
+
     % Which rows hit: the pattern repeats every G3 tick; run.due maps the step in the cycle to one of the patterns.
     run.cycle = steps(end);
     hits = mod((0:run.cycle - 1)', steps) == 0;
@@ -189,9 +199,10 @@ function [run, v, at] = compile(schedule, p, ic)
     end
 end
 
-function names = signalNames(schedule)
+function names = signalNames(schedule, outputsOnly)
     names = strings(1, 0);
     for row = schedule
-        names = [names, extractBefore(row.inputs + ":", ":"), row.outputs(:, 1)']; %#ok<AGROW>
+        if nargin < 2, names = [names, extractBefore(row.inputs + ":", ":")]; end %#ok<AGROW>
+        names = [names, row.outputs(:, 1)']; %#ok<AGROW>
     end
 end
