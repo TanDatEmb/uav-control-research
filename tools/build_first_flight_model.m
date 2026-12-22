@@ -321,33 +321,33 @@ function file = buildModel(root, folder)
         "end"
         "end"]);
     fn("flight_stack/g3", "takeoff", ["actuator_armed", "vehicle_land_detected_prev", "trajectory_setpoint", ...
-        "vehicle_local_position"], ["takeoff_status", "Bus: TakeoffStatus"; "speed_up", ""], true, [ ...
-        "function [takeoff_status, speed_up] = takeoff_step(actuator_armed, vehicle_land_detected, trajectory_setpoint, ..."
+        "vehicle_local_position"], ["takeoff_status", "Bus: TakeoffStatus"; "speed_up_m_s", ""], true, [ ...
+        "function [takeoff_status, speed_up_m_s] = takeoff_step(actuator_armed, vehicle_land_detected, trajectory_setpoint, ..."
         "    vehicle_local_position)"
         "persistent s"
         "if p.sequence"
         "    if isempty(s)"
         "        s = ic.tko;"
         "    end"
-        "    [takeoff_status, speed_up, s] = ctrl.takeoffStep(actuator_armed.armed, vehicle_land_detected.landed, ..."
+        "    [takeoff_status, speed_up_m_s, s] = ctrl.takeoffStep(actuator_armed.armed, vehicle_land_detected.landed, ..."
         "        trajectory_setpoint, vehicle_local_position, s, p.pos, p.dt3);"
         "else"
         "    takeoff_status = struct('timestamp', vehicle_local_position.timestamp, 'takeoff_state', uint8(5));   % flight"
-        "    speed_up = p.pos.MPC_Z_VEL_MAX_UP;"
+        "    speed_up_m_s = p.pos.MPC_Z_VEL_MAX_UP;"
         "end"
         "end"]);
     fn("flight_stack/g3", "mc_pos_control", ["vehicle_local_position", "trajectory_setpoint", "takeoff_status", ...
-        "speed_up", "vehicle_land_detected_prev"], ["vehicle_attitude_setpoint", "Bus: VehicleAttitudeSetpoint"; ...
+        "speed_up_m_s", "vehicle_land_detected_prev"], ["vehicle_attitude_setpoint", "Bus: VehicleAttitudeSetpoint"; ...
         "vel_sp", ""], true, [ ...
         "function [vehicle_attitude_setpoint, vel_sp] = mc_pos_control_step(vehicle_local_position, trajectory_setpoint, ..."
-        "    takeoff_status, speed_up, vehicle_land_detected)"
+        "    takeoff_status, speed_up_m_s, vehicle_land_detected)"
         "persistent s"
         "if p.position_loop"
         "    if isempty(s)"
         "        s = ic.pos;"
         "    end"
         "    [vehicle_attitude_setpoint, position_sp, ~, s] = ctrl.positionControl(vehicle_local_position, trajectory_setpoint, ..."
-        "        takeoff_status.takeoff_state, speed_up, vehicle_land_detected.ground_contact, p.hover_thrust, s, p.pos, p.dt3);"
+        "        takeoff_status.takeoff_state, speed_up_m_s, vehicle_land_detected.ground_contact, p.hover_thrust, s, p.pos, p.dt3);"
         "    vel_sp = [position_sp.vx; position_sp.vy; position_sp.vz];"
         "else"
         "    vehicle_attitude_setpoint = models.airAttitude(vehicle_local_position.timestamp, p.air);"

@@ -35,7 +35,7 @@ function signals = signalObjects()
         "rates_sp", "rad/s", "Body rate setpoint, FRD"
         "sequence_taken_off", "", "Flight sequence has seen the takeoff"
         "sequence_disarmed", "", "Flight sequence has requested the disarm"
-        "speed_up", "m/s", "Upward speed limit during the takeoff ramp"
+        "speed_up_m_s", "m/s", "Upward speed limit during the takeoff ramp"
         "vel_sp", "m/s", "Velocity setpoint of the position controller, NED"];
     signals = struct();
     for k = 1:size(rows, 1)

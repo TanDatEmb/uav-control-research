@@ -80,6 +80,12 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 inner = get_param(block, "Position");
                 testCase.verifyTrue(all(outer(1:2) < inner(1:2)) && all(outer(3:4) > inner(3:4)), block + " inside its area");
                 testCase.verifyEqual(string(get_param(mine, "BackgroundColor")), "[0.940000, 0.940000, 0.940000]", "light grey");
+                for other = setdiff(areas', mine)
+                    if string(get_param(other, "Parent")) ~= string(get_param(block, "Parent")), continue, end
+                    p = get_param(other, "Position");
+                    apart = p(1) >= outer(3) || p(3) <= outer(1) || p(2) >= outer(4) || p(4) <= outer(2);
+                    testCase.verifyTrue(apart, "two areas overlap at " + block);
+                end
                 for other = setdiff(testCase.blocks(), block)   % no other block of the same canvas touches the area
                     if string(get_param(other, "Parent")) ~= string(get_param(block, "Parent")), continue, end
                     p = get_param(other, "Position");
