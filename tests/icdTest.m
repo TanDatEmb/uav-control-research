@@ -13,8 +13,9 @@ classdef icdTest < matlab.unittest.TestCase
         % Rotor-group interface buses (ADR-0005 D35), not PX4 types.
         RotorGroupTypes = ["MassProperties", "RotorEnvironment", "PowerBus", "RotorWrench", "RotorTelemetry", "ExternalWrench"];
         SensorTypes = ["ImuSample", "GnssSample", "BaroSample", "MagSample", "BatteryStatus"];   % renamed at M3 (Q6)
-        % SI units, "us" for timestamps, "1" for normalised values (range in the description), "-" for flags.
-        Units = ["s", "us", "kg", "rad", "rad/s", "rad/s^2", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "kg*m^2", "kg/m^3", "degC", "1", "-"];
+        % SI units, "us" for timestamps, "1" for dimensionless values (range in the description), "" for
+        % flags, counts, bitfields and indices (ADR-0004 D25). "-" is not a Simulink unit.
+        Units = ["s", "us", "kg", "rad", "rad/s", "rad/s^2", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "kg*m^2", "kg/m^3", "degC", "1", ""];
         % Buses that exchange data inside the control loop: their periods divide each other.
         LoopTypes = ["VehicleAngularVelocity", "VehicleAttitude", "VehicleRatesSetpoint", "VehicleTorqueSetpoint", ...
             "ActuatorMotors", "VehicleLocalPosition"];
@@ -128,6 +129,39 @@ classdef icdTest < matlab.unittest.TestCase
             testCase.verifyEqual(periodOf("VehicleLocalPosition", "Ts"), 0.02);
         end
 
+        function onlyFlagsCountsBitfieldsAndIndicesHaveNoUnit(testCase)
+            % ADR-0004 D25, by type: values (double) and timestamps (uint64) have a unit, the rest has none.
+            buses = icd_buses();
+            for name = reshape(string(fieldnames(buses)), 1, [])
+                for element = reshape(buses.(name).Elements, 1, [])
+                    tag = name + "." + element.Name;
+                    switch string(element.DataType)
+                        case "double"
+                            testCase.verifyNotEqual(string(element.DocUnits), "", tag + " is a double without a unit");
+                        case "uint64"
+                            testCase.verifyEqual(string(element.DocUnits), "us", tag + " is a timestamp");
+                        case {"boolean", "uint8", "uint16", "uint32"}
+                            testCase.verifyEqual(string(element.DocUnits), "", tag + " is a flag, count, bitfield or index");
+                        otherwise
+                            testCase.verifyFail(tag + " has the type " + element.DataType + " without a unit rule");
+                    end
+                end
+            end
+        end
+
+        function simulinkKnowsEveryIcdUnit(testCase)
+            % R2025b has no "error" value for UnitsInconsistencyMsg, so this test is the gate.
+            units = distinctIcdUnits();
+            testCase.assertGreaterThan(numel(units), 10, "too few units collected, the test would be vacuous");
+            testCase.verifyWarningFree(@() updateModelWithUnits(testCase, units));
+        end
+
+        function simulinkRejectsADashUnit(testCase)
+            % Shows that the check above sees one bad unit among the good ones.
+            units = [distinctIcdUnits(), "-"];
+            testCase.verifyWarning(@() updateModelWithUnits(testCase, units), "Simulink:Unit:UndefinedUnitUsageInObj");
+        end
+
         function everyElementCarriesAFrameAndDescription(testCase)
             buses = icd_buses();
             for name = reshape(string(fieldnames(buses)), 1, [])
@@ -139,6 +173,39 @@ classdef icdTest < matlab.unittest.TestCase
             end
         end
     end
+end
+
+function units = distinctIcdUnits()
+units = strings(1, 0);
+buses = struct2cell(icd_buses());
+for k = 1:numel(buses)
+    units = [units, string({buses{k}.Elements.DocUnits})]; %#ok<AGROW>
+end
+units = unique(units);
+end
+
+function updateModelWithUnits(testCase, units)
+% Compile a temporary model whose input is a bus with one element per unit.
+elements = repmat(Simulink.BusElement, numel(units), 1);
+for k = 1:numel(units)
+    elements(k).Name = sprintf('element_%d', k);
+    elements(k).DocUnits = char(units(k));
+end
+bus = Simulink.Bus;
+bus.Elements = elements;
+busName = "IcdUnitProbe";
+assignin("base", busName, bus);
+testCase.addTeardown(@() evalin("base", "clear " + busName));
+model = "icd_unit_probe";
+new_system(model);
+testCase.addTeardown(@() close_system(model, 0));
+set_param(model, "UnitsInconsistencyMsg", "warning", "SolverType", "Fixed-step", "Solver", "FixedStepDiscrete");
+add_block("simulink/Sources/In1", model + "/in", "OutDataTypeStr", "Bus: " + busName, "BusOutputAsStruct", "on");
+add_block("simulink/Sinks/Out1", model + "/out");
+add_line(model, "in/1", "out/1");
+previous = warning("on", "Simulink:Unit:UndefinedUnitUsageInObj");   % a silenced warning would pass every unit
+restoreWarning = onCleanup(@() warning(previous));
+set_param(model, "SimulationCommand", "update");
 end
 
 function type = px4DataType(px4Type)
