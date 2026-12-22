@@ -17,8 +17,9 @@ function file = build_slreq(folder)
     end
     slreq.clear();   % closes the sets and links loaded in this session
     file = fullfile(folder, "first_flight.slreqx");
-    delete(fullfile(folder, "first_flight.slreqx"));
-    delete(fullfile(folder, "*.slmx"));
+    for old = [dir(file); dir(fullfile(folder, "*.slmx"))]'
+        delete(fullfile(old.folder, old.name));
+    end
 
     rows = readtable(fullfile(root, "docs", "requirements.csv"), "TextType", "string", "Delimiter", ",");
     set = slreq.new(file);
@@ -32,7 +33,7 @@ function file = build_slreq(folder)
 
     originalPath = path;
     restorePath = onCleanup(@() path(originalPath));
-    addpath(fullfile(root, "tests"));   % which finds the test classes
+    addpath(genpath(fullfile(root, "tests")));   % which finds the test classes
     suite = matlab.unittest.TestSuite.fromFolder(fullfile(root, "tests"), "IncludingSubfolders", true);
     done = strings(0, 1);   % one range per method: ranges of one file must not overlap
     nLinks = 0;
@@ -61,14 +62,16 @@ function file = build_slreq(folder)
 end
 
 function range = methodLines(file, name)
-    % [first last] line of a test method: from its function line to the end at the same indentation.
+    % [first last] line of a test method (no outputs): from its function line to the end at the same indentation.
     text = readlines(file);
-    first = find(~cellfun(@isempty, regexp(text, "^\s*function\s.*\<" + name + "\>\s*(\(|$)", "once")), 1);
+    starts = regexp(text, "^\s*function\s+" + name + "\>", "once", "forceCellOutput");
+    first = find(~cellfun(@isempty, starts), 1);
     if isempty(first)
         error("build_slreq:method", "no method %s in %s.", name, file);
     end
     indent = extractBefore(text(first), "function");
-    last = first + find(~cellfun(@isempty, regexp(text(first + 1:end), "^" + indent + "end\s*(%.*)?$", "once")), 1);
+    ends = regexp(text(first + 1:end), "^" + indent + "end\>", "once", "forceCellOutput");
+    last = first + find(~cellfun(@isempty, ends), 1);
     if isempty(last)
         error("build_slreq:method", "no end of method %s in %s.", name, file);
     end

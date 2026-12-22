@@ -76,7 +76,7 @@ function [results, gates] = run_campaign(cases, workers)
                 problem = varied(k) + " moves no output";
             end
         end
-        rows = checkLimits(c, runs{k}.metrics, limits);
+        rows = check_limits(c, runs{k}.metrics, limits);
         gates = [gates; rows]; %#ok<AGROW>
         results(k, :) = {c.name, group(k), c.mass_factor, c.inertia_factor, c.seed, ...
             problem == "" && all(rows.pass), strip(join(["", rows.id(~rows.pass)'], " ")), problem, {runs{k}.metrics}, ...
@@ -130,30 +130,6 @@ end
 
 function run = failedRun(ME)
     run = struct("metrics", struct(), "state", [], "error", string(ME.identifier) + ": " + string(ME.message), "wall_s", NaN);
-end
-
-function rows = checkLimits(c, metrics, limits)
-    mine = limits(arrayfun(@(list) c.gates_of ~= "" && ismember(c.gates_of, split(list)), limits.cases), :);
-    n = height(mine);
-    value = NaN(n, 1);   % stays NaN, a missed limit, when the run gave no metric
-    pass = false(n, 1);
-    for k = 1:n
-        if isfield(metrics, mine.metric(k))
-            value(k) = metrics.(mine.metric(k));
-        end
-        switch mine.side(k)
-            case "max"
-                pass(k) = value(k) <= mine.limit(k);
-            case "below"
-                pass(k) = value(k) < mine.limit(k);
-            case "min"
-                pass(k) = value(k) >= mine.limit(k);
-            otherwise
-                error("run_campaign:cases", "%s: unknown side %s.", mine.id(k), mine.side(k));
-        end
-    end
-    rows = table(repmat(string(c.name), n, 1), mine.id, mine.metric, value, mine.side, mine.limit, mine.unit, pass, ...
-        'VariableNames', ["name", "id", "metric", "value", "side", "limit", "unit", "pass"]);
 end
 
 function runs = runParallel(cases, configs, order, workers, folders)
@@ -213,7 +189,9 @@ function workers = defaultWorkers(nCases)
     end
     pool = gcp("nocreate");
     if ~isempty(pool)
-        workers = pool.NumWorkers;
+        if isa(pool, "parallel.ProcessPool")   % a thread pool cannot run Simulink
+            workers = pool.NumWorkers;
+        end
         return
     end
     free = 0;   % unknown outside Linux: stay in this session

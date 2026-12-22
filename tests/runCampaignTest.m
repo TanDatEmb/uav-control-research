@@ -17,11 +17,11 @@ classdef runCampaignTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Test, TestTags = {'FF-24', 'FF-25'})
+    methods (Test, TestTags = {'FF-24', 'FF-25', 'FF-31'})
         function hoverWithTenPercentMoreMass(testCase)
             [results, gates] = run_campaign(testCase.pick("mass_plus_10"), 1);
             testCase.log(1, formattedDisplayText(gates));
-            testCase.verifyEqual(gates.id, ["FF-24"; "FF-25"]);
+            testCase.verifyEqual(gates.id, ["FF-24"; "FF-25"; "FF-31"]);
             testCase.verifyTrue(results.pass, "every limit holds");
             % The prediction (0.160 m), not only its limit: a run at the nominal mass would deviate 0.015 m.
             testCase.verifyEqual(gates.value(1), 0.160, "RelTol", 0.3, "predicted largest deviation, m");
@@ -88,13 +88,54 @@ classdef runCampaignTest < matlab.unittest.TestCase
             testCase.verifySubstring(results.error(2), "seed moves no output");
         end
 
+        function everySideOfALimitDecides(testCase)
+            % max and min include the limit, below does not; a missing or NaN metric is a missed limit.
+            limits = table(["L-1"; "L-2"; "L-3"; "L-4"], ["x"; "x y"; "x"; "y"], ["a"; "b"; "c"; "a"], ["max"; "min"; "below"; "max"], ...
+                [1; 2; 3; 9], repmat("m", 4, 1), 'VariableNames', ["id", "cases", "metric", "side", "limit", "unit"]);
+            c = struct("name", "case", "gates_of", "x");
+            pass = @(a, b, c3) check_limits(c, struct("a", a, "b", b, "c", c3), limits).pass';
+            testCase.verifyEqual(pass(1, 2, 2.9), [true true true]);
+            testCase.verifyEqual(pass(1.1, 1.9, 3), [false false false]);
+            testCase.verifyEqual(pass(0.9, 2.1, 3.1), [true true false]);
+            testCase.verifyEqual(pass(NaN, NaN, NaN), [false false false]);
+            rows = check_limits(c, struct("a", 0), limits);
+            testCase.verifyEqual(rows.id, ["L-1"; "L-2"; "L-3"], "only the limits of the case");
+            testCase.verifyEqual(rows.pass, [true; false; false]);
+            c.gates_of = "";
+            testCase.verifyEmpty(check_limits(c, struct("a", 0), limits));
+            limits.side(1) = "around";
+            c.gates_of = "x";
+            testCase.verifyError(@() check_limits(c, struct("a", 0), limits), "run_campaign:cases");
+        end
+
+        function positionStepThatStopsShortFails(testCase)
+            % Settles well at 0.9 m of the 1 m step: only the steady-state error catches it.
+            c = testCase.pick("pos_xy_1m");
+            t = (0:0.02:25)';
+            state = [0.9 * (t >= 11), zeros(numel(t), 1), -10 * ones(numel(t), 1), zeros(numel(t), 10)];
+            rows = check_limits(c, eval.caseMetrics(c, struct(), struct("time_s", t, "state", state)), testCase.limits());
+            testCase.verifyEqual(rows.id(~rows.pass), "FF-27");
+        end
+
+        function disturbanceThatDoesNotActFails(testCase)
+            still = struct("time_s", (0:0.1:31)', "state", repmat([0 0 -10 0 0 0 1 0 0 0 0 0 0], 311, 1));
+            for name = ["impulse", "FF-30"; "mass_plus_10", "FF-31"]'
+                c = testCase.pick(name(1));
+                rows = check_limits(c, eval.caseMetrics(c, struct(), still), testCase.limits());
+                testCase.verifyEqual(rows.id(~rows.pass), name(2));
+            end
+        end
+
         function failingRunIsARowNotAStop(testCase)
             bad = testCase.shortHover();
             bad.name = "bad";
             bad.duration_s = 0.0011;   % not a multiple of 2 ms
-            results = run_campaign([bad, testCase.shortHover()], 1);
-            testCase.verifyEqual(results.pass, [false; true]);
+            other = testCase.shortHover();
+            other.varies = "bad";   % differs in duration_s only
+            results = run_campaign([bad, other], 1);
+            testCase.verifyEqual(results.pass, [false; false]);
             testCase.verifySubstring(results.error(1), "duration_s");
+            testCase.verifySubstring(results.error(2), "no result");
         end
 
         function badCampaignsAreRejected(testCase)
@@ -182,7 +223,7 @@ classdef runCampaignTest < matlab.unittest.TestCase
             m = eval.caseMetrics(c, struct(), struct("time_s", t, "state", state));
             testCase.verifyEqual(m.z_settle_s, 2, "AbsTol", 1e-9);
             testCase.verifyEqual(m.z_overshoot_pct, 100 * 0.019 / 0.501, "AbsTol", 1e-9);
-            testCase.verifyEqual(m.steady_error_m, 0.001, "AbsTol", 1e-9);
+            testCase.verifyEqual(m.z_error_pct, 0.2, "AbsTol", 1e-9);
             testCase.verifyFalse(isfield(m, "xy_settle_s"));
         end
 
@@ -204,6 +245,11 @@ classdef runCampaignTest < matlab.unittest.TestCase
     methods (Access = private)
         function c = pick(testCase, name)
             c = testCase.Cases([testCase.Cases.name] == name);
+        end
+
+        function r = limits(~)
+            r = readtable(fullfile(fileparts(fileparts(mfilename("fullpath"))), "docs", "requirements.csv"), "TextType", "string", ...
+                "Delimiter", ",");
         end
 
         function c = shortHover(testCase)

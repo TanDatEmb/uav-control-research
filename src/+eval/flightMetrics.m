@@ -3,6 +3,7 @@ function m = flightMetrics(cfg, log, landed_time_s, landed, contact, motor)
 %   m = eval.flightMetrics(cfg, log, landed_time_s, landed, contact, motor) takes the run_loop cfg with its flight_sequence
 %   (config/scenario_first_flight.m: 2nd phase a step north, 3rd phase a step up), the run_loop or run_flight log, the land
 %   detector flag (Kx1 logical at landed_time_s, s), the ground contact and the motor parameters (config/vehicle/). Fields:
+%     xy_error_pct, z_error_pct                   steady-state error of the steps, percent of the step
 %     xy_final_m, xy_settle_s, xy_overshoot_pct   step north, eval.stepMetrics
 %     z_final_m, z_settle_s, z_overshoot_pct      step up, eval.stepMetrics
 %     contact_s, contact_vz_m_s, landed_after_s   eval.touchdownMetrics
@@ -23,7 +24,10 @@ function m = flightMetrics(cfg, log, landed_time_s, landed, contact, motor)
         hold = hold | (t >= finish - hold_s & t < finish);
     end
     motors = eval.saturationMetrics(command, t >= takeoff & t < down.contact_s, hold);
-    m = struct("xy_final_m", north.steady_state, "xy_settle_s", north.settle_s, "xy_overshoot_pct", north.overshoot_pct, ...
+    step = sc.offset_m(:, 2) - sc.offset_m(:, 1);   % m NED, 2nd phase
+    rise = sc.offset_m(3, 2) - sc.offset_m(3, 3);    % m up, 3rd phase
+    m = struct("xy_error_pct", 100 * abs(north.steady_state / step(1) - 1), "z_error_pct", 100 * abs(up.steady_state / rise - 1), ...
+        "xy_final_m", north.steady_state, "xy_settle_s", north.settle_s, "xy_overshoot_pct", north.overshoot_pct, ...
         "z_final_m", up.steady_state, "z_settle_s", up.settle_s, "z_overshoot_pct", up.overshoot_pct, ...
         "contact_s", down.contact_s, "contact_vz_m_s", down.contact_vz_m_s, "landed_after_s", down.landed_after_s, ...
         "hold_min", motors.hold_min, "hold_max", motors.hold_max, "saturated_pct", motors.saturated_pct, "end_s", round(t(end), 9));

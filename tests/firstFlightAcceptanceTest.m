@@ -45,7 +45,7 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Test, TestTags = {'FF-01', 'FF-02'})
+    methods (Test, TestTags = {'FF-01', 'FF-02', 'FF-27'})
         function horizontalStep(testCase)
             % S1 phase 2, 2 m north.
             m = testCase.Flight;
@@ -55,7 +55,7 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Test, TestTags = {'FF-03', 'FF-04'})
+    methods (Test, TestTags = {'FF-03', 'FF-04', 'FF-28'})
         function verticalStep(testCase)
             % S1 phase 3, 0.5 m up.
             m = testCase.Flight;
@@ -65,7 +65,7 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Test, TestTags = {'FF-05', 'FF-06', 'FF-26'})
+    methods (Test, TestTags = {'FF-05', 'FF-06', 'FF-26', 'FF-29'})
         function touchdown(testCase)
             m = testCase.Flight;
             testCase.verifyEqual(m.end_s, 45, "AbsTol", 1e-9, "scenario end");
@@ -141,7 +141,7 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Test, TestTags = {'FF-23'})
+    methods (Test, TestTags = {'FF-23', 'FF-30'})
         function impulseRecovery(testCase)
             % S6: force and torque impulse in position hold; size, duration and predicted peak (48 mm) from #57.
             sc = scenario_impulse().scenario_impulse;
