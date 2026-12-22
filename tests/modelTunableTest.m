@@ -1,0 +1,241 @@
+classdef modelTunableTest < matlab.unittest.TestCase
+    % Tunable values of models/uav_first_flight.slx (issue #98, ADR-0006 D51 and D52): k (gains, setpoints, disturbance) and
+    % ic (initial state) act without a recompile, p is inlined, and every value exists once. A run under Fast Restart must
+    % equal a separate run of the same cfg bit for bit: same code, same input.
+    % Needs the project open (bus types and selectors from model_data.sldd).
+
+    properties (Constant)
+        Model = "uav_first_flight"
+        % Every gain, a value that acts, and the scenario in which it does (cfg functions below).
+        Gains = { ...
+            "air", {"MC_ROLLRATE_P", 0.1; "MC_ROLLRATE_I", 0.4; "MC_ROLLRATE_D", 0.002; "MC_ROLLRATE_FF", 0.05; ...
+            "MC_ROLLRATE_K", 0.8; "MC_RR_INT_LIM", 1e-5; "MC_PITCHRATE_P", 0.1; "MC_PITCHRATE_I", 0.4; ...
+            "MC_PITCHRATE_D", 0.002; "MC_PITCHRATE_FF", 0.05; "MC_PITCHRATE_K", 0.8; "MC_PR_INT_LIM", 1e-5; ...
+            "MC_YAWRATE_P", 0.1; "MC_YAWRATE_I", 0.4; "MC_YAWRATE_D", 0.002; "MC_YAWRATE_FF", 0.05; ...
+            "MC_YAWRATE_K", 0.8; "MC_YR_INT_LIM", 1e-5; "MC_YAW_TQ_CUTOFF", 4; "MC_ROLL_P", 5; "MC_PITCH_P", 5; ...
+            "MC_YAW_P", 2; "MC_YAW_WEIGHT", 0.6; "MC_ROLLRATE_MAX", 1; "MC_PITCHRATE_MAX", 1; "MC_YAWRATE_MAX", 1; ...
+            "MC_REF_W_N", 30; "MC_REF_FF", 0; "MC_REF_FF_MAX", 0.1; "MPC_XY_P", 0.5; "MPC_Z_P", 0.5; ...
+            "MPC_XY_VEL_P_ACC", 2.5; "MPC_XY_VEL_I_ACC", 0.8; "MPC_XY_VEL_D_ACC", 0.1; "MPC_Z_VEL_P_ACC", 8; ...
+            "MPC_Z_VEL_D_ACC", 0.1; "MPC_XY_VEL_MAX", 0.5; "MPC_Z_VEL_MAX_UP", 0.5; ...
+            "MPC_TILTMAX_AIR", 2; "MPC_THR_MIN", 0.64; "MPC_THR_MAX", 0.7; "MPC_THR_XY_MARG", 0.01; "MPC_VELD_LP", 3; ...
+            "MPC_THR_HOVER", 0.55; "IMU_GYRO_CUTOFF", 30; "IMU_DGYRO_CUTOFF", 10}; ...
+            "ground", {"MPC_Z_VEL_I_ACC", 1; "MPC_Z_VEL_MAX_DN", 0.3; "MPC_TILTMAX_LND", 0; "MPC_TKO_RAMP_T", 2; "MPC_LAND_SPEED", 0.1; ...
+            "LNDMC_Z_VEL_MAX", 0.05; "LNDMC_XY_VEL_MAX", 0.01; "LNDMC_ROT_MAX", 0.001; "COM_SPOOLUP_TIME", 0.5; ...
+            "COM_DISARM_LAND", 1}}
+        % Limited to MPC_Z_VEL_MAX_UP by ctrl.positionParams, but no function reads the result yet.
+        Unread = "MPC_TKO_SPEED"
+    end
+
+    properties (TestParameter)
+        scenario = {'air', 'attitude', 'ground'}
+    end
+
+    properties
+        File
+    end
+
+    methods (TestClassSetup)
+        function setUp(testCase)
+            root = string(fileparts(fileparts(mfilename("fullpath"))));
+            testCase.File = fullfile(root, "models", testCase.Model + ".slx");
+            for folder = ["src", "tools", "tests", "config", "config/vehicle", "config/alloc", "config/ctrl", ...
+                    "config/estimator", "config/profiles", "config/env", "config/power"]
+                testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
+            end
+            cache = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            previous = Simulink.fileGenControl("getConfig");
+            Simulink.fileGenControl("set", "CacheFolder", cache.Folder, "CodeGenFolder", cache.Folder);
+            testCase.addTeardown(@() Simulink.fileGenControl("set", "CacheFolder", previous.CacheFolder, ...
+                "CodeGenFolder", previous.CodeGenFolder));
+        end
+    end
+
+    methods (TestMethodSetup)
+        function freshModel(testCase)
+            testCase.addTeardown(@() modelEquivalenceTest.close());
+            modelEquivalenceTest.close();
+        end
+    end
+
+    methods (Static)
+        function cfg = air()
+            % Moving and turning in the air, towards a point 5 m up and to the side, thrust near its limit, 0.6 s.
+            cfg = struct("duration_s", 0.6, "initial_state", [0; 0; -10; 1; 0.5; 0; 1; 0; 0; 0; 0.3; -0.2; 0.2], ...
+                "attitude_control", true, "thrust_sp", [0; 0; -loopAttitudeStepTest.hoverThrust("x500_corrected")], ...
+                "position_control", true, "position_sp_times_s", [0 0.2], "position_sp", [3 4; -2 -2; -12 -15], ...
+                "yaw_sp", 0.5, "gains", struct("MC_REF_FF", 0.5, "MPC_THR_MAX", 0.65), ...
+                "external_wrench_events", struct("start_s", 0.1, "duration_s", 0.2, "force_frd_n", [1; 0; 0], ...
+                "torque_frd_nm", [0; 0.02; 0]));
+        end
+
+        function cfg = attitude()
+            cfg = rmfield(modelTunableTest.air(), ["position_sp_times_s", "position_sp", "yaw_sp"]);
+            cfg.position_control = false;
+            cfg.attitude_sp_times_s = [0 0.1];
+            cfg.attitude_sp_q = [[1; 0; 0; 0], frames.quatFromRotationVector([0.1; 0; 0])];
+        end
+
+        function cfg = ground()
+            % A short flight: off the ground, 0.6 m up and a little north, landing, disarmed after 13 s.
+            [~, ~, cfg] = models.firstFlightSetup();
+            cfg.duration_s = 13;
+            cfg.flight_sequence.arm_time_s = 0.1;
+            cfg.flight_sequence.phase_end_s = [5.5 6 6.5];
+            cfg.flight_sequence.offset_m = [0.5 0.6 0.6; 0 0 0; -0.6 -0.6 -0.6];
+        end
+
+        function y = outputs(out)
+            % What the vehicle does and what the flight logic decides.
+            flags = out.logsout.get("vehicle_land_detected").Values;
+            y = {out.logsout.get("x_k").Values.Data, out.logsout.get("actuator_armed").Values.armed.Data, ...
+                flags.ground_contact.Data, flags.landed.Data, flags.vertical_movement.Data, ...
+                flags.horizontal_movement.Data, flags.rotational_movement.Data};
+        end
+
+        function names = fields(value)
+            % Every field name in a struct, at any depth.
+            names = strings(1, 0);
+            if ~isstruct(value), return, end
+            for name = string(fieldnames(value))'
+                names = [names, name, modelTunableTest.fields(value(1).(name))]; %#ok<AGROW>
+            end
+        end
+    end
+
+    methods
+        function y = separate(testCase, cfg)
+            y = testCase.outputs(sim(flight_input(cfg, testCase.File)));
+        end
+
+        function y = fast(testCase, cfgs)
+            % The outputs of each cfg, all run on one compiled model. p is the same for all and goes in once.
+            y = cell(size(cfgs));
+            [~, p0] = flight_input(cfgs{1}, testCase.File);
+            assignin(get_param(testCase.Model, "ModelWorkspace"), "p", p0);
+            set_param(testCase.Model, "FastRestart", "on");
+            off = onCleanup(@() set_param(testCase.Model, "FastRestart", "off"));
+            for i = 1:numel(cfgs)
+                [in, p] = flight_input(cfgs{i}, testCase.File);
+                testCase.assertTrue(isequaln(p, p0), "only tunable values differ");
+                in.Variables = in.Variables(string({in.Variables.Name}) ~= "p");
+                out = testCase.verifyWarningFree(@() sim(in));
+                testCase.assertEmpty(out.ErrorMessage);
+                testCase.verifyEqual(string(get_param(testCase.Model, "SimulationStatus")), "compiled", "still compiled");
+                y{i} = testCase.outputs(out);
+            end
+        end
+
+        function verifyEachMoves(testCase, names, base, cfgs)
+            y = testCase.fast([{base}, cfgs, {base}]);
+            testCase.verifyEqual(y{end}, y{1}, "the base run is back after the changes");
+            for i = 1:numel(cfgs)
+                testCase.verifyFalse(isequaln(y{i + 1}, y{1}), names(i) + " moves an output");
+            end
+        end
+    end
+
+    methods (Test)
+        function gainActsUnderFastRestart(testCase)
+            % The gate of D52. Before #98 the changed gain was ignored under Fast Restart (difference 0).
+            base = testCase.air();
+            changed = base;
+            changed.gains.MPC_Z_VEL_P_ACC = 2 * px4_default_gains().px4_default_gains.MPC_Z_VEL_P_ACC;
+            moved = base;
+            moved.initial_state(1:3) = [1; 2; -20];
+            y = testCase.fast({base, changed, moved, base});
+            expected = {testCase.separate(base), testCase.separate(changed), testCase.separate(moved)};
+            testCase.verifyEqual(y, expected([1 2 3 1]), "bit for bit");
+            testCase.verifyGreaterThan(max(abs(expected{2}{1} - expected{1}{1}), [], "all"), 1e-3);
+            testCase.verifyEqual(y{3}{1}(1, 1:3), [1 2 -20], "initial state");
+
+            % run_loop takes the same cfg (classes 1a and 1b).
+            a = run_loop(changed);
+            testCase.verifyEqual(y{2}{1}(:, 1:3), a.state(:, 1:3), "AbsTol", 1e-6);
+            b = run_flight(changed, testCase.File);
+            testCase.verifyEqual(b.motor_cmd_rad_s, a.motor_cmd_rad_s, "AbsTol", 3e-7);
+        end
+
+        function everyGainIsInTheTable(testCase)
+            [~, ~, ~, k] = models.firstFlightSetup();
+            names = testCase.Unread;
+            for i = 1:size(testCase.Gains, 1), names = [names; string(testCase.Gains{i, 2}(:, 1))]; end %#ok<AGROW>
+            testCase.verifyEqual(sort(names), sort(string(fieldnames(k.gains))));
+        end
+
+        function everyTunableValueMovesAnOutput(testCase, scenario)
+            % Gains, setpoints and disturbance, each changed alone on one compiled model.
+            torque = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", [0; 0; 0.01]);
+            force = struct("force_frd_n", [0; 0.5; 0], "torque_frd_nm", zeros(3, 1));
+            q = frames.quatFromRotationVector([0; 0.1; 0]);
+            changes = { ...
+                "air", "external_wrench", {force}; "air", "external_wrench", {torque}; ...
+                "air", ["external_wrench_events", "start_s"], {0.15}; "air", ["external_wrench_events", "duration_s"], {0.1}; ...
+                "air", ["external_wrench_events", "force_frd_n"], {[0; 0; 1]}; ...
+                "air", ["external_wrench_events", "torque_frd_nm"], {[0.02; 0; 0]}; ...
+                "air", "position_sp_times_s", {[0 0.4]}; "air", "position_sp", {[3 4; -2 -1; -12 -15]}; "air", "yaw_sp", {0}; ...
+                "attitude", "attitude_sp_times_s", {[0 0.2]}; "attitude", "attitude_sp_q", {[[1; 0; 0; 0], q]}; ...
+                "attitude", "yawspeed_ff_rad_s", {0.2}; "attitude", "thrust_sp", {[0; 0; -0.5]}; ...
+                "ground", ["flight_sequence", "arm_time_s"], {0.2}; "ground", ["flight_sequence", "phase_end_s"], {[5 6 6.5]}; ...
+                "ground", ["flight_sequence", "offset_m"], {[0.5 0.6 0.6; 0 0 0; -0.6 -0.6 -0.8]}; ...
+                "ground", ["flight_sequence", "land_speed_m_s"], {0.5}};
+            changes = changes([changes{:, 1}] == scenario, 2:3);
+            for i = find([testCase.Gains{:, 1}] == scenario)
+                for gain = testCase.Gains{i, 2}'
+                    changes(end + 1, :) = {["gains", gain{1}], gain(2)}; %#ok<AGROW>
+                end
+            end
+            base = testCase.(scenario)();
+            cfgs = cell(1, size(changes, 1));
+            names = strings(1, numel(cfgs));
+            for j = 1:numel(cfgs)
+                at = cellstr(changes{j, 1});
+                cfgs{j} = setfield(base, at{:}, changes{j, 2}{1});
+                names(j) = join(changes{j, 1}, ".");
+            end
+            testCase.verifyEachMoves(names, base, cfgs);
+        end
+
+        function blocksInlineOnlyP(testCase)
+            load_system(testCase.File);
+            charts = sfroot().find("-isa", "Stateflow.EMChart");
+            charts = charts(startsWith(string({charts.Path}), testCase.Model + "/"));
+            seen = strings(1, 0);
+            for chart = reshape(charts, 1, [])
+                for data = reshape(chart.find("-isa", "Stateflow.Data", "Scope", "Parameter"), 1, [])
+                    testCase.verifyEqual(logical(data.Tunable), string(data.Name) ~= "p", chart.Path + " " + data.Name);
+                    seen(end + 1) = data.Name; %#ok<AGROW>
+                end
+            end
+            testCase.verifyEqual(unique(seen), ["ic", "k", "p"]);
+            workspace = get_param(testCase.Model, "ModelWorkspace");
+            [p, ic, ~, k] = models.firstFlightSetup();
+            testCase.verifyEqual(getVariable(workspace, "p"), p);
+            testCase.verifyEqual(getVariable(workspace, "ic").Value, ic);
+            testCase.verifyEqual(getVariable(workspace, "k").Value, k);
+        end
+
+        function everyValueExistsOnce(testCase)
+            % D51: no field of k has a second copy in p, for a start on the ground and in the air.
+            for cfg = {testCase.ground(), testCase.air()}
+                [p, ~, ~, k] = models.firstFlightSetup(cfg{1});
+                names = [string(fieldnames(k.gains))', string(fieldnames(k))'];
+                testCase.verifyEmpty(intersect(testCase.fields(p), names));
+            end
+        end
+
+        function gainsOfTheCfgAreChecked(testCase)
+            cfg = testCase.air();
+            cfg.gains = struct("MC_ROLL_P", 6);
+            [~, ~, ~, k] = models.loopSetup(cfg);
+            expected = px4_default_gains().px4_default_gains;
+            expected.MC_ROLL_P = 6;
+            expected.MPC_THR_HOVER = x500_corrected().x500_corrected.MPC_THR_HOVER;
+            testCase.verifyEqual(k.gains, expected);
+            for bad = {struct("MC_ROLL_PP", 6), struct("MC_ROLL_P", [6 6]), struct("MC_ROLL_P", NaN), ...
+                    struct("MC_ROLL_P", single(6)), 6, repmat(struct("MC_ROLL_P", 6), 1, 2)}
+                cfg.gains = bad{1};
+                testCase.verifyError(@() models.loopSetup(cfg), "loop:config");
+            end
+        end
+    end
+end

@@ -155,12 +155,13 @@ classdef modelVariantTest < matlab.unittest.TestCase
             % Fast Restart keeps ic, so in a moving start the first tick (2 ms) would differ.
             stop = @(in) in.setModelParameter("StopTime", "0.2");
             state = @(out) out.logsout.get("x_k").Values.Data;
-            [in, p, ic] = flight_input(testCase.moving(), testCase.File);
+            [in, p, ic, k0] = flight_input(testCase.moving(), testCase.File);
             hover = state(sim(stop(in)));
-            % p and ic go to the model workspace once: set again under Fast Restart, they are ignored with a warning.
+            % p goes to the model workspace once: set again under Fast Restart, it is ignored with a warning.
             workspace = get_param(testCase.Model, "ModelWorkspace");
             assignin(workspace, "p", p);
-            assignin(workspace, "ic", ic);
+            assignin(workspace, "ic", models.tunable(ic));
+            assignin(workspace, "k", models.tunable(k0));
             in = stop(Simulink.SimulationInput(testCase.Model));
             levels = [propulsion.PropellerModel.gzHover, propulsion.PropellerModel.gzFull, propulsion.PropellerModel.gzHover];
             x = cell(1, 3);
@@ -179,7 +180,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.useCopyWithGzFull();
             [in, ~, icFull] = flight_input(testCase.moving(), testCase.File);
             testCase.verifyNotEqual(icFull.force, ic.force, "the initial wrench depends on the level");
-            full = state(sim(stop(in).setVariable("ic", ic, "Workspace", testCase.Model)));
+            full = state(sim(stop(in).setVariable("ic", models.tunable(ic), "Workspace", testCase.Model)));
             testCase.verifyEqual(x, {hover, full, hover});
             testCase.verifyGreaterThan(max(abs(full - hover), [], "all"), 1e-5, "the levels fly differently");
         end

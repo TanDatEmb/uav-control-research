@@ -86,7 +86,8 @@ classdef modelAirStartTest < matlab.unittest.TestCase
             cfg = modelAirStartTest.air(2);
             cfg.attitude_sp_times_s = [0 0.5];
             cfg.attitude_sp_q = [[1; 0; 0; 0], frames.quatFromRotationVector([0.17; 0; 0])];
-            air = models.firstFlightSetup(cfg).air;
+            [~, ~, ~, tunable] = models.firstFlightSetup(cfg);
+            air = tunable.air;
             air.position_sp_times_s = [0 0.5];
             air.position_sp = [0 1; 0 2; -10 -11];
             codegen("-config:mex", "models.airTrajectory", "-args", {uint64(0), coder.Constant(air)}, "-o", "trajectoryMex");

@@ -1,18 +1,20 @@
-function [p, ic, cfg] = loopSetup(cfg)
+function [p, ic, cfg, k] = loopSetup(cfg)
 %LOOPSETUP Parameters and initial conditions of the first-flight loop, shared by tools/run_loop.m and the model.
-%   [p, ic, cfg] = models.loopSetup(cfg) checks cfg (the run_loop cfg, see tools/run_loop.m; error id loop:config),
+%   [p, ic, cfg, k] = models.loopSetup(cfg) checks cfg (the run_loop cfg, see tools/run_loop.m; error id loop:config),
 %   fills its defaults and returns:
-%     p   parameters: step sizes dt0 (G0 0.25 ms), dt1 (G1 2 ms), dt2 (G2 4 ms), dt3 (G3 20 ms), the counts
-%         steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
-%         contact, alloc (profile + allocation + motor parameters), M, gains, pos (gains and MPC_THR_HOVER), est,
-%         rotor (p_rotor), propulsion (p_propulsion), n_rotor, ground_z_ned_m, wind_ned_m_s,
-%         environment (cfg.environment), power (PowerBus), body_aero and external_wrench (ExternalWrench), mass_properties
+%     p   structural parameters, inlined in the model (ADR-0006 D52): step sizes dt0 (G0 0.25 ms), dt1 (G1 2 ms), dt2
+%         (G2 4 ms), dt3 (G3 20 ms), the counts steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
+%         contact, alloc (profile without MPC_THR_HOVER + allocation + motor parameters), M, gyro_filter_on,
+%         rotor (p_rotor), propulsion (p_propulsion), n_rotor, ground_z_ned_m,
+%         environment (cfg.environment), power (PowerBus), body_aero (ExternalWrench), mass_properties
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
-%         acceleration read it, vehicle keeps the nominal values), wrench_events (cfg.external_wrench_events in G0 steps, see
-%         plant.externalWrench; one event that never acts when there is none), flight_sequence, sequence and position_loop
-%         (logical), hover_thrust (NaN with a flight sequence, else MPC_THR_HOVER), attitude_loop and attitude_timeline (logical,
-%         the rows tools/run_loop.m runs), air (without a flight sequence, for the
-%         model: the setpoint timelines of cfg, position_sp the start position without position control).
+%         acceleration read it, vehicle keeps the nominal values), sequence and position_loop (logical), attitude_loop and
+%         attitude_timeline (logical, the rows tools/run_loop.m runs).
+%     k   tunable values, one copy each: a change needs no recompile, also under Fast Restart, while p and the field sizes
+%         stay the same. gains (px4_default_gains, MPC_THR_HOVER of the profile, then cfg.gains), external_wrench
+%         (ExternalWrench), wrench_events (cfg.external_wrench_events in G0 steps, see plant.externalWrench; one event that
+%         never acts when there is none), flight_sequence (only with one) or air (without one: the setpoint timelines of
+%         cfg, position_sp the start position without position control). A new k needs its own ic: take both from one call.
 %     ic  initial conditions: x0, est (truthToEstimate state), rate, att, pos / seq / tko / land (when used),
 %         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, rates_sp, vel_sp,
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
@@ -32,12 +34,15 @@ function [p, ic, cfg] = loopSetup(cfg)
 
     p.vehicle = rigid_body_params().rigid_body_params;
     motor = motor_params().motor_params;
-    p.gains = px4_default_gains().px4_default_gains;
     pAlloc = feval(cfg.profile).(cfg.profile);
+    k = struct("gains", px4_default_gains().px4_default_gains);
+    k.gains.MPC_THR_HOVER = pAlloc.MPC_THR_HOVER;
+    k.gains = applyGains(k.gains, cfg.gains);
+    pAlloc = rmfield(pAlloc, "MPC_THR_HOVER");   % read by the controllers only
     for source = {allocation_params().allocation_params, motor}
         names = fieldnames(source{1});
-        for k = 1:numel(names)
-            pAlloc.(names{k}) = source{1}.(names{k});
+        for i = 1:numel(names)
+            pAlloc.(names{i}) = source{1}.(names{i});
         end
     end
     p.alloc = pAlloc;
@@ -47,44 +52,37 @@ function [p, ic, cfg] = loopSetup(cfg)
     p.n_rotor = numel(p.rotor);
     p.ground_z_ned_m = ground_contact_params().ground_contact_params.ground_z_ned_m;
     p.environment = cfg.environment;   % read by plant.airDensity
-    p.wind_ned_m_s = p.environment.wind_ned_m_s;
     p.power = power_params().power_params;   % L0 PowerBus constant (not read by the rotor group at L0)
     p.body_aero = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));   % ExternalWrench, zero at L0
-    p.external_wrench = cfg.external_wrench;
-    p.wrench_events = eventSteps(cfg.external_wrench_events, p.dt0);
+    k.external_wrench = cfg.external_wrench;
+    k.wrench_events = eventSteps(cfg.external_wrench_events, p.dt0);
     p.mass_properties = struct("mass_kg", cfg.mass_factor * p.vehicle.mass_kg, ...   % MassProperties (ADR-0006 D57)
         "inertia_kg_m2", cfg.inertia_factor * p.vehicle.inertia_kg_m2, "cg_frd_m", zeros(3, 1));
-    p.est = struct("gyro_filter_on", estimator_params().estimator_params.gyro_filter_on, ...
-        "IMU_GYRO_CUTOFF", p.gains.IMU_GYRO_CUTOFF, "IMU_DGYRO_CUTOFF", p.gains.IMU_DGYRO_CUTOFF, ...
-        "gravity_m_s2", p.vehicle.gravity_m_s2);
+    p.gyro_filter_on = estimator_params().estimator_params.gyro_filter_on;
     p.M = alloc.mixMatrix(alloc.effectivenessMatrix(pAlloc));
-    p.flight_sequence = cfg.flight_sequence;
     p.sequence = ~isempty(cfg.flight_sequence);
     p.position_loop = cfg.position_control;
     p.attitude_loop = cfg.attitude_control;
     p.attitude_timeline = cfg.attitude_control && ~cfg.position_control;   % run_loop reads the attitude timeline at 250 Hz
     p.contact = ground_contact_params().ground_contact_params;
-    p.pos = p.gains;
-    p.pos.MPC_THR_HOVER = pAlloc.MPC_THR_HOVER;
     if p.sequence
-        p.hover_thrust = NaN;   % no hover thrust estimate with a flight sequence
+        k.flight_sequence = cfg.flight_sequence;
     else
-        p.hover_thrust = p.pos.MPC_THR_HOVER;
-        p.air = struct("position_sp_times_s", 0, "position_sp", cfg.initial_state(1:3), "yaw_sp", 0, ...
+        k.air = struct("position_sp_times_s", 0, "position_sp", cfg.initial_state(1:3), "yaw_sp", 0, ...
             "attitude_sp_times_s", cfg.attitude_sp_times_s, "attitude_sp_q", cfg.attitude_sp_q, ...
             "yawspeed_ff_rad_s", cfg.yawspeed_ff_rad_s, "thrust_sp", cfg.thrust_sp);
         if p.position_loop
-            p.air.position_sp_times_s = cfg.position_sp_times_s;
-            p.air.position_sp = cfg.position_sp;
-            p.air.yaw_sp = cfg.yaw_sp;
+            k.air.position_sp_times_s = cfg.position_sp_times_s;
+            k.air.position_sp = cfg.position_sp;
+            k.air.yaw_sp = cfg.yaw_sp;
         end
     end
 
     ic = struct();
     ic.x0 = cfg.initial_state;
-    ic.est = estimator.truthToEstimateInit(p.est);
-    ic.rate = ctrl.rateControlInit(p.gains);
-    ic.att = ctrl.attitudeControlInit(p.gains);
+    ic.est = estimator.truthToEstimateInit(k.gains);
+    ic.rate = ctrl.rateControlInit(k.gains);
+    ic.att = ctrl.attitudeControlInit(k.gains);
     ic.rates_sp = cfg.rates_sp_rad_s;
     ic.thrust_sp = cfg.thrust_sp;
     ic.vel_sp = zeros(3, 1);
@@ -95,13 +93,13 @@ function [p, ic, cfg] = loopSetup(cfg)
     ic.rate_landed = p.sequence;   % the flight sequence starts landed
     ic.thrust_g1 = zeros(3, 1);    % thrust of the latest G1 tick, for the land detector
     if cfg.position_control
-        ic.pos = ctrl.positionControlInit(p.pos, ~p.sequence);
+        ic.pos = ctrl.positionControlInit(k.gains, ~p.sequence);
     end
     if p.sequence
         ic.armed = false;
-        ic.seq = ctrl.flightSequencerInit(p.pos, cfg.flight_sequence);
-        ic.tko = ctrl.takeoffStepInit(p.pos, false);
-        ic.land = ctrl.landDetectorInit(p.pos, false);
+        ic.seq = ctrl.flightSequencerInit(k.gains, cfg.flight_sequence);
+        ic.tko = ctrl.takeoffStepInit(k.gains, false);
+        ic.land = ctrl.landDetectorInit(k.gains, false);
         ic.land_detected.ground_contact = true;
         ic.land_detected.maybe_landed = true;
         ic.land_detected.landed = true;
@@ -117,9 +115,20 @@ function [p, ic, cfg] = loopSetup(cfg)
     % a level with an ESC integrator or rotor momentum (#86, #87) needs its own initial wrench here.
     airDensity = plant.airDensity(ic.x0, p.environment);
     [rotorWrench, ic.rotor_telemetry] = propulsion.rotorArrayStep(cmd, ic.rotor, ...
-        plant.rotorEnvironment(ic.x0, p.wind_ned_m_s, airDensity, p.ground_z_ned_m), p.power, p.rotor, ...
+        plant.rotorEnvironment(ic.x0, p.environment.wind_ned_m_s, airDensity, p.ground_z_ned_m), p.power, p.rotor, ...
         p.propulsion, p.dt0);
     [ic.force, ic.torque] = plant.wrenchSum(rotorWrench, p.rotor, p.body_aero, cfg.external_wrench);
+end
+
+function gains = applyGains(gains, changes)
+    % cfg.gains: PX4 names of config/ctrl/px4_default_gains.m (or MPC_THR_HOVER) with another value.
+    for name = string(fieldnames(changes))'
+        if ~isfield(gains, name)
+            error("loop:config", "gains has no parameter %s.", name);
+        end
+        checkVector(changes.(name), 1, "gains." + name);
+        gains.(name) = changes.(name);
+    end
 end
 
 function cfg = checkConfig(cfg)
@@ -184,6 +193,10 @@ function cfg = checkConfig(cfg)
         if cfg.(name) <= 0
             error("loop:config", "%s must be positive.", name);
         end
+    end
+    if ~isfield(cfg, "gains"), cfg.gains = struct(); end
+    if ~isstruct(cfg.gains) || ~isscalar(cfg.gains)
+        error("loop:config", "gains must be a scalar struct.");
     end
     if ~isfield(cfg, "position_control"), cfg.position_control = false; end
     if ~islogical(cfg.position_control) || ~isscalar(cfg.position_control)

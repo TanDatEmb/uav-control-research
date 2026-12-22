@@ -521,23 +521,23 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             % p_rotor(i) 3-vector fields reach the blocks and the RotorWrench bus carries 3x12 columns: the logged
             % rotor wrench summed in MATLAB with p_rotor gives the logged block wrench, and the hub positions matter.
             s = testCase.Flight.signals;
-            p = models.firstFlightSetup();
+            [p, ~, ~, k] = models.firstFlightSetup();
             testCase.verifySize(p.rotor(1).position_frd_m, [3 1]);
             testCase.verifySize(p.rotor(1).axis_frd, [3 1]);
             testCase.verifySize(s.rotor_wrench.force_frd_n, [height(s.rotor_wrench), 36]);
-            k = find(seconds(s.x_k.Time) >= 20, 1);   % in flight, moving north
-            wrench = struct("force_frd_n", reshape(s.rotor_wrench.force_frd_n(k, :), 3, 12), ...
-                "moment_frd_nm", reshape(s.rotor_wrench.moment_frd_nm(k, :), 3, 12));
+            row = find(seconds(s.x_k.Time) >= 20, 1);   % in flight, moving north
+            wrench = struct("force_frd_n", reshape(s.rotor_wrench.force_frd_n(row, :), 3, 12), ...
+                "moment_frd_nm", reshape(s.rotor_wrench.moment_frd_nm(row, :), 3, 12));
             testCase.verifyTrue(all(isnan(wrench.force_frd_n(:, 5:12)), "all"), "unused force columns NaN");
             testCase.verifyTrue(all(isnan(wrench.moment_frd_nm(:, 5:12)), "all"), "unused moment columns NaN");
-            [force, torque] = plant.wrenchSum(wrench, p.rotor, p.body_aero, p.external_wrench);
-            testCase.verifyEqual(force, s.force_frd_n.Data(k, :)', "AbsTol", 1e-12);
-            testCase.verifyEqual(torque, s.torque_frd_nm.Data(k, :)', "AbsTol", 1e-12);
+            [force, torque] = plant.wrenchSum(wrench, p.rotor, p.body_aero, k.external_wrench);
+            testCase.verifyEqual(force, s.force_frd_n.Data(row, :)', "AbsTol", 1e-12);
+            testCase.verifyEqual(torque, s.torque_frd_nm.Data(row, :)', "AbsTol", 1e-12);
             moved = p.rotor;
             for i = 1:numel(moved)
                 moved(i).position_frd_m = zeros(3, 1);
             end
-            [~, torqueAtOrigin] = plant.wrenchSum(wrench, moved, p.body_aero, p.external_wrench);
+            [~, torqueAtOrigin] = plant.wrenchSum(wrench, moved, p.body_aero, k.external_wrench);
             testCase.verifyGreaterThan(max(abs(torqueAtOrigin - torque)), 1e-6, "hub positions change the torque");
             testCase.verifyEqual(size(s.actuator_outputs_prev_g0.output, 2), 16, "actuator_outputs 16 to 12 slots");
         end
@@ -703,7 +703,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(get_param(model, "EnableAccessToBaseWorkspace")), "off");
             workspace = get_param(model, "ModelWorkspace");
             testCase.verifyEqual(string(workspace.DataSource), "MATLAB Code");
-            testCase.verifyTrue(hasVariable(workspace, "p") && hasVariable(workspace, "ic"));
+            testCase.verifyTrue(hasVariable(workspace, "p") && hasVariable(workspace, "ic") && hasVariable(workspace, "k"));
             out = sim(Simulink.SimulationInput(model).setModelParameter("StopTime", "0.1"));
             testCase.verifyEmpty(out.ErrorMessage);
             testCase.verifyFalse(bdIsDirty(model), "sim leaves the model clean");
