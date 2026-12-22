@@ -13,8 +13,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
     % squares), 1 ulp from MATLAB's norm: gap 2.25e-8 rad/s before the touchdown at 36.296 s, 2.87e-4 after
     % (tools/coder_norm_gap.m); 1b and 1c are 10x those gaps, rounded up to one significant digit. Since #94 ctrl uses
     % sqrt(sum(v .* v)), the same bits in both: gap 1.09e-10 before and 7.26e-7 after. What is left starts at 1.5535 s
-    % (rotor rampup) as 1e-31 m/s in the north velocity: rounding of the rotation and force arithmetic in plant and
-    % frames, not a norm. The limits are unchanged. D2 (20 seeds of +-1 ulp on thrust_body every position step from
+    % (rotor rampup) as 1e-31 m/s in the north velocity, in the plant step; its expression is not isolated (it is not the
+    % norm of frames.quatNormalize). The limits are unchanged. D2 (20 seeds of +-1 ulp on thrust_body every position step from
     % 15 s) gave at most 7.4e-6 rad/s. Measured with MATLAB R2025b on glnxa64 (x86_64, Intel Core i7-12700H).
     % Needs the project open (bus types from model_data.sldd).
 

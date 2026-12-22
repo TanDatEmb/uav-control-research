@@ -2,12 +2,12 @@ function gap = coder_norm_gap()
 %CODER_NORM_GAP Reproduce the model/run_loop command gap of issue #56 with the norm of MATLAB Coder (diagnostic).
 %   gap = coder_norm_gap() runs tools/run_loop.m on the first-flight cfg of tests/runLoopGoldenTest.m twice: as it is,
 %   and with every vecNorm() of ctrl.positionControl (sqrt(sum(v .* v)) since #94) replaced by the scaled sum of squares that MATLAB Coder generates
-%   (the compiled MATLAB Function blocks of models/uav_first_flight.slx use it; it can differ from MATLAB's norm by
-%   1 ulp, first at norm(bodyZ) at 15.000 s). Copies of run_loop and positionControl go to a temporary folder; nothing
+%   (the compiled MATLAB Function blocks of models/uav_first_flight.slx used it before #94; it can differ by
+%   1 ulp, first at the norm of bodyZ at 15.000 s). Copies of run_loop and positionControl go to a temporary folder; nothing
 %   in the repo changes. Not part of check (two 45 s runs).
 %   gap fields (rad/s, max abs applied motor command difference): before (until the first touchdown after takeoff),
 %   after, first_over_1e9_s (time of the first difference over 1e-9 rad/s, NaN if none).
-%   Measured 2026-12-22, MATLAB R2025b glnxa64 (Intel Core i7-12700H): before 2.25e-8, after 2.87e-4, first 27.79 s,
+%   Measured 2026-12-22 before #94, MATLAB R2025b glnxa64 (Intel Core i7-12700H): before 2.25e-8, after 2.87e-4, first 27.79 s,
 %   the same as the model (tests/modelEquivalenceTest.m).
     root = fileparts(fileparts(mfilename("fullpath")));
     folder = tempname;
