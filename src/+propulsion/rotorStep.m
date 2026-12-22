@@ -3,30 +3,35 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %   [y, s] = propulsion.rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt)
 %     omega_ref_rad_s  rad/s, speed command of this rotor (one actuator_outputs.output slot; 0 disarmed)
 %     s                state from propulsion.rotorStepInit, returned updated
-%     env              RotorEnvironment bus (plant.rotorEnvironment); not read at L0
+%     env              RotorEnvironment bus (plant.rotorEnvironment); propeller gzFull reads the air velocity
+%                      and the body rates, L0 reads nothing
 %     power            PowerBus bus; not read at L0
 %     pr               one element of p_rotor (config/vehicle/rotor_params.m): position_frd_m, spin_dir (+1 CCW seen
 %                      from above), axis_frd (unit thrust axis, FRD), thrust_scale, torque_scale, time_constant_scale,
 %                      omega_max_scale
 %     p_propulsion     non-tunable: level (propeller, motor, esc, rotor_body enums), the logical switches of ADR-0005
 %                      D38 (false at L0), time_constant_up_s, time_constant_down_s, SIM_GZ_EC_MAX (rad/s),
-%                      motor_thrust_coeff_n_s2 (k_F, N s^2/rad^2), rotor_moment_coeff_nm_s2 (k_Q, N m s^2/rad^2)
+%                      motor_thrust_coeff_n_s2 (k_F, N s^2/rad^2), rotor_moment_coeff_nm_s2 (k_Q, N m s^2/rad^2),
+%                      rotor_drag_coeff_n_s2_m (lambda_1, N s^2/m), rolling_moment_coeff_nm_s2_m (mu_1, N m s^2/m)
 %     dt               s, > 0
 %   y: force_frd_n and moment_frd_nm (3x1, column i of RotorWrench, acting at hub i), rotor_speed_rad_s,
 %   rotor_thrust_n, motor_current_a, battery_current_a, esc_duty, winding_temperature_degc, propeller_model_valid.
-%   Levels (docs/PLANT_ARCHITECTURE.md section 7), L0 only:
+%   Levels (docs/PLANT_ARCHITECTURE.md section 7):
 %     ESC passThrough      speed reference = command, not clamped
 %     Motor gzLag          omega = ref + (omega - ref) exp(-dt/tau), tau = tau_up if ref > omega else tau_down,
 %                          tau scaled by time_constant_scale; then clamped to [0, SIM_GZ_EC_MAX * omega_max_scale]
 %                          (the formula of propulsion.motorStep)
-%     Propeller gzHover    T = thrust_scale k_F omega^2, Q = torque_scale k_Q omega^2, H = 0
-%     Body reactionOnly    F = T a, M = -s_i Q a (a = axis_frd; L0 a = [0; 0; -1] gives M = [0; 0; s_i Q])
-%   Inputs are checked by propulsion.rotorArrayStep, the only caller in the loop and the model. Any level other than L0
-%   or any feature switch set raises propulsion:params (none is implemented yet).
+%     Propeller gzHover    T = thrust_scale k_F omega^2, Q = torque_scale k_Q omega^2, H = 0, M_roll = 0
+%     Propeller gzFull     T and Q as gzHover, H = -lambda_1 omega v_perp, M_roll = -mu_1 omega v_perp (gz: no spin sign);
+%                          v_perp = v - (v . a) a, v = air_velocity + body_rates x r_i; the scales do not act on H, M_roll
+%     Body reactionOnly    F = T a + H, M = -s_i Q a + M_roll (a = axis_frd; L0 a = [0; 0; -1] gives M = [0; 0; s_i Q])
+%   Inputs are checked by propulsion.rotorArrayStep, the only caller in the loop and the model. Any other level
+%   or any feature switch set raises propulsion:params (not implemented yet).
     if p_propulsion.level.esc ~= propulsion.EscModel.passThrough || p_propulsion.level.motor ~= propulsion.MotorModel.gzLag ...
-            || p_propulsion.level.propeller ~= propulsion.PropellerModel.gzHover ...
+            || (p_propulsion.level.propeller ~= propulsion.PropellerModel.gzHover ...
+            && p_propulsion.level.propeller ~= propulsion.PropellerModel.gzFull) ...
             || p_propulsion.level.rotor_body ~= propulsion.RotorBodyModel.reactionOnly
-        error("propulsion:params", "Only the L0 levels exist (ADR-0005 D38).");
+        error("propulsion:params", "Only the L0 levels and propeller gzFull exist (ADR-0005 D38).");
     end
     if p_propulsion.ground_effect || p_propulsion.vortex_ring || p_propulsion.imbalance ...
             || p_propulsion.winding_inductance || p_propulsion.winding_temperature
@@ -47,13 +52,24 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
     omega = min(max(omega, 0), p_propulsion.SIM_GZ_EC_MAX * pr.omega_max_scale);
     s.omega_rad_s = omega;
 
-    % Propeller gzHover
+    % Propeller gzHover, and the thrust and torque of gzFull
     thrust = pr.thrust_scale * (p_propulsion.motor_thrust_coeff_n_s2 * omega^2);
     torque = pr.torque_scale * (p_propulsion.rotor_moment_coeff_nm_s2 * omega^2);
 
     % Rotor on body reactionOnly
-    y.force_frd_n = thrust * pr.axis_frd;
-    y.moment_frd_nm = -pr.spin_dir * torque * pr.axis_frd;
+    force = thrust * pr.axis_frd;
+    moment = -pr.spin_dir * torque * pr.axis_frd;
+
+    % Propeller gzFull: rotor drag and rolling moment against the in-plane air velocity at the hub
+    if p_propulsion.level.propeller == propulsion.PropellerModel.gzFull
+        hubVelocity = env.air_velocity_frd_m_s + cross(env.body_rates_frd_rad_s, pr.position_frd_m);
+        inPlaneVelocity = hubVelocity - (hubVelocity' * pr.axis_frd) * pr.axis_frd;
+        force = force - p_propulsion.rotor_drag_coeff_n_s2_m * omega * inPlaneVelocity;
+        moment = moment - p_propulsion.rolling_moment_coeff_nm_s2_m * omega * inPlaneVelocity;
+    end
+
+    y.force_frd_n = force;
+    y.moment_frd_nm = moment;
     y.rotor_speed_rad_s = omega;
     y.rotor_thrust_n = thrust;
     y.motor_current_a = 0;
