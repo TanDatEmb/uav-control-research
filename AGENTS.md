@@ -3,7 +3,7 @@
 Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/`) > this file > any other doc.
 
 ## Roles
-- **Owner** (human): decides, approves `decision` issues, reruns `check` on strict PRs, merges
+- **Owner** (human): decides, approves `decision` issues, may rerun `check` on any PR, merges
   (or authorizes the Implementer to merge, see rule 13).
 - **Implementer** (default: Claude): writes code on a branch, opens PRs.
 - **Advisor** (default: agy): independent reviewer, always a *different* model from the implementer.
@@ -67,7 +67,7 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
     written cause in the PR; a new class or a looser value -> stop and ask the Owner.
 
 ## Implementer: advisor review before every push
-1. `check` passes (or `NOT RUN` is stated).
+1. The tests the tier asks for pass (or `NOT RUN` is stated). See "When to run `check`".
 2. Build the request from `docs/ADVISOR_REVIEW.md` (issue, acceptance criteria, `git diff main...HEAD`, ADRs).
 3. The Advisor reviews the **local** commits, in a separate session, before they are pushed.
 4. Fix or reject each finding with a written reason. One round; a second only after Blocker or Major fixes. Minor
@@ -82,7 +82,7 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 | Advisor | 1 round, a 2nd only after Blocker or Major fixes | same |
 | Mutation | only P3 (executor), P4 (tunable `k`), P5 (assessments); at most 15 sign, order or delay mutants each | none |
 | Codex | once on the final head, never blocking | once if quota allows |
-| `check` | thread on the final head, then the Owner reruns it | thread on the final head |
+| `check` | full check by the thread, once, before merge | related tests by the thread; the evening check on `main` covers the rest |
 
 ## Pace (ADR-0006 D72, D73)
 - PRs ready for review are reported to the Owner for the 11:00 and 16:30 slots (Asia/Ho_Chi_Minh). While a PR waits, its
@@ -90,9 +90,20 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 - At most 2 MATLAB processes at once on the laptop, all threads together. Check what runs before starting one, and never
   stop a process you did not start.
 
+## When to run `check` (ADR-0006 D70, Owner 2026-12-22)
+1. **Strict PR:** one full check, on the head with the final code, before merge. The Owner's own rerun is optional.
+2. **Light PR:** the related tests only, before merge. Rule 13 (the Owner says "merge") still holds for every PR.
+3. **`main`:** one full check each evening after light PRs were merged that day. A failure there gets a fix or a revert,
+   and the Owner approves it.
+4. **Documentation after a passed run** (`*.md`, `docs/`): no new run. If a test reads the changed document, run that test.
+   The PR names the tested SHA and shows with `git diff --stat <tested SHA>..<head>` that only documentation changed.
+5. **Any other change after the pass** (code, tests, config, `icd/`, models, comments included): run again what the tier asks.
+6. **Merging `main` into the branch, or `main` moving on:** no new run if there is no conflict and no file changed on both
+   sides. The next full check covers the combination.
+
 ## Definition of done (every PR)
-- Full `check` run by the thread on the PR's final head, output pasted with the SHA. Strict PRs: the Owner reruns it before
-  merge. No MATLAB: `check: NOT RUN`, and the Owner runs it.
+- Strict: full `check` output. Light: output of the related tests. Both run by the thread and pasted with the tested SHA.
+  No MATLAB: `check: NOT RUN`, and the Owner runs it.
 - Advisor review recorded in the PR.
 - Tests added/updated; each acceptance criterion stated pass/fail.
 
