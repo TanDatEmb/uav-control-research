@@ -535,6 +535,9 @@ classdef projectTest < matlab.unittest.TestCase
         end
 
         function [names, values] = dictionaryEntries(testCase)
+            original = path;
+            restore = onCleanup(@() path(original));
+            addpath(fullfile(testCase.Root, "src"));   % the enum values of the selectors
             dictionary = Simulink.data.dictionary.open(testCase.dictionaryFile());
             closeDictionary = onCleanup(@() close(dictionary));
             entries = find(getSection(dictionary, "Design Data"));

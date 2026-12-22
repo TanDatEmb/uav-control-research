@@ -48,7 +48,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             for row = rows
                 names = split(row.level, ".");
                 slots(end + 1) = struct("part", names(end), "level", row.level, "owner", names(1), ...
-                    "block", row.scope + "/" + row.block, "rate", "dt" + extractBetween(row.scope + "/", "/g", "/")); %#ok<AGROW>
+                    "block", row.scope + "/" + row.block, "rate", "dt" + regexp(row.scope, "(?<=/g)\d", "match", "once")); %#ok<AGROW>
             end
         end
 
@@ -162,6 +162,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             in = stop(Simulink.SimulationInput(testCase.Model));
             levels = [propulsion.PropellerModel.gzHover, propulsion.PropellerModel.gzFull, propulsion.PropellerModel.gzHover];
             x = cell(1, 3);
+            closeModel = onCleanup(@() modelEquivalenceTest.close());   % without the changed workspace
             set_param(testCase.Model, "FastRestart", "on");
             off = onCleanup(@() set_param(testCase.Model, "FastRestart", "off"));
             for k = 1:3
@@ -172,8 +173,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
                     out.SimulationMetadata.TimingInfo.InitializationElapsedWallTime));
                 x{k} = state(out);
             end
-            clear off
-            modelEquivalenceTest.close();   % without the changed workspace
+            clear off closeModel
             testCase.useCopyWithGzFull();
             full = state(sim(stop(flight_input(testCase.moving(), testCase.File))));
             testCase.verifyEqual(x, {hover, full, hover});
