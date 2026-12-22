@@ -30,8 +30,17 @@ function check(root, options)
     if hasProject && isempty(matlab.project.rootProject)
         project = openProject(root);
         openedRoot = project.RootFolder;
+        try
+            cacheFolders = set_cache_folders(root);   % issue #95: only where check opened the project itself
+        catch ME
+            close(project);
+            path(origPath);
+            rethrow(ME);
+        end
+    else
+        cacheFolders = [];
     end
-    restoreSession = onCleanup(@() restore(openedRoot, origPath));
+    restoreSession = onCleanup(@() restore(openedRoot, origPath, cacheFolders));
     failures = strings(0, 1);
 
     % 1. Forbidden files tracked by git --------------------------------------------------
@@ -204,12 +213,16 @@ function check(root, options)
     end
 end
 
-function restore(openedRoot, origPath)
+function restore(openedRoot, origPath, cacheFolders)
     % Close only the project check opened (a test may have replaced it), and only then
     % restore the path: closing a project also removes folders the caller had added.
     project = matlab.project.rootProject;
     if ~isempty(project) && project.RootFolder == openedRoot
         close(project);
+    end
+    if ~isempty(cacheFolders)   % the built-in call (tools/ may be off the path now); it changes the path, so before:
+        Simulink.fileGenControl("set", "CacheFolder", cacheFolders.CacheFolder, ...
+            "CodeGenFolder", cacheFolders.CodeGenFolder, "createDir", true);
     end
     path(origPath);
 end
