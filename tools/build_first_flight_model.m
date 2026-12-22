@@ -109,7 +109,7 @@ function file = buildModel(root, folder)
     readers = cell(0, 3);   % scope, block, input signals
 
     % scenario ----------------------------------------------------------------------------------------------------------
-    constant("scenario", "mass_properties", "p.mass_properties", "Bus: MassProperties");
+    constant("scenario", "mass_properties_l0", "p.mass_properties", "Bus: MassProperties", "mass_properties");
     digitalClock("scenario/g0", "clock_g0", "time_g0");
     fn("scenario/g0", "external_wrench_events", "time_g0", ["external_wrench", "Bus: ExternalWrench"], false, [ ...
         "function external_wrench = external_wrench_step(t)"
