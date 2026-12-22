@@ -3,8 +3,9 @@
 Design reference for the plant blocks and their fidelity levels. Decisions: ADR-0005. Acceptance tests and estimates
 live in the issue named in each section; this file holds the design (blocks, ladders, equations, parameters, order).
 Reference vehicle: PX4 gz x500 only (PX4 v1.18.0, PX4-gazebo-models bb0b9cf9). Repo state when written: main 913a4a3.
-Status: stage 1 (skeleton) and stage 2 (Rotor group) approved by the Owner 2026-12-20. Battery, environment, sensors,
-estimator and rigid-body levels carry names only until their stage is approved. Change this file only through a PR.
+Status: stage 1 (skeleton) and stage 2 (Rotor group) approved by the Owner 2026-12-20. Battery, wind and body drag (sections 10
+to 12) are proposed and wait for the Owner. Other environment parts, sensors, estimator and rigid-body levels carry names only
+until their stage is approved. Change this file only through a PR.
 
 ## 1. Principles
 
@@ -58,10 +59,10 @@ Buses `MassProperties`, `RotorEnvironment`, `PowerBus`, `RotorWrench`, `RotorTel
 | Motor + shaft | gz first-order speed lag tau up 12.5 ms / down 25 ms | DC motor: J_r w_dot = Kt i - Q - Q_f, current limit, voltage headroom | + winding inductance, temperature (on need) | | #86 (L1) |
 | ESC | pass-through speed command | closed-loop speed (governor) with active braking | open-loop duty map (BLHeli/AM32 style), efficiency | | #86 (L1), #88 (L2) |
 | Rotor dynamics on body | reaction torque only | + J_r w_dot reaction and gyroscopic -w_b x h_r | | | #87 (L1) |
-| Battery | ideal, constant voltage | OCV(SOC) + R0 + coulomb count | + 1 RC | + temperature, capacity derate | #61 (battery stage) |
+| Battery | ideal, constant voltage | OCV(SOC) + R0 + coulomb count | + 1 RC | + temperature, capacity derate | #61 (design: section 10) |
 | Atmosphere | ISA sea level constant | ISA vs altitude + temperature offset | | | #119 |
-| Wind | none | constant + Dryden, seeded (D15) | discrete gusts, shear | | #63 |
-| Body aero | none | quadratic drag per axis | centre-of-pressure moment, propwash/blockage | | #63 |
+| Wind | constant (default zero) | constant + Dryden, seeded (D15) | discrete gusts, shear | | #63 (design: section 11) |
+| Body aero | none | quadratic drag per axis | centre-of-pressure moment, propwash/blockage | | #63 (design: section 11) |
 | Sensors | truth topics | gz SDF noise (IMU, baro, mag, GNSS) | bias walk, delay, dropout | rotor-vibration coupling, clipping | #64 |
 | Estimator | truthToEstimate | simple filter | EKF2 subset | | #65, #66 |
 | Controller | PX4 v1.18 | research controllers on the same ports | | | unchanged |
@@ -307,3 +308,195 @@ Total before "later": 24 h.
 repo main fde4033 and 913a4a3 (`src/+plant`, `src/+propulsion`, `config/vehicle`, `icd/icd_buses.m`, ADR-0001/0002/0004, ROADMAP); first-flight spec (Owner-approved 2026-12-18; decisions in #19 and ADR-0004); PX4-gazebo-models bb0b9cf9 `models/x500/model.sdf`, `models/x500_base/model.sdf`; gz-sim `src/systems/multicopter_motor_model/MulticopterMotorModel.cc` (gz-sim8 and gz-sim9 branches, identical in the force code); MathWorks For Each Subsystem reference and "Repeat an Algorithm Using a For Each Subsystem" (limitations).
 
 gz-sim `FirstOrderFilter` (same file); Leishman, Principles of Helicopter Aerodynamics, 2nd ed., ch. 2-3 and 5 (BEMT, Glauert inflow, ground effect); Holybro 2216 KV920 product listing (KV, 10x4.5 prop); ISO 21940-11 balance grades.
+
+## 10. Battery (#61, design proposed 2026-12-23, not yet approved)
+
+Own code in `+power`, with the structure of the Simscape Battery Equivalent Circuit so that published parameters fit (Owner, #61).
+Model names follow He, Xiong and Fan (2011): Rint, Thevenin. Discharge current is positive, as in PX4 `battery_status` (Simscape: negative).
+
+### 10.1 Levels, `power.BatteryModel`
+
+| Level | Member | Equations |
+|---|---|---|
+| L0 | `idealSource` (0) | V_bus = 14.8 V (`power_params.bus_voltage_v`), as today; the state is held |
+| L1 | `rint` (1) | V_bus = N_s OCV(SOC) - R_pack I ;  dSOC/dt = -I / (3600 Q_n) |
+| L2 | `thevenin` (2) | V_bus = N_s OCV(SOC) - R_pack I - U_1 ;  dU_1/dt = -U_1 / tau_1 + I R_1,pack / tau_1 ;  tau_1 = R_1 C_1 |
+| L3 (on need) | logical switch `battery_temperature`, needs L2 | C_th dT/dt = I^2 R_pack + U_1^2 / R_1,pack - (T - T_amb) / R_th ; tables OCV(SOC, T), R_0(T), Q(T) |
+
+R_pack = (N_s / N_p) R_0 + R_w and R_1,pack = (N_s / N_p) R_1, with R_0, R_1 of one cell. I = sum of `RotorTelemetry.battery_current_a` over the
+rotors in use, previous step. I is constant over a step, so the update is exact: SOC_k+1 = SOC_k - I dt / (3600 Q_n) and
+U_1,k+1 = phi U_1,k + (1 - phi) R_1,pack I, phi = exp(-dt / tau_1). The output uses SOC_k and U_1,k. The OCV table is read with SOC limited to
+[0, 1]; the state itself is not limited. Not modelled: hysteresis, self-discharge, coulombic efficiency (1), avionics current.
+
+### 10.2 Names and values (`config/power/battery_params.m`, entry `battery_params`)
+
+| Symbol | Parameter | Value | Origin |
+|---|---|---|---|
+| N_s, N_p | `cells_in_series`, `cells_in_parallel` | 4, 1 | Holybro X500 V2 (4S) |
+| Q_n | `nominal_capacity_ah` | 5.0 | Holybro X500 V2 hover test pack (5000 mAh) |
+| OCV(SOC), cell | `ocv_soc_breakpoints`, `ocv_cell_v` | breakpoints below | Chen and Rincon-Mora 2006, eq. (2) |
+| R_0, cell | `ohmic_resistance_cell_ohm` | 3.0e-3 | estimate: 1 to 4 mOhm is typical for larger packs (RC guide) |
+| R_w | `wiring_resistance_ohm` | 4.0e-3 | estimate: leads and connector |
+| R_1, cell | `polarization_resistance_cell_ohm` | 1.8e-3 | estimate: 0.6 R_0 (ratio 0.63 in Chen 2006, 0.5 in Honcharenko 2026) |
+| tau_1 | `polarization_time_constant_s` | 30 | estimate: 33 s in Chen 2006 (short branch), 25 s in Honcharenko 2026 |
+| SOC(0) | `initial_state_of_charge` | 1.0 | choice; a scenario overrides it |
+
+Chen 2006: OCV = -1.031 exp(-35 SOC) + 3.685 + 0.2156 SOC - 0.1178 SOC^2 + 0.3201 SOC^3 (polymer Li-ion, 850 mAh). The voltage curve belongs to the
+chemistry, so it is used for the larger cell; the resistances are not. Breakpoints 0, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3 to 1.0 in
+steps of 0.1, computed from the formula in config; linear interpolation, error at most 16 mV per cell, 5.4 mV above SOC 0.1.
+A table and not the formula in the step: a published table can replace it, and `exp` can differ by 1 ulp between compiled and interpreted code.
+
+State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (degC, held at 25 below L3).
+
+### 10.3 Block, buses, rate
+
+- Block `battery` in `vehicle/g0` (0.25 ms) changes from a constant to a row with state and `level = "battery.level.battery"` (one Variant Subsystem).
+  Calls: `[power_bus, state_of_charge, s] = power.batteryStep(current_a, s, p_battery, dt)`, `power.batteryStepInit(p_battery)`, `power.openCircuitVoltage(soc, p_battery)`.
+- New delay `battery_current_delay`: `battery_current_a` to `battery_current_a_prev`, the one-step delay of ADR-0005 D34. No algebraic loop; no bus changes.
+  `PowerBus.bus_voltage_v` stays the only field; `state_of_charge` is a named, logged line.
+- Initial condition: `models.loopSetup` iterates bus voltage and hover current to a fixed point, so a trimmed start has no voltage transient.
+- `BatteryStatus` (10 Hz): `timestamp`, `voltage_v` = V_bus, `current_a` = I, `remaining` = SOC limited to [0, 1], true values without noise. 10 Hz needs a new rate
+  group g4 (100 ms). Nothing reads it yet; see decision 4 in section 12.
+
+### 10.4 What the numbers say (x500, Motor and ESC L1)
+
+- Hover at SOC 1: 17.9 A, 16.12 V (sag 0.29 V). 20 % SOC is reached after 12.6 min at constant hover power. Holybro states about 18 min for its kit;
+  the difference is not explained here (mass, propeller efficiency, end of discharge).
+- **Limit on R_pack.** At full duty the delayed current closes a loop with gain g = N_rotor R_pack d^2 / R_m = 0.64 (R_m = 0.10 ohm). For g >= 1, that is R_pack >= 25 mOhm at d = 1,
+  the bus voltage oscillates from step to step. Setup must reject such parameters with an error instead of hiding the oscillation.
+- With the ESC governor (L1) the sag hardly limits flight: the reachable speed is 1173 rad/s at SOC 0.5 and 1153 rad/s at 0.2, above the 1000 rad/s limit, and falls
+  below it only under about SOC 0.02. The effect on thrust becomes visible with ESC L2 (#88).
+- Without Motor L1 (#86) every `battery_current_a` is 0, so L1 only shows OCV(SOC(0)).
+
+### 10.5 Tests
+
+| Test | Limit |
+|---|---|
+| L0 unchanged: 45 s first flight against `main` | bit for bit |
+| Constant current: SOC(t) = SOC(0) - I t / (3600 Q_n), and V_bus from 10.1 | 1e-12 relative |
+| L2 current step: U_1(t) = R_1,pack I (1 - exp(-t / tau_1)); R_1 = 0 gives L1 | 1e-12 relative; bit for bit |
+| OCV: breakpoints exact, table rises, SOC outside [0, 1] gives the end values; negative current raises SOC and V_bus | exact |
+| Parameters with g >= 1 are rejected; at g = 0.64 a full-duty step settles | error id; 1e-6 V after 50 steps |
+| Energy at L1: integral of V_bus I dt + resistive loss = integral of N_s OCV I dt | 1e-9 relative |
+| Speed limit at d = 1: 1153 rad/s at SOC 0.2 and 948 rad/s at SOC 0.01 (prediction above; needs #86) | 1 % |
+| Flight with sag, SOC(0) = 0.3, Motor and ESC L1: the First flight gates, unchanged (needs #86) | FF-xx gates |
+| Model against `run_loop` at each level; compiled against interpreted | ADR-0006 D60 classes; 1e-12 |
+
+## 11. Body drag and wind (#63, design proposed 2026-12-23, not yet approved)
+
+### 11.1 Wind, `env.WindModel`
+
+| Level | Member | Wind velocity in NED (the velocity of the air, not the direction it comes from) |
+|---|---|---|
+| L0 | `steady` (0) | W = `wind_ned_m_s`, default 0, as today |
+| L1 | `dryden` (1) | W + [u_g, v_g, w_g] turned from the wind axes to NED |
+| L2 (on need) | later | discrete "1 - cosine" gust, wind shear |
+
+L1 is the Dryden form of MIL-F-8785C, low-altitude model (h below 1000 ft). In metres:
+
+```text
+c(h) = 0.177 + 0.0027001 h                      (0.000823 per ft)
+L_w = h,  L_u = L_v = h / c^1.2                  (h in m gives L in m)
+sigma_w = 0.1 W_20,  sigma_u = sigma_v = sigma_w / c^0.4
+Phi_u(w) = sigma_u^2 (2 L_u / (pi V)) / (1 + (L_u w / V)^2)                                      (one-sided, w in rad/s)
+Phi_v(w) = sigma_v^2 (L_v / (pi V)) (1 + 3 (L_v w / V)^2) / (1 + (L_v w / V)^2)^2 ;  Phi_w the same with L_w, sigma_w
+```
+
+- h: height above ground, limited to [3.048, 304.8] m (10 ft to 1000 ft). The first flight at 2.5 to 3 m sits on the lower limit: L_w = 3.05 m, L_u = 23.05 m, sigma_u / sigma_w = 1.96.
+- W_20: wind speed at 20 ft (6.096 m). The mean wind has no height profile here, so W_20 = horizontal magnitude of `wind_ned_m_s`. Zero wind gives exactly zero turbulence.
+- V: airspeed = |v - W| without turbulence, at least 0.1 m/s. **Frozen-field limit:** the model assumes that the vehicle flies through a frozen gust field. At hover V = |W|:
+  the field drifts past the vehicle. This is an approximation: MIL-F-8785C was written for aeroplanes, and rotorcraft literature calls it weak at low speed.
+- Wind axes: u_g along the horizontal mean wind, w_g down, v_g completes the right-handed set. The turn goes through `+frames`. The axes are fixed to the mean wind, not to the relative wind, so they do not jump when the vehicle turns.
+- Not modelled: p_g, q_g, r_g (defined with a wing span) and differences between the rotors.
+
+Discrete filters, dt = 2 ms, T = L / V, phi = exp(-dt / T), eta = unit normal numbers, states normalised to unit variance:
+
+```text
+u:     xi+ = phi xi + sqrt(1 - phi^2) eta,   u_g = sigma_u xi
+v, w:  n = eta sqrt(T / dt)
+       xi1+ = phi xi1 + (1 - phi) n
+       xi2+ = phi xi2 + (dt / T) phi xi1 + (1 - phi - (dt / T) phi) n       (xi1 of the old step)
+       v_g = sigma_v (sqrt(3) xi1 + (1 - sqrt(3)) xi2) ;  w_g the same with sigma_w, L_w
+```
+
+Computed (no simulation): variance within 2e-5 and spectrum within 7e-5 of the formula up to w L / V = 3 for V up to 15 m/s. The first-order update of the MathWorks discrete
+block uses one pole for all three axes; ours keeps the zero and the double pole of the v and w spectra.
+
+Seed: `cfg.seed` of the scenario. `models.loopSetup` draws the 3 x (ticks + 1) numbers eta once from `RandStream("mt19937ar", "Seed", seed)`; model and `run_loop` read the same table.
+It has the same size at every level, and it belongs to the tunable `k` (ADR-0006 D52), so a new seed needs no recompile. States start at zero.
+
+### 11.2 Body drag, `aero.BodyAeroModel`
+
+| Level | Member | Force at the body origin, FRD |
+|---|---|---|
+| L0 | `none` (0) | 0, as today |
+| L1 | `quadraticDrag` (1) | F = -(1/2) rho \|v_a\| diag(C_D A) v_a, torque 0 |
+| L2 (on need) | later | moment from the centre of pressure, propwash, blockage |
+
+v_a = `RotorEnvironment.air_velocity_frd_m_s` (body minus wind), rho = `air_density_kg_m3`. The factor is |v_a| v_a,i and not |v_a,i| v_a,i: with equal areas the force then
+opposes the air velocity in every direction. PX4 EKF2 uses the same form in `fuseDrag`. This is the airframe without rotors; the linear rotor drag is Propeller L1 (7.2), so nothing counts twice.
+
+| Symbol | Parameter (`config/vehicle/body_aero_params.m`) | Value | Origin |
+|---|---|---|---|
+| C_D A, x and y | `drag_area_m2` (1:2) | 0.020 | comparable airframes: D/q = 0.18 to 0.25 ft^2 (0.017 to 0.023 m^2) at 0 deg pitch, 3DR Solo, Iris+, DJI Phantom 3 without rotors (Russell et al. 2016, Fig. 30, read from the plot) |
+| C_D A, z | `drag_area_m2` (3) | 0.040 | estimate: plan area about 0.038 m^2 (plates, arms, skids) times C_D 1.1; +-40 % |
+
+Cross-check: m / (C_D A) = 103 kg/m^2, near the PX4 default `EKF2_BCOEF_X` = 100. Size: 0.31 N at 5 m/s, 1.23 N at 10 m/s, against 1.24 N and 2.48 N of rotor drag;
+steady tilt with both 4.4 deg and 10.4 deg.
+
+### 11.3 Blocks, parameters, truth
+
+| Block | Place, rate | Call | Output |
+|---|---|---|---|
+| `wind` (Variant, part `wind`) | `vehicle/g1`, 2 ms, held for g0 | `plant.windStep(x_k, eta, s, p_env, ground_z_ned_m, dt)`, which calls `env.drydenStep(height_agl_m, airspeed_m_s, eta, s, p_env, dt)` | `wind_ned_m_s` |
+| `body_aero` (Variant, part `body_aero`), replaces the constant `body_aero_l0` | `vehicle/g0`, 0.25 ms | `aero.bodyDrag(rotor_environment, p_body_aero)` | `body_aero` (`ExternalWrench`) |
+
+- `rotor_environment_step` reads the signal `wind_ned_m_s` instead of `p.wind_ned_m_s`. No bus changes.
+- 2 ms is enough for the wind: the fastest filter pole V / L_w is 5 rad/s at 15 m/s, and the block then costs one eighth of a 4 kHz block.
+- `environment_params` gains `level.wind`; `body_aero_params` holds `level.body_aero` and `drag_area_m2`.
+- **Truth access (open point of #63 and ADR-0005 D35):** `+env` does not read truth. `plant.windStep` takes height and airspeed from x_k and passes numbers, as `plant.airDensity` does. The allow-list of ADR-0001 D10 stays as it is.
+
+### 11.4 Tests
+
+| Test | Limit |
+|---|---|
+| L0 unchanged: 45 s first flight against `main` | bit for bit |
+| `dryden` with zero wind equals `steady` | bit for bit |
+| Filter against the formula: variance and spectrum from the discrete transfer function, V = 1, 5, 15 m/s, w L / V = 0.3, 1, 3 (no random numbers) | 1e-4 relative |
+| L and sigma at h = 10, 100, 1000 ft against hand values; limits of h; continuous at both limits | 1e-12 relative |
+| Same seed gives the same wind, another seed another wind; no change of the global random stream | bit for bit |
+| Wind axes: wind to the north, to the east and at 45 deg; steady wind passes through unchanged | 1e-12 |
+| Drag: hand case per axis; equal areas give the same force magnitude in any direction; F . v_a <= 0; zero at zero air velocity | 1e-12 |
+| Vertical fall, no rotors: v = v_t tanh(g t / v_t), v_t = 28.7 m/s | 1e-6 relative |
+| Hover in steady wind, 5 m/s, Propeller L1: tilt 4.4 deg (prediction above) | 5 % |
+| Model against `run_loop`; compiled against interpreted | ADR-0006 D60 classes; 1e-12 |
+
+PSD against the MathWorks Dryden block stays an optional dev comparison (#156).
+
+## 12. Decisions for the Owner (sections 10 and 11)
+
+| # | Question | Recommendation |
+|---|---|---|
+| 1 | Level names | `BatteryModel` idealSource, rint, thevenin; `WindModel` steady, dryden; `BodyAeroModel` none, quadraticDrag |
+| 2 | Home of the body drag: `+env`, `+plant` or a new `+aero` | new `src/+aero` with its own row in MODULES: drag is a property of the vehicle, not of the environment |
+| 3 | Values: estimates of 10.2 and 11.2 | accept, calibrate on hardware later (as #137) |
+| 4 | `BatteryStatus` at 10 Hz now, with a new rate group g4 | later, with its first reader (battery failsafe or `MC_BAT_SCALE_EN`); until then SOC, voltage and current are logged. This moves a deliverable out of #61 |
+| 5 | V in the Dryden filters | airspeed, so hover uses \|W\|; the alternative is a fixed V from the scenario |
+| 6 | Turbulence strength | from the mean wind (W_20 = \|W\|); the alternative is its own parameter, which allows turbulence without mean wind |
+| 7 | Order | drag and wind first (needs nothing); battery functions at the same time, their wiring after Motor L1 (#86) |
+
+After approval a `decision` issue carries the protected edits: level names in ADR-0005 D38, suffixes `_m2`, `_ohm`, `_ah` in ADR-0004 D25, and in `docs/MODULES.md` the
+`aero` row and the `env` row (consumes height and airspeed from `+plant`, not the truth topics).
+Hours (estimate for a person): battery functions 4, wiring 4; drag 3; wind 6.
+
+Sources for sections 10 and 11:
+[Chen and Rincon-Mora 2006](https://rincon-mora.gatech.edu/publicat/jrnls/tec05_batt_mdl.pdf) (IEEE Trans. Energy Conversion 21(2), eq. 2 to 7);
+[He, Xiong, Fan 2011](https://www.mdpi.com/1996-1073/4/4/582) (Energies 4(4), Rint and Thevenin; read through a search summary);
+[Honcharenko and Yesilevskyi 2026](https://www.etasr.com/index.php/ETASR/article/download/15062/6386/83921) (ETASR 16(2), Table I);
+[Battery Equivalent Circuit](https://www.mathworks.com/help/simscape-battery/ref/batteryequivalentcircuit.html);
+[Dryden Wind Turbulence Model (Discrete)](https://www.mathworks.com/help/aeroblks/drydenwindturbulencemodeldiscrete.html) (MIL-F-8785C and MIL-HDBK-1797 columns; the MIL document itself was not opened);
+[Juhasz 2017](https://gcp-web.sjsu.edu/researchfoundation/docs/AHS_2017_Juhasz.pdf) (limit at hover; search summary);
+[Russell et al. 2016](https://rotorcraft.arc.nasa.gov/Publications/files/72-2016-374.pdf);
+[X500 V2](https://docs.holybro.com/drone-development-kit/px4-development-kit-x500v2);
+[LiPo resistance guide](https://www.rchelicopterfun.com/lipo-internal-resistance.html);
+PX4 v1.18.0 `drag_fusion.cpp`, `BatteryStatus.msg`.
