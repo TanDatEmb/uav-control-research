@@ -22,11 +22,11 @@ classdef loopAttitudeStepTest < matlab.unittest.TestCase
     methods (Test)
         function rollStepMeetsTheD3Gates(testCase)
             [t, roll, pitchYaw] = loopAttitudeStepTest.rollStep(10);
-            m = loopAttitudeStepTest.metrics(t, roll, loopAttitudeStepTest.StepTime);
+            m = eval.stepMetrics(t, roll, loopAttitudeStepTest.StepTime);
             testCase.verifyLessThanOrEqual(m.rise_s, 0.5, "rise 10-90 %");
             testCase.verifyLessThanOrEqual(m.overshoot_pct, 10, "overshoot");
             testCase.verifyLessThanOrEqual(m.settle_s, 1.1, "settle (last time outside 2 %)");
-            testCase.verifyLessThanOrEqual(abs(m.final_deg - 10), 0.1, "steady-state error, deg");
+            testCase.verifyLessThanOrEqual(abs(m.steady_state - 10), 0.1, "steady-state error, deg");
             testCase.verifyLessThanOrEqual(max(abs(pitchYaw), [], "all"), 0.5, "cross-axis, deg");
             % The linear prediction (rise 0.38 s, settle 0.84 s, +-30 %) holds with margin on the corrected profile:
             testCase.verifyEqual(m.rise_s, 0.38, "AbsTol", 0.38 * 0.3, "predicted rise");
@@ -50,7 +50,7 @@ classdef loopAttitudeStepTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Static, Access = private)
+    methods (Static)
         function thrust = hoverThrust(profile)
             % Normalised hover thrust: the rotor thrust that carries the weight (mass g / 4 each, T = kF w^2) is turned into the
             % ESC command of the linear SIM_GZ_EC_MIN..MAX map, and the PX4 thrust model THR_MDL_FAC (thrust = (1 - f) c + f c^2,
@@ -63,40 +63,32 @@ classdef loopAttitudeStepTest < matlab.unittest.TestCase
             thrust = (1 - f) * c + f * c ^ 2;
         end
 
-        function [t, rollDeg, pitchYawDeg] = rollStep(stepDeg)
-            % Level start in the air, hover thrust of the profile, attitude setpoint identity then roll stepDeg at 0.5 s.
+        function [log, anglesDeg] = attitudeStep(axis, stepDeg, duration)
+            % Level start in the air, hover thrust of the profile, attitude setpoint identity then a rotation of stepDeg about
+            % the FRD axis (1 roll, 2 pitch, 3 yaw) at StepTime. anglesDeg: roll, pitch, yaw columns.
             a = deg2rad(stepDeg);
             profile = "x500_corrected";
-            cfg = struct("duration_s", loopAttitudeStepTest.Duration, "profile", profile, ...
+            qStep = [cos(a / 2); zeros(3, 1)];
+            qStep(1 + axis) = sin(a / 2);
+            cfg = struct("duration_s", duration, "profile", profile, ...
                 "initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], "thrust_sp", [0; 0; -loopAttitudeStepTest.hoverThrust(profile)], ...
                 "attitude_control", true, "attitude_sp_times_s", [0 loopAttitudeStepTest.StepTime], ...
-                "attitude_sp_q", [1 cos(a / 2); 0 sin(a / 2); 0 0; 0 0]);
+                "attitude_sp_q", [[1; 0; 0; 0] qStep]);
             log = run_loop(cfg);
             q = log.state(:, 7:10);
             % roll, pitch, yaw of the ZYX Euler angles (test-side formula)
-            rollDeg = rad2deg(atan2(2 * (q(:, 1) .* q(:, 2) + q(:, 3) .* q(:, 4)), 1 - 2 * (q(:, 2) .^ 2 + q(:, 3) .^ 2)));
-            pitchDeg = rad2deg(asin(2 * (q(:, 1) .* q(:, 3) - q(:, 4) .* q(:, 2))));
-            yawDeg = rad2deg(atan2(2 * (q(:, 1) .* q(:, 4) + q(:, 2) .* q(:, 3)), 1 - 2 * (q(:, 3) .^ 2 + q(:, 4) .^ 2)));
-            t = log.time_s;
-            pitchYawDeg = [pitchDeg yawDeg];
+            anglesDeg = rad2deg([atan2(2 * (q(:, 1) .* q(:, 2) + q(:, 3) .* q(:, 4)), 1 - 2 * (q(:, 2) .^ 2 + q(:, 3) .^ 2)), ...
+                asin(2 * (q(:, 1) .* q(:, 3) - q(:, 4) .* q(:, 2))), ...
+                atan2(2 * (q(:, 1) .* q(:, 4) + q(:, 2) .* q(:, 3)), 1 - 2 * (q(:, 3) .^ 2 + q(:, 4) .^ 2))]);
         end
+    end
 
-        function m = metrics(t, y, t0)
-            % Step metrics of y (deg) after the step at t0.
-            i0 = find(t >= t0, 1);
-            y = y(i0:end); tt = t(i0:end) - t0;
-            final = mean(y(tt >= tt(end) - 2));
-            lo = 0.1 * final; hi = 0.9 * final;
-            tLo = tt(find(y >= lo, 1)); tHi = tt(find(y >= hi, 1));
-            m.rise_s = tHi - tLo;
-            m.overshoot_pct = max(0, (max(y) - final) / final * 100);
-            outside = abs(y - final) > 0.02 * abs(final);
-            if any(outside)
-                m.settle_s = tt(find(outside, 1, "last") + 1);
-            else
-                m.settle_s = 0;
-            end
-            m.final_deg = final;
+    methods (Static, Access = private)
+        function [t, rollDeg, pitchYawDeg] = rollStep(stepDeg)
+            [log, angles] = loopAttitudeStepTest.attitudeStep(1, stepDeg, loopAttitudeStepTest.Duration);
+            t = log.time_s;
+            rollDeg = angles(:, 1);
+            pitchYawDeg = angles(:, 2:3);
         end
     end
 end
