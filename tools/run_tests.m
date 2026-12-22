@@ -80,6 +80,10 @@ function [tests, problems, workers] = runOnWorkers(root, suite, file, workers, l
         removeBase = onCleanup(@() rmdir(base, "s"));
     end
     prepareWorkers(root, path, base);
+    project = matlab.project.rootProject;
+    if ~isempty(project)
+        build_dictionary(project.RootFolder);   % the workers opened the project too, each rebuilding this one file
+    end
 
     files = unique(file);
     [~, name] = fileparts(files);
@@ -102,8 +106,8 @@ function [tests, problems, workers] = runOnWorkers(root, suite, file, workers, l
 end
 
 function prepareWorkers(root, clientPath, base)
-    % Same path and folder as this session, no project (its startup would rebuild model_data.sldd under the other
-    % workers) and a cache folder of its own, kept between runs so the next one starts warm.
+    % Same path and folder as this session and a cache folder of its own, kept between runs so the next one starts
+    % warm. MATLAB opens the session's project on every worker when the pool starts: close it, the path is enough.
     spmd
         project = matlab.project.rootProject;
         if ~isempty(project)
