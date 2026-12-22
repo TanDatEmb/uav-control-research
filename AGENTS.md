@@ -70,8 +70,8 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 1. `check` passes (or `NOT RUN` is stated).
 2. Build the request from `docs/ADVISOR_REVIEW.md` (issue, acceptance criteria, `git diff main...HEAD`, ADRs).
 3. The Advisor reviews the **local** commits, in a separate session, before they are pushed.
-4. Fix or reject each finding with a written reason. One round; a second only after Blocker or Major fixes (light tier:
-   Minor fixes need no re-review).
+4. Fix or reject each finding with a written reason. One round; a second only after Blocker or Major fixes. Minor
+   fixes need no re-review.
 5. Push only when no Blocker is open. The PR records advisor, verdict, findings, disposition.
 6. Advisor unavailable -> do not push; tell the Owner. Self-review is not a substitute.
 
@@ -79,7 +79,7 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 | | Strict (P2 to P6: gate, ICD, dynamics, model, metrics) | Light (P1, P7, P8, P9) |
 |---|---|---|
 | Tests | first; golden or equivalence test where the model is touched | first |
-| Advisor | 1 round, a 2nd only after Blocker or Major fixes | 1 round, Minor fixes without re-review |
+| Advisor | 1 round, a 2nd only after Blocker or Major fixes | same |
 | Mutation | only P3 (executor), P4 (tunable `k`), P5 (assessments); at most 15 sign, order or delay mutants each | none |
 | Codex | once on the final head, never blocking | once if quota allows |
 | `check` | thread on the final head, then the Owner reruns it | thread on the final head |
