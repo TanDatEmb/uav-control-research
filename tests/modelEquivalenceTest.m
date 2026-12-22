@@ -1,18 +1,20 @@
 classdef modelEquivalenceTest < matlab.unittest.TestCase
     % models/uav_first_flight.slx against tools/run_loop.m (issue #56). The committed model is the one simulated; a
     % fresh build of tools/build_first_flight_model.m must give the same canonical dump (tools/model_dump.m).
-    % Criterion 1 (and 9, the external wrench run), as split by the Owner on 2026-12-21/22 after D1-D3, same time stamps
-    % (rows, and times within 1e-12 s: Simulink computes the time of step k in its own way, run_loop as k*dt0):
+    % Criterion 1, as split by the Owner on 2026-12-21/22 after D1-D3, same time stamps (rows, and times within
+    % 1e-12 s: Simulink computes the time of step k in its own way, run_loop as k*dt0):
     %   1a position <= 1e-6 m over the whole run;
     %   1b applied motor command <= 3e-7 rad/s until the first touchdown after takeoff (in_contact rises; it is true
     %      from step 0 on the ground);
     %   1c applied motor command <= 3e-3 rad/s from that touchdown on;
-    %   1d every discrete event switches on the same step index over the whole run.
+    %   1d every discrete event has the same value at every step (the gate for wiring errors).
+    % Criterion 9 (external wrench, 2 s, no touchdown): position <= 1e-6 m, command <= 1e-9 rad/s, events as 1d.
     % Cause (D3): the compiled blocks compute norm() as MATLAB Coder does (scaled sum of squares), 1 ulp from MATLAB's
     % norm; the first one is norm(bodyZ) in ctrl.positionControl at 15.000 s, raised to 15 ulp of thrust x by acos/sin
     % in limitTilt. run_loop with only that norm replaced by Coder's gives the model's gap: 2.25e-8 rad/s before the
     % touchdown at 36.296 s, 2.87e-4 after. 1b and 1c are 10x those gaps, rounded up to one significant digit. D2 (20
-    % seeds of +-1 ulp on thrust_body every position step from 15 s) gave at most 7.4e-6 rad/s.
+    % seeds of +-1 ulp on thrust_body every position step from 15 s) gave at most 7.4e-6 rad/s. Measured with MATLAB
+    % R2025b on glnxa64 (x86_64, Intel Core i7-12700H); reproduce with tools/coder_norm_gap.m (not part of check).
     % Needs the project open (bus types from model_data.sldd).
 
     properties (Constant)
@@ -95,9 +97,9 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             name = extractAfter(string(get_param(port, "Parent")), model + "/") + "/" + string(get_param(port, "PortNumber"));
         end
 
-        function verifySplit(testCase, name, a, ev, b, landing)
+        function verifySplit(testCase, name, a, ev, b, landing, limits)
             % Criteria 1a-1c (and 9) of the header; the events of 1d are checked by the callers. landing: the run
-            % has a touchdown after takeoff.
+            % has a touchdown after takeoff; limits: command limits before and after it, rad/s.
             testCase.assertSize(b.state, size(a.state), "same number of 4 kHz rows");
             for x = {a.state(:, 1:3), a.motor_cmd_rad_s, a.time_s, b.state(:, 1:3), b.motor_cmd_rad_s, b.time_s}
                 testCase.assertTrue(all(isfinite(x{1}), "all"), "finite position, command and time");
@@ -112,8 +114,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 max([0; dc(~before)])));
             testCase.verifyLessThanOrEqual(dt, 1e-12, "same time stamps");
             testCase.verifyLessThanOrEqual(max(dp), 1e-6, "1a position, m");
-            testCase.verifyLessThanOrEqual(max([0; dc(before)]), 3e-7, "1b applied motor command before touchdown, rad/s");
-            testCase.verifyLessThanOrEqual(max([0; dc(~before)]), 3e-3, "1c applied motor command after touchdown, rad/s");
+            testCase.verifyLessThanOrEqual(max([0; dc(before)]), limits(1), "1b applied motor command before touchdown, rad/s");
+            testCase.verifyLessThanOrEqual(max([0; dc(~before)]), limits(2), "1c applied motor command after touchdown, rad/s");
         end
 
         function k = touchdown(a, ev)
@@ -240,7 +242,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
         function modelMatchesRunLoop(testCase)
             % Criteria 1a-1c; 1d is discreteEventsSwitchOnTheSameStep.
             modelEquivalenceTest.verifySplit(testCase, "first flight 45 s", testCase.Loop, testCase.LoopEvents, ...
-                testCase.Flight, true);
+                testCase.Flight, true, [3e-7, 3e-3]);
         end
 
         function discreteEventsSwitchOnTheSameStep(testCase)
@@ -251,11 +253,11 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
         end
 
         function modelMatchesRunLoopWithExternalWrench(testCase)
-            % Criterion 9 with the split of criterion 1 (1a-1d).
+            % Criterion 9: position 1e-6 m, command 1e-9 rad/s over the whole run, events as 1d.
             cfg = runLoopGoldenTest.externalWrench();
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg);
-            modelEquivalenceTest.verifySplit(testCase, "external wrench 2 s", a, ev, b, false);
+            modelEquivalenceTest.verifySplit(testCase, "external wrench 2 s", a, ev, b, false, [1e-9, 1e-9]);
             modelEquivalenceTest.verifyEvents(testCase, modelEquivalenceTest.loopEvents(a, ev), ...
                 modelEquivalenceTest.modelEvents(b, numel(a.time_s), a.time_s(2)), a.time_s);
             cfg.external_wrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
