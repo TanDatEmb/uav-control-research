@@ -25,7 +25,7 @@ function [land_detected, s] = landDetector(lpos, ang_vel, accel, thrust_sp, traj
         widen = 2.5;
     end
 
-    s.freefall = hysteresisStep(s.freefall, norm(accel.xyz) < 2, now);
+    s.freefall = hysteresisStep(s.freefall, vecNorm(accel.xyz) < 2, now);
 
     verticalLimit = widen * g.z_vel_max;
     vertical = ~(lpos.v_z_valid && abs(lpos.vz) < verticalLimit) && ~(lpos.z_valid && abs(lpos.z_deriv) < verticalLimit);
@@ -50,7 +50,7 @@ function [land_detected, s] = landDetector(lpos, ang_vel, accel, thrust_sp, traj
 
     minimum = throttle <= g.thr_min + (hover - g.thr_min) * 0.1;
     s.min_thrust = hysteresisStep(s.min_thrust, minimum, now);
-    rotation = norm(ang_vel.xyz(1:2)) > widen * g.rot_max;
+    rotation = vecNorm(ang_vel.xyz(1:2)) > widen * g.rot_max;
     if lpos.v_z_valid
         supported = s.ground_contact.state;
     else

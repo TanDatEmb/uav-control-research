@@ -1,5 +1,6 @@
 classdef runLoopGoldenTest < matlab.unittest.TestCase
-    % Golden logs of tools/run_loop.m (issue #56, item 0), recorded on origin/main d4ba68c before the loopSetup refactor:
+    % Golden logs of tools/run_loop.m (issue #56, item 0), first recorded on d4ba68c, re-recorded for #94
+    % (ctrl.vecNorm replaces norm, which changes the last bits by design; MATLAB R2025b, glnxa64):
     % the first-flight scenario (45 s) and the same scenario for 2 s with a constant nonzero ExternalWrench. The logs are
     % too large for the repo (about 70 MB each; .mat files are also forbidden outside tests/baselines), so the fixture
     % holds a SHA-256 digest of every log field (class, size and raw bytes) plus its first and last row. Equal digests
@@ -68,7 +69,7 @@ classdef runLoopGoldenTest < matlab.unittest.TestCase
         end
 
         function record()
-            % Writes the fixture. Run only on the commit the golden logs belong to (origin/main d4ba68c).
+            % Writes the fixture. Run only for a change that alters run_loop's arithmetic by design (last: #94).
             golden = struct("first_flight", runLoopGoldenTest.digests(run_loop(runLoopGoldenTest.firstFlight())), ...
                 "external_wrench", runLoopGoldenTest.digests(run_loop(runLoopGoldenTest.externalWrench())));
             fid = fopen(runLoopGoldenTest.Fixture, "w");
