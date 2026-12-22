@@ -3,6 +3,8 @@
 Status: **Accepted by the Owner** for the decisions Q1 to Q38 (chat, 2026-12-22 08:19 UTC, "Duyệt all"; decision issue #96).
 The wording of the rows is the Implementer's and becomes accepted when the Owner merges this ADR.
 The reversal costs are estimates by the thread, not measured.
+Amended 2026-12-22 (#151, Owner's goal of that day, merged under the Owner's night go-ahead, wording open to the Owner's review):
+new rows D75 to D79; D43, D46 and D51 changed in place.
 Scope: how the Simulink model, its schedule, parameters, logs, runs and views are organised, and how the work is
 bundled and checked. Rows describe the target state; "Now" says what the repo does until the named bundle lands.
 Measured numbers: Owner's laptop, MATLAB R2025b, 2026-12-22, unless a row says otherwise.
@@ -22,11 +24,56 @@ Bundles P1 to P9 are the nine Owner-approved bundle issues (D71). Levels: **R0**
 
 | # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
-| D43 | **Four top-level blocks:** `scenario`, `flight_stack`, `vehicle`, `logging`. Environment and sensors go inside `vehicle` at M3; a fifth bridge block comes with the external bridge task (T28 of the plan). No visualization block in the loop. | Matches the truth boundary (ADR-0001 D10): everything that reads truth sits in `vehicle` or `eval`. Visualization in the loop slows a 4 kHz model. | Medium: rebuild by script, new equivalence run | Q9 |
+| D43 | **Four top-level blocks:** `scenario`, `flight_stack`, `vehicle`, `logging`. Environment and sensors go inside `vehicle` at M3; a fifth bridge block comes with the external bridge task (T28 of the plan). No visualization block in the loop; Dashboard blocks on the canvas are allowed (D79). *(Dashboard added by #151.)* | Matches the truth boundary (ADR-0001 D10): everything that reads truth sits in `vehicle` or `eval`. Visualization in the loop slows a 4 kHz model. | Medium: rebuild by script, new equivalence run | Q9 |
 | D44 | **Block names = PX4 v1.18 module names where one exists** (`mc_rate_control`, `mc_att_control`, `mc_pos_control`, `control_allocator`, `land_detector`); snake_case function names otherwise. | 1:1 mapping to SITL logs (#68) and the PX4 source; topics already follow PX4 (ADR-0004 D22). | Low while the model is generated | Q10 |
 | D45 | **`rate_control` splits into `mc_rate_control`, `control_allocator`, `output_stage`**, same order, joined by `vehicle_torque_setpoint`, `vehicle_thrust_setpoint` and `actuator_motors`. **Loose lines** use the existing PX4 ICD bus where one exists and an untyped virtual bus otherwise. | Removes the loose `torque_sp`, `thrust_sp` and `control` lines with no ICD change. The same calls in the same order should stay bit-identical; the golden test checks it. A new ICD bus is justified only if a grouping crosses a module boundary. | Low | Q11, Q13 |
-| D46 | **Rate groups are virtual subsystems**, with one area per rate. | Virtual keeps sorting, results and generated code. Atomic changes the sorting and forces a new equivalence baseline; useful only with model reference. | Medium: new equivalence baseline | Q12 |
+| D46 | **Rate groups are virtual subsystems**, with one area per rate. A Variant Subsystem (D77) may sit inside one; Simulink treats it as atomic at activation time `startup`, so it holds blocks of one rate only, and the PR that adds it shows the equivalence test still passes. *(Variant Subsystem added by #151.)* | Virtual keeps sorting, results and generated code. Atomic changes the sorting and forces a new equivalence baseline; useful only with model reference. | Medium: new equivalence baseline | Q12 |
 | D47 | **`truth_publisher` runs at G1 (2 ms) inside `vehicle`**, from the same x_k and previous-step wrench as today. | Moves the truth reader out of the flight stack with identical values. Publishing at 4 kHz would cost a derivative evaluation per step and change the timing. | Low | Q25 |
+
+## Readable, tunable model (Owner, 2026-12-22, #151)
+
+Facts about Simulink in these rows come from the MathWorks documentation (sources below the table), not from a run in this repo.
+
+| # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
+|---|----------|-----|---------------|---|
+| D75 | **The core math is ours.** Plant, propulsion, battery, aerodynamics, environment, vibration, sensors and control are our own functions in `src/`, shown as MATLAB Function blocks and subsystems. No blockset or Simscape block in the model, `src/` or `check`. The model uses base Simulink blocks only to wire, delay, change rate, select a variant, log and display. MathWorks tools serve as tooling: Variant Subsystems, project shortcuts, data dictionary, signal display, Dashboard, Simulation Data Inspector, live scripts; Parameter Estimator and frequency response estimation only for fitting and checks in `tools/dev/` (D39 to D41). | Every equation can be read, changed and improved, and results reproduce at R1. | High once a block replaces our math | #151 |
+| D76 | **Small blocks.** One MATLAB Function block per physical step or PX4 module, never two steps in one block, grouped into subsystems level by level. Rotor group: `esc`, `motor_electrical`, `motor_mechanical`, `propeller_aero`, `hub_wrench`, each over the whole rotor array (ADR-0005 D33). Each block calls one `src/` function, and `run_loop` calls the same functions in the same order. A step with no physics at the current level still has its block and passes its inputs on. Now: one `rotor` block; #97 splits it. | A researcher finds, observes and tunes one effect at a time. The same calls in the same order should stay bit-identical; the golden test checks it. | Medium: more lines and schedule rows | #151 |
+| D77 | **A swappable part is a Variant Subsystem** (propeller, motor, ESC, rigid body, environment, controller, vehicle profile), rules below. | Alternatives are visible on the canvas and switch between runs. | Medium: rebuild by script, dispatch goes back into code | #151 |
+| D78 | **Signal display conventions**, rules below, set by the build script. | Every signal can be followed and observed without opening code. | Low while the model is generated | #151 |
+| D79 | **Dashboard blocks on the canvas**, placed and bound by the build script, no lines. Knobs, sliders and switches bind to scalar elements of the tunable `k` (D52) in the model workspace, lamps and gauges to named signals. Each control has limits. A knob never writes to `config/` or the saved model: a run in which one was moved is exploratory, and a result to keep is rerun from a config. Not used in rapid accelerator mode, which Dashboard blocks do not support. #98 tests that a moved knob changes the response, also under Fast Restart (not stated in the documentation). | Tuning by hand while watching the response, without losing reproducibility (AGENTS rule 9). | Low | #151 |
+
+**Variant Subsystem rules (D77)**
+
+1. **Selector:** one enum per part, class derived from `Simulink.IntEnumType` (ADR-0005 D38 names), value held in a `Simulink.Parameter` of that enum type, named `variant_<part>`, default L0.
+2. **Condition:** one `Simulink.VariantExpression` per choice, `variant_<part>_<member>`, for example `"variant_propeller == propulsion.PropellerModel.gzFull"`. At `startup` only `==`, `~=`, `&&`, `||` and `~` are allowed. No string selector, no label mode, no `(default)` choice, so a missing choice is an error.
+3. **Place:** selectors and expressions are in the generated dictionary, because a `Simulink.VariantExpression` cannot be in the model workspace. A selector is a choice, not a parameter value (D51). Storage class `Auto`.
+4. **Activation time:** `VariantActivationTime` = `startup`. Simulink then checks and compiles every choice, and the active one can change between runs without a recompile, also under Fast Restart. Every choice therefore has the same ports, types, sizes and rate; #152 measures the switch.
+5. **One source for the level:** the run tools set the selector and the level enum in `p` from the same config value; `run_loop` dispatches that enum in code (ADR-0005 D31). A choice calls the `src/` function of its level directly and never reads the level from `p`, which is inlined and stays old under Fast Restart (D52). A test compares selector and level.
+6. **Ports:** Inport and Outport blocks at the Variant Subsystem boundary (bus element ports are supported there only from R2026b). All choices have the same port names.
+7. **One rate each:** a part that spans rates (controller, vehicle profile) gets one Variant Subsystem per rate group on the same selector. A vehicle profile that differs only in values stays a config file, not a variant.
+8. **When:** a slot may exist with one choice; a further choice comes with its implementation and tests. No empty or placeholder choice.
+
+**Signal display conventions (D78)**
+
+1. **Named:** every line that crosses a subsystem boundary, enters a Rate Transition or is logged. The name is set once, at the output port of the block that produces the signal. PX4 topic name where one exists (ADR-0004 D22), otherwise the ICD bus or signal name in snake_case with its unit suffix (ADR-0004 D25). A delayed or rate-changed copy adds a suffix: `_prev` after a Unit Delay, `_g0` to `_g3` (receiving group) after a Rate Transition.
+2. **Labels shown:** a named line shows its name at the producer. Downstream of a subsystem or bus element port the name is not typed again: `ShowPropagatedSignals` = `on` on that output port shows it as `<name>`. Lines inside a small block group that neither cross a boundary nor are logged need no label.
+3. **Buses:** In Bus Element and Out Bus Element ports at every subsystem boundary, except Variant Subsystems (D77 rule 6). One port per topic. ICD bus type where one exists, untyped virtual bus otherwise (D45).
+4. **Coloured:** `SampleTimeColors` = `on`; colour means rate and nothing else, so no block or line gets a colour by hand. Each rate group sits in one area titled with group and period (`G0 0.25 ms`, `G1 2 ms`, `G2 4 ms`, `G3 20 ms`), all areas in the same light grey.
+5. **Overlays:** `ShowPortDataTypes` = `on` with `PortDataTypeDisplayFormat` = `AliasTypeOnly` (shows the bus name), `ShowPortUnits` = `on`. `ShowLineDimensions`, `SampleTimeAnnotations`, `ShowStorageClass`, `ShowDesignRanges` and `ShowAllPropagatedSignalLabels` stay `off`.
+6. **Units and descriptions:** a bus line takes them from its bus elements in `icd/`, because Simulink ignores the `Unit` of a `Simulink.Signal` whose type is a bus. Every other named line has a `Simulink.Signal` of the same name in the dictionary with `Unit` (D53 strings) and `Description`; its producer port has `MustResolveToSignalObject` = `on`. A vector with mixed units (`x_k`) has the unit `""` and lists the units in `Description`.
+7. **Logged:** at the producer's output port, once per signal, logged name = line name. Which signals are logged comes from the logging set (D54), never from a hand-set flag. Now: the logged names `state`, `torque_sp`, `thrust_sp` and `control` differ from the topic names; #97 decides each rename together with its readers.
+8. **Checked:** a test on the built model reads these settings and fails on an unnamed crossing line.
+
+Sources (read 2026-12-22; the pages describe R2026b, the later additions they list are named above):
+[activation times](https://www.mathworks.com/help/simulink/var/activate-variant-during-different-stages-of-simulation-and-code-generation-workflow.html),
+[variant control variables](https://www.mathworks.com/help/simulink/var/use-variant-control-variables-in-variant-blocks.html),
+[VariantExpression](https://www.mathworks.com/help/simulink/slref/simulink.variantexpression.html),
+[Variant Subsystem](https://www.mathworks.com/help/simulink/slref/variantsubsystem.html),
+[appearance parameters](https://www.mathworks.com/help/simulink/slref/model-appearance-parameters.html),
+[label propagation](https://www.mathworks.com/help/simulink/ug/signal-label-propagation.html),
+[Simulink.Signal](https://www.mathworks.com/help/simulink/slref/simulink.signal.html),
+[ParamSourceInfo](https://www.mathworks.com/help/simulink/slref/simulink.hmi.paramsourceinfo.html).
+#152 confirms rules 2 to 6 of D77 in R2025b before it converts the first part.
 
 ## Schedule table
 
@@ -40,7 +87,7 @@ Bundles P1 to P9 are the nine Owner-approved bundle issues (D71). Levels: **R0**
 
 | # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
-| D51 | **Single parameter source.** The model reads its parameters from its model workspace, filled only by `models.firstFlightSetup`. The dictionary holds buses, enums and the ConfigSet, no parameter values. Inside `p` each value exists once (no `p.gains` beside `p.pos` and `p.att`). Now: `tools/build_dictionary.m` still adds the `config/` entries, and `p.gains` still exists; the parameter bundle removes both. | Probe: `ROLLRATE_P` and `MC_ROLL_P` set in `p.gains` changed nothing, because the model reads other copies. One function serves `run_loop` and the model, with no dictionary rebuild per config edit. | Medium | Q6 |
+| D51 | **Single parameter source.** The model reads its parameters from its model workspace, filled only by `models.firstFlightSetup`. The dictionary holds buses, enums, the ConfigSet, the `Simulink.Signal` objects of D78 and the variant selectors of D77, no parameter values. Inside `p` each value exists once (no `p.gains` beside `p.pos` and `p.att`). Now: `tools/build_dictionary.m` still adds the `config/` entries, and `p.gains` still exists; the parameter bundle removes both. | Probe: `ROLLRATE_P` and `MC_ROLL_P` set in `p.gains` changed nothing, because the model reads other copies. One function serves `run_loop` and the model, with no dictionary rebuild per config edit. Project shortcuts (#102) choose a set (selectors and a scenario); the values stay in `config/` and pass through `models.firstFlightSetup`. *(Signals, selectors and shortcuts added by #151.)* | Medium | Q6 |
 | D52 | **`p` structural and inlined, `k` tunable** (gains, setpoints, impulse sizes, initial state) as `Simulink.Parameter`. Fast Restart only inside a group of cases with equal structure. Gate: an applied-change test, bit for bit. Until it lands, runs do not use Fast Restart. | Fast Restart takes 2.0 to 2.6 s against 4.9 to 5.1 s per 45 s flight, but today it ignores every change of `p` and `ic`. Saves about 22 s on 9 cases and 4.5 min on 100. Making everything tunable would un-fold the level enums that ADR-0005 D33 relies on. | Medium | Q7 |
 | D53 | **ICD units are strings Simulink knows:** `""` for a flag, count, bitfield or index, `"1"` for a dimensionless value, never `"-"` (rule text: ADR-0004 D25). `icdTest` compiles a model with every distinct ICD unit and fails on any warning. Generated models set `UnitsInconsistencyMsg` to `warning`. Now: `tools/build_first_flight_model.m` still sets `none`; the next bundle that rebuilds the model (P3) changes it. | `"-"` was the only rejected string of 20, on 28 of 122 elements (all flags, counts, bitfields or indices, so all became `""`). R2025b has no `error` value for this diagnostic, so the test enforces it. | Low | Q14 |
 
@@ -56,7 +103,7 @@ Bundles P1 to P9 are the nine Owner-approved bundle issues (D71). Levels: **R0**
 | # | Decision | Why | Reversal cost: estimate (thread), not measured | Q |
 |---|----------|-----|---------------|---|
 | D56 | **Scenario files `config/scenario/*.m`** return a case array with an event timeline (steps, impulses, mass scale) and a seed. QGC `.plan` import at M5. | First-flight acceptance needs at least 9 cases; one runner removes the per-test setup code. | Medium: every scenario file | Q24 |
-| D57 | **Model mismatch (#33, option A, limited):** a scenario states a mass factor and an inertia factor, default 1, applied to the `MassProperties` bus only. Controllers, allocator and estimator keep the nominal values. Thrust and yaw factors are the per-rotor `thrust_scale` and `torque_scale` of ADR-0005 D33 set equal on all rotors (they replace `thrust_gain` and `yaw_torque_ratio` of the #33 text). No random source: M6 draws the factors from the scenario seed (ADR-0001 D15). Now: no block consumes the bus at L0 (#56), so the bundle that adds the factors also connects it to the rigid body. | Enables the "+10 % mass" hover of the ROADMAP with two factors and one control point. | Low | #33 |
+| D57 | **Model mismatch (#33, option A, limited):** a scenario states a mass factor and an inertia factor, default 1, applied to the `MassProperties` bus only. Controllers, allocator and estimator keep the nominal values. Thrust and yaw factors are the per-rotor `thrust_scale` and `torque_scale` of ADR-0005 D33 set equal on all rotors (they replace `thrust_gain` and `yaw_torque_ratio` of the #33 text). No random source: M6 draws the factors from the scenario seed (ADR-0001 D15). | Enables the "+10 % mass" hover of the ROADMAP with two factors and one control point. | Low | #33 |
 | D58 | **Trim and linearization now:** `fzero` or Newton trim and central-difference A, B on the `src/` functions. | Feeds the response predictions behind the first-flight gates (D-3, #19) without Simulink Control Design. | Low | Q23 |
 
 ## Verification and tolerance classes
@@ -123,8 +170,11 @@ and `run_loop` then match bit for bit, 1b and 1c are no longer needed. Frozen fr
 | 0001 D17 | "merge" in chat for that specific PR | one message may name several PRs, each by name (D72). Text unchanged: a named PR is still a specific PR. |
 | 0004 D25 | `DocUnits` holds the unit string | the unit-string rule (D53). Changed in place. |
 | 0005 D35 | `propeller_model_valid` has the unit "-" | the unit is `""` (D53) |
+| 0001 D9 | no Variant Subsystem until a second implementation exists | Variant Subsystems allowed for swappable parts, enum control (D77, #151). Changed in place. |
+| 0005 D31 | level enum dispatched in code, no Variant Subsystem | the same enum also selects the variant choice in the model (D77, #151). Changed in place. |
+| 0005 D33 | one MATLAB Function block for the whole rotor | one block per physical step, each over the rotor array (D76, #151). Changed in place. |
 
-Confirmed unchanged: 0001 D6, D8, D9, D10, D13 and D15, 0003 D21, 0005 D31 and D33.
+Confirmed unchanged: 0001 D6, D8, D10, D13 and D15, 0003 D21.
 
 Revisit when: a fidelity level or a bridge needs model reference (D46); the executor misses 1.2x (D48); the licence type
 limits publication (D74).
