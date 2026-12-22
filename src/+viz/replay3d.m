@@ -4,7 +4,7 @@ function nFrames = replay3d(log, pRotor, file, options)
 %   rotor_params, position_frd_m and spin_dir), the NED axes (down drawn downward), the trail of the position
 %   estimate, the position setpoint marker and a phase readout, and writes file through VideoWriter. Frame k shows the
 %   simulation time (k - 1) / 30 s, taken as the nearest logged sample, so the video lasts as long as the flight:
-%   nFrames = round(duration * 30). Only decimation; no interpolation. Reads estimate and setpoint topics only.
+%   nFrames = round(duration * 30) (at least 1; the first frame is the first logged time). Only decimation; no interpolation. Reads estimate and setpoint topics only.
 %   Options: FrameRate (default 30), Visible (default false).
 %   Error ids: viz:log (a required signal is missing), viz:rotor (pRotor has no hubs).
     arguments
@@ -30,22 +30,28 @@ function nFrames = replay3d(log, pRotor, file, options)
     tPos = seconds(lpos.Time); tAtt = seconds(att.Time);
     position = [lpos.x, lpos.y, lpos.z];
     quat = att.q;
-    duration = max(tPos(end), tAtt(end));
-    nFrames = round(duration * options.FrameRate);
-    labels = ["disarmed", "spoolup", "ready for takeoff", "rampup", "flight"];
+    t0 = min(tPos(1), tAtt(1));
+    duration = max(tPos(end), tAtt(end)) - t0;
+    nFrames = max(1, round(duration * options.FrameRate));
+    labels = ["uninitialized", "disarmed", "spoolup", "ready for takeoff", "rampup", "flight"];
+    target = column(sp, "position");
+    tSp = seconds(sp.Time); tPhase = seconds(phase.Time);
+    phaseState = double(phase.takeoff_state);
 
     margin = 0.5;
-    lo = min([position; hubsExtent(hubs, -1)], [], 1) - margin;
-    hi = max([position; hubsExtent(hubs, 1)], [], 1) + margin;
+    r = max(vecnorm(hubs, 2, 1));
+    points = [position; target(all(isfinite(target), 2), :)];
+    lo = min(points, [], 1) - r - margin;
+    hi = max(points, [], 1) + r + margin;
     fig = figure("Visible", ternary(options.Visible, "on", "off"), "Color", "w", "Position", [100 100 960 720]);
     cleanup = onCleanup(@() close(fig));
     ax = axes(fig);
     hold(ax, "on"); grid(ax, "on"); axis(ax, "equal");
     xlim(ax, lo(1) + [0 max(hi(1) - lo(1), 1)]); ylim(ax, lo(2) + [0 max(hi(2) - lo(2), 1)]);
     zlim(ax, lo(3) + [0 max(hi(3) - lo(3), 1)]);
-    set(ax, "ZDir", "reverse");
+    set(ax, "YDir", "reverse", "ZDir", "reverse");   % North, East, Down stay right-handed with Down pointing down
     xlabel(ax, "North, m"); ylabel(ax, "East, m"); zlabel(ax, "Down, m");
-    view(ax, 135, 25);
+    view(ax, -45, 25);
     trail = plot3(ax, NaN, NaN, NaN, "-", "Color", [0.3 0.3 0.9]);
     marker = plot3(ax, NaN, NaN, NaN, "rx", "MarkerSize", 12, "LineWidth", 2);
     arms = gobjects(1, size(hubs, 2));
@@ -53,17 +59,19 @@ function nFrames = replay3d(log, pRotor, file, options)
         arms(k) = plot3(ax, NaN, NaN, NaN, "-", "Color", "k", "LineWidth", 2);
     end
     rotors = scatter3(ax, NaN, NaN, NaN, 60, spin, "filled");
-    colormap(ax, [0.85 0.2 0.2; 0.2 0.5 0.85]);
+    colormap(ax, [0.85 0.2 0.2; 0.2 0.5 0.85]); clim(ax, [-1 1]);
     nose = plot3(ax, NaN, NaN, NaN, "-", "Color", [0 0.6 0], "LineWidth", 3);
     readout = text(ax, 0.02, 0.95, "", "Units", "normalized", "FontSize", 12, "VerticalAlignment", "top");
 
+    folder = fileparts(file);
+    if folder ~= "" && ~isfolder(folder), mkdir(folder); end
     writer = VideoWriter(file, "MPEG-4");
     writer.FrameRate = options.FrameRate;
     open(writer);
     closer = onCleanup(@() close(writer));
     noseBody = [0.5 * max(vecnorm(hubs, 2, 1)); 0; 0];
     for k = 1:nFrames
-        t = (k - 1) / options.FrameRate;
+        t = t0 + (k - 1) / options.FrameRate;
         iPos = nearest(tPos, t); iAtt = nearest(tAtt, t);
         c = position(iPos, :).';
         q = quat(iAtt, :).';
@@ -78,11 +86,10 @@ function nFrames = replay3d(log, pRotor, file, options)
         tip = c + frames.rotateBodyToWorld(q, noseBody);
         set(nose, "XData", [c(1) tip(1)], "YData", [c(2) tip(2)], "ZData", [c(3) tip(3)]);
         set(trail, "XData", position(1:iPos, 1), "YData", position(1:iPos, 2), "ZData", position(1:iPos, 3));
-        target = column(sp, "position");
-        iSp = nearest(seconds(sp.Time), t);
+        iSp = nearest(tSp, t);
         set(marker, "XData", target(iSp, 1), "YData", target(iSp, 2), "ZData", target(iSp, 3));
-        state = double(phase.takeoff_state(nearest(seconds(phase.Time), t)));
-        set(readout, "String", sprintf("t = %.2f s   %s", t, labels(min(max(state, 1), numel(labels)))));
+        state = phaseState(nearest(tPhase, t));
+        set(readout, "String", sprintf("t = %.2f s   %s", t, labels(min(max(state, 0), numel(labels) - 1) + 1)));
         drawnow;
         writeVideo(writer, getframe(fig));
     end
@@ -92,12 +99,6 @@ end
 function i = nearest(t, tq)
     % Index of the logged sample nearest to tq (the first one on a tie); t is increasing.
     [~, i] = min(abs(t - tq));
-end
-
-function v = hubsExtent(hubs, sgn)
-    % A cube around the origin large enough for the frame at any attitude, as a 1x3 point.
-    r = max(vecnorm(hubs, 2, 1));
-    v = sgn * r * ones(1, 3);
 end
 
 function out = ternary(cond, a, b)

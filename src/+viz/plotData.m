@@ -7,7 +7,11 @@ function panels = plotData(log)
 %     stairs          true for a discrete signal (phase, saturation)
 %   It reads estimate, setpoint and actuator topics only: never log.state, never a groundtruth topic (AGENTS.md rule 7).
 %   Every series is decimated by a fixed stride to about 4000 samples; same log => same data.
-%   Error id: viz:log (a required signal is missing).
+%   The signal names and shapes are those of tools/run_flight.m (the model of ADR-0006 today); another source needs
+%   a log in that shape. Error id: viz:log (a required signal or column is missing).
+    if ~isfield(log, "signals")
+        error("viz:log", "log.signals is missing.");
+    end
     s = log.signals;
     need = ["vehicle_attitude", "vehicle_attitude_setpoint", "vehicle_angular_velocity", "rates_sp", ...
         "vehicle_local_position", "trajectory_setpoint", "vel_sp", "thrust_sp", "torque_sp", ...
@@ -47,7 +51,7 @@ function panels = plotData(log)
     n = max(double(out.noutputs));
     labels = "motor " + string(1:n);
     panels(7) = oneSignal("Motor speeds", "rad/s", labels, out, out.output(:, 1:n), "estimate", false);
-    panels(8) = oneSignal("Flight phase", "1 disarmed 2 spoolup 3 ready 4 rampup 5 flight", "takeoff_state", ...
+    panels(8) = oneSignal("Flight phase", "0 uninit 1 disarmed 2 spoolup 3 ready 4 rampup 5 flight", "takeoff_state", ...
         s.takeoff_status, double(s.takeoff_status.takeoff_state), "estimate", true);
     sat = s.torque_setpoint_achieved;
     panels(9) = oneSignal("Saturation", "1 torque setpoint not achieved", "saturated", sat, ...
@@ -69,17 +73,21 @@ end
 function p = oneSignal(titleText, unit, names, tt, y, kind, stairs)
     p = newPanel(titleText, unit, stairs);
     for k = 1:size(y, 2)
-        p.series = [p.series, serie(names(k), kind, tt, y(:, k))];
+        p.series = [p.series, serie(names(k), kind, tt, y(:, k), stairs)];
     end
 end
 
-function s = serie(name, kind, tt, y)
+function s = serie(name, kind, tt, y, stairs)
     MaxPoints = 4000;
     % One decimated line: a fixed stride over the rows, the last sample kept.
     t = seconds(tt.Time);
     n = numel(t);
     stride = max(1, ceil(n / MaxPoints));
-    idx = unique([1:stride:n, n]);
+    idx = [1:stride:n, n];
+    if nargin > 4 && stairs   % a discrete signal keeps every change, so a short pulse survives
+        idx = [idx, find(any(diff(y, 1, 1) ~= 0, 2)).' + 1, find(any(diff(y, 1, 1) ~= 0, 2)).'];
+    end
+    idx = unique(idx);
     s = struct("name", string(name), "kind", string(kind), "t_s", t(idx), "y", y(idx, :));
 end
 
@@ -87,7 +95,9 @@ function v = column(tt, name)
     % The values of a logged signal: a bus element by name, a plain signal under "Data".
     if all(ismember(name, tt.Properties.VariableNames))
         v = tt{:, cellstr(name)};
-    else
+    elseif ismember("Data", tt.Properties.VariableNames)
         v = tt.Data;
+    else
+        error("viz:log", "a logged signal has neither %s nor Data.", strjoin(name, ", "));
     end
 end

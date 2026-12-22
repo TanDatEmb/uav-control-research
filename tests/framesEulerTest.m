@@ -45,6 +45,24 @@ classdef framesEulerTest < matlab.unittest.TestCase
             testCase.verifyTrue(isreal(angles));
         end
 
+        function pitchBeyondOneIsClamped(testCase)
+            % A non-unit input can push the asin argument past +-1: without the clamp asin returns a complex number.
+            testCase.verifyEqual(frames.quatToEuler([1; 0; 1; 0]), [0; pi / 2; 0], "AbsTol", 1e-15);
+            testCase.verifyEqual(frames.quatToEuler([1; 0; -1; 0]), [0; -pi / 2; 0], "AbsTol", 1e-15);
+        end
+
+        function nanStaysNan(testCase)
+            angles = frames.quatToEuler([1 NaN 1; 0 0 0; 0 0 0; 0 0 0]);
+            testCase.verifyEqual(angles(:, 1), zeros(3, 1));
+            testCase.verifyTrue(all(isnan(angles(:, 2))), "a gap stays a gap in all three angles");
+            testCase.verifyEqual(angles(:, 3), zeros(3, 1));
+        end
+
+        function doubleCoverGivesTheSameAngles(testCase)
+            q = [0.9; 0.1; -0.3; 0.2]; q = q / norm(q);
+            testCase.verifyEqual(frames.quatToEuler(-q), frames.quatToEuler(q), "AbsTol", 1e-15);
+        end
+
         function inputErrors(testCase)
             testCase.verifyError(@() frames.quatToEuler([1 0 0]), "frames:type");
             testCase.verifyError(@() frames.quatToEuler(single([1; 0; 0; 0])), "frames:type");

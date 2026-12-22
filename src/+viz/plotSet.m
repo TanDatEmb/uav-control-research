@@ -22,7 +22,8 @@ function result = plotSet(log, options)
         axesList(k) = ax;
         hold(ax, "on");
         panel = panels(k);
-        colors = lines(max(1, nnz([panel.series.kind] == "estimate")));
+        hasEstimate = any([panel.series.kind] == "estimate");
+        colors = lines(max(1, nnz([panel.series.kind] == "estimate")) + ~hasEstimate * numel(panel.series));
         nEstimate = 0;
         for j = 1:numel(panel.series)
             s = panel.series(j);
@@ -32,7 +33,11 @@ function result = plotSet(log, options)
             else
                 style = "--";
             end
-            color = colors(max(1, nEstimate), :);
+            if hasEstimate
+                color = colors(max(1, nEstimate), :);   % a setpoint takes the colour of its estimate
+            else
+                color = colors(j, :);                   % setpoint-only panels: one colour per line
+            end
             for c = 1:size(s.y, 2)
                 if panel.stairs
                     stairs(ax, s.t_s, s.y(:, c), style, "Color", color, "DisplayName", s.name);

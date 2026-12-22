@@ -19,18 +19,23 @@ classdef vizTest < matlab.unittest.TestCase
             tSlow = (0:0.02:duration)'; tFast = (0:0.002:duration)';
             nS = numel(tSlow); nF = numel(tFast);
             rampS = tSlow / duration; rampF = tFast / duration;
-            roll = 0.3 * rampS;
-            q = [cos(roll / 2), sin(roll / 2), zeros(nS, 2)];
+            roll = 0.3 * rampS; pitch = -0.1 * rampS; yaw = 0.5 * rampS;
+            q = zeros(nS, 4);
+            for k = 1:nS   % q = Rz(yaw) Ry(pitch) Rx(roll)
+                qz = [cos(yaw(k) / 2); 0; 0; sin(yaw(k) / 2)]; qy = [cos(pitch(k) / 2); 0; sin(pitch(k) / 2); 0];
+                qx = [cos(roll(k) / 2); sin(roll(k) / 2); 0; 0];
+                q(k, :) = frames.quatMultiply(qz, frames.quatMultiply(qy, qx)).';
+            end
             z = -2 * rampS;
             s = struct();
             s.vehicle_attitude = vizTest.tt(tSlow, "q", q);
-            s.vehicle_attitude_setpoint = vizTest.tt(tSlow, "q_d", [ones(nS, 1), zeros(nS, 3)]);
+            s.vehicle_attitude_setpoint = vizTest.tt(tSlow, "q_d", [cos(0.1) * ones(nS, 1), zeros(nS, 2), sin(0.1) * ones(nS, 1)]);   % yaw 0.2 rad
             s.vehicle_angular_velocity = vizTest.tt(tSlow, "xyz", [0.3 * ones(nS, 1) / duration, zeros(nS, 2)]);
-            s.rates_sp = vizTest.tt(tSlow, ["roll", "pitch", "yaw"], zeros(nS, 3));
+            s.rates_sp = vizTest.tt(tSlow, "Data", [zeros(nS, 2), 0.1 * ones(nS, 1)]);   % a plain signal, as in run_flight
             s.vehicle_local_position = vizTest.tt(tSlow, ["x", "y", "z", "vx", "vy", "vz"], ...
-                [zeros(nS, 2), z, zeros(nS, 2), -2 * ones(nS, 1) / duration]);
+                [ones(nS, 1), 2 * ones(nS, 1), z, 0.5 * ones(nS, 1), zeros(nS, 1), -2 * ones(nS, 1) / duration]);
             s.trajectory_setpoint = vizTest.tt(tSlow, "position", [zeros(nS, 2), -2 * ones(nS, 1)]);
-            s.vel_sp = vizTest.tt(tSlow, "Data", zeros(nS, 3));
+            s.vel_sp = vizTest.tt(tSlow, "Data", [0.5 * ones(nS, 1), zeros(nS, 2)]);
             s.thrust_sp = vizTest.tt(tSlow, "Data", [zeros(nS, 2), -0.6 * ones(nS, 1)]);
             s.torque_sp = vizTest.tt(tFast, "Data", 0.01 * [sin(2 * pi * rampF), zeros(nF, 2)]);
             s.actuator_outputs_applied = vizTest.tt(tFast, ["noutputs", "output"], ...
@@ -64,7 +69,7 @@ classdef vizTest < matlab.unittest.TestCase
             testCase.verifyEqual(numel(result.axes), 9);
             titles = ["Attitude", "Body rates", "Position NED", "Velocity NED", "Thrust setpoint", "Torque setpoint", ...
                 "Motor speeds", "Flight phase", "Saturation"];
-            units = ["deg", "deg/s", "m", "m/s", "1", "1", "rad/s", "1 disarmed 2 spoolup 3 ready 4 rampup 5 flight", ...
+            units = ["deg", "deg/s", "m", "m/s", "1", "1", "rad/s", "0 uninit 1 disarmed 2 spoolup 3 ready 4 rampup 5 flight", ...
                 "1 torque setpoint not achieved"];
             for k = 1:9
                 testCase.verifyEqual(string(result.axes(k).Title.String), titles(k));
@@ -81,6 +86,34 @@ classdef vizTest < matlab.unittest.TestCase
             rate = panels(2).series(1);
             testCase.verifyEqual(rate.y(end), rad2deg(0.3 / 4), "AbsTol", 1e-12, "body rate p in deg/s");
             testCase.verifyEqual(panels(1).series(2).kind, "setpoint");
+            testCase.verifyEqual(panels(1).series(3).y(end), rad2deg(-0.1), "AbsTol", 1e-12, "pitch");
+            testCase.verifyEqual(panels(1).series(5).y(end), rad2deg(0.5), "AbsTol", 1e-12, "yaw");
+            testCase.verifyEqual(panels(1).series(6).y(end), rad2deg(0.2), "AbsTol", 1e-12, "yaw setpoint from q_d");
+            testCase.verifyEqual(panels(2).series(6).y(end), rad2deg(0.1), "AbsTol", 1e-12, "rate setpoint r");
+        end
+
+        function otherPanelsCarryTheLoggedValues(testCase)
+            panels = viz.plotData(vizTest.syntheticLog(4));
+            testCase.verifyEqual(panels(3).series(1).y(end), 1, "north position");
+            testCase.verifyEqual(panels(3).series(5).y(end), 0 - 2, "AbsTol", 1e-12, "down position at the end");
+            testCase.verifyEqual(panels(3).series(6).y(end), -2, "down setpoint");
+            testCase.verifyEqual(panels(4).series(1).y(end), 0.5, "vx");
+            testCase.verifyEqual(panels(4).series(2).y(end), 0.5, "vx setpoint");
+            testCase.verifyEqual(panels(5).series(3).y(1), -0.6, "thrust z setpoint");
+            testCase.verifyEqual(numel(panels(7).series), 4, "noutputs rotors");
+            testCase.verifyEqual(panels(7).series(1).y(end), 600, "AbsTol", 1e-9, "motor speed rad/s");
+            testCase.verifyTrue(panels(8).stairs && panels(9).stairs);
+            testCase.verifyEqual(panels(8).series.y(end), 5, "last phase: flight");
+            testCase.verifyEqual(panels(9).series.y([1 end]), [0; 1], "saturated flag: 0 while achieved, 1 after 80 % of the run");
+        end
+
+        function discreteSignalsKeepEveryChange(testCase)
+            log = vizTest.syntheticLog(100);            % 5001 samples: stride 2 would skip single-sample pulses
+            n = height(log.signals.torque_setpoint_achieved);
+            flag = true(n, 1); flag(1001) = false;      % a one-sample dropout at an odd row of a stride-2 grid
+            log.signals.torque_setpoint_achieved.Data = flag;
+            sat = viz.plotData(log); sat = sat(9).series;
+            testCase.verifyEqual(max(sat.y), 1, "the pulse is still in the data");
         end
 
         function sameLogGivesTheSamePlottedData(testCase)
@@ -106,6 +139,8 @@ classdef vizTest < matlab.unittest.TestCase
             reference = viz.plotData(log);
             log.state = NaN(10, 13);                       % run_flight truth state
             log.time_s = nan(10, 1);
+            log.signals.state = log.signals.vehicle_attitude; log.signals.state.q(:) = NaN;
+            log.signals.rotor_telemetry = log.signals.vehicle_attitude; log.signals.rotor_telemetry.q(:) = NaN;
             log.signals.vehicle_local_position_groundtruth = log.signals.vehicle_local_position;
             log.signals.vehicle_local_position_groundtruth.x(:) = 99;
             log.signals.plant_state = log.signals.vehicle_attitude;
@@ -138,6 +173,24 @@ classdef vizTest < matlab.unittest.TestCase
             testCase.verifyEqual(reader.NumFrames, 30);
             testCase.verifyEqual(reader.FrameRate, 30, "AbsTol", 1e-9);
             testCase.verifyEqual(reader.Duration, 1, "AbsTol", 1e-6);
+            first = readFrame(reader); last = read(reader, 30);
+            testCase.verifyGreaterThan(nnz(first < 250), 500, "the first frame has drawn content, not a blank page");
+            testCase.verifyGreaterThan(nnz(first ~= last), 200, "the vehicle and the readout move between frames");
+        end
+
+        function replayIgnoresTruthAndFollowsALogThatStartsLate(testCase)
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            pRotor = struct("position_frd_m", {[0.2; 0.2; 0], [-0.2; -0.2; 0]}, "spin_dir", {1, -1});
+            log = vizTest.syntheticLog(1);
+            for name = fieldnames(log.signals).'
+                log.signals.(name{1}).Time = log.signals.(name{1}).Time + seconds(10);   % a cropped log: starts at 10 s
+            end
+            log.state = NaN(5, 13);
+            log.signals.state = log.signals.vehicle_attitude; log.signals.state.q(:) = NaN;
+            n = viz.replay3d(log, pRotor, fullfile(folder, "late.mp4"));
+            testCase.verifyEqual(n, 30, "the duration counts from the first logged time");
+            reader = VideoReader(fullfile(folder, "late.mp4"));
+            testCase.verifyGreaterThan(nnz(readFrame(reader) < 250), 500, "drawn from the first frame on");
         end
 
         function replayRejectsAMissingSignalAndEmptyGeometry(testCase)
