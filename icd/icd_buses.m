@@ -15,7 +15,8 @@ function buses = icd_buses()
 %   Conventions (ADR-0001, ADR-0004 D29): world NED, body FRD, quaternion [w x y z], Hamilton, FRD to NED.
 %   The three groundtruth topics reuse the types VehicleLocalPosition, VehicleAttitude and VehicleAngularVelocity;
 %   they are published by the plant at the base step (Ts_groundtruth in the description). The sensor buses
-%   (ImuSample ... BatteryStatus) are not part of the first flight and keep their names and `time_s` until M3.
+%   (ImuSample, GnssSample, BaroSample, MagSample) keep their names and `time_s` until sensors are built; their
+%   periods are approved (ADR-0004 Q6, #117).
 %
 %   Every element MUST carry units and frame: this function errors if one is missing. Units are strings Simulink knows
 %   (ADR-0004 D25): '' for a flag, count, bitfield or index, '1' for a dimensionless value, never '-' (Simulink R2025b
@@ -232,11 +233,11 @@ function buses = icd_buses()
         E('valid',        1, 'boolean', '',     '-',   'Sample valid') ]);
 
     defs(end+1) = struct('name', 'BatteryStatus', 'ts', 0.1, 'tsGt', NaN, ...
-        'desc', 'Battery telemetry visible to the autopilot', 'elems', [ ...
-        E('time_s',       1, 'double',  's',     '-',   'Measurement time since sim start'), ...
-        E('voltage_V',    1, 'double',  'V',     '-',   'Pack terminal voltage'), ...
-        E('current_A',    1, 'double',  'A',     '-',   'Pack current, discharge positive'), ...
-        E('remaining',    1, 'double',  '1',     '-',   'Remaining capacity fraction 0..1') ]);
+        'desc', 'Battery telemetry visible to the autopilot, one pack, always valid (PX4 battery_status)', 'elems', [ ...
+        E('timestamp', 1, 'uint64', 'us', '-', US),
+        E('voltage_v', 1, 'double', 'V', '-', 'Pack terminal voltage'),
+        E('current_a', 1, 'double', 'A', '-', 'Pack current, discharge positive'),
+        E('remaining', 1, 'double', '1', '-', 'Remaining capacity fraction, 0 to 1') ]);
 
     buses = struct();
     for i = 1:numel(defs)
