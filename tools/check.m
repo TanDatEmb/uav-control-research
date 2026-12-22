@@ -1,4 +1,4 @@
-function check(root)
+function check(root, options)
 %CHECK Local quality gate (this repo has no CI). Run before every PR, from the repo root:
 %
 %       matlab -batch "check"
@@ -7,12 +7,20 @@ function check(root)
 %   check opens the one at root itself and closes it again.
 %   Steps: (1) forbidden files, (2) static analysis, (3) ICD and data dictionary,
 %   (4) truth separation, (5) tests.
+%   Step 3 runs the build tasks dictionary and model (tools/repo_build_plan.m), which skip when nothing changed.
+%   Step 5 runs the tests in worker processes when Parallel Computing Toolbox is there and memory allows
+%   (tools/run_tests.m), else in this session.
 %   Errors out when any step fails, so `matlab -batch` returns a non-zero exit code.
+%   check(Mode="affected") runs only the tests affected by the changes since origin/main: quick feedback on a branch,
+%   not the gate. It never prints CHECK PASSED; the full check runs before a merge.
+%   check(Workers=1) runs the tests in this session; Workers=n in n worker processes.
 %   check(root) checks another repo root (used by tests/checkGateTest.m).
 %   Paste the printed output into the PR. Agents without MATLAB must write `check: NOT RUN`.
 
-    if nargin < 1
-        root = fileparts(fileparts(mfilename("fullpath")));
+    arguments
+        root = fileparts(fileparts(mfilename("fullpath")))
+        options.Mode (1,1) string {mustBeMember(options.Mode, ["full", "affected"])} = "full"
+        options.Workers (1,1) double = NaN
     end
     here = dir(root);
     root = string(here(1).folder);   % absolute: openProject changes the current folder
@@ -93,18 +101,23 @@ function check(root)
         failures(end+1) = "icd_buses failed: " + string(ME.message);
     end
     % A failing project startup file raises no error, so build the dictionary again here.
+    built = "no project";
     if hasProject
-        try
-            lastwarn("");
-            build_dictionary(root);
-            if string(lastwarn) ~= ""
-                failures(end+1) = "build_dictionary warned: " + string(lastwarn);
+        [failure, dictionarySkipped] = run_build_task(root, "dictionary");
+        if failure ~= ""
+            failures(end+1) = "build_dictionary failed: " + failure;
+        end
+        built = "dictionary " + ran(dictionarySkipped);
+        % The model needs its scenario to load; a repo without one (tests/projectTest.m) has no model to check.
+        if failure == "" && isfile(fullfile(root, "config", "scenario_first_flight.m"))
+            [failure, modelSkipped] = run_build_task(root, "model", {"Write", false});
+            if failure ~= ""
+                failures(end+1) = failure;
             end
-        catch ME
-            failures(end+1) = "build_dictionary failed: " + string(ME.message);
+            built = built + ", model " + ran(modelSkipped);
         end
     end
-    fprintf("[3/5] ICD ..................... %s\n", status(failures(before+1:end)));
+    fprintf("[3/5] ICD ..................... %s (%s)\n", status(failures(before+1:end)), built);
 
     % 4. Truth separation (text scan; the Advisor reviews .slx wiring) --------------------
     % Deny by default (ADR-0001 D10 as amended by ADR-0004): the truth topics are the three *_groundtruth topics and
@@ -141,12 +154,14 @@ function check(root)
     before = numel(failures);
     testDir = fullfile(root, "tests");
     nRun = 0;
+    nTotal = 0;
     if isfolder(testDir)
         addpath(genpath(fullfile(root, "src")));
-        results = runtests(testDir, "IncludeSubfolders", true);
-        nRun = numel(results);
+        report = run_tests(root, "Mode", options.Mode, "Workers", options.Workers);
+        nRun = report.n_run;
+        nTotal = report.n_total;
     end
-    if nRun == 0
+    if nTotal == 0
         failures(end+1) = "no tests found in tests/";
     elseif ~any(startsWith(files, "tests/") & endsWith(files, ".m"))
         failures(end+1) = "no git-tracked test file under tests/";
@@ -161,15 +176,26 @@ function check(root)
                 failures(end+1) = "untracked file under tests/: " + rel; %#ok<AGROW>
             end
         end
-        nFail = nnz([results.Failed] | [results.Incomplete]);
-        if nFail > 0
-            failures(end+1) = sprintf("%d of %d tests failed or incomplete", nFail, nRun);
+        if report.n_failed > 0
+            failures(end+1) = sprintf("%d of %d tests failed or incomplete", report.n_failed, nRun);
+        end
+        for problem = reshape(report.problems, 1, [])
+            failures(end+1) = problem; %#ok<AGROW>
         end
     end
     fprintf("[5/5] tests .................. %s (%d run)\n", status(failures(before+1:end)), nRun);
+    if options.Mode == "affected" && nTotal > 0
+        reason = "changed files: " + numel(report.selection.changed);
+        if report.selection.all
+            reason = "all tests, " + report.selection.reason;
+        end
+        fprintf("      affected mode: %d of %d tests (%s)\n", nRun, nTotal, reason);
+    end
 
     % Summary ----------------------------------------------------------------------------
-    if isempty(failures)
+    if isempty(failures) && options.Mode == "affected"
+        fprintf("AFFECTED TESTS OK. This is not the gate: run the full check before a merge.\n");
+    elseif isempty(failures)
         fprintf("CHECK PASSED\n");
     else
         fprintf("CHECK FAILED (%d):\n", numel(failures));
@@ -190,4 +216,8 @@ end
 
 function s = status(f)
     if isempty(f), s = "OK"; else, s = "FAIL"; end
+end
+
+function s = ran(skipped)
+    if skipped, s = "unchanged"; else, s = "run"; end
 end

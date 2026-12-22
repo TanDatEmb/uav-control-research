@@ -1,0 +1,149 @@
+function report = run_tests(root, options)
+%RUN_TESTS Run the tests of the repo at root, all or only the affected ones, serial or parallel (issue #100, D69).
+%   report = run_tests(root) runs every test below tests/. Options:
+%     Mode     "full" (default) or "affected": only the test files tools/affected_tests.m selects against origin/main.
+%              Affected mode is for work on a branch; the full suite runs before a merge.
+%     Workers  number of worker processes; 1 runs everything in this session. Default: tools/test_workers.m, which
+%              gives 1 without Parallel Computing Toolbox and otherwise what the free memory allows.
+%   In parallel every test file runs whole on one worker, files that take longest first, each worker with its own
+%   Simulink cache folder. The files in Alone run afterwards in this session with the workers gone: they compare wall
+%   clocks, open and close the project, open a pool, or check that nobody writes to the repo.
+%   report fields:
+%     n_total   tests in the suite          n_run   tests run      n_failed   failed or incomplete tests
+%     workers   worker processes used       problems   string column, faults of the run itself (a lost worker)
+%     tests     table: name, file, failed (failed or incomplete), duration_s
+%     selection result of affected_tests ([] in full mode)
+    arguments
+        root (1,1) string
+        options.Mode (1,1) string {mustBeMember(options.Mode, ["full", "affected"])} = "full"
+        options.Workers (1,1) double = NaN
+    end
+    Alone = ["buildPlanTest", "forEachRotorSpikeTest", "projectTest", "runExperimentTest", "runTestsTest"];
+    LongestFirst = ["firstFlightAcceptanceTest", "modelEquivalenceTest", "plantGroundContactTest", "modelBuildTest"];
+
+    suite = testsuite(fullfile(root, "tests"), "IncludeSubfolders", true);
+    report = struct("n_total", numel(suite), "n_run", 0, "n_failed", 0, "workers", 1, "problems", strings(0, 1), ...
+        "tests", emptyTests(), "selection", []);
+    if isempty(suite)
+        return
+    end
+    file = arrayfun(@(t) testFile(root, t), suite(:));
+    if options.Mode == "affected"
+        report.selection = affected_tests(root);
+        if ~report.selection.all
+            keep = ismember(file, report.selection.files);
+            suite = suite(keep);
+            file = file(keep);
+        end
+        if isempty(suite)
+            return
+        end
+    end
+
+    [~, name] = fileparts(file);
+    alone = ismember(name, Alone);
+    workers = options.Workers;
+    if isnan(workers)
+        workers = test_workers(numel(unique(file(~alone))));
+    end
+    if workers < 2
+        results = run(testrunner("textoutput"), suite);
+        tests = resultTable(results);
+    else
+        [tests, report.problems, report.workers] = runOnWorkers(root, suite(~alone), file(~alone), workers, LongestFirst);
+        if any(alone)
+            tests = [tests; resultTable(run(testrunner("textoutput"), suite(alone)))];
+        end
+    end
+
+    % Every selected test ran exactly once, whatever the workers did.
+    if ~isequal(sort(tests.name), sort(string({suite.Name}')))
+        report.problems(end + 1, 1) = sprintf("%d of %d selected tests gave a result", height(tests), numel(suite));
+    end
+    [~, row] = ismember(tests.name, string({suite.Name}'));
+    tests.file = file(row);
+    report.tests = tests;
+    report.n_run = height(tests);
+    report.n_failed = nnz(tests.failed);
+    printSlowest(tests);
+end
+
+function [tests, problems, workers] = runOnWorkers(root, suite, file, workers, longestFirst)
+    tests = emptyTests();
+    problems = strings(0, 1);
+    pool = parpool("Processes", workers);
+    closePool = onCleanup(@() delete(pool));
+    workers = pool.NumWorkers;
+    base = string(Simulink.fileGenControl("get", "CacheFolder"));
+    if base == "" || base == string(pwd)
+        base = string(tempname);   % no cache folder set: never build into the repo
+        removeBase = onCleanup(@() rmdir(base, "s"));
+    end
+    prepareWorkers(root, path, base);
+
+    files = unique(file);
+    [~, name] = fileparts(files);
+    [~, rank] = ismember(name, longestFirst);
+    rank(rank == 0) = Inf;
+    [~, order] = sort(rank);
+    files = files(order);
+    for k = numel(files):-1:1
+        futures(k) = parfeval(pool, @runFile, 1, suite(file == files(k)));
+    end
+    for k = 1:numel(files)
+        wait(futures(k));
+        fprintf("%s", futures(k).Diary);
+        if isempty(futures(k).Error)
+            tests = [tests; fetchOutputs(futures(k))]; %#ok<AGROW>
+        else
+            problems(end + 1, 1) = files(k) + " did not finish on its worker: " + string(futures(k).Error.message); %#ok<AGROW>
+        end
+    end
+end
+
+function prepareWorkers(root, clientPath, base)
+    % Same path and folder as this session, no project (its startup would rebuild model_data.sldd under the other
+    % workers) and a cache folder of its own, kept between runs so the next one starts warm.
+    spmd
+        project = matlab.project.rootProject;
+        if ~isempty(project)
+            close(project);
+        end
+        path(clientPath);
+        cd(root);
+        own = char(fullfile(base, "workers", "w" + spmdIndex));
+        Simulink.fileGenControl("set", "CacheFolder", own, "CodeGenFolder", own, "createDir", true);
+    end
+end
+
+function tests = runFile(suite)
+    tests = resultTable(run(testrunner("textoutput"), suite));
+end
+
+function tests = resultTable(results)
+    results = results(:);
+    tests = table(string({results.Name}'), strings(numel(results), 1), [results.Failed]' | [results.Incomplete]', ...
+        [results.Duration]', 'VariableNames', {'name', 'file', 'failed', 'duration_s'});
+end
+
+function tests = emptyTests()
+    tests = table(strings(0, 1), strings(0, 1), false(0, 1), zeros(0, 1), ...
+        'VariableNames', {'name', 'file', 'failed', 'duration_s'});
+end
+
+function file = testFile(root, test)
+    % "tests/+pkg/fooTest.m" of a suite element, from its name "pkg.fooTest/method(parameter=x)".
+    parts = split(regexp(string(test.Name), "^[\w.]+", "match", "once"), ".");
+    parts(1:end - 1) = "+" + parts(1:end - 1);
+    file = string(fullfile(test.BaseFolder, strjoin(parts, filesep) + ".m"));
+    file = replace(extractAfter(file, strlength(root) + 1), filesep, "/");
+end
+
+function printSlowest(tests)
+    % Test time without class setup: MATLAB reports the setup of a class in no result.
+    [file, ~, group] = unique(tests.file);
+    seconds = accumarray(group, tests.duration_s, [numel(file), 1]);
+    [seconds, order] = sort(seconds, "descend");
+    order = order(1:min(5, end));
+    fprintf("Slowest test files: %s\n", strjoin(compose("%s %.0f s", file(order), seconds(1:numel(order))), ", "));
+end
