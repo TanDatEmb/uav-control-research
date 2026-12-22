@@ -94,7 +94,7 @@ function lines = model_dump(model)
         end
     end
     for area = reshape(find_system(model, "FindAll", "on", "Type", "annotation", "AnnotationType", "area_annotation"), 1, [])
-        lines(end + 1) = "area " + string(get_param(area, "Parent")) + " : " + string(get_param(area, "Name")); %#ok<AGROW>
+        lines(end + 1) = "area " + extractAfter(string(get_param(area, "Parent")), model + "/") + " : " + string(get_param(area, "Name")); %#ok<AGROW>
     end
     lines = sort(lines(:));
 end
