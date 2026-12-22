@@ -184,7 +184,7 @@ classdef vizTest < matlab.unittest.TestCase
             file = fullfile(folder, "replay.mp4");
             pRotor = struct("position_frd_m", {[0.2; 0.2; 0], [-0.2; -0.2; 0], [0.2; -0.2; 0], [-0.2; 0.2; 0]}, ...
                 "spin_dir", {1, 1, -1, -1});
-            n = viz.replay3d(vizTest.syntheticLog(1), pRotor, file);
+            [n, file] = viz.replay3d(vizTest.syntheticLog(1), pRotor, file);   % .avi where VideoWriter has no MPEG-4 (Linux)
             testCase.verifyEqual(n, 30, "1 s at 30 frames per second");
             reader = VideoReader(file);
             testCase.verifyEqual(reader.NumFrames, 30);
@@ -204,9 +204,9 @@ classdef vizTest < matlab.unittest.TestCase
             end
             log.state = NaN(5, 13);
             log.signals.state = log.signals.vehicle_attitude; log.signals.state.q(:) = NaN;
-            n = viz.replay3d(log, pRotor, fullfile(folder, "late.mp4"));
+            [n, file] = viz.replay3d(log, pRotor, fullfile(folder, "late.mp4"));
             testCase.verifyEqual(n, 30, "the duration counts from the first logged time");
-            reader = VideoReader(fullfile(folder, "late.mp4"));
+            reader = VideoReader(file);
             testCase.verifyGreaterThan(nnz(read(reader, 1) < 250), 500, "drawn from the first frame on");
         end
 

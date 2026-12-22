@@ -1,10 +1,12 @@
-function nFrames = replay3d(log, pRotor, file, options)
+function [nFrames, written] = replay3d(log, pRotor, file, options)
 %REPLAY3D 3D replay of a run_flight log as an MP4, 30 frames per second (ADR-0006 D64, issue #101).
-%   nFrames = viz.replay3d(log, pRotor, file) draws the frame from the rotor geometry (pRotor: config/vehicle
+%   [nFrames, written] = viz.replay3d(log, pRotor, file) draws the frame from the rotor geometry (pRotor: config/vehicle
 %   rotor_params, position_frd_m and spin_dir), the NED axes (down drawn downward), the trail of the position
 %   estimate, the position setpoint marker and a phase readout, and writes file through VideoWriter. Frame k shows the
 %   simulation time (k - 1) / 30 s, taken as the nearest logged sample, so the video lasts as long as the flight:
 %   nFrames = round(duration * 30) (at least 1; the first frame is the first logged time). Only decimation; no interpolation. Reads estimate and setpoint topics only.
+%   VideoWriter has no MPEG-4 profile on Linux (R2025b): there the video is Motion JPEG AVI and the extension of file is
+%   changed to .avi; written is the path of the file that was written.
 %   Options: FrameRate (default 30), Visible (default false).
 %   Error ids: viz:log (a required signal is missing), viz:rotor (pRotor has no hubs).
     arguments
@@ -69,7 +71,16 @@ function nFrames = replay3d(log, pRotor, file, options)
 
     folder = fileparts(file);
     if folder ~= "" && ~isfolder(folder), mkdir(folder); end
-    writer = VideoWriter(file, "MPEG-4");
+    profiles = string({VideoWriter.getProfiles().Name});
+    if any(profiles == "MPEG-4")
+        profile = "MPEG-4";
+    else
+        profile = "Motion JPEG AVI";
+        [folder, name] = fileparts(file);
+        file = fullfile(folder, name + ".avi");
+    end
+    written = file;
+    writer = VideoWriter(file, profile);
     writer.FrameRate = options.FrameRate;
     open(writer);
     closer = onCleanup(@() close(writer));
