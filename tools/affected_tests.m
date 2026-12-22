@@ -1,0 +1,152 @@
+function selection = affected_tests(root, base)
+%AFFECTED_TESTS Test files whose dependencies changed since the branch left base (issue #100, ADR-0006 D69).
+%   selection = affected_tests(root, base) compares the working tree of the repo at root (committed, staged, unstaged and
+%   new files) with the merge base of HEAD and base (default "origin/main") and returns a struct:
+%     files    string column, test files ("tests/fooTest.m") to run
+%     all      true when every test has to run; reason says why (else "")
+%     changed  string column, the changed files
+%   The dependencies come from the text of the files, not from MATLAB's analysis, which misses function names inside
+%   strings (the MATLAB Function blocks of tools/build_first_flight_model.m, evalc, feval of a profile name). A file
+%   depends on every repo file whose name it contains outside whole-line comments:
+%     package function      "pkg.name", or the bare name in the same folder or after import pkg
+%     private function      the bare name in the folder above or in the private folder
+%     any other file        the bare name; for a name that is one plain word (check) only name( or @name
+%     models/x.slx          depends on the tools/build_*.m script that names it
+%     dir(fullfile(root, "folder", "**", ...))   depends on every file below that folder
+%     git ls-files, or a "**" that names no folder   depends on the whole repo: runs on every change
+%   Too many matches only cost time. A name put together at run time is missed: the full check before the merge covers it.
+%   Every test runs when the base is unknown, or when a changed file is not mapped by these rules: the gate itself, the
+%   project and startup files, a data file nobody names.
+    if nargin < 2
+        base = "origin/main";
+    end
+    selection = struct("files", strings(0, 1), "all", false, "reason", "", "changed", strings(0, 1));
+    [ok, forkPoint] = git(root, sprintf('merge-base "%s" HEAD', base));
+    if ~ok
+        selection.all = true;
+        selection.reason = "no merge base with " + base;
+        return
+    end
+    [okDiff, changed] = git(root, "diff --name-only --no-renames " + forkPoint(1));
+    [okNew, untracked] = git(root, "ls-files --others --exclude-standard");
+    [okTracked, tracked] = git(root, "ls-files");
+    if ~(okDiff && okNew && okTracked)
+        selection.all = true;
+        selection.reason = "git failed";
+        return
+    end
+    selection.changed = unique([changed; untracked]);
+    if isempty(selection.changed)
+        return
+    end
+
+    % A deleted file stays a node: a test that still names it has to run (and fail).
+    files = unique([tracked; selection.changed]);
+    files = files(~cellfun(@isempty, regexp(files, '^(src|config|icd|tools|tests|models)/', "once", "forceCellOutput")));
+    [needs, wholeRepo] = dependencies(root, files);
+
+    unmapped = selection.changed(arrayfun(@(f) isUnmapped(f, files, needs), selection.changed));
+    if ~isempty(unmapped)
+        selection.all = true;
+        selection.reason = "changed: " + strjoin(unmapped, ", ");
+        return
+    end
+    reach = needs | logical(eye(numel(files)));
+    while true   % transitive closure by repeated squaring
+        next = double(reach) * double(reach) > 0;
+        if isequal(next, reach), break, end
+        reach = next;
+    end
+    hit = any(reach(:, ismember(files, selection.changed)), 2) | any(reach(:, wholeRepo), 2);
+    exists = arrayfun(@(f) isfile(fullfile(root, f)), files);
+    selection.files = files(hit & exists & startsWith(files, "tests/") & endsWith(files, ".m"));
+end
+
+function tf = isUnmapped(file, files, needs)
+    gate = ["buildfile.m", "tools/check.m", "tools/run_tests.m", "tools/affected_tests.m", "tools/repo_build_plan.m"];
+    if ismember(file, gate)
+        tf = true;
+    elseif endsWith(file, ".md") || file == "LICENSE" || startsWith(file, [".github/", ".githooks/"])
+        tf = false;   % text for people
+    elseif ismember(file, files)
+        tf = ~endsWith(file, ".m") && ~any(needs(:, files == file));   % data file nobody names
+    else
+        tf = true;
+    end
+end
+
+function [needs, wholeRepo] = dependencies(root, files)
+    % needs(i, j): files(i) names files(j). wholeRepo(i): files(i) looks at the whole repo.
+    n = numel(files);
+    text = strings(n, 1);
+    for i = 1:n
+        text(i) = codeText(root, files(i));
+    end
+    scripts = startsWith(files, "tools/build_") & endsWith(files, ".m");
+    for i = find(endsWith(files, ".slx"))'
+        [~, name] = fileparts(files(i));
+        text(i) = strjoin(text(scripts & contains(text, name)), newline);
+    end
+    words = arrayfun(@(t) unique(string(regexp(t, '\w+', 'match'))), text, "UniformOutput", false);
+    folder = string(arrayfun(@(f) string(fileparts(f)), files));
+    needs = false(n);
+    for j = 1:n
+        [parent, name] = fileparts(files(j));
+        for i = find(cellfun(@(w) any(w == name), words))'
+            needs(i, j) = names(text(i), folder(i), string(parent), string(name));
+        end
+    end
+    wholeRepo = contains(text, "ls-files");
+    for i = find(contains(text, "**"))'
+        scans = tokens(text(i), 'dir\(\s*fullfile\(([^;\n]*?)"\*\*"');
+        if numel(scans) ~= count(text(i), "**")
+            wholeRepo(i) = true;
+        end
+        for scan = reshape(scans, 1, [])
+            below = tokens(scan, '"([^"]+)"');
+            if isempty(below)
+                wholeRepo(i) = true;
+            else
+                needs(i, :) = needs(i, :) | startsWith(files, strjoin(below, "/") + "/")';
+            end
+        end
+    end
+end
+
+function found = tokens(text, pattern)
+    % First token of every match, string row (empty when there is none).
+    found = regexp(text, pattern, 'tokens');
+    found = string([found{:}]);
+end
+
+function tf = names(text, folder, parent, name)
+    % text (of a file in folder) contains the word name: does it mean the file parent/name?
+    packages = string(regexp(parent, '(?<=\+)\w+', 'match'));
+    if endsWith(parent, "/private")
+        tf = folder == parent || folder == extractBefore(parent, strlength(parent) - strlength("/private") + 1);
+    elseif ~isempty(packages)
+        qualified = regexptranslate("escape", strjoin([packages, name], "."));
+        tf = folder == parent || ~isempty(regexp(text, "(?<!\w)" + qualified + "(?!\w)", "once")) ...
+            || ~isempty(regexp(text, "\<import\s+" + packages(1) + "\.", "once"));
+    elseif ~isempty(regexp(name, '^[a-z]+$', "once"))
+        tf = ~isempty(regexp(text, "(?<![\w.])" + name + "\s*\(|@" + name + "(?!\w)", "once"));
+    else
+        tf = true;
+    end
+end
+
+function text = codeText(root, file)
+    % Text of a .m file without whole-line comments; "" for any other or a deleted file.
+    text = "";
+    if endsWith(file, ".m") && isfile(fullfile(root, file))
+        lines = splitlines(string(fileread(fullfile(root, file))));
+        text = strjoin(lines(~startsWith(strip(lines, "left"), "%")), newline);
+    end
+end
+
+function [ok, lines] = git(root, args)
+    [status, out] = system(sprintf('git -C "%s" -c core.quotePath=false %s', root, args));
+    ok = status == 0;
+    lines = splitlines(string(out));
+    lines = lines(lines ~= "");
+end
