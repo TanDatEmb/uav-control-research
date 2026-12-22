@@ -114,13 +114,13 @@ classdef px4ParamManifestTest < matlab.unittest.TestCase
         end
 
         function outParamsAbsentFromDictionary(testCase)
-            % Every entry build_dictionary would read (config/**/*.m except config/px4) passes the checker.
+            % Every entry build_dictionary would read (config/**/*.m except config/px4 and config/scenario) passes the checker.
             root = fileparts(fileparts(mfilename("fullpath")));
             files = dir(fullfile(root, "config", "**", "*.m"));
             checked = 0;
             for k = 1:numel(files)
-                px4Dir = string(fullfile(root, "config", "px4"));
-                if string(files(k).folder) == px4Dir || startsWith(string(files(k).folder), px4Dir + filesep)
+                skipped = string(fullfile(root, "config", ["px4", "scenario"]));
+                if any(string(files(k).folder) == skipped | startsWith(string(files(k).folder), skipped + filesep))
                     continue
                 end
                 [~, fn] = fileparts(files(k).name);

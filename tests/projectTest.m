@@ -120,6 +120,18 @@ classdef projectTest < matlab.unittest.TestCase
             testCase.verifyFalse(ismember("x", names));
         end
 
+        function scenarioFolderIsSkipped(testCase)
+            % config/scenario holds case arrays for tools/run_campaign.m (ADR-0006 D56): not model data.
+            testCase.writeConfig("vehicle/mass_properties.m", "s = struct('mass_kg', 1.5);");
+            testCase.writeConfig("scenario/some_cases.m", "s = struct('name', {'a', 'b'});");
+
+            build_dictionary(testCase.Root);
+
+            [names, ~] = testCase.dictionaryEntries();
+            testCase.verifyTrue(ismember("mass_kg", names));
+            testCase.verifyFalse(ismember("name", names));
+        end
+
         function configEntriesAreAdded(testCase)
             testCase.writeConfig("vehicle/mass_properties.m", ...
                 "s = struct('mass_kg', 1.5, 'gain', Simulink.Parameter(2));");
