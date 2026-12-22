@@ -28,7 +28,7 @@ x_k+1 ──▶ [Unit Delay] ──▶ x_k ──▶ [env, plant.rotorEnvironmen
 [Rotor x N] ──battery_current_a──▶ [Unit Delay] ──▶ [Battery] ──▶ power_bus
 ```
 
-All plant-side inputs use the start-of-step state x_k (Unit Delay), the same order as run_loop (rotor, wrench, rk4). No algebraic loop.
+All plant-side inputs use the start-of-step state x_k (Unit Delay), in the order of the G0 rows of the schedule table (section 5). No algebraic loop.
 
 | # | Block | Package (MODULES owner row) | Inputs | Outputs | State (superset) |
 |---|---|---|---|---|---|
@@ -72,9 +72,10 @@ Rotor inertia: the SDF rotor Iyy 2.61e-5 kg m^2 (mass 16.1 g) equals a uniform r
 
 ## 5. Code pattern (shared by .slx and run_loop)
 
+- Schedule table `src/+models/firstFlightSchedule.m` (#97, ADR-0006 D48): one row per model block with its place and rate group, inputs, outputs, call, state, delays and initial values. `tools/build_first_flight_model.m` builds the model from the rows, and `tools/run_loop.m` runs them: at a shared hit first the delays, then the G1 to G3 rows in table order, then the G0 rows. A new block is a new row, not an edit of these two files. A row other than a delay stands after the rows that make its inputs (`run_loop:order`), and two model rows may not make the same signal (`run_loop:writer`). Rows with `inModel = false` run in `run_loop` only (today `attitude_timeline`) and may replace a value.
 - `propulsion.rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt)`: scalar, one rotor. `pr` = one element of `p_rotor`; `p_propulsion` = non-tunable struct with the level enums (`level`), the logical feature switches of D38 (not partitioned) and the shared constants `time_constant_up_s`, `time_constant_down_s`, `SIM_GZ_EC_MAX`, `motor_thrust_coeff_n_s2` (k_F) and `rotor_moment_coeff_nm_s2` (k_Q), plus the propeller L1 coefficients of 7.2, computed in `config/vehicle/rotor_params.m`. All of it is non-tunable: changing one in the model means a rebuild.
 - Rotor stages, one function and one model block each: `escStep`, `motorElectricalStep`, `motorMechanicalStep`, `propellerStep`, `hubWrench`; 12-slot arrays, unused slots NaN in numeric fields and false in `propeller_model_valid`. `propellerStep` returns drag and rolling moment as FRD vectors on the hub, which `hubWrench` adds. Each stage checks the inputs it reads.
-- `propulsion.rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)`: runs the five stages in that order; run_loop, trim and linearization call it. `rotorStep` is the independent scalar reference: `tests/propulsionStagesTest.m` compares every bit, so a new level goes into the stage and into `rotorStep`.
+- `propulsion.rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)`: runs the five stages in that order; trim, linearization and `models.loopSetup` (initial telemetry) call it. The model and run_loop have one row per stage instead. `rotorStep` is the independent scalar reference: `tests/propulsionStagesTest.m` compares every bit, so a new level goes into the stage and into `rotorStep`.
 - `plant.wrenchSum(rotorWrench, p_rotor, aero, external)`: sum of F_i and r_i x F_i + M_i about the origin. `aero` and `external` both have the `ExternalWrench` type (force and torque at the origin); `aero` is zero at L0.
 - `plant.rotorEnvironment(x, wind_ned_m_s, air_density_kg_m3, ground_z_ned_m)`: `RotorEnvironment` from x_k, `height_agl_m = ground_z_ned_m - x(3)` (L0: zero wind, 1.225); `+plant` is an allow-listed truth reader (ADR-0001 D10). L0 `MassProperties` (from `rigid_body_params`, cg 0) and `PowerBus` (from `p`, `config/power/power_params.m`) are constant blocks with no consumer at L0; the wind is a constant (`config/env/environment_params.m`) until #63, the density comes from `plant.airDensity` (block `air_density`).
 - Level selectors: enumeration classes (D9), e.g. `PropellerModel.gzHover`, `MotorModel.gzLag`. Unused fields of the state struct exist from day one.
