@@ -21,7 +21,7 @@ matlab -batch "addpath('tools'); check"
 | `models/` | `.slx` wiring only, one owner each |
 | `config/` | Vehicle and scenario data as code |
 | `tests/` | Unit and regression tests |
-| `tools/` | `check.m` local quality gate, dictionary and model builders, `run_loop`, `run_flight`, hover trim and linearization; `tools/dev/` test oracles outside `check` |
+| `tools/` | `check.m` local quality gate, dictionary and model builders, `run_loop`, `run_flight`, hover trim and linearization; build tasks (`buildtool -tasks`); `tools/dev/` test oracles and developer jobs outside `check` |
 | `docs/` | ADRs, module table, roadmap, advisor review protocol |
 
 Folders appear when their first content lands; do not create empty ones.
