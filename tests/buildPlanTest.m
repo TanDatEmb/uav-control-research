@@ -8,6 +8,8 @@ classdef buildPlanTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function closeOpenProject(testCase)
             % Only one project can be open: close the caller's and reopen it afterwards (as in projectTest).
+            % openProject changes the current folder: put it back, or the later tests of the same run lose theirs.
+            testCase.addTeardown(@cd, pwd);
             open = matlab.project.rootProject;
             if ~isempty(open)
                 previous = open.RootFolder;
