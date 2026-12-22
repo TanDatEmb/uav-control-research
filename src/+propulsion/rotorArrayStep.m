@@ -14,7 +14,7 @@ function [rotor_wrench, rotor_telemetry, s] = rotorArrayStep(omega_ref_rad_s, s,
     n = numel(p_rotor);
     checkInputs(omega_ref_rad_s, s, p_rotor, p_propulsion, dt, n);
     if p_propulsion.level.propeller == propulsion.PropellerModel.gzFull
-        checkGzFullInputs(env, p_rotor, n);
+        checkGzFullInputs(env, p_rotor, p_propulsion, n);
     end
 
     rotor_wrench = struct("force_frd_n", NaN(3, 12), "moment_frd_nm", NaN(3, 12));
@@ -56,13 +56,11 @@ function checkInputs(ref, s, p_rotor, pp, dt, n)
     end
     if ~isstruct(pp) || ~isscalar(pp) || ~isfield(pp, "level") || ~isfield(pp, "time_constant_up_s") ...
             || ~isfield(pp, "time_constant_down_s") || ~isfield(pp, "SIM_GZ_EC_MAX") ...
-            || ~isfield(pp, "motor_thrust_coeff_n_s2") || ~isfield(pp, "rotor_moment_coeff_nm_s2") ...
-            || ~isfield(pp, "rotor_drag_coeff_n_s2_m") || ~isfield(pp, "rolling_moment_coeff_nm_s2_m")
+            || ~isfield(pp, "motor_thrust_coeff_n_s2") || ~isfield(pp, "rotor_moment_coeff_nm_s2")
         error("propulsion:params", "p_propulsion needs level, time_constant_up_s, time_constant_down_s, SIM_GZ_EC_MAX, " + ...
-            "motor_thrust_coeff_n_s2, rotor_moment_coeff_nm_s2, rotor_drag_coeff_n_s2_m, " + ...
-            "rolling_moment_coeff_nm_s2_m (config/vehicle/rotor_params.m).");
+            "motor_thrust_coeff_n_s2, rotor_moment_coeff_nm_s2 (config/vehicle/rotor_params.m).");
     end
-    if ~isa(pp.level.propeller, "propulsion.PropellerModel")
+    if ~isa(pp.level.propeller, "propulsion.PropellerModel") || ~isscalar(pp.level.propeller)
         error("propulsion:params", "p_propulsion.level.propeller must be a propulsion.PropellerModel member.");
     end
     if ~isfield(pp, "ground_effect") || ~isfield(pp, "vortex_ring") || ~isfield(pp, "imbalance") ...
@@ -76,10 +74,6 @@ function checkInputs(ref, s, p_rotor, pp, dt, n)
             && finiteScalar(pp.motor_thrust_coeff_n_s2) && pp.motor_thrust_coeff_n_s2 > 0 ...
             && finiteScalar(pp.rotor_moment_coeff_nm_s2) && pp.rotor_moment_coeff_nm_s2 > 0)
         error("propulsion:params", "The p_propulsion constants must be finite positive real double scalars.");
-    end
-    if ~(finiteScalar(pp.rotor_drag_coeff_n_s2_m) && pp.rotor_drag_coeff_n_s2_m >= 0 ...
-            && finiteScalar(pp.rolling_moment_coeff_nm_s2_m) && pp.rolling_moment_coeff_nm_s2_m >= 0)
-        error("propulsion:params", "The propeller L1 coefficients must be finite real double scalars >= 0.");
     end
     for i = 1:n
         pr = p_rotor(i);
@@ -95,8 +89,16 @@ function checkInputs(ref, s, p_rotor, pp, dt, n)
     end
 end
 
-function checkGzFullInputs(env, p_rotor, n)
-    % What only propeller gzFull reads: the air data, the hub positions, and a unit axis for the in-plane projection.
+function checkGzFullInputs(env, p_rotor, pp, n)
+    % What only propeller gzFull reads: its two coefficients, the air data, the hub positions, and a unit axis for the
+    % in-plane projection.
+    if ~isfield(pp, "rotor_drag_coeff_n_s2_m") || ~isfield(pp, "rolling_moment_coeff_nm_s2_m")
+        error("propulsion:params", "Propeller gzFull needs rotor_drag_coeff_n_s2_m and rolling_moment_coeff_nm_s2_m.");
+    end
+    if ~(finiteScalar(pp.rotor_drag_coeff_n_s2_m) && pp.rotor_drag_coeff_n_s2_m >= 0 ...
+            && finiteScalar(pp.rolling_moment_coeff_nm_s2_m) && pp.rolling_moment_coeff_nm_s2_m >= 0)
+        error("propulsion:params", "The propeller gzFull coefficients must be finite real double scalars >= 0.");
+    end
     if ~finiteVector(env.air_velocity_frd_m_s) || ~finiteVector(env.body_rates_frd_rad_s)
         error("propulsion:input", "env.air_velocity_frd_m_s and env.body_rates_frd_rad_s must be finite real 3x1 doubles.");
     end

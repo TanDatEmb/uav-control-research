@@ -57,17 +57,19 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
     torque = pr.torque_scale * (p_propulsion.rotor_moment_coeff_nm_s2 * omega^2);
 
     % Rotor on body reactionOnly
-    y.force_frd_n = thrust * pr.axis_frd;
-    y.moment_frd_nm = -pr.spin_dir * torque * pr.axis_frd;
+    force = thrust * pr.axis_frd;
+    moment = -pr.spin_dir * torque * pr.axis_frd;
 
     % Propeller gzFull: rotor drag and rolling moment against the in-plane air velocity at the hub
     if p_propulsion.level.propeller == propulsion.PropellerModel.gzFull
         hubVelocity = env.air_velocity_frd_m_s + cross(env.body_rates_frd_rad_s, pr.position_frd_m);
         inPlaneVelocity = hubVelocity - (hubVelocity' * pr.axis_frd) * pr.axis_frd;
-        y.force_frd_n = y.force_frd_n - p_propulsion.rotor_drag_coeff_n_s2_m * omega * inPlaneVelocity;
-        y.moment_frd_nm = y.moment_frd_nm - p_propulsion.rolling_moment_coeff_nm_s2_m * omega * inPlaneVelocity;
+        force = force - p_propulsion.rotor_drag_coeff_n_s2_m * omega * inPlaneVelocity;
+        moment = moment - p_propulsion.rolling_moment_coeff_nm_s2_m * omega * inPlaneVelocity;
     end
 
+    y.force_frd_n = force;
+    y.moment_frd_nm = moment;
     y.rotor_speed_rad_s = omega;
     y.rotor_thrust_n = thrust;
     y.motor_current_a = 0;

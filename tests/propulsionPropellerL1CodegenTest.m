@@ -1,7 +1,7 @@
 classdef propulsionPropellerL1CodegenTest < matlab.unittest.TestCase
     % Code generation of the rotor group at propeller L1 gzFull (issue #59): the MEX of propulsion.rotorArrayStep matches
-    % MATLAB within 1e-12 in moving flight, and one hand value, so a wrong constant fails here too. L0: see
-    % propulsionRotorCodegenTest.
+    % MATLAB within 1e-12 in moving flight, and one hand value, so a wrong constant fails here too. p_propulsion is a
+    % compile-time constant, as in the model (non-tunable). propulsionRotorCodegenTest covers L0 and a run-time p_propulsion.
 
     methods (TestClassSetup)
         function addFolders(testCase)
@@ -25,7 +25,7 @@ classdef propulsionPropellerL1CodegenTest < matlab.unittest.TestCase
                 "height_agl_m", 10, "down_axis_frd", [0; 0; 1]);
             power = struct("bus_voltage_v", 14.8);
             s0 = propulsion.rotorArrayStepInit(pr, 769.4);
-            codegen("-config:mex", "propulsion.rotorArrayStep", "-args", {zeros(16, 1), s0, env, power, pr, pp, 0.00025}, ...
+            codegen("-config:mex", "propulsion.rotorArrayStep", "-args", {zeros(16, 1), s0, env, power, pr, coder.Constant(pp), 0.00025}, ...
                 "-o", "rotorArrayStepL1Mex");
             testCase.addTeardown(@() clear("rotorArrayStepL1Mex"));
 
@@ -44,9 +44,11 @@ classdef propulsionPropellerL1CodegenTest < matlab.unittest.TestCase
                 [wC, tC, sC] = rotorArrayStepL1Mex(ref, sC, env, power, pr, pp, 0.00025);
                 testCase.verifyEqual(wC.force_frd_n(:, 1:4), wM.force_frd_n(:, 1:4), "AbsTol", 1e-12);
                 testCase.verifyEqual(wC.moment_frd_nm(:, 1:4), wM.moment_frd_nm(:, 1:4), "AbsTol", 1e-12);
-                testCase.verifyEqual(tC.rotor_speed_rad_s(1:4), tM.rotor_speed_rad_s(1:4), "AbsTol", 1e-12);
+                testCase.verifyEqual(tC.rotor_thrust_n(1:4), tM.rotor_thrust_n(1:4), "AbsTol", 1e-12);
+                testCase.verifyEqual([sC.omega_rad_s], [sM.omega_rad_s], "AbsTol", 1e-12);
             end
-            testCase.verifyTrue(all(isnan(wC.force_frd_n(:, 5:12)), "all"), "padding NaN");
+            testCase.verifyTrue(all(isnan([wC.force_frd_n(:, 5:12); wC.moment_frd_nm(:, 5:12)]), "all"), "padding NaN");
+            testCase.verifyEqual(tC.propeller_model_valid, [true(4, 1); false(8, 1)]);
         end
     end
 end

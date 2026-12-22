@@ -56,8 +56,9 @@ classdef propulsionPropellerL1Test < matlab.unittest.TestCase
                 ref = [500 + 700 * sin(0.01 * k + [0; 1.5; 3; 4.5]); zeros(12, 1)];
                 [w0, t0, s0] = propulsion.rotorArrayStep(ref, s0, env, power, pr, p0, testCase.Dt);
                 [w1, t1, s1] = propulsion.rotorArrayStep(ref, s1, env, power, pr, p1, testCase.Dt);
-                worst = max([worst; abs(w1.force_frd_n(:, 1:4) - w0.force_frd_n(:, 1:4)); ...
-                    abs(w1.moment_frd_nm(:, 1:4) - w0.moment_frd_nm(:, 1:4))], [], "all");
+                dF = abs(w1.force_frd_n(:, 1:4) - w0.force_frd_n(:, 1:4));
+                dM = abs(w1.moment_frd_nm(:, 1:4) - w0.moment_frd_nm(:, 1:4));
+                worst = max([worst; dF(:); dM(:)]);
                 testCase.assertTrue(isequaln(t1, t0) && isequal(s1, s0), "telemetry and state equal L0");
             end
             testCase.verifyLessThanOrEqual(worst, 1e-12);
@@ -131,6 +132,7 @@ classdef propulsionPropellerL1Test < matlab.unittest.TestCase
             [w, ~] = propulsionPropellerL1Test.oneStep(769.4 * ones(4, 1), [0; 0; 0], [0; 0; 2], pr, pp);
             c = testCase.Lambda * 769.4 * 0.348;
             testCase.verifyEqual(w.force_frd_n(1:2, 1:4), c * [1 -1 -1 1; -1 1 -1 1], "AbsTol", 1e-12);
+            testCase.verifyEqual(w.moment_frd_nm(1:2, 1:4), testCase.Mu * 769.4 * 0.348 * [1 -1 -1 1; -1 1 -1 1], "AbsTol", 1e-12);
             zw = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
             [force, torque] = plant.wrenchSum(w, pr, zw, zw);
             testCase.verifyEqual(force(1:2), [0; 0], "AbsTol", 1e-12);
@@ -142,6 +144,7 @@ classdef propulsionPropellerL1Test < matlab.unittest.TestCase
             [pr, pp] = propulsionPropellerL1Test.params("gzFull");
             [w, ~] = propulsionPropellerL1Test.oneStep(1000 * ones(4, 1), [0; 0; 0], [3; 0; 0], pr, pp);
             testCase.verifyEqual(w.force_frd_n(:, 1:4), repmat([0; -0.0806428 * 0.18; -testCase.KF * 1e6], 1, 4), "AbsTol", 1e-12);
+            testCase.verifyEqual(w.moment_frd_nm(1:2, 1:4), repmat([0; -1e-3 * 0.18], 1, 4), "AbsTol", 1e-12);
         end
 
         function dragUsesTheUpdatedSpeed(testCase)
@@ -186,8 +189,8 @@ classdef propulsionPropellerL1Test < matlab.unittest.TestCase
         end
 
         function randomCasesMatchTheGzFormula(testCase)
-            % gz writes the force code in world FLU coordinates; here the same formula in body FLU (y and z flipped), with a
-            % different unit axis per rotor. diag([1 -1 -1]) is FRD to FLU for force, moment, velocity and rate vectors.
+            % gz writes the force code in world (ENU) coordinates; here the same formula in body FLU (y and z flipped), with
+            % a different unit axis per rotor. diag([1 -1 -1]) is FRD to FLU for force, moment, velocity and rate vectors.
             [pr, pp] = propulsionPropellerL1Test.params("gzFull");
             stream = RandStream("mt19937ar", "Seed", 59);
             flip = diag([1 -1 -1]);
@@ -214,6 +217,17 @@ classdef propulsionPropellerL1Test < matlab.unittest.TestCase
             end
         end
 
+        function aZeroCoefficientSwitchesOneEffectOff(testCase)
+            [pr, pp] = propulsionPropellerL1Test.params("gzFull");
+            noDrag = pp; noDrag.rotor_drag_coeff_n_s2_m = 0;
+            noRoll = pp; noRoll.rolling_moment_coeff_nm_s2_m = 0;
+            omega = 1000 * ones(4, 1);
+            [w, ~] = propulsionPropellerL1Test.oneStep(omega, [5; 0; 0], [0; 0; 0], pr, noDrag);
+            testCase.verifyEqual([w.force_frd_n(1, 1:4); w.moment_frd_nm(1, 1:4)], repmat([0; -5e-3], 1, 4), "AbsTol", 1e-12);
+            [w, ~] = propulsionPropellerL1Test.oneStep(omega, [5; 0; 0], [0; 0; 0], pr, noRoll);
+            testCase.verifyEqual([w.force_frd_n(1, 1:4); w.moment_frd_nm(1, 1:4)], repmat([-0.403214; 0], 1, 4), "AbsTol", 1e-12);
+        end
+
         function unusedSlotsAreNaN(testCase)
             [pr, pp] = propulsionPropellerL1Test.params("gzFull");
             [w, tel] = propulsionPropellerL1Test.oneStep(500 * ones(4, 1), [5; 1; -2], [0.1; 0.2; 0.3], pr, pp);
@@ -234,9 +248,9 @@ classdef propulsionPropellerL1Test < matlab.unittest.TestCase
                     bad = pp; bad.(f) = value;
                     testCase.verifyError(@() step(env, pr, bad), "propulsion:params", f);
                 end
-                ok = pp; ok.(f) = 0;   % 0 switches one effect off
-                testCase.verifyWarningFree(@() step(env, pr, ok));
             end
+            bad = pp; bad.level.propeller = propulsion.PropellerModel.empty;
+            testCase.verifyError(@() step(env, pr, bad), "propulsion:params");
             bad = pp; bad.level.propeller = 1;   % the number, not the enum member
             testCase.verifyError(@() step(env, pr, bad), "propulsion:params");
             bad = pr; bad(2).axis_frd = [0; 0; -2];   % v_perp needs a unit axis
