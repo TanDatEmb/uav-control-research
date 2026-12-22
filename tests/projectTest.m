@@ -139,7 +139,7 @@ classdef projectTest < matlab.unittest.TestCase
             build_dictionary(testCase.Root);
 
             [names, values] = testCase.dictionaryEntries();
-            expected = [string(fieldnames(icd_buses())); "mass_kg"; "gain"];
+            expected = [string(fieldnames(icd_buses())); string(fieldnames(testCase.modelSignals())); "mass_kg"; "gain"];
             testCase.verifyEqual(sort(names), sort(expected));
             testCase.verifyEqual(values{names == "mass_kg"}, 1.5);
             testCase.verifyClass(values{names == "gain"}, "Simulink.Parameter");
@@ -546,9 +546,22 @@ classdef projectTest < matlab.unittest.TestCase
             end
         end
 
+        function signals = modelSignals(testCase)
+            % models.signalObjects of the repo under test; src is on the path only for the call.
+            original = path;
+            restore = onCleanup(@() path(original));
+            addpath(fullfile(testCase.Root, "src"));
+            signals = models.signalObjects();
+        end
+
         function bad = busMismatches(testCase)
-            % Names that are missing, extra or different from icd_buses().
+            % Names that are missing, extra or different from icd_buses() and the signal objects of the model lines
+            % (models.signalObjects, ADR-0006 D78 rule 6), the only entries without config/.
             buses = icd_buses();
+            signals = testCase.modelSignals();
+            for name = reshape(string(fieldnames(signals)), 1, [])
+                buses.(name) = signals.(name);
+            end
             expected = string(fieldnames(buses));
             [names, values] = testCase.dictionaryEntries();
             bad = setxor(names, expected);
