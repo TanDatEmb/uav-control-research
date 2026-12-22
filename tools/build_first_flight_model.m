@@ -10,17 +10,21 @@ function file = build_first_flight_model(folder)
 %
 %   Fixed-step discrete, base 0.25 ms, SingleTasking (ADR-0001 D6 as amended by #56); the model has no continuous
 %   states (RK4 lives in plant.rk4Step). Every block runs the same src/ function as tools/run_loop.m, in the same
-%   order and with the same delays:
-%     G0 0.25 ms  rotor_environment -> rotor (propulsion.rotorArrayStep, persistent state) -> wrench_sum (with
-%                 external_wrench: constant plus events, plant.externalWrench) -> rigid_body
-%                 (plant.rk4Step with contact); x_k from the Unit Delay x_k; the wrench of the previous step
-%                 (Unit Delays force_prev, torque_prev) for the estimator's state derivative.
-%     G1 2 ms     estimator (plant.truthTopics, estimator.truthToEstimate), rate_control (reset when disarmed,
-%                 ctrl.rateControl, alloc.allocate, alloc.motorOutput, ctrl.saturationFlags); Unit Delays on
-%                 actuator_outputs (the command delay), on the saturation flags and on the allocator thrust.
-%     G2 4 ms     attitude_control.
-%     G3 20 ms    flight_sequencer, takeoff, position_control, land_detector; Unit Delay land_delay (every reader
-%                 sees vehicle_land_detected one 20 ms tick late).
+%   order and with the same delays. Layers (ADR-0006 D43 to D47, #97): top level, one subsystem per rate group, blocks.
+%   All subsystems are virtual, so they do not change the execution order.
+%     scenario      mass_properties_l0; g0: clock_g0, external_wrench_events (constant wrench plus events).
+%     vehicle       g0 0.25 ms: x_delay (state x_k), rotor_environment_step, battery, body_aero_l0, rotor_group (esc,
+%                   motor_electrical, motor_mechanical, propeller_aero, hub_wrench, telemetry: the five stages of
+%                   propulsion.rotorArrayStep plus its telemetry bus), wrench_sum, rigid_body (plant.rk4Step with
+%                   contact), and the wrench of the previous step (force_delay, torque_delay).
+%                   g1 2 ms: truth_publisher (plant.truthBuses).
+%     flight_stack  g1 2 ms: estimator, mc_rate_control, control_allocator, output_stage; Unit Delays on
+%                   actuator_outputs (the command delay), the saturation flags and the thrust setpoint.
+%                   g2 4 ms: mc_att_control. g3 20 ms: flight_sequencer, takeoff, mc_pos_control, land_detector;
+%                   land_delay (every reader sees vehicle_land_detected one 20 ms tick late).
+%     logging       ends every logged signal; the logging itself is set at the port that produces the signal.
+%   buildModel holds the block rows; route draws the lines, the boundary ports and the Rate Transitions from the signal
+%   names, so a new block is one row and no hand-placed line.
 %   Without a flight sequence (p.sequence false) the same blocks start in the air, as run_loop: flight_sequencer gives the
 %   position timeline p.air and stays armed, takeoff reports flight, land_detector keeps its initial output, and with
 %   p.position_loop false position_control passes on the attitude timeline. p is constant, so only one branch is compiled.
