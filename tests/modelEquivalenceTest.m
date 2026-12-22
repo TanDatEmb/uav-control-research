@@ -23,30 +23,56 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
         % Rate crossings: Rate Transition block, source and destination sample time names in p. Every crossing is a
         % zero-order hold without delay; the delays run_loop has live in Unit Delays (DelayTable).
         Crossings = struct( ...
-            "rt_x_g1", ["dt0", "dt1"], "rt_force_g1", ["dt0", "dt1"], "rt_torque_g1", ["dt0", "dt1"], ...
-            "rt_attitude_g2", ["dt1", "dt2"], "rt_local_position_g3", ["dt1", "dt3"], ...
-            "rt_angular_velocity_g3", ["dt1", "dt3"], "rt_acceleration_g3", ["dt1", "dt3"], ...
-            "rt_thrust_g3", ["dt1", "dt3"], "rt_cmd_g0", ["dt1", "dt0"], "rt_rates_sp_g1", ["dt2", "dt1"], ...
-            "rt_attitude_sp_g2", ["dt3", "dt2"], "rt_attitude_sp_g1", ["dt3", "dt1"], "rt_armed_g1", ["dt3", "dt1"], ...
-            "rt_land_detected_g1", ["dt3", "dt1"]);
-        % Unit Delays: block, initial condition, sample time (the delays of run_loop, PR table).
-        % Unit Delays: block, initial condition, sample time, source port, destination ports (sorted).
+            "rt_x_k_g1", ["dt0", "dt1"], "rt_force_frd_n_prev_g1", ["dt0", "dt1"], ...
+            "rt_torque_frd_nm_prev_g1", ["dt0", "dt1"], "rt_vehicle_attitude_g2", ["dt1", "dt2"], ...
+            "rt_vehicle_local_position_g3", ["dt1", "dt3"], "rt_vehicle_angular_velocity_g3", ["dt1", "dt3"], ...
+            "rt_vehicle_acceleration_g3", ["dt1", "dt3"], "rt_thrust_sp_prev_g3", ["dt1", "dt3"], ...
+            "rt_actuator_outputs_prev_g0", ["dt1", "dt0"], "rt_rates_sp_g1", ["dt2", "dt1"], ...
+            "rt_vehicle_attitude_setpoint_g2", ["dt3", "dt2"], "rt_vehicle_attitude_setpoint_g1", ["dt3", "dt1"], ...
+            "rt_actuator_armed_g1", ["dt3", "dt1"], "rt_vehicle_land_detected_prev_g1", ["dt3", "dt1"]);
+        % Where each crossing sits: inside the rate group that receives the signal, right after its input port.
+        CrossingScope = struct( ...
+            "rt_x_k_g1", "vehicle/g1", "rt_force_frd_n_prev_g1", "vehicle/g1", ...
+            "rt_torque_frd_nm_prev_g1", "vehicle/g1", "rt_vehicle_attitude_g2", "flight_stack/g2", ...
+            "rt_vehicle_local_position_g3", "flight_stack/g3", "rt_vehicle_angular_velocity_g3", "flight_stack/g3", ...
+            "rt_vehicle_acceleration_g3", "flight_stack/g3", "rt_thrust_sp_prev_g3", "flight_stack/g3", ...
+            "rt_actuator_outputs_prev_g0", "vehicle/g0", "rt_rates_sp_g1", "flight_stack/g1", ...
+            "rt_vehicle_attitude_setpoint_g2", "flight_stack/g2", "rt_vehicle_attitude_setpoint_g1", "flight_stack/g1", ...
+            "rt_actuator_armed_g1", "flight_stack/g1", "rt_vehicle_land_detected_prev_g1", "flight_stack/g1");
+        % Unit Delays: block, initial condition, sample time, block that computes the input, blocks that read the output
+        % (sorted; Rate Transitions and subsystem ports in between are passed through), port numbers included.
         DelayTable = [ ...
-            "x_k", "ic.x0", "p.dt0", "rigid_body/1", "rigid_body/1 rotor_environment/1 rt_x_g1/1"; ...
-            "force_prev", "ic.force", "p.dt0", "wrench_sum/1", "rt_force_g1/1"; ...
-            "torque_prev", "ic.torque", "p.dt0", "wrench_sum/2", "rt_torque_g1/1"; ...
-            "cmd_delay", "ic.actuator_outputs", "p.dt1", "rate_control/7", "rt_cmd_g0/1"; ...
-            "sat_pos_delay", "ic.sat_pos", "p.dt1", "rate_control/8", "rate_control/6"; ...
-            "sat_neg_delay", "ic.sat_neg", "p.dt1", "rate_control/9", "rate_control/7"; ...
-            "thrust_delay", "ic.thrust_g1", "p.dt1", "rate_control/2", "rt_thrust_g3/1"; ...
-            "land_delay", "ic.land_detected", "p.dt3", "land_detector/1", ...
-            "flight_sequencer/2 position_control/5 rt_land_detected_g1/1 takeoff/2"];
+            "vehicle/g0/x_delay", "ic.x0", "p.dt0", "vehicle/g0/rigid_body/1", ...
+            "vehicle/g0/rigid_body/1 vehicle/g0/rotor_environment_step/1 vehicle/g1/truth_publisher/1"; ...
+            "vehicle/g0/force_delay", "ic.force", "p.dt0", "vehicle/g0/wrench_sum/1", "vehicle/g1/truth_publisher/2"; ...
+            "vehicle/g0/torque_delay", "ic.torque", "p.dt0", "vehicle/g0/wrench_sum/2", "vehicle/g1/truth_publisher/3"; ...
+            "flight_stack/g1/cmd_delay", "ic.actuator_outputs", "p.dt1", "flight_stack/g1/output_stage/2", ...
+            "vehicle/g0/rotor_group/esc/1"; ...
+            "flight_stack/g1/sat_pos_delay", "ic.sat_pos", "p.dt1", "flight_stack/g1/control_allocator/4", ...
+            "flight_stack/g1/mc_rate_control/6"; ...
+            "flight_stack/g1/sat_neg_delay", "ic.sat_neg", "p.dt1", "flight_stack/g1/control_allocator/5", ...
+            "flight_stack/g1/mc_rate_control/7"; ...
+            "flight_stack/g1/thrust_delay", "ic.thrust_g1", "p.dt1", "flight_stack/g1/mc_rate_control/2", ...
+            "flight_stack/g3/land_detector/4"; ...
+            "flight_stack/g3/land_delay", "ic.land_detected", "p.dt3", "flight_stack/g3/land_detector/1", ...
+            "flight_stack/g1/mc_rate_control/5 flight_stack/g3/flight_sequencer/2 flight_stack/g3/mc_pos_control/5 " ...
+            + "flight_stack/g3/takeoff/2"];
+        % The readable structure (ADR-0006 D43, D44, D46, D76): every MATLAB Function block and its place.
+        Functions = ["scenario/g0/external_wrench_events", "vehicle/g0/rotor_environment_step", ...
+            "vehicle/g0/rotor_group/esc", "vehicle/g0/rotor_group/motor_electrical", ...
+            "vehicle/g0/rotor_group/motor_mechanical", "vehicle/g0/rotor_group/propeller_aero", ...
+            "vehicle/g0/rotor_group/hub_wrench", "vehicle/g0/rotor_group/telemetry", "vehicle/g0/wrench_sum", ...
+            "vehicle/g0/rigid_body", "vehicle/g1/truth_publisher", "flight_stack/g1/estimator", ...
+            "flight_stack/g1/mc_rate_control", "flight_stack/g1/control_allocator", "flight_stack/g1/output_stage", ...
+            "flight_stack/g2/mc_att_control", "flight_stack/g3/flight_sequencer", "flight_stack/g3/takeoff", ...
+            "flight_stack/g3/mc_pos_control", "flight_stack/g3/land_detector"];
     end
 
     properties (TestParameter)
-        crossing = {'rt_x_g1', 'rt_force_g1', 'rt_torque_g1', 'rt_attitude_g2', 'rt_local_position_g3', ...
-            'rt_angular_velocity_g3', 'rt_acceleration_g3', 'rt_thrust_g3', 'rt_cmd_g0', 'rt_rates_sp_g1', ...
-            'rt_attitude_sp_g2', 'rt_attitude_sp_g1', 'rt_armed_g1', 'rt_land_detected_g1'};   % = fieldnames(Crossings)
+        crossing = {'rt_x_k_g1', 'rt_force_frd_n_prev_g1', 'rt_torque_frd_nm_prev_g1', 'rt_vehicle_attitude_g2', ...
+            'rt_vehicle_local_position_g3', 'rt_vehicle_angular_velocity_g3', 'rt_vehicle_acceleration_g3', ...
+            'rt_thrust_sp_prev_g3', 'rt_actuator_outputs_prev_g0', 'rt_rates_sp_g1', 'rt_vehicle_attitude_setpoint_g2', ...
+            'rt_vehicle_attitude_setpoint_g1', 'rt_actuator_armed_g1', 'rt_vehicle_land_detected_prev_g1'};   % = fieldnames(Crossings)
     end
 
     properties
@@ -96,6 +122,48 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
 
         function name = portName(model, port)
             name = extractAfter(string(get_param(port, "Parent")), model + "/") + "/" + string(get_param(port, "PortNumber"));
+        end
+
+        function blocks = functions(model)
+            % Paths of the MATLAB Function blocks, without the model name.
+            blocks = string(find_system(model, "LookUnderMasks", "none", "BlockType", "SubSystem", ...
+                "SFBlockType", "MATLAB Function"));
+            blocks = extractAfter(blocks, model + "/");
+        end
+
+        function blocks = subsystems(model)
+            blocks = extractAfter(string(find_system(model, "BlockType", "SubSystem", "SFBlockType", "NONE")), model + "/");
+        end
+
+        function names = readers(model, port)
+            % Blocks that read an output port, through subsystem ports and Rate Transitions (the compiled model is not
+            % needed): "block/input port".
+            names = strings(1, 0);
+            for dst = reshape(get_param(get_param(port, "Line"), "DstPortHandle"), 1, [])
+                block = string(get_param(dst, "Parent"));
+                type = string(get_param(block, "BlockType"));
+                number = string(get_param(dst, "PortNumber"));
+                next = [];
+                if type == "RateTransition"
+                    next = get_param(block, "PortHandles").Outport;
+                elseif type == "Outport"
+                    parent = string(get_param(block, "Parent"));
+                    if string(get_param(block, "IsBusElementPort")) == "on" && endsWith(string(get_param(block, "PortName")), "_log")
+                        continue   % an element of a <top level>_log bus: observation only
+                    end
+                    ports = get_param(parent, "PortHandles");
+                    next = ports.Outport(str2double(get_param(block, "Port")));
+                elseif type == "SubSystem" && string(get_param(block, "SFBlockType")) == "NONE"
+                    in = find_system(block, "SearchDepth", 1, "BlockType", "Inport", "Port", number);
+                    ports = get_param(in{1}, "PortHandles");
+                    next = ports.Outport;
+                end
+                if isempty(next)
+                    names(end + 1) = modelEquivalenceTest.portName(model, dst); %#ok<AGROW>
+                else
+                    names = [names, modelEquivalenceTest.readers(model, next)]; %#ok<AGROW>
+                end
+            end
         end
 
         function verifySplit(testCase, name, a, ev, b, landing, limits)
@@ -281,14 +349,26 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(get_param(model, "EnableMultiTasking")), "off");
             feval(model, [], [], [], "compile");
             terminate = onCleanup(@() feval(model, [], [], [], "term"));
-            lines = find_system(model, "SearchDepth", 1, "FindAll", "on", "Type", "line");
+            lines = find_system(model, "LookUnderMasks", "none", "FindAll", "on", "Type", "line");
+            hidden = model + "/" + modelEquivalenceTest.functions(model);   % lines inside a MATLAB Function block
+            lines = lines(arrayfun(@(h) ~ismember(string(get_param(h, "Parent")), hidden), lines));
             crossings = strings(0, 1);
             rates = [];
             for line = reshape(lines, 1, [])
+                if get_param(line, "LineParent") ~= -1
+                    continue   % a branch: its trunk line lists every destination
+                end
                 % Both ends of every line run at one rate (a constant source may feed any rate); a rate change
                 % happens only inside a Rate Transition block.
                 src = get_param(line, "SrcPortHandle");
                 ts = get_param(src, "CompiledSampleTime");
+                if iscell(ts)   % a <top level>_log bus holds signals of several rates; only logging may read it
+                    for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
+                        testCase.verifyTrue(ismember(string(get_param(dst, "Parent")), model + "/logging") ...
+                            || startsWith(string(get_param(dst, "Parent")), model + "/logging/"), "multirate bus outside logging");
+                    end
+                    continue
+                end
                 for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
                     td = get_param(dst, "CompiledSampleTime");
                     if ~(isequal(ts, td) || isinf(ts(1)))
@@ -298,20 +378,22 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 end
             end
             testCase.verifyEmpty(crossings, "lines whose two ends run at different rates");
-            rates = [];
-            for block = string(find_system(model, "SearchDepth", 1, "BlockType", "SubSystem"))'
-                ts = get_param(block, "CompiledSampleTime");
-                rates(end + 1) = ts(1); %#ok<AGROW>
-            end
             p = models.firstFlightSetup();
-            testCase.verifyEqual(sort(unique(rates)), [p.dt0 p.dt1 p.dt2 p.dt3], "AbsTol", 1e-15, ...
-                "the MATLAB Function blocks run in the four rate groups");
-            rt = string(find_system(model, "SearchDepth", 1, "BlockType", "RateTransition"));
-            testCase.verifyEqual(sort(extractAfter(rt, model + "/")), ...
-                sort(string(fieldnames(modelEquivalenceTest.Crossings))), "one Rate Transition per crossing of the table");
+            for block = modelEquivalenceTest.functions(model)'
+                ts = get_param(model + "/" + block, "CompiledSampleTime");
+                group = extractBetween(block + "/", "/g", "/");
+                testCase.verifyEqual(ts(1), p.("dt" + group(1)), "AbsTol", 1e-15, block + " runs at the rate of its group");
+            end
+            rt = string(find_system(model, "BlockType", "RateTransition"));
+            names = string(fieldnames(modelEquivalenceTest.Crossings));
+            places = cellfun(@string, struct2cell(modelEquivalenceTest.CrossingScope));
+            testCase.verifyEqual(sort(extractAfter(rt, model + "/")), sort(places + "/" + names), ...
+                "one Rate Transition per crossing of the table");
             for block = rt'
                 ports = get_param(block, "PortHandles");
-                rates = modelEquivalenceTest.Crossings.(extractAfter(block, model + "/"));
+                rates = modelEquivalenceTest.Crossings.(string(get_param(block, "Name")));
+                source = get_param(get_param(ports.Inport(1), "Line"), "SrcBlockHandle");
+                testCase.verifyEqual(string(get_param(source, "BlockType")), "Inport", block + " sits at the receiving input port");
                 actual = [get_param(ports.Inport(1), "CompiledSampleTime"); get_param(ports.Outport(1), "CompiledSampleTime")];
                 testCase.verifyEqual(actual(:, 1)', [p.(rates(1)), p.(rates(2))], "AbsTol", 1e-15, block + " from -> to");
             end
@@ -322,7 +404,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             % the source value of the latest source hit at or before it (zero-order hold, no added delay).
             model = modelEquivalenceTest.Model;
             load_system(testCase.file());
-            block = model + "/" + crossing;
+            block = model + "/" + modelEquivalenceTest.CrossingScope.(crossing) + "/" + crossing;
             p = models.firstFlightSetup();
             rates = modelEquivalenceTest.Crossings.(crossing);
             fromTs = p.(rates(1));
@@ -339,7 +421,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             % The delays of run_loop (PR delay table): block, initial condition from ic, sample time from p.
             model = modelEquivalenceTest.Model;
             load_system(testCase.file());
-            delays = string(find_system(model, "SearchDepth", 1, "BlockType", "UnitDelay"));
+            delays = string(find_system(model, "BlockType", "UnitDelay"));
             testCase.verifyEqual(sort(extractAfter(delays, model + "/")), sort(modelEquivalenceTest.DelayTable(:, 1)));
             for k = 1:size(modelEquivalenceTest.DelayTable, 1)
                 row = modelEquivalenceTest.DelayTable(k, :);
@@ -349,8 +431,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 ports = get_param(block, "PortHandles");
                 in = get_param(get_param(ports.Inport(1), "Line"), "SrcPortHandle");
                 testCase.verifyEqual(modelEquivalenceTest.portName(model, in), row(4), block + " input");
-                dst = get_param(get_param(ports.Outport(1), "Line"), "DstPortHandle");
-                names = arrayfun(@(h) modelEquivalenceTest.portName(model, h), dst);
+                names = modelEquivalenceTest.readers(model, ports.Outport(1));
                 testCase.verifyEqual(strjoin(sort(names), " "), row(5), block + " readers");
             end
         end
@@ -453,8 +534,11 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             set_param(model, "SimulationCommand", "update");
             scripts = string({sfroot().find("-isa", "Stateflow.EMChart").Script});
             scripts = strjoin(scripts(contains(string({sfroot().find("-isa", "Stateflow.EMChart").Path}), model + "/")));
-            for name = ["plant.rotorEnvironment", "propulsion.rotorArrayStep", "plant.wrenchSum", "plant.rk4Step", ...
-                    "plant.contactWrench", "plant.rigidBodyDerivative", "plant.truthTopics", "estimator.truthToEstimate", ...
+            for name = ["plant.rotorEnvironment", "propulsion.escStep", ...
+                    "propulsion.motorElectricalStep", "propulsion.motorMechanicalStep", "propulsion.propellerStep", ...
+                    "propulsion.hubWrench", "plant.wrenchSum", "plant.rk4Step", ...
+                    "plant.contactWrench", "plant.rigidBodyDerivative", "plant.truthTopics", "plant.truthBuses", ...
+                    "estimator.truthToEstimate", ...
                     "ctrl.rateControlResetIntegral", "ctrl.rateControl", "alloc.allocate", "alloc.motorOutput", ...
                     "ctrl.saturationFlags", "ctrl.attitudeControl", "ctrl.flightSequencer", "ctrl.takeoffStep", ...
                     "ctrl.positionControl", "ctrl.landDetector"]
@@ -462,6 +546,63 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             end
             % Disarmed at the start: the reset branch runs (the vehicle is disarmed for the first 0.5 s).
             testCase.verifyFalse(testCase.Flight.signals.actuator_armed.armed(1));
+        end
+
+        function modelIsLayered(testCase)
+            % ADR-0006 D43, D46, D76: four top-level blocks, virtual rate groups, one block per physical step or PX4 module.
+            model = modelEquivalenceTest.Model;
+            load_system(testCase.file());
+            top = string(find_system(model, "SearchDepth", 1, "Type", "Block"));
+            testCase.verifyEqual(sort(extractAfter(top, model + "/")), ["flight_stack"; "logging"; "scenario"; "vehicle"]);
+            subsystems = modelEquivalenceTest.subsystems(model);
+            testCase.verifyEqual(sort(subsystems), sort(["scenario"; "scenario/g0"; "vehicle"; "vehicle/g0"; ...
+                "vehicle/g0/rotor_group"; "vehicle/g1"; "flight_stack"; "flight_stack/g1"; "flight_stack/g2"; ...
+                "flight_stack/g3"; "logging"]));
+            for block = subsystems'
+                testCase.verifyEqual(string(get_param(model + "/" + block, "TreatAsAtomicUnit")), "off", block + " is virtual");
+            end
+            testCase.verifyEqual(sort(modelEquivalenceTest.functions(model)), sort(modelEquivalenceTest.Functions'));
+        end
+
+        function truthReachesOnlyTheEstimator(testCase)
+            % ADR-0001 D10: what the flight stack gets from the vehicle, and who reads it.
+            model = modelEquivalenceTest.Model;
+            load_system(testCase.file());
+            topics = ["vehicle_local_position", "vehicle_attitude", "vehicle_angular_velocity"] + "_groundtruth";
+            in = find_system(model + "/flight_stack", "SearchDepth", 1, "BlockType", "Inport");
+            testCase.verifyEqual(sort(string(get_param(in, "PortName"))), sort(topics'), "inputs of flight_stack");
+            ports = get_param(model + "/vehicle/g1/truth_publisher", "PortHandles");
+            for port = ports.Outport(1:3)
+                readers = modelEquivalenceTest.readers(model, port);
+                testCase.verifyNotEmpty(readers);
+                testCase.verifyTrue(all(startsWith(readers, "flight_stack/g1/estimator/")), strjoin(readers));
+            end
+        end
+
+        function everyCrossingLineIsNamed(testCase)
+            % ADR-0006 D78 rule 1: the name is set at the port of the block that produces the signal. A line that starts at
+            % a subsystem or an input port carries a signal named further up, so its producer is the one checked.
+            model = modelEquivalenceTest.Model;
+            load_system(testCase.file());
+            blocks = string(find_system(model, "LookUnderMasks", "none", "Type", "Block"));
+            hidden = model + "/" + modelEquivalenceTest.functions(model) + "/";
+            checked = 0;
+            for block = blocks'
+                type = string(get_param(block, "BlockType"));
+                if any(startsWith(block, hidden)) || type == "Inport" ...
+                        || (type == "SubSystem" && string(get_param(block, "SFBlockType")) == "NONE")
+                    continue
+                end
+                for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
+                    testCase.verifyNotEqual(string(get_param(get_param(port, "Line"), "Name")), "", block);
+                    checked = checked + 1;
+                end
+            end
+            testCase.verifyGreaterThan(checked, 60);
+            % The virtual buses to the logging block are formed at the top-level outputs and named there.
+            ports = get_param(model + "/logging", "PortHandles");
+            names = arrayfun(@(h) string(get_param(get_param(h, "Line"), "Name")), ports.Inport);
+            testCase.verifyEqual(sort(names), ["flight_stack_log", "scenario_log", "vehicle_log"]);
         end
 
         function modelMatchesBuildScript(testCase)

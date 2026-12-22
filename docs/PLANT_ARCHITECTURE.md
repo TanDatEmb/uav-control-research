@@ -8,7 +8,7 @@ estimator and rigid-body levels carry names only until their stage is approved. 
 
 ## 1. Principles
 
-- One scalar Rotor model run CA_ROTOR_COUNT times (one MATLAB Function block over `propulsion.rotorArrayStep`, fallback A), ESC / motor+shaft / propeller split (ADR-0005 D33).
+- Rotor group = one MATLAB Function block per physical step, each over the whole rotor array: `esc`, `motor_electrical`, `motor_mechanical`, `propeller_aero`, `hub_wrench` (ADR-0005 D33, ADR-0006 D76).
 - Level switch = enum in a non-tunable parameter, dispatched in code (D31). State at gz `base_link` (D32).
 - Fixed ports, superset state, L0-unchanged test per level (D34). L0 = gz hover parity; propeller L1 = gz full parity (D36).
 - Battery outside the Rotor, previous-step current (D34).
@@ -17,8 +17,8 @@ estimator and rigid-body levels carry names only until their stage is approved. 
 
 ```
 actuator_outputs (500 Hz, ZOH) ──┐
-rotor_environment ───────────────┼──▶ [Rotor (rotorArrayStep)] ──rotor_wrench──▶ [Wrench sum] ──▶ [Rigid body + contact (rk4Step)] ──▶ x_k+1
-power_bus ───────────────────────┘      ESC ▸ Motor+shaft ▸ Propeller             ▲   ▲                       ▲
+rotor_environment ───────────────┼──▶ [rotor_group (5 stages) ] ──rotor_wrench──▶ [Wrench sum] ──▶ [Rigid body + contact (rk4Step)] ──▶ x_k+1
+power_bus ───────────────────────┘      esc ▸ motor ▸ propeller ▸ hub             ▲   ▲                       ▲
                                                                                   │   │                       │
 x_k ──▶ [Body aero] ── aero wrench ───────────────────────────────────────────────┘   │                       │
 scenario ── external_wrench ──────────────────────────────────────────────────────────┘                       │
@@ -73,7 +73,8 @@ Rotor inertia: the SDF rotor Iyy 2.61e-5 kg m^2 (mass 16.1 g) equals a uniform r
 ## 5. Code pattern (shared by .slx and run_loop)
 
 - `propulsion.rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt)`: scalar, one rotor. `pr` = one element of `p_rotor`; `p_propulsion` = non-tunable struct with the level enums (`level`), the logical feature switches of D38 (not partitioned) and the shared constants `time_constant_up_s`, `time_constant_down_s`, `SIM_GZ_EC_MAX`, `motor_thrust_coeff_n_s2` (k_F) and `rotor_moment_coeff_nm_s2` (k_Q), plus the propeller L1 coefficients of 7.2, computed in `config/vehicle/rotor_params.m`. All of it is non-tunable: changing one in the model means a rebuild.
-- `propulsion.rotorArrayStep(...)`: loops i = 1..CA_ROTOR_COUNT over `rotorStep`; unused slots are NaN in numeric fields and false in `propeller_model_valid`. run_loop calls this; the model's Rotor block (#56) calls this: `[rotor_wrench, rotor_telemetry, s] = rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)`.
+- Rotor stages, one function and one model block each: `escStep`, `motorElectricalStep`, `motorMechanicalStep`, `propellerStep`, `hubWrench`; 12-slot arrays, unused slots NaN in numeric fields and false in `propeller_model_valid`. `propellerStep` returns drag and rolling moment as FRD vectors on the hub, which `hubWrench` adds. Each stage checks the inputs it reads.
+- `propulsion.rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)`: runs the five stages in that order; run_loop, trim and linearization call it. `rotorStep` is the independent scalar reference: `tests/propulsionStagesTest.m` compares every bit, so a new level goes into the stage and into `rotorStep`.
 - `plant.wrenchSum(rotorWrench, p_rotor, aero, external)`: sum of F_i and r_i x F_i + M_i about the origin. `aero` and `external` both have the `ExternalWrench` type (force and torque at the origin); `aero` is zero at L0.
 - `plant.rotorEnvironment(x, wind_ned_m_s, air_density_kg_m3, ground_z_ned_m)`: `RotorEnvironment` from x_k, `height_agl_m = ground_z_ned_m - x(3)` (L0: zero wind, 1.225); `+plant` is an allow-listed truth reader (ADR-0001 D10). L0 `MassProperties` (from `rigid_body_params`, cg 0) and `PowerBus` (from `p`, `config/power/power_params.m`) are constant blocks with no consumer at L0; wind and density are constants (`config/env/environment_params.m`) until the wind of #63 and the density of #119 are wired in.
 - Level selectors: enumeration classes (D9), e.g. `PropellerModel.gzHover`, `MotorModel.gzLag`. Unused fields of the state struct exist from day one.
@@ -83,12 +84,12 @@ Rotor inertia: the SDF rotor Iyy 2.61e-5 kg m^2 (mass 16.1 g) equals a uniform r
 ## 6. For Each spike and Rotor skeleton
 
 - Spike (#83): For Each + MATLAB Function + partitioned `p_rotor` struct array + codegen, against a test-local scalar
-  function. For Each worked but cost about 7x at run time; the Owner chose fallback A (ADR-0005 D33): the Rotor is one
-  MATLAB Function block over `propulsion.rotorArrayStep`.
+  function. For Each worked but cost about 7x at run time, so the rotor loop stays in code (ADR-0005 D33); since #97 it is
+  split into the five stage blocks.
 - Rotor skeleton (#85): `rotorStep`, `rotorStepInit`, `rotorArrayStep`, `plant.wrenchSum`, `plant.rotorEnvironment`,
   `config/vehicle/rotor_params.m`, level enums with L0 members; L0 only, no new physics; `run_loop` switches to it.
   `motorStep` and `quadXWrench` stay as the L0 test oracle.
-- Impact: #56 draws the Rotor (one MATLAB Function block over `propulsion.rotorArrayStep`), Wrench sum, Unit Delays and L0 constant blocks for mass
+- Impact: #56 drew the Rotor as one block (split by #97), Wrench sum, Unit Delays and L0 constant blocks for mass
   properties, battery and external wrench. #57 applies the impulse through `ExternalWrench`.
 
 ## 7. Rotor group (propeller, motor+shaft, ESC, rotor dynamics on body)
