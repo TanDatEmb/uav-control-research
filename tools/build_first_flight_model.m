@@ -70,7 +70,6 @@ function file = build_first_flight_model(folder)
         "end"]);
     constant(m + "power_bus", "p.power", "Bus: PowerBus");
     constant(m + "mass_properties", "p.mass_properties", "Bus: MassProperties");
-    add_block("simulink/Sinks/Terminator", m + "mass_properties_unused");
     constant(m + "body_aero", "p.body_aero", "Bus: ExternalWrench");
     constant(m + "external_wrench", "p.external_wrench", "Bus: ExternalWrench");
     fn(m + "wrench_sum", "p.dt0", ["rotor_wrench", "body_aero", "external_wrench"], ...
@@ -78,21 +77,22 @@ function file = build_first_flight_model(folder)
         "function [force_frd_n, torque_frd_nm] = wrench_sum_step(rotor_wrench, body_aero, external_wrench)"
         "[force_frd_n, torque_frd_nm] = plant.wrenchSum(rotor_wrench, p.rotor, body_aero, external_wrench);"
         "end"]);
-    fn(m + "rigid_body", "p.dt0", ["x", "force_frd_n", "torque_frd_nm"], ["x_next", ""], false, [ ...
-        "function x_next = rigid_body_step(x, force_frd_n, torque_frd_nm)"
-        "x_next = plant.rk4Step(x, force_frd_n, torque_frd_nm, p.dt0, p.vehicle, p.contact);"
+    fn(m + "rigid_body", "p.dt0", ["x", "force_frd_n", "torque_frd_nm", "mass_properties"], ["x_next", ""], false, [ ...
+        "function x_next = rigid_body_step(x, force_frd_n, torque_frd_nm, mass_properties)"
+        "vehicle = plant.withMassProperties(p.vehicle, mass_properties);   % true mass and inertia (ADR-0006 D57)"
+        "x_next = plant.rk4Step(x, force_frd_n, torque_frd_nm, p.dt0, vehicle, p.contact);"
         "end"]);
     unitDelay(m + "force_prev", "ic.force", "p.dt0");
     unitDelay(m + "torque_prev", "ic.torque", "p.dt0");
 
     % G1 2 ms: estimator, rate control, allocation, output stage ------------------------------------------------------
     add_block("simulink/Sources/Digital Clock", m + "clock_g1", "SampleTime", "p.dt1");
-    fn(m + "estimator", "p.dt1", ["x", "force_frd_n", "torque_frd_nm", "t"], ...
+    fn(m + "estimator", "p.dt1", ["x", "force_frd_n", "torque_frd_nm", "t", "mass_properties"], ...
         ["vehicle_local_position", "Bus: VehicleLocalPosition"; "vehicle_attitude", "Bus: VehicleAttitude"; ...
         "vehicle_angular_velocity", "Bus: VehicleAngularVelocity"; "vehicle_acceleration", "Bus: VehicleAcceleration"; ...
         "in_contact", "boolean"], true, [ ...
         "function [vehicle_local_position, vehicle_attitude, vehicle_angular_velocity, vehicle_acceleration, in_contact] = ..."
-        "    estimator_step(x, force_frd_n, torque_frd_nm, t)"
+        "    estimator_step(x, force_frd_n, torque_frd_nm, t, mass_properties)"
         "% Truth at the start of the tick; force and torque: the wrench of the latest G0 step (as tools/run_loop.m)."
         "persistent s"
         "if isempty(s)"
@@ -100,7 +100,8 @@ function file = build_first_flight_model(folder)
         "end"
         "[contact_force, contact_torque] = plant.contactWrench(x, p.contact);"
         "in_contact = any(contact_force);"
-        "dx = plant.rigidBodyDerivative(x, force_frd_n + contact_force, torque_frd_nm + contact_torque, p.vehicle);"
+        "dx = plant.rigidBodyDerivative(x, force_frd_n + contact_force, torque_frd_nm + contact_torque, ..."
+        "    plant.withMassProperties(p.vehicle, mass_properties));"
         "[est, s] = estimator.truthToEstimate(plant.truthTopics(x, dx, t), s, p.est, p.dt1);"
         "vehicle_local_position = est.vehicle_local_position;"
         "vehicle_attitude = est.vehicle_attitude;"
@@ -226,11 +227,11 @@ function file = build_first_flight_model(folder)
     wire("x_k/1", "rotor_environment/1");
     wire("x_k/1", "rigid_body/1");
     wire("x_k/1", "rt_x_g1/1");
+    wire("mass_properties/1", "rigid_body/4");
     wire("rigid_body/1", "x_k/1");
     wire("rt_cmd_g0/1", "rotor/1");
     wire("rotor_environment/1", "rotor/2");
     wire("power_bus/1", "rotor/3");
-    wire("mass_properties/1", "mass_properties_unused/1");
     wire("rotor/1", "wrench_sum/1");
     wire("body_aero/1", "wrench_sum/2");
     wire("external_wrench/1", "wrench_sum/3");
@@ -245,6 +246,7 @@ function file = build_first_flight_model(folder)
     wire("rt_force_g1/1", "estimator/2");
     wire("rt_torque_g1/1", "estimator/3");
     wire("clock_g1/1", "estimator/4");
+    wire("mass_properties/1", "estimator/5");
     wire("estimator/2", "rt_attitude_g2/1");
     wire("estimator/1", "rt_local_position_g3/1");
     wire("estimator/3", "rt_angular_velocity_g3/1");
