@@ -1,8 +1,16 @@
 # Roadmap
 
 Rule: a milestone is done only when every acceptance line passes. Numeric targets are **initial**:
-calibrate them in the first issue of the milestone, then freeze them.
-Out of scope until M2 passes: Model Reference, Monte Carlo, fault injection, App Designer. Fidelity levels are enums dispatched in code, not Variant Subsystems (ADR-0005 D31).
+calibrate them in the first issue of the milestone, then freeze them. Every acceptance line is checked by
+at least one test; parameter sources and explained differences are checked in the PR review.
+Section names are the GitHub milestone titles; the full issue list of each milestone is kept on GitHub.
+Order follows the PX4 flight stack: vehicle and sensors, estimation, commander and modes, then experiments. When a
+milestone passes, the Owner approves a version tag; First flight gets `v0.1.0`. The tag message names the head SHA and the
+test count of the full `check` that ran on it.
+Old to new (2026-12-22): the tooling issues of First flight (ADR-0006 bundles P3, P4, P6, P7, P8) are now Simulation platform;
+M4 "Basic autopilot" and M5 "PX4-style structure" have new names; failure injection moved from M6 to M5. The numbers M2 to M6
+keep their meaning, so "M3", "M4", "M5" and "M6" in the ADRs, `icd/` and `config/` stay valid.
+Out of scope until M2 passes: Model Reference, Monte Carlo, failure injection, App Designer. Fidelity levels are enums dispatched in code, not Variant Subsystems (ADR-0005 D31).
 
 ## M0 Foundation
 - Repo bootstrapped from this pack; ruleset on.
@@ -11,7 +19,8 @@ Out of scope until M2 passes: Model Reference, Monte Carlo, fault injection, App
 - `run_experiment(config)` stub runs a 1-line plant and returns a result struct (since M1 it runs the rigid-body plant at 0.25 ms).
 Accept: fresh clone -> open project -> `matlab -batch "check"` passes; one command runs one simulation.
 
-## M1 Plant skeleton (Quad X, ground truth only)
+## M1 Plant skeleton
+Quad X, ground truth only.
 - 6-DOF rigid body, quaternion, Quad X geometry, static thrust/torque, `src/+frames/`.
 - Ground contact (stiff spring-damper or floor constraint) so a disarmed vehicle rests at t = 0; verify stability
   with ode4 at 0.25 ms (a stiff contact may force a smaller step: decide by ADR if it does).
@@ -24,8 +33,8 @@ Accept (initial targets):
 - Step convergence: the same scenario at 0.25 ms and 0.125 ms differs by less than 1e-6 m in position, 1e-7 in
   quaternion and 1e-7 rad/s in body rate over 60 s.
 
-## First flight (after M1, before M2): vertical slice
-A quad flies under a PX4-style cascade early; realism arrives later as drop-in replacements that need no controller edits (decision #19, Owner approved 2026-12-18; conventions: ADR-0002).
+## First flight
+Vertical slice, after M1 and before M2. A quad flies under a PX4-style cascade early; realism arrives later as drop-in replacements that need no controller edits (decision #19, Owner approved 2026-12-18; conventions: ADR-0002).
 - Ideal estimator `estimator.truthToEstimate` in `src/+estimator/` (ADR-0004, Owner answer Q3): builds `vehicle_local_position`, `vehicle_attitude`, `vehicle_angular_velocity` and `vehicle_acceleration` from the `*_groundtruth` topics, with PX4's gyro filters; it is the only allow-listed truth reader besides `+eval` and `+plant` (`check` step 4). The sensor buses stay unused until M3, which adds real sensors; M4 replaces the estimator.
 - Propulsion: the rotor group at L0 (gz hover parity), `actuator_outputs` (rad/s) through `propulsion.rotorStep` (in `run_loop`: `propulsion.rotorArrayStep`) and `plant.wrenchSum` (motor order D18; #85, ADR-0005). M2 adds levels (`docs/PLANT_ARCHITECTURE.md`).
 - Cascaded controllers as in PX4 (ADR-0002 D19): rate loop 500 Hz, attitude loop 250 Hz, then velocity and position loops; geometry-based Quad X allocator (`vehicle_torque_setpoint` and `vehicle_thrust_setpoint` -> `actuator_motors`, motor order D18).
@@ -46,20 +55,39 @@ Accept (#57: gates from the predictions of D-3, B-3 and #57, never from measured
 - Rotor group levels L1 and L2: propeller gz full parity (#59) and BEMT (#60), DC motor and ESC governor (#86), rotor momentum on the body (#87), ESC duty map (#88); battery levels (#61). Design: `docs/PLANT_ARCHITECTURE.md`.
 - Each level is an enum member or logical switch in code with a test that L0 output is unchanged (ADR-0005 D31, D34).
 Accept: thrust and motor speed limited by command, voltage and rate limits; energy and power computed;
-parameters trace to a datasheet or a thrust-stand/flight log (state which).
+parameters trace to a datasheet or a thrust-stand/flight log (state which); a flight with voltage sag passes the gates set with the battery (#61).
+Needs: #97 for the battery (#61) only; the rotor levels do not wait (ADR-0006 D50).
+
+## Simulation platform
+Runs beside First flight and M2. M3 and the battery (#61) wait for #97 only, not for the whole milestone.
+One fast, reproducible simulation base (ADR-0006): one schedule table (#97), one parameter source with Fast Restart (#98),
+faster `check` (#100), plots and replay (#101), walkthroughs (#102).
+Accept:
+- The model matches `tools/run_loop.m` bit-identical after #94; otherwise the #56 split 1a-1d tolerances apply (ADR-0006 D60).
+- A tunable parameter `k` changed under Fast Restart is applied: bit for bit the result of a run without Fast Restart
+  (ADR-0006 D52).
+- `check` passes in a fresh MATLAB session (#109) and on a machine without a Coder licence (#111).
+- Every walkthrough in `examples/` runs in `matlab -batch`.
 
 ## M3 Environment and sensors
 Wind/turbulence, quadratic body drag (linear rotor drag is propeller L1 in M2), IMU/GNSS/baro/mag with own sample times, noise, bias, delay, dropout.
-Accept: each sensor passes its statistics test; sensors read truth, autopilot never does (the first-flight ideal estimator is the one allow-listed exception).
+Accept: each sensor passes its statistics test; sensors read truth, autopilot never does (the first-flight ideal estimator is the one allow-listed exception); with the other levels unchanged, zero wind gives bit for bit the result of the wind level off.
+Needs: #97.
 
-## M4 Basic autopilot
-Estimator (attitude, position and velocity) replacing the first-flight stand-in estimator (the controllers and allocator exist since first flight, retuned here), position controller refinements.
-Accept: attitude step and hover-in-wind scenarios pass metric thresholds with sensor data only.
+## M4 Estimation and sensor-based flight
+Estimator (attitude, position and velocity) replacing the first-flight stand-in estimator (the controllers and allocator exist since first flight), position controller refinements.
+The first acceptance run uses the PX4 default gains (#122). Retuning (#121) follows only if that run fails.
+Accept: attitude step and hover-in-wind scenarios pass metric thresholds with sensor data only; the gates come from
+a prediction, never from measured output.
+Needs: M3.
 
-## M5 PX4-style structure
-Commander/modes (code transition table and a generated state diagram, ADR-0006 D42), navigator, failsafe, parameters, logger.
-Accept: log comparison against PX4 SITL on one shared scenario, differences explained.
+## M5 Commander, flight modes and failsafe
+Commander/modes (code transition table and a generated state diagram, ADR-0006 D42), navigator, failsafe, failure injection, parameters, logger with PX4 ULog topic names (#139).
+Accept: every mode change and every failsafe has a passing scenario test; log comparison against PX4 SITL on one shared
+scenario (#68, after #139), differences explained.
+Needs: M4, #59 (SITL comparison), #61 (battery failsafe). Failure injection also waits for all of M2 (scope rule above).
 
 ## M6 Experiment framework
-Batch runs (`parsim`), fault injection, Monte Carlo, controller comparison, regression baselines.
-Accept: one command reproduces a comparison table from versioned configs.
+Batch runs (`parsim`), Monte Carlo, controller comparison, regression baselines.
+Accept: one command reproduces a comparison table from versioned configs; the same seed gives the same table.
+Needs: M5, #98 (Fast Restart for large batches), #99.
