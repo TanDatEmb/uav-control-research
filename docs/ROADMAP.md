@@ -33,7 +33,7 @@ A quad flies under a PX4-style cascade early; realism arrives later as drop-in r
 - Stand-ins keep the ICD bus interfaces, so M2 (propulsion) and M4 (estimator) replace them without controller edits.
 Accept (initial targets; calibrate in the first issue of the milestone from measurements and vehicle parameters, then freeze; once frozen, never loosen to pass; approved by the Owner 2026-12-18 after a critique round). Estimate-topic data only, ode4 at 0.25 ms. Rise time is 10-90 %, settling uses a 2 % band. With ideal sensors a hover from trim starts at zero error and can pass even with broken or poorly tuned feedback loops, so the hover scenarios below also include disturbances.
 - Trim hover, 30 s: position within 1e-3 m, attitude within 0.05 deg (catches trim, thrust and gravity sign, frame and integration-drift bugs, not feedback stability or tuning).
-- Hover with +10 % mass, 15 s: back within 0.01 m by 5 s and stays within it, no sustained ringing (definition fixed in the calibration issue).
+- Hover with +10 % mass (enabled by #33 option A: mass factor 1.1 on the `MassProperties` bus, controllers keep the nominal mass, ADR-0006 D57), 15 s: back within 0.01 m by 5 s and stays within it, no sustained ringing (definition fixed in the calibration issue).
 - Short force and torque impulse in hover, 10 s: back within 0.01 m by 5 s after the impulse and stays within it (impulse size and duration fixed in the calibration issue).
 - Roll and pitch step of 10 deg, each axis: rise <= 0.12 s, settling <= 0.4 s, overshoot <= 10 %, steady-state error <= 0.1 deg, cross-axis peak <= 0.5 deg.
 - Yaw step of 10 deg: overshoot <= 10 %, steady-state error <= 0.2 deg, roll and pitch coupling <= 0.5 deg; rise and settling are derived from `yaw_torque_per_thrust_m`, Izz and the maximum thrust, then frozen.
@@ -56,7 +56,7 @@ Estimator (attitude, position and velocity) replacing the first-flight stand-in 
 Accept: attitude step and hover-in-wind scenarios pass metric thresholds with sensor data only.
 
 ## M5 PX4-style structure
-Commander/modes (Stateflow), navigator, failsafe, parameters, logger.
+Commander/modes (code transition table and a generated state diagram, ADR-0006 D42), navigator, failsafe, parameters, logger.
 Accept: log comparison against PX4 SITL on one shared scenario, differences explained.
 
 ## M6 Experiment framework
