@@ -29,6 +29,7 @@ function [in, p, ic] = flight_input(cfg, model)
     in = in.setVariable("ic", ic, "Workspace", name);
     % One source for the level (ADR-0006 D77 rule 5): each selector takes the level in p that run_loop dispatches.
     % Changing only a selector under Fast Restart keeps ic, whose first wrench is that of the old level.
+    % Every level is compiled, so p needs valid values for the inactive levels too (e.g. both atmosphere levels).
     levels = [models.firstFlightSchedule().level];
     for level = levels(levels ~= "")
         at = cellstr(split(level, "."));

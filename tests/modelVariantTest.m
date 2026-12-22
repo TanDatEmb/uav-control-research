@@ -119,10 +119,10 @@ classdef modelVariantTest < matlab.unittest.TestCase
         end
 
         function selectorFollowsTheParameterSet(testCase)
-            % Rule 5: one source, here the level of config/vehicle/rotor_params.m at L0 and in a copy at L1.
+            % Rule 5: one source, here the levels in config/ (rotor_params, environment_params) at L0 and in a copy at L1.
             sets = variant_sets();
             for name = ["x500_L0", "x500_L1"]
-                if name == "x500_L1", testCase.useCopyWithGzFull(); end
+                if name == "x500_L1", testCase.useCopyAtL1(); end
                 [in, p] = flight_input(testCase.moving(), testCase.File);
                 names = string({in.Variables.Name});
                 for slot = testCase.slots()
@@ -132,19 +132,23 @@ classdef modelVariantTest < matlab.unittest.TestCase
             end
         end
 
-        function gzFullMatchesRunLoop(testCase)
-            % A copy of config/ with propeller gzFull is the only change; run_loop and the model both read it.
+        function levelOneMatchesRunLoop(testCase)
+            % A copy of config/ with every part at x500_L1 is the only change; run_loop and the model both read it. Only the
+            % propeller changes the flight; tests/modelEquivalenceTest.m compares the density of the model with env.airDensity.
             cfg = testCase.moving();
             hover = run_loop(cfg);
-            testCase.useCopyWithGzFull();
+            testCase.useCopyAtL1();
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg, testCase.File);
-            modelEquivalenceTest.verifySplit(testCase, "propeller gzFull 1 s", a, ev, b, false, [3e-7, 3e-7]);
+            modelEquivalenceTest.verifySplit(testCase, "x500_L1 1 s", a, ev, b, false, [3e-7, 3e-7]);
             % Without a flight sequence run_loop records only these events (as tests/modelAirStartTest.m).
             events = b.signals;
             testCase.verifyTrue(all(a.armed) && all(events.actuator_armed.armed), "armed from the start");
             testCase.verifyFalse(any([a.landed; a.ground_contact; ev.rate_landed; events.vehicle_land_detected.landed; ...
                 events.vehicle_land_detected.ground_contact; events.rate_landed.Data; events.in_contact.Data]), "in flight");
+            density = events.rotor_environment.air_density_kg_m3;
+            expected = arrayfun(@(z) env.airDensity(-z, models.firstFlightSetup().environment), b.state(1:4000:end, 3));
+            testCase.verifyEqual(density(1:4000:end), expected, "AbsTol", 1e-12);
             testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - hover.state(end, 1:3))), 1e-4, "the drag changes the flight");
         end
 
@@ -154,7 +158,8 @@ classdef modelVariantTest < matlab.unittest.TestCase
             % starts from the ic of L0: ic.force and ic.torque hold the wrench of the initial state at the level of p, and
             % Fast Restart keeps ic, so in a moving start the first tick (2 ms) would differ.
             stop = @(in) in.setModelParameter("StopTime", "0.2");
-            state = @(out) out.logsout.get("x_k").Values.Data;
+            state = @(out) {out.logsout.get("x_k").Values.Data, ...
+                squeeze(out.logsout.get("rotor_environment").Values.air_density_kg_m3.Data)};
             [in, p, ic] = flight_input(testCase.moving(), testCase.File);
             hover = state(sim(stop(in)));
             % p and ic go to the model workspace once: set again under Fast Restart, they are ignored with a warning.
@@ -162,48 +167,55 @@ classdef modelVariantTest < matlab.unittest.TestCase
             assignin(workspace, "p", p);
             assignin(workspace, "ic", ic);
             in = stop(Simulink.SimulationInput(testCase.Model));
-            levels = [propulsion.PropellerModel.gzHover, propulsion.PropellerModel.gzFull, propulsion.PropellerModel.gzHover];
+            sets = variant_sets();
+            order = ["x500_L0", "x500_L1", "x500_L0"];
             x = cell(1, 3);
             closeModel = onCleanup(@() modelEquivalenceTest.close());   % without the changed workspace
             set_param(testCase.Model, "FastRestart", "on");
             off = onCleanup(@() set_param(testCase.Model, "FastRestart", "off"));
             for k = 1:3
-                out = sim(in.setVariable("variant_propeller", Simulink.Parameter(levels(k))));
+                run = in;
+                for part = string(fieldnames(sets.(order(k))))'
+                    run = run.setVariable("variant_" + part, Simulink.Parameter(sets.(order(k)).(part)));
+                end
+                out = sim(run);
                 testCase.assertEmpty(out.ErrorMessage);
                 testCase.verifyEqual(string(get_param(testCase.Model, "SimulationStatus")), "compiled", "still compiled");
-                testCase.log(1, sprintf("run %d (%s): initialization %.2f s", k, string(levels(k)), ...
+                testCase.log(1, sprintf("run %d (%s): initialization %.2f s", k, order(k), ...
                     out.SimulationMetadata.TimingInfo.InitializationElapsedWallTime));
                 x{k} = state(out);
             end
             clear off closeModel
-            testCase.useCopyWithGzFull();
+            testCase.useCopyAtL1();
             [in, ~, icFull] = flight_input(testCase.moving(), testCase.File);
             testCase.verifyNotEqual(icFull.force, ic.force, "the initial wrench depends on the level");
             full = state(sim(stop(in).setVariable("ic", ic, "Workspace", testCase.Model)));
             testCase.verifyEqual(x, {hover, full, hover});
-            testCase.verifyGreaterThan(max(abs(full - hover), [], "all"), 1e-5, "the levels fly differently");
+            testCase.verifyGreaterThan(max(abs(full{1} - hover{1}), [], "all"), 1e-5, "the propeller levels fly differently");
+            testCase.verifyGreaterThan(max(abs(full{2} - hover{2})), 1e-4, "the atmosphere levels give another density");
         end
     end
 
     methods
-        function useCopyWithGzFull(testCase)
+        function useCopyAtL1(testCase)
             % models.firstFlightSetup finds config/ from its own place, so a copy of it reads the copied config/.
             copy = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             copyfile(fullfile(testCase.Root, "config"), fullfile(copy, "config"));
             mkdir(fullfile(copy, "src", "+models"));
             copyfile(fullfile(testCase.Root, "src", "+models", "firstFlightSetup.m"), fullfile(copy, "src", "+models"));
-            file = fullfile(copy, "config", "vehicle", "rotor_params.m");
-            text = fileread(file);
-            old = 'propulsion.PropellerModel.gzHover';
-            testCase.assertEqual(count(text, old), 1);
-            fid = fopen(file, "w");
-            fprintf(fid, "%s", replace(text, old, 'propulsion.PropellerModel.gzFull'));
-            fclose(fid);
-            for folder = ["src", "config/vehicle"]
+            for change = ["vehicle/rotor_params.m", "propulsion.PropellerModel.gzHover", "propulsion.PropellerModel.gzFull"; ...
+                    "env/environment_params.m", "env.AtmosphereModel.isaSeaLevel", "env.AtmosphereModel.isaAltitude"]'
+                file = fullfile(copy, "config", change(1));
+                text = string(fileread(file));
+                testCase.assertEqual(count(text, change(2)), 1, change(1));
+                fid = fopen(file, "w");
+                fprintf(fid, "%s", replace(text, change(2), change(3)));
+                fclose(fid);
+            end
+            for folder = ["src", "config/vehicle", "config/env"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(copy, folder)));
             end
-            testCase.addTeardown(@() clear("rotor_params"));
-            testCase.assertEqual(models.firstFlightSetup().propulsion.level.propeller, propulsion.PropellerModel.gzFull);
+            testCase.addTeardown(@() clear("rotor_params", "environment_params"));
         end
     end
 end
