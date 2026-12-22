@@ -2,7 +2,8 @@ function file = build_first_flight_model(folder)
 %BUILD_FIRST_FLIGHT_MODEL Build models/uav_first_flight.slx: the only source of the model (issue #56, Owner Q8).
 %   file = build_first_flight_model() builds the model and returns models/uav_first_flight.slx. The committed file is
 %   replaced only when the canonical dump of the build differs from it (a rebuild of an unchanged script leaves
-%   `git status` clean, issue #108). The committed .slx is a generated file for the GUI:
+%   `git status` clean, issue #108). The dump holds no positions: after a layout-only change delete the .slx first.
+%   The committed .slx is a generated file for the GUI:
 %   every change goes through this script and a rebuild, never a hand edit (AGENTS.md).
 %   file = build_first_flight_model(folder) always builds into that folder (tests/modelEquivalenceTest.m compares the
 %   canonical dump of such a build with the committed model, tools/model_dump.m).
@@ -594,8 +595,17 @@ function addAreas(name, periods)
         group = string(get_param(scope, "Name"));
         if ~isKey(periods, group), continue, end
         box = get_param(scope, "Position");
+        margin = [30 40 30 40];   % left, top, right, bottom; smaller where another block is near
+        others = setdiff(string(find_system(get_param(scope, "Parent"), "SearchDepth", 1, "Type", "Block")), ...
+            [scope, string(get_param(scope, "Parent"))]);
+        for other = reshape(others, 1, [])
+            p = get_param(other, "Position");
+            gap = [box(1) - p(3), box(2) - p(4), p(1) - box(3), p(2) - box(4)];
+            [widest, side] = max(gap);   % the side on which the other block lies
+            margin(side) = min(margin(side), floor(widest / 2));
+        end
         add_block("built-in/Area", get_param(scope, "Parent") + "/" + upper(group) + " " + periods(group), ...
-            "Position", box + [-30 -40 30 40], "ForegroundColor", "gray", "BackgroundColor", "[0.94, 0.94, 0.94]");
+            "Position", box + margin .* [-1 -1 1 1], "ForegroundColor", "gray", "BackgroundColor", "[0.94, 0.94, 0.94]");
     end
 end
 
