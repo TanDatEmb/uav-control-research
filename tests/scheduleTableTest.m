@@ -64,6 +64,41 @@ classdef scheduleTableTest < matlab.unittest.TestCase
             testCase.verifyError(@() run_loop(cfg, schedule), "run_loop:order");
         end
 
+        function secondWriterIsRejected(testCase)
+            cfg = scheduleTableTest.air(0.01);
+            schedule = models.firstFlightSchedule();
+            row = [schedule.block] == "output_stage";
+            schedule(row).outputs(1, 1) = "control";
+            testCase.verifyError(@() run_loop(cfg, schedule), "run_loop:order");
+            testCase.verifyError(@() run_loop(cfg, scheduleTableTest.swapped("mc_pos_control", "attitude_timeline")), ...
+                "run_loop:order", "the timeline comes after the row it replaces");
+        end
+
+        function eventActsAtItsStep(testCase)
+            % A wrench from 10 ms (step 40) on: the state of step 40 is still the same, the next one is not.
+            cfg = scheduleTableTest.air(0.02);
+            before = run_loop(cfg);
+            cfg.external_wrench_events = struct("start_s", 0.01, "duration_s", 0.005, "force_frd_n", [1; 0; 0], ...
+                "torque_frd_nm", zeros(3, 1));
+            log = run_loop(cfg);
+            testCase.verifyEqual(log.state(1:41, :), before.state(1:41, :));
+            testCase.verifyGreaterThan(log.state(42, 4), before.state(42, 4));
+        end
+
+        function saturatedYawDoesNotWindUp(testCase)
+            % An unreachable yaw rate: with the positive flag at the right input the integral stops after the first tick.
+            % Reference: the same loop with a frozen integral. One tick adds YAWRATE_I * error * 2 ms, about 0.002.
+            cfg = rmfield(scheduleTableTest.air(0.5), "attitude_control");
+            cfg.rates_sp_rad_s = [0; 0; 10];
+            log = run_loop(cfg);
+            testCase.assertFalse(any(log.torque_setpoint_achieved), "yaw is saturated all the time");
+            schedule = models.firstFlightSchedule();
+            row = [schedule.block] == "mc_rate_control";
+            schedule(row).call = replace(schedule(row).call, "sat_pos_prev, sat_neg_prev", "true(3, 1), true(3, 1)");
+            frozen = run_loop(cfg, schedule);
+            testCase.verifyEqual(log.torque_sp(:, 3), frozen.torque_sp(:, 3), "AbsTol", 0.005);
+        end
+
         function everyRowOfTheModelHasNoSwitch(testCase)
             rows = models.firstFlightSchedule();
             testCase.verifyEqual([rows(~[rows.inModel]).block], "attitude_timeline", "the only row that is not in the model");
