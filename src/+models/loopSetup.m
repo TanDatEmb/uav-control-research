@@ -98,7 +98,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     end
     if p.sequence
         ic.armed = false;
-        ic.seq = ctrl.flightSequencerInit(k.gains, cfg.flight_sequence);
+        ic.seq = ctrl.flightSequencerInit(k.gains, k.flight_sequence);
         ic.tko = ctrl.takeoffStepInit(k.gains, false);
         ic.land = ctrl.landDetectorInit(k.gains, false);
         ic.land_detected.ground_contact = true;
@@ -118,7 +118,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     [rotorWrench, ic.rotor_telemetry] = propulsion.rotorArrayStep(cmd, ic.rotor, ...
         plant.rotorEnvironment(ic.x0, p.environment.wind_ned_m_s, airDensity, p.contact.ground_z_ned_m), p.power, p.rotor, ...
         p.propulsion, p.dt0);
-    [ic.force, ic.torque] = plant.wrenchSum(rotorWrench, p.rotor, p.body_aero, cfg.external_wrench);
+    [ic.force, ic.torque] = plant.wrenchSum(rotorWrench, p.rotor, p.body_aero, k.external_wrench);
 end
 
 function gains = applyGains(gains, changes)

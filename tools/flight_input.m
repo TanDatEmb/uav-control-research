@@ -3,7 +3,8 @@ function [in, p, ic, k] = flight_input(cfg, model)
 %   [in, p, ic, k] = flight_input(cfg[, model]) as described in tools/run_flight.m, which runs the input with sim; also
 %   tools/run_campaign.m, which runs several with parsim. p and ic are needed by tools/flight_log.m.
 %   Under Fast Restart k and ic act, p does not (ADR-0006 D52): put p into the model workspace before switching it on. Then
-%   in leaves p out, and a cfg with another p (the duration may differ) is an error.
+%   in leaves p out, and a cfg with another p (the duration may differ) is an error. Do not run an in made before the switch:
+%   it carries its own p, and later calls would compare with the wrong one.
 %   Error ids: run_flight:config (rate control only, or an attitude step between two 50 Hz ticks), run_flight:loaded,
 %   run_flight:structure (another p under Fast Restart).
     if nargin < 2
