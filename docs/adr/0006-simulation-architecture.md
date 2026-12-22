@@ -6,6 +6,7 @@ The reversal costs are estimates by the thread, not measured.
 Amended 2026-12-22 (#151): new rows D75 to D79; D43, D46, D50, D51, D52 and D61 changed in place; the "Now:" note of D57 removed
 (done by ee4010b, #99). The decisions are the Owner's (#151 and the go-ahead in chat of 2026-12-22, which waives the separate
 "merge"); the wording and the details marked #151 are the Implementer's and open to the Owner's review.
+Amended 2026-12-22 (#161): D77 rules 2, 3, 4, 6 and 7 corrected after the R2025b test of #152, open to the Owner's review.
 Scope: how the Simulink model, its schedule, parameters, logs, runs and views are organised, and how the work is
 bundled and checked. Rows describe the target state; "Now" says what the repo does until the named bundle lands.
 Measured numbers: Owner's laptop, MATLAB R2025b, 2026-12-22, unless a row says otherwise.
@@ -46,12 +47,12 @@ Facts about Simulink in these rows come from the MathWorks documentation (source
 **Variant Subsystem rules (D77)**
 
 1. **Selector:** one enum per part, class derived from `Simulink.IntEnumType` (ADR-0005 D38 names), value held in a `Simulink.Parameter` of that enum type, named `variant_<part>`, default L0.
-2. **Condition:** one `Simulink.VariantExpression` per choice, `variant_<part>_<member>`, for example `"variant_propeller == propulsion.PropellerModel.gzFull"`. At `startup` only `==`, `~=`, `&&`, `||` and `~` are allowed. No string selector, no label mode, no `(default)` choice, so a missing choice is an error.
-3. **Place:** selectors and expressions are in the generated dictionary, because a `Simulink.VariantExpression` cannot be in the model workspace. A selector is a choice, not a parameter value (D51). Storage class `Auto` if the switch test of #152 passes with `DefaultParameterBehavior` = `Inlined` (the documentation lists `Auto` for `startup` but does not cover inlining), otherwise `ExportedGlobal`, which is listed too. Run tools and tests set a selector through `Simulink.SimulationInput`, never by saving the dictionary. A shortcut changes it in the open session only; project startup regenerates the dictionary with the L0 defaults.
-4. **Activation time:** `VariantActivationTime` = `startup`. Simulink then checks and compiles every choice, and the active one can change between runs without a recompile, also under Fast Restart. Every choice therefore has the same ports, types, sizes and rate; #152 measures the switch.
+2. **Condition:** one `Simulink.VariantExpression` per choice, `variant_<part>_<member>`, that compares the selector with the integer value of the enum member, for example `variant_propeller_gzFull` = `"variant_propeller == 1"`. The build script writes the number from the member, never by hand: at `startup` a class name inside a package is an error. At `startup` only `==`, `~=`, `&&`, `||` and `~` are allowed. No string selector, no label mode, no `(default)` choice, so a missing choice is an error.
+3. **Place:** selectors and expressions are in the generated dictionary, because a `Simulink.VariantExpression` cannot be in the model workspace. A selector is a choice, not a parameter value (D51). Storage class `Auto`, tested with `DefaultParameterBehavior` = `Inlined` (#152). Run tools and tests set a selector through `Simulink.SimulationInput`, never by saving the dictionary. A shortcut changes it in the open session only; project startup regenerates the dictionary with the L0 defaults.
+4. **Activation time:** `VariantActivationTime` = `startup`. Simulink then checks and compiles every choice, and the active one can change between runs without a recompile, also under Fast Restart. Every choice therefore has the same ports, types, sizes and rate. Every choice subsystem has `TreatAsAtomicUnit` = `on`; a virtual one is a compile error. No output of a Variant Subsystem feeds one of its own inputs without a delay, even when the paths inside are independent.
 5. **One source for the level:** the run tools set the selector and the level enum in `p` from the same config value; `run_loop` dispatches that enum in code (ADR-0005 D31). Where one part has several blocks, one Variant Subsystem wraps them (`motor` holds `motor_electrical` and `motor_mechanical`). A choice calls the `src/` functions of its level directly and never reads the level from `p`, which is inlined and stays old under Fast Restart (D52). A test compares selector and level.
-6. **Ports:** Inport and Outport blocks at the Variant Subsystem boundary (bus element ports are supported there only from R2026b). All choices have the same port names.
-7. **One rate each:** a part that spans rates (controller, vehicle profile) gets one Variant Subsystem per rate group on the same selector: for the controller around `mc_pos_control`, `mc_att_control` and `mc_rate_control`. A controller that needs other rate boundaries needs its own decision (#130). A vehicle profile that differs only in values, as all present ones do, stays a config file, not a variant.
+6. **Ports:** Inport and Outport blocks at the Variant Subsystem boundary (bus element ports are supported there only from R2026b). All choices have the same port names; Simulink does not report a difference, so a test on the built model checks it.
+7. **One rate each:** a part that spans rates (controller, vehicle profile) gets one Variant Subsystem per rate group on the same selector: for the controller around `mc_pos_control`, `mc_att_control` and `mc_rate_control`. A controller that needs other rate boundaries needs its own decision (#130). Simulink accepts two rates inside one choice, so a test on the built model checks this rule. A vehicle profile that differs only in values, as all present ones do, stays a config file, not a variant.
 8. **When:** a slot may exist with one choice; a further choice comes with its implementation and tests. No empty or placeholder choice, so the slot for INDI (#130) is added with INDI.
 
 **Signal display conventions (D78)**
@@ -74,7 +75,8 @@ Sources (read 2026-12-22; the pages describe R2026b, the later additions they li
 [label propagation](https://www.mathworks.com/help/simulink/ug/signal-label-propagation.html),
 [Simulink.Signal](https://www.mathworks.com/help/simulink/slref/simulink.signal.html),
 [ParamSourceInfo](https://www.mathworks.com/help/simulink/slref/simulink.hmi.paramsourceinfo.html).
-#152 confirms rules 1 to 6 of D77, including an enum class inside a package, in R2025b before it converts the first part.
+Rules 1 to 4, 6 and 7 of D77 were tested in R2025b on scratch models, with an enum class inside a package for the selector
+([results](https://github.com/TanDatEmb/uav-control-research/issues/152#issuecomment-7958863860)). #152 tests rule 5 when it converts the first part.
 
 ## Schedule table
 
