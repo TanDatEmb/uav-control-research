@@ -25,8 +25,9 @@ classdef framesEulerTest < matlab.unittest.TestCase
             qy = [cos(pitch / 2); 0; sin(pitch / 2); 0];
             qx = [cos(roll / 2); sin(roll / 2); 0; 0];
             q = frames.quatMultiply(qz, frames.quatMultiply(qy, qx));
-            testCase.verifyEqual(frames.quatToEuler(q), [roll; pitch; yaw], "AbsTol", 1e-14);
-            testCase.verifyEqual(frames.quatToEuler(q)(3), frames.quatToYaw(q), "AbsTol", 1e-15, "same yaw as quatToYaw");
+            angles = frames.quatToEuler(q);
+            testCase.verifyEqual(angles, [roll; pitch; yaw], "AbsTol", 1e-14);
+            testCase.verifyEqual(angles(3), frames.quatToYaw(q), "AbsTol", 1e-15, "same yaw as quatToYaw");
         end
 
         function columnsAreIndependent(testCase)
@@ -39,8 +40,28 @@ classdef framesEulerTest < matlab.unittest.TestCase
 
         function pitchAtTheSingularityIsClamped(testCase)
             q = [cos(pi / 4); 0; sin(pi / 4); 0];   % pitch +90 deg: rounding may push the asin argument past 1
-            testCase.verifyEqual(frames.quatToEuler(q)(2), pi / 2, "AbsTol", 1e-7);
-            testCase.verifyTrue(isreal(frames.quatToEuler(q)));
+            angles = frames.quatToEuler(q);
+            testCase.verifyEqual(angles(2), pi / 2, "AbsTol", 1e-7);
+            testCase.verifyTrue(isreal(angles));
+        end
+
+        function pitchBeyondOneIsClamped(testCase)
+            % A non-unit input can push the asin argument past +-1: without the clamp asin returns a complex number.
+            up = frames.quatToEuler([1; 0; 1; 0]); down = frames.quatToEuler([1; 0; -1; 0]);
+            testCase.verifyTrue(isreal(up) && isreal(down));
+            testCase.verifyEqual([up(2), down(2)], [pi / 2, -pi / 2], "AbsTol", 1e-15);
+        end
+
+        function nanStaysNan(testCase)
+            angles = frames.quatToEuler([1 NaN 1; 0 0 0; 0 0 0; 0 0 0]);
+            testCase.verifyEqual(angles(:, 1), zeros(3, 1));
+            testCase.verifyTrue(all(isnan(angles(:, 2))), "a gap stays a gap in all three angles");
+            testCase.verifyEqual(angles(:, 3), zeros(3, 1));
+        end
+
+        function doubleCoverGivesTheSameAngles(testCase)
+            q = [0.9; 0.1; -0.3; 0.2]; q = q / norm(q);
+            testCase.verifyEqual(frames.quatToEuler(-q), frames.quatToEuler(q), "AbsTol", 1e-15);
         end
 
         function inputErrors(testCase)
