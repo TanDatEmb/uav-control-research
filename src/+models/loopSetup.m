@@ -5,7 +5,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %     p   structural parameters, inlined in the model (ADR-0006 D52): step sizes dt0 (G0 0.25 ms), dt1 (G1 2 ms), dt2
 %         (G2 4 ms), dt3 (G3 20 ms), the counts steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
 %         contact, alloc (profile without MPC_THR_HOVER + allocation + motor parameters), M, gyro_filter_on,
-%         rotor (p_rotor), propulsion (p_propulsion), n_rotor, ground_z_ned_m,
+%         rotor (p_rotor), propulsion (p_propulsion), n_rotor,
 %         environment (cfg.environment), power (PowerBus), body_aero (ExternalWrench), mass_properties
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
 %         acceleration read it, vehicle keeps the nominal values), sequence and position_loop (logical), attitude_loop and
@@ -21,7 +21,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, force and torque (wrench of the
 %         initial speeds), sat_pos and sat_neg, thrust_g1 (thrust of the latest G1 tick, for the land detector).
 %   Needs config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power
-%   on the path. Nothing is random or persistent: the same cfg gives the same p and ic.
+%   on the path. Nothing is random or persistent: the same cfg gives the same p, ic and k.
     cfg = checkConfig(cfg);
     p = struct();
     p.dt0 = 0.00025;
@@ -50,7 +50,6 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.rotor = rotor.p_rotor;
     p.propulsion = rotor.p_propulsion;
     p.n_rotor = numel(p.rotor);
-    p.ground_z_ned_m = ground_contact_params().ground_contact_params.ground_z_ned_m;
     p.environment = cfg.environment;   % read by plant.airDensity
     p.power = power_params().power_params;   % L0 PowerBus constant (not read by the rotor group at L0)
     p.body_aero = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));   % ExternalWrench, zero at L0
@@ -66,7 +65,9 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.attitude_timeline = cfg.attitude_control && ~cfg.position_control;   % run_loop reads the attitude timeline at 250 Hz
     p.contact = ground_contact_params().ground_contact_params;
     if p.sequence
-        k.flight_sequence = cfg.flight_sequence;
+        k.flight_sequence = cfg.flight_sequence;   % without what ctrl.flightSequencer does not read
+        unread = ["seed", "duration_s"];
+        k.flight_sequence = rmfield(k.flight_sequence, unread(isfield(k.flight_sequence, unread)));
     else
         k.air = struct("position_sp_times_s", 0, "position_sp", cfg.initial_state(1:3), "yaw_sp", 0, ...
             "attitude_sp_times_s", cfg.attitude_sp_times_s, "attitude_sp_q", cfg.attitude_sp_q, ...
@@ -80,7 +81,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 
     ic = struct();
     ic.x0 = cfg.initial_state;
-    ic.est = estimator.truthToEstimateInit(k.gains);
+    ic.est = estimator.truthToEstimateInit(models.estimatorParams(p, k));
     ic.rate = ctrl.rateControlInit(k.gains);
     ic.att = ctrl.attitudeControlInit(k.gains);
     ic.rates_sp = cfg.rates_sp_rad_s;
@@ -115,7 +116,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     % a level with an ESC integrator or rotor momentum (#86, #87) needs its own initial wrench here.
     airDensity = plant.airDensity(ic.x0, p.environment);
     [rotorWrench, ic.rotor_telemetry] = propulsion.rotorArrayStep(cmd, ic.rotor, ...
-        plant.rotorEnvironment(ic.x0, p.environment.wind_ned_m_s, airDensity, p.ground_z_ned_m), p.power, p.rotor, ...
+        plant.rotorEnvironment(ic.x0, p.environment.wind_ned_m_s, airDensity, p.contact.ground_z_ned_m), p.power, p.rotor, ...
         p.propulsion, p.dt0);
     [ic.force, ic.torque] = plant.wrenchSum(rotorWrench, p.rotor, p.body_aero, cfg.external_wrench);
 end

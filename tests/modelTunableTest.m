@@ -17,13 +17,15 @@ classdef modelTunableTest < matlab.unittest.TestCase
             "MC_REF_W_N", 30; "MC_REF_FF", 0; "MC_REF_FF_MAX", 0.1; "MPC_XY_P", 0.5; "MPC_Z_P", 0.5; ...
             "MPC_XY_VEL_P_ACC", 2.5; "MPC_XY_VEL_I_ACC", 0.8; "MPC_XY_VEL_D_ACC", 0.1; "MPC_Z_VEL_P_ACC", 8; ...
             "MPC_Z_VEL_D_ACC", 0.1; "MPC_XY_VEL_MAX", 0.5; "MPC_Z_VEL_MAX_UP", 0.5; ...
-            "MPC_TILTMAX_AIR", 2; "MPC_THR_MIN", 0.64; "MPC_THR_MAX", 0.7; "MPC_THR_XY_MARG", 0.01; "MPC_VELD_LP", 3; ...
+            "MPC_THR_MAX", 0.7; "MPC_THR_XY_MARG", 0.01; "MPC_VELD_LP", 3; ...
             "MPC_THR_HOVER", 0.55; "IMU_GYRO_CUTOFF", 30; "IMU_DGYRO_CUTOFF", 10}; ...
-            "ground", {"MPC_Z_VEL_I_ACC", 1; "MPC_Z_VEL_MAX_DN", 0.3; "MPC_TILTMAX_LND", 0; "MPC_TKO_RAMP_T", 2; "MPC_LAND_SPEED", 0.1; ...
+            "ground", {"MPC_Z_VEL_I_ACC", 1; "MPC_Z_VEL_MAX_DN", 0.3; "MPC_TILTMAX_LND", 0; "MPC_TILTMAX_AIR", 0.5; "MPC_THR_MIN", 0.3; ...
+            "MPC_TKO_RAMP_T", 2; "MPC_LAND_SPEED", 0.1; ...
             "LNDMC_Z_VEL_MAX", 0.05; "LNDMC_XY_VEL_MAX", 0.01; "LNDMC_ROT_MAX", 0.001; "COM_SPOOLUP_TIME", 0.5; ...
             "COM_DISARM_LAND", 1}}
         % Limited to MPC_Z_VEL_MAX_UP by ctrl.positionParams, but no function reads the result yet.
         Unread = "MPC_TKO_SPEED"
+        ThroughIc = ["COM_SPOOLUP_TIME", "COM_DISARM_LAND"]   % times that the Init functions put into the state
     end
 
     properties (TestParameter)
@@ -102,35 +104,84 @@ classdef modelTunableTest < matlab.unittest.TestCase
         end
     end
 
-    methods
-        function y = separate(testCase, cfg)
-            y = testCase.outputs(sim(flight_input(cfg, testCase.File)));
+    methods (Static)
+        function k = tunable(cfg)
+            [~, ~, ~, k] = models.firstFlightSetup(cfg);
         end
 
-        function y = fast(testCase, cfgs)
-            % The outputs of each cfg, all run on one compiled model. p is the same for all and goes in once.
+        function map = leaves(value, name)
+            % Path of every field that is not a struct, with its value.
+            map = dictionary(string.empty, {});
+            if ~isstruct(value)
+                map(name) = {value};
+                return
+            end
+            for field = string(fieldnames(value))'
+                inner = modelTunableTest.leaves(value.(field), name + "." + field);
+                map(keys(inner)) = values(inner);
+            end
+        end
+
+        function [names, base, cfgs] = variations(scenario)
+            % The cfgs of a scenario that differ from its base in one value each.
+            torque = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", [0; 0; 0.01]);
+            force = struct("force_frd_n", [0; 0.5; 0], "torque_frd_nm", zeros(3, 1));
+            q = frames.quatFromRotationVector([0; 0.1; 0]);
+            changes = { ...
+                "air", "external_wrench", {force}; "air", "external_wrench", {torque}; ...
+                "air", ["external_wrench_events", "start_s"], {0.15}; "air", ["external_wrench_events", "duration_s"], {0.1}; ...
+                "air", ["external_wrench_events", "force_frd_n"], {[0; 0; 1]}; ...
+                "air", ["external_wrench_events", "torque_frd_nm"], {[0.02; 0; 0]}; ...
+                "air", "position_sp_times_s", {[0 0.4]}; "air", "position_sp", {[3 4; -2 -1; -12 -15]}; "air", "yaw_sp", {0}; ...
+                "attitude", "attitude_sp_times_s", {[0 0.2]}; "attitude", "attitude_sp_q", {[[1; 0; 0; 0], q]}; ...
+                "attitude", "yawspeed_ff_rad_s", {0.2}; "attitude", "thrust_sp", {[0; 0; -0.5]}; ...
+                "ground", ["flight_sequence", "arm_time_s"], {0.2}; "ground", ["flight_sequence", "phase_end_s"], {[5 6 6.5]}; ...
+                "ground", ["flight_sequence", "offset_m"], {[0.5 0.6 0.6; 0 0 0; -0.6 -0.6 -0.8]}; ...
+                "ground", ["flight_sequence", "land_speed_m_s"], {0.5}};
+            changes = changes([changes{:, 1}] == scenario, 2:3);
+            for i = find([modelTunableTest.Gains{:, 1}] == scenario)
+                for gain = modelTunableTest.Gains{i, 2}'
+                    changes(end + 1, :) = {["gains", gain{1}], gain(2)}; %#ok<AGROW>
+                end
+            end
+            base = modelTunableTest.(scenario)();
+            cfgs = cell(1, size(changes, 1));
+            names = strings(1, numel(cfgs));
+            for j = 1:numel(cfgs)
+                at = cellstr(changes{j, 1});
+                cfgs{j} = setfield(base, at{:}, changes{j, 2}{1});
+                names(j) = join(changes{j, 1}, ".");
+            end
+        end
+    end
+
+    methods
+        function [y, signals] = separate(testCase, cfg)
+            [in, p, ic] = flight_input(cfg, testCase.File);
+            out = sim(in);
+            y = testCase.outputs(out);
+            signals = flight_log(out, p, ic).signals;
+        end
+
+        function [y, signals] = fast(testCase, cfgs, keepIc)
+            % The outputs of each cfg, all run on one compiled model; signals: every logged signal of the last run.
+            % keepIc: which runs take the ic of the first cfg. p goes in once.
             y = cell(size(cfgs));
-            [~, p0] = flight_input(cfgs{1}, testCase.File);
-            assignin(get_param(testCase.Model, "ModelWorkspace"), "p", p0);
+            [~, p, ic0] = flight_input(cfgs{1}, testCase.File);
+            assignin(get_param(testCase.Model, "ModelWorkspace"), "p", p);
             set_param(testCase.Model, "FastRestart", "on");
             off = onCleanup(@() set_param(testCase.Model, "FastRestart", "off"));
             for i = 1:numel(cfgs)
-                [in, p] = flight_input(cfgs{i}, testCase.File);
-                testCase.assertTrue(isequaln(p, p0), "only tunable values differ");
-                in.Variables = in.Variables(string({in.Variables.Name}) ~= "p");
+                [in, p, ic] = flight_input(cfgs{i}, testCase.File);
+                if keepIc(i)
+                    in = in.setVariable("ic", models.tunable(ic0), "Workspace", testCase.Model);
+                end
                 out = testCase.verifyWarningFree(@() sim(in));
                 testCase.assertEmpty(out.ErrorMessage);
                 testCase.verifyEqual(string(get_param(testCase.Model, "SimulationStatus")), "compiled", "still compiled");
                 y{i} = testCase.outputs(out);
             end
-        end
-
-        function verifyEachMoves(testCase, names, base, cfgs)
-            y = testCase.fast([{base}, cfgs, {base}]);
-            testCase.verifyEqual(y{end}, y{1}, "the base run is back after the changes");
-            for i = 1:numel(cfgs)
-                testCase.verifyFalse(isequaln(y{i + 1}, y{1}), names(i) + " moves an output");
-            end
+            signals = flight_log(out, p, ic).signals;
         end
     end
 
@@ -142,7 +193,7 @@ classdef modelTunableTest < matlab.unittest.TestCase
             changed.gains.MPC_Z_VEL_P_ACC = 2 * px4_default_gains().px4_default_gains.MPC_Z_VEL_P_ACC;
             moved = base;
             moved.initial_state(1:3) = [1; 2; -20];
-            y = testCase.fast({base, changed, moved, base});
+            y = testCase.fast({base, changed, moved, base}, false(1, 4));
             expected = {testCase.separate(base), testCase.separate(changed), testCase.separate(moved)};
             testCase.verifyEqual(y, expected([1 2 3 1]), "bit for bit");
             testCase.verifyGreaterThan(max(abs(expected{2}{1} - expected{1}{1}), [], "all"), 1e-3);
@@ -163,36 +214,49 @@ classdef modelTunableTest < matlab.unittest.TestCase
         end
 
         function everyTunableValueMovesAnOutput(testCase, scenario)
-            % Gains, setpoints and disturbance, each changed alone on one compiled model.
-            torque = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", [0; 0; 0.01]);
-            force = struct("force_frd_n", [0; 0.5; 0], "torque_frd_nm", zeros(3, 1));
-            q = frames.quatFromRotationVector([0; 0.1; 0]);
-            changes = { ...
-                "air", "external_wrench", {force}; "air", "external_wrench", {torque}; ...
-                "air", ["external_wrench_events", "start_s"], {0.15}; "air", ["external_wrench_events", "duration_s"], {0.1}; ...
-                "air", ["external_wrench_events", "force_frd_n"], {[0; 0; 1]}; ...
-                "air", ["external_wrench_events", "torque_frd_nm"], {[0.02; 0; 0]}; ...
-                "air", "position_sp_times_s", {[0 0.4]}; "air", "position_sp", {[3 4; -2 -1; -12 -15]}; "air", "yaw_sp", {0}; ...
-                "attitude", "attitude_sp_times_s", {[0 0.2]}; "attitude", "attitude_sp_q", {[[1; 0; 0; 0], q]}; ...
-                "attitude", "yawspeed_ff_rad_s", {0.2}; "attitude", "thrust_sp", {[0; 0; -0.5]}; ...
-                "ground", ["flight_sequence", "arm_time_s"], {0.2}; "ground", ["flight_sequence", "phase_end_s"], {[5 6 6.5]}; ...
-                "ground", ["flight_sequence", "offset_m"], {[0.5 0.6 0.6; 0 0 0; -0.6 -0.6 -0.8]}; ...
-                "ground", ["flight_sequence", "land_speed_m_s"], {0.5}};
-            changes = changes([changes{:, 1}] == scenario, 2:3);
-            for i = find([testCase.Gains{:, 1}] == scenario)
-                for gain = testCase.Gains{i, 2}'
-                    changes(end + 1, :) = {["gains", gain{1}], gain(2)}; %#ok<AGROW>
+            % Gains, setpoints and disturbance, each changed alone on one compiled model. ic stays that of the base run, so
+            % the change can act through k only. The last run has a new k and ic: all its signals equal a separate run.
+            [names, base, cfgs] = testCase.variations(scenario);
+            own = struct("air", "gains.MPC_THR_HOVER", "attitude", "thrust_sp", "ground", "gains.COM_SPOOLUP_TIME").(scenario);
+            coupled = cfgs{names == own};
+            keepIc = [true, ~endsWith(names, testCase.ThroughIc), true, false];
+            [y, logs] = testCase.fast([{base}, cfgs, {base, coupled}], keepIc);
+            testCase.verifyEqual(y{end - 1}, y{1}, "the base run is back after the changes");
+            for i = 1:numel(names)
+                testCase.verifyFalse(isequaln(y{i + 1}, y{1}), names(i) + " moves an output");
+            end
+            [~, expected] = testCase.separate(coupled);
+            testCase.verifyTrue(isequaln(logs, expected), own + ": every logged signal, bit for bit");
+        end
+
+        function everyFieldOfKIsVaried(testCase)
+            % The table of variations is complete: every field of k has another value in one of its cfgs.
+            all = strings(1, 0);
+            changed = strings(1, 0);
+            for name = string(testCase.scenario)
+                [~, base, cfgs] = testCase.variations(name);
+                k0 = testCase.leaves(testCase.tunable(base), "k");
+                all = union(all, keys(k0)');
+                for cfg = cfgs
+                    k = testCase.leaves(testCase.tunable(cfg{1}), "k");
+                    for leaf = keys(k)'
+                        if ~isequaln(k(leaf), k0(leaf)), changed = union(changed, leaf); end
+                    end
                 end
             end
-            base = testCase.(scenario)();
-            cfgs = cell(1, size(changes, 1));
-            names = strings(1, numel(cfgs));
-            for j = 1:numel(cfgs)
-                at = cellstr(changes{j, 1});
-                cfgs{j} = setfield(base, at{:}, changes{j, 2}{1});
-                names(j) = join(changes{j, 1}, ".");
-            end
-            testCase.verifyEachMoves(names, base, cfgs);
+            testCase.verifyEqual(setdiff(all, changed), "k.gains." + testCase.Unread);
+        end
+
+        function anotherPIsRejectedUnderFastRestart(testCase)
+            base = testCase.air();
+            [~, p] = flight_input(base, testCase.File);
+            assignin(get_param(testCase.Model, "ModelWorkspace"), "p", p);
+            set_param(testCase.Model, "FastRestart", "on");
+            base.duration_s = 0.4;
+            in = flight_input(base, testCase.File);
+            testCase.verifyFalse(ismember("p", string({in.Variables.Name})));
+            base.mass_factor = 1.1;
+            testCase.verifyError(@() flight_input(base, testCase.File), "run_flight:structure");
         end
 
         function blocksInlineOnlyP(testCase)
@@ -220,6 +284,10 @@ classdef modelTunableTest < matlab.unittest.TestCase
                 [p, ~, ~, k] = models.firstFlightSetup(cfg{1});
                 names = [string(fieldnames(k.gains))', string(fieldnames(k))'];
                 testCase.verifyEmpty(intersect(testCase.fields(p), names));
+                top = string(fieldnames(p))';   % and no field of p repeats one that lies deeper in p
+                deeper = strings(1, 0);
+                for name = top, deeper = [deeper, testCase.fields(p.(name))]; end %#ok<AGROW>
+                testCase.verifyEmpty(intersect(top, deeper));
             end
         end
 

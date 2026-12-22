@@ -90,8 +90,8 @@ classdef modelAirStartTest < matlab.unittest.TestCase
             air = tunable.air;
             air.position_sp_times_s = [0 0.5];
             air.position_sp = [0 1; 0 2; -10 -11];
-            codegen("-config:mex", "models.airTrajectory", "-args", {uint64(0), coder.Constant(air)}, "-o", "trajectoryMex");
-            codegen("-config:mex", "models.airAttitude", "-args", {uint64(0), coder.Constant(air)}, "-o", "attitudeMex");
+            codegen("-config:mex", "models.airTrajectory", "-args", {uint64(0), air}, "-o", "trajectoryMex");
+            codegen("-config:mex", "models.airAttitude", "-args", {uint64(0), air}, "-o", "attitudeMex");
             testCase.addTeardown(@() clear("trajectoryMex", "attitudeMex"));
             column = [1 1 2 2];
             t = uint64([0 480000 500000 2000000]);

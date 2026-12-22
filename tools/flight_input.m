@@ -2,8 +2,10 @@ function [in, p, ic, k] = flight_input(cfg, model)
 %FLIGHT_INPUT Load models/uav_first_flight.slx and return its Simulink.SimulationInput for a run_loop cfg (issues #56, #99).
 %   [in, p, ic, k] = flight_input(cfg[, model]) as described in tools/run_flight.m, which runs the input with sim; also
 %   tools/run_campaign.m, which runs several with parsim. p and ic are needed by tools/flight_log.m.
-%   Under Fast Restart k and ic act, p does not: the model keeps the p it was compiled with (ADR-0006 D52).
-%   Error ids: run_flight:config (rate control only, or an attitude step between two 50 Hz ticks), run_flight:loaded.
+%   Under Fast Restart k and ic act, p does not (ADR-0006 D52): put p into the model workspace before switching it on. Then
+%   in leaves p out, and a cfg with another p (the duration may differ) is an error.
+%   Error ids: run_flight:config (rate control only, or an attitude step between two 50 Hz ticks), run_flight:loaded,
+%   run_flight:structure (another p under Fast Restart).
     if nargin < 2
         model = fullfile(fileparts(fileparts(mfilename("fullpath"))), "models", "uav_first_flight.slx");
     end
@@ -26,7 +28,11 @@ function [in, p, ic, k] = flight_input(cfg, model)
         load_system(model);   % a file path loads without a path change
     end
     in = Simulink.SimulationInput(name);
-    in = in.setVariable("p", p, "Workspace", name);
+    if string(get_param(name, "FastRestart")) == "off"
+        in = in.setVariable("p", p, "Workspace", name);
+    elseif ~isequaln(rmfield(p, "n_steps"), rmfield(getVariable(get_param(name, "ModelWorkspace"), "p"), "n_steps"))
+        error("run_flight:structure", "p differs from the one the model was compiled with: switch Fast Restart off first.");
+    end
     in = in.setVariable("ic", models.tunable(ic), "Workspace", name);
     in = in.setVariable("k", models.tunable(k), "Workspace", name);
     % One source for the level (ADR-0006 D77 rule 5): each selector takes the level in p that run_loop dispatches.
