@@ -144,7 +144,7 @@ function tf = names(text, folder, parent, name, isCode)
         tf = folder == parent || ~isempty(regexp(text, "(?<!\w)" + qualified + "(?!\w)", "once")) ...
             || ~isempty(regexp(text, "\<import\>[^\n]*\<" + packages(1) + "\.", "once"));
     elseif startsWith(parent, "tests") && endsWith(name, "Test")   % a list of test names does not use the tests
-        tf = ~isempty(regexp(text, "(?<!\w)" + name + "[.(]|@" + name + "(?!\w)|<[^\n]*\<" + name + "\>", "once"));
+        tf = ~isempty(regexp(text, "(?<!\w)" + name + "[.(]|[@?]" + name + "(?!\w)|<[^\n]*\<" + name + "\>", "once"));
     elseif isCode && ~isempty(regexp(name, '^[a-z]+$', "once"))
         tf = ~isempty(regexp(text, "(?<![\w.])" + name + "\s*([;,()%\n]|$)|@" + name + "(?!\w)|[""']" + name ...
             + "[""']", "once"));

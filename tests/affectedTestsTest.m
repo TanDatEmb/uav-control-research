@@ -149,6 +149,16 @@ classdef affectedTestsTest < matlab.unittest.TestCase
             testCase.verifyTrue(ismember("tests/storedTest.m", selection.files));
         end
 
+        function helperOfTheGateSelectsTheGateTests(testCase)
+            testCase.plant("tools/check.m", "gateHelper(1); loop_demo();");
+            testCase.plant("tools/gateHelper.m", "y = 1;");
+            testCase.plant("tests/gateTest.m", "check(1);");
+            testCase.commit("gate");
+            testCase.git("branch -f base");
+            testCase.plant("tools/gateHelper.m", "y = 2;");
+            testCase.verifySelection("tests/" + ["gateTest"; "wholeTest"] + ".m");
+        end
+
         function unknownBaseRunsEverything(testCase)
             selection = affected_tests(testCase.Repo, "origin/main");
             testCase.verifyTrue(selection.all);
