@@ -79,7 +79,7 @@ function [tests, problems, workers] = runOnWorkers(root, suite, file, workers, l
     pool = parpool("Processes", workers);
     workers = pool.NumWorkers;
     base = string(Simulink.fileGenControl("get", "CacheFolder"));
-    if base == "" || base == string(pwd)
+    if base == "" || base == string(pwd) || base == root || startsWith(base, root + filesep)
         base = string(tempname);   % no cache folder set: never build into the repo
         cleaner = onCleanup(@() closePool(pool, base));
     else
@@ -151,6 +151,9 @@ function file = testFile(root, test)
     parts = split(regexp(string(test.Name), "^[\w.]+", "match", "once"), ".");
     parts(1:end - 1) = "+" + parts(1:end - 1);
     file = string(fullfile(test.BaseFolder, strjoin(parts, filesep) + ".m"));
+    if ~startsWith(file, root + filesep)
+        error("run_tests:outside", "%s is not below %s.", file, root);
+    end
     file = replace(extractAfter(file, strlength(root) + 1), filesep, "/");
 end
 

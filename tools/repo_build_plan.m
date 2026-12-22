@@ -1,6 +1,7 @@
 function plan = repo_build_plan(plan)
 %REPO_BUILD_PLAN Add the build tasks of the repo to an empty buildplan at its root, used by buildfile.m and by check (issue #100, ADR-0006 D40, D67).
 %   dictionary  model_data.sldd from icd/ and config/ (tools/build_dictionary.m). Skipped when nothing changed.
+%               Project startup writes the file anew, so the first run after opening the project builds it once more.
 %   model       models/uav_first_flight.slx against its build script. Skipped when the script, the ICD, config/ and the
 %               .slx are unchanged; a change in src/ alone does not rebuild the model, which only calls those functions.
 %               The committed file is replaced only when the canonical dumps differ (tools/model_dump.m).

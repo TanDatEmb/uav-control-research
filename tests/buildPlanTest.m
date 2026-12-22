@@ -95,6 +95,22 @@ classdef buildPlanTest < matlab.unittest.TestCase
         end
     end
 
+    methods (Test)
+        function testTaskFailsWithTheTests(testCase)
+            tests = fullfile(testCase.Root, "tests");
+            rmdir(tests, "s");
+            mkdir(tests);
+            lines = ["function tests = oneTest"; "tests = functiontests(localfunctions);"; "end"
+                "function testOne(testCase)"; "verifyTrue(testCase, true);"; "end"];
+            writelines(lines, fullfile(tests, "oneTest.m"));
+            testCase.verifyEqual(run_build_task(testCase.Root, "test"), "");
+            writelines(replace(lines, "true);", "false);"), fullfile(tests, "oneTest.m"));
+            rehash
+            testCase.verifySubstring(run_build_task(testCase.Root, "test"), "1 of 1 tests failed or incomplete");
+            testCase.verifySubstring(run_build_task(testCase.Root, "test", {"Mode", "affected"}), "This is not the gate");
+        end
+    end
+
     methods
         function verifyRuns(testCase, task, why, varargin)
             [failure, upToDate] = run_build_task(testCase.Root, task, varargin{:});

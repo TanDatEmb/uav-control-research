@@ -10,11 +10,11 @@ function selection = affected_tests(root, base)
 %   depends on every repo file whose name it contains outside whole-line comments:
 %     package function      "pkg.name", or the bare name in the same folder or after import pkg
 %     private function      the bare name in the folder above or in the private folder
-%     any other file        the bare name; for a .m file named by one plain word (check) only a call,
-%                           a handle or the quoted name
+%     any other file        the bare name; for a .m file named by one plain word (check) only a use as a
+%                           call or value, a handle or the quoted name
 %     models/x.slx          depends on every tools/build_*.m script
-%     dir(fullfile(root, "folder", "**", ...)) or "*.m"   depends on every file below that folder
-%     git ls-files, or a "**" that names no folder   depends on the whole repo: runs on every change
+%     dir(fullfile(root, "folder", <a wildcard>))   depends on every file below that folder
+%     git ls-files, or any other dir with a wildcard   depends on the whole repo: runs on every change
 %   Too many matches only cost time. A name put together at run time is missed: the full check before the merge covers it.
 %   Every test runs when the base is unknown, or when a changed file is not mapped by these rules: the gate itself, the
 %   project and startup files, a data file nobody names.
@@ -101,25 +101,32 @@ function [needs, wholeRepo] = dependencies(root, files)
     end
     scanner = ~ismember(files, gateFiles());
     wholeRepo = scanner & contains(text, "ls-files");
-    for i = find(scanner & contains(text, ["**", "*.m"]))'
-        scans = tokens(text(i), 'dir\(\s*fullfile\(([^;\n]*?)"\*\*"');
-        if numel(scans) ~= count(text(i), "**")
-            wholeRepo(i) = true;
-        end
-        scans = [scans, tokens(text(i), 'dir\(\s*fullfile\(([^;\n*]*?)"\*\.m"')]; %#ok<AGROW>
-        for scan = reshape(scans, 1, [])
-            below = tokens(scan, '"([^"]+)"');
+    needs(contains(text, "model_data"), files == "tools/build_dictionary.m") = true;   % generated, so not in files
+    for i = find(scanner & contains(text, "dir("))'
+        calls = regexp(text(i), '(?<!\w)dir\(', 'split');
+        for call = extractBefore(calls(2:end) + ";", ";")   % the arguments, over line breaks too
+            wild = tokens(call, "[""']([^""']*\*[^""']*)[""']");
+            if ~any(arrayfun(@(w) canMatch(w, files), wild))
+                continue   % no wildcard, or only an extension no tracked file has (generated C code)
+            end
+            below = tokens(regexp(call, "^\s*fullfile\([^*]*(?=[""']\*)", 'match', 'once'), "[""']([^""']+)[""']");
             inside = startsWith(files, strjoin([below, ""], "/"));
-            needs(i, :) = needs(i, :) | inside';
+            needs(i, :) = needs(i, :) | (inside' & ~isempty(below));
             wholeRepo(i) = wholeRepo(i) || isempty(below) || ~any(inside);   % a folder these rules cannot tell
         end
     end
 end
 
+function tf = canMatch(wildcard, files)
+    [~, ~, extension] = fileparts(wildcard);
+    tf = extension == "" || contains(extension, "*") || any(endsWith(files, extension));
+end
+
 function found = tokens(text, pattern)
     % First token of every match, string row (empty when there is none).
+    if ismissing(text), text = ""; end
     found = regexp(text, pattern, 'tokens');
-    found = string([found{:}]);
+    found = reshape(string([found{:}]), 1, []);
 end
 
 function tf = names(text, folder, parent, name, isCode)
@@ -132,8 +139,8 @@ function tf = names(text, folder, parent, name, isCode)
         tf = folder == parent || ~isempty(regexp(text, "(?<!\w)" + qualified + "(?!\w)", "once")) ...
             || ~isempty(regexp(text, "\<import\>[^\n]*\<" + packages(1) + "\.", "once"));
     elseif isCode && ~isempty(regexp(name, '^[a-z]+$', "once"))
-        tf = ~isempty(regexp(text, "(?<![\w.])" + name + "\s*\(|@" + name + "(?!\w)|[""']" + name + "[""']|=\s*" + name ...
-            + "\s*(;|,|\n|$)", "once"));
+        tf = ~isempty(regexp(text, "(?<![\w.])" + name + "\s*([;,()%\n]|$)|@" + name + "(?!\w)|[""']" + name ...
+            + "[""']", "once"));
     else
         tf = true;
     end

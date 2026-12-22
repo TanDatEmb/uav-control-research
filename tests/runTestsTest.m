@@ -94,11 +94,17 @@ classdef runTestsTest < matlab.unittest.TestCase
             testCase.verifyEqual(Simulink.fileGenControl("getConfig").CacheFolder, before.CacheFolder);
             testCase.verifyFalse(isfolder(fullfile(testCase.Repo, "slprj")));
 
+            % A lost worker is now the only fault. Its death can take the pool and so other files with it.
+            delete(fullfile(testCase.Repo, "tests", "failTest.m"));
+            delete(fullfile(testCase.Repo, "tests", "skipTest.m"));
             testCase.plantTest("dyingTest", "feature('getpid'); system(sprintf('kill -9 %d', feature('getpid')));");
+            testCase.git("add -A");
             [out, id] = runTestsTest.checkOutcome(testCase.Repo, "Workers", 2);
             testCase.verifyEqual(id, "check:failed", "a lost worker fails the gate");
             testCase.verifySubstring(out, "tests/dyingTest.m did not finish on its worker");
-            testCase.verifySubstring(out, "of 8 selected tests gave a result");
+            testCase.verifySubstring(out, "of 6 selected tests gave a result");
+            faults = regexp(out, "(?<=\n  - )[^\n]*", "match");
+            testCase.verifyTrue(all(contains(faults, ["did not finish on its worker", "selected tests gave a result"])), out);
             testCase.verifyEmpty(gcp("nocreate"), "the pool is closed after a crash too");
         end
 
@@ -112,13 +118,6 @@ classdef runTestsTest < matlab.unittest.TestCase
             for bad = [0 -1 2.5 Inf]
                 testCase.verifyError(@() run_tests(testCase.Repo, "Workers", bad), "run_tests:workers");
             end
-        end
-
-        function testTaskFailsWithTheTests(testCase)
-            testCase.verifyEqual(run_build_task(testCase.Repo, "test"), "");
-            testCase.plant("src/+b/two.m", ["function y = two()"; "y = 3;"; "end"]);
-            testCase.verifySubstring(run_build_task(testCase.Repo, "test"), "1 of 2 tests failed or incomplete");
-            testCase.verifySubstring(run_build_task(testCase.Repo, "test", {"Mode", "affected"}), "This is not the gate");
         end
 
         function memorySetsTheWorkerCount(testCase)

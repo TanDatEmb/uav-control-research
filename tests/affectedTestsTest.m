@@ -122,12 +122,26 @@ classdef affectedTestsTest < matlab.unittest.TestCase
         function scanOfAnUnknownFolderReadsTheWholeRepo(testCase)
             testCase.plant("tests/upTest.m", "dir(fullfile(fileparts(mfilename(""fullpath"")), "".."", ""config"", ""**"", ""*.m""));");
             testCase.plant("tests/quoteTest.m", "feval(""audit"");");
+            testCase.plant("tests/bareTest.m", "x = audit   % no brackets");
+            testCase.plant("tests/directDirTest.m", "dir('config/*.m');");
+            testCase.plant("tests/splitTest.m", ["dir(fullfile(root, ..."; "    'icd', '*.m'));"]);
+            testCase.plant("tests/generatedTest.m", "dir(fullfile(out, ""*.c""));");
+            testCase.plant("tests/storedTest.m", "load_system('model_data.sldd');");
+            testCase.plant("tools/build_dictionary.m", "dir(fullfile(root, ""config"", ""**"", ""*.m""));");
             testCase.commit("more scans");
             testCase.git("branch -f base");
             testCase.plant("docs/note.md", "changed");
-            testCase.verifySelection("tests/" + ["upTest"; "wholeTest"] + ".m");
+            testCase.verifySelection("tests/" + ["directDirTest"; "upTest"; "wholeTest"] + ".m");
             testCase.plant("tools/audit.m", "y = 5;");
-            testCase.verifySelection("tests/" + ["auditTest"; "quoteTest"; "upTest"; "wholeTest"] + ".m");
+            testCase.verifySelection("tests/" + ["auditTest"; "bareTest"; "directDirTest"; "quoteTest"; "upTest"; "wholeTest"] + ".m");
+            delete(fullfile(testCase.Repo, "tools", "audit.m"));
+            testCase.git("checkout -q -- .");
+            testCase.plant("icd/old_buses.m", "y = 7;");
+            testCase.verifySelection("tests/" + ["directDirTest"; "flatTest"; "splitTest"; "upTest"; "wholeTest"] + ".m");
+            testCase.git("checkout -q -- .");
+            testCase.plant("config/base_params.m", "y = 7;");
+            selection = affected_tests(testCase.Repo, "base");
+            testCase.verifyTrue(ismember("tests/storedTest.m", selection.files));
         end
 
         function unknownBaseRunsEverything(testCase)
