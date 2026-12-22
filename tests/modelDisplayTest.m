@@ -49,7 +49,12 @@ classdef modelDisplayTest < matlab.unittest.TestCase
         function noBlockHasAColourByHand(testCase)
             for block = testCase.blocks()
                 testCase.verifyEqual(string(get_param(block, "ForegroundColor")), "black", block);
-                testCase.verifyEqual(string(get_param(block, "BackgroundColor")), "white", block);
+                expected = "white";
+                if ismember(string(get_param(block, "BlockType")), ["Inport", "Outport"]) ...
+                        && string(get_param(block, "IsBusElementPort")) == "on"
+                    expected = "black";   % the look of a bus element port in the library
+                end
+                testCase.verifyEqual(string(get_param(block, "BackgroundColor")), expected, block);
             end
         end
 

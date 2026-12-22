@@ -651,7 +651,7 @@ function addFunction(path, sampleTime, inputs, outputs, withIc, script)
     end
     assert(numel(chart.find("-isa", "Stateflow.Data", "Scope", "Input")) == numel(inputs), "inputs of " + path);
     ports = max(numel(inputs), size(outputs, 1));
-    set_param(path, "Position", [0 0 300 max(60, 30 * ports)]);   % room for the port names (layout only)
+    set_param(path, "Position", [0 0 380 max(60, 30 * ports)]);   % room for the port names (layout only)
     for k = 1:numel(inputs)   % "name:type" sets the type of an input
         parts = split(inputs(k), ":");
         if numel(parts) == 2
