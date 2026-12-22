@@ -1,4 +1,4 @@
-function log = run_loop(cfg)
+function [log, events] = run_loop(cfg)
 %RUN_LOOP MATLAB loop harness: plant, motors, estimator, controllers, allocation and output stage, no Simulink.
 %   log = run_loop(cfg) runs the step functions the model will wire, at their rates with integer step counters:
 %     G0  0.25 ms (4 kHz)  plant.rotorEnvironment, propulsion.rotorArrayStep, plant.wrenchSum, plant.rk4Step
@@ -39,6 +39,10 @@ function log = run_loop(cfg)
 %   torque_setpoint_achieved (logical), unallocated_torque (3), vel_sp (3, m/s NED, 0 without position control),
 %   thrust_sp (3, normalised FRD, the thrust given to the allocator), takeoff_state (uint8, 0 without a flight sequence),
 %   armed, ground_contact, maybe_landed, landed, in_contact (logical; in_contact is the plant's contact force, updated at G1).
+%   [log, events] = run_loop(cfg) also returns the discrete events the model is checked against, at 4 kHz like log
+%   (all false or 0 without a flight sequence): rate_landed (the landed flag the rate control used, logical),
+%   sequence_time_us (uint64, the time stamp ctrl.flightSequencer last ran with), sequence_taken_off and
+%   sequence_disarmed (its state taken_off and disarm.state, logical).
 %   Error id: loop:config.
     [p, ic, cfg] = models.loopSetup(cfg);   % parameters, initial conditions and cfg defaults, shared with the model
     dt0 = p.dt0;
@@ -84,6 +88,7 @@ function log = run_loop(cfg)
         sTko = ic.tko;
         sLand = ic.land;
     end
+    sequenceTime = uint64(0);
 
     control = ic.control;
     status = ic.status;
@@ -100,6 +105,9 @@ function log = run_loop(cfg)
         "vel_sp", zeros(nSteps + 1, 3), "thrust_sp", zeros(nSteps + 1, 3), "takeoff_state", zeros(nSteps + 1, 1, "uint8"), ...
         "armed", false(nSteps + 1, 1), "ground_contact", false(nSteps + 1, 1), "maybe_landed", false(nSteps + 1, 1), ...
         "landed", false(nSteps + 1, 1), "in_contact", false(nSteps + 1, 1));
+    wantEvents = nargout > 1;
+    events = struct("rate_landed", false(nSteps + 1, 1), "sequence_time_us", zeros(nSteps + 1, 1, "uint64"), ...
+        "sequence_taken_off", false(nSteps + 1, 1), "sequence_disarmed", false(nSteps + 1, 1));
     rotorTelemetry = ic.rotor_telemetry;
     force = ic.force;
     torqueBody = ic.torque;
@@ -121,6 +129,7 @@ function log = run_loop(cfg)
                 lpos = est.vehicle_local_position;
                 rateLanded = landDetected.maybe_landed || landDetected.landed;   % previous 20 ms tick, as G3 reads it
                 if sequence
+                    sequenceTime = lpos.timestamp;
                     [trajectory, actuatorArmed, sSeq] = ctrl.flightSequencer(lpos, landDetected, sSeq, pPos, cfg.flight_sequence);
                     armed = actuatorArmed.armed;
                     [takeoffStatus, speedUp, sTko] = ctrl.takeoffStep(armed, landDetected.landed, trajectory, lpos, sTko, ...
@@ -184,6 +193,14 @@ function log = run_loop(cfg)
         log.maybe_landed(k + 1) = landDetected.maybe_landed;
         log.landed(k + 1) = landDetected.landed;
         log.in_contact(k + 1) = inContact;
+        if wantEvents
+            events.rate_landed(k + 1) = rateLanded;
+            if sequence
+                events.sequence_time_us(k + 1) = sequenceTime;
+                events.sequence_taken_off(k + 1) = sSeq.taken_off;
+                events.sequence_disarmed(k + 1) = sSeq.disarm.state;
+            end
+        end
         if k < nSteps
             % G0: rotor group from the start-of-step state x_k, wrench about the origin, plant
             env = plant.rotorEnvironment(x, wind, airDensity, groundZ);
