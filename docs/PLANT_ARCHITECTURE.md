@@ -173,9 +173,9 @@ H_i as L1
 
 Result at omega_h (thrust ratio to hover, sigma 0.064 / 0.091 / 0.118): climb 2 m/s 0.889 / 0.861 / 0.838; descent 1.5 m/s 1.072 / 1.092 / 1.107; forward 5 m/s 1.100 / 1.125 / 1.145; forward 10 m/s 1.284 / 1.358 / 1.417. Sigma (+-30 %) shifts the effects by <= 3 points up to forward 5 m/s and <= 8 points at 10 m/s; hover is exact for any sigma.
 Rolling-moment sign: advancing blade of a CCW rotor (seen from above) is on the right when v_perp points forward, so it rolls left: M = -s_i mu_1 omega v_perp. gz omits s_i, so its four x500 rolling moments add (4 mu_1 omega_h x 5 m/s = 0.015 N m) instead of cancelling. L2 leaves gz parity here on purpose.
-Validity: Glauert inflow invalid in descent -2 v_h < V_c < 0 at low mu (vortex ring), with the local v_h = lambda_h omega R of the rotor (5.80 m/s only at omega_h). Below V_c = -0.5 v_h, L2 limits lambda_c to -0.5 lambda_h (holding lambda) and sets `propeller_model_valid = false`. PX4 default auto descent 1.5 m/s = 0.26 v_h at omega_h, inside the range.
+Validity: Glauert inflow invalid in descent -2 v_h < V_c < 0 at low mu (vortex ring), with the local v_h = lambda_h omega R of the rotor (5.80 m/s only at omega_h). Below V_c = -0.5 v_h, L2 limits lambda_c to -0.5 lambda_h (holding lambda) and sets `propeller_model_valid = false`. The bound shrinks with the speed (3.8 mm/s at 1 rad/s), so a slow rotor can clear the flag on the ground; mu > 0.3 does not clear it. PX4 default auto descent 1.5 m/s = 0.26 v_h at omega_h, inside the range.
 For omega_i < 1 rad/s the inflow solve is skipped (U -> 0): T = (rho / 1.225) k_F omega^2, Q = (rho / 1.225) k_Q omega^2, `propeller_model_valid = true`. The model is meant for mu <= 0.3; a slow rotor in wind is far outside that (to settle with M3 wind).
-Acceptance tests, preconditions and estimate: #60.
+In code: `propulsion.propellerStep` at level `bemt`, blade data `p_propulsion.blade` from `propulsion.bemtCalibration` in `config/vehicle/rotor_params.m`. `thrust_scale` and `torque_scale` multiply T and Q after the inflow solution.
 
 **L3** (on need, three independent logical switches, each needs L2):
 
@@ -307,7 +307,7 @@ Total before "later": 24 h.
 1. #55 -> spike #83 -> bus decision #84 -> Rotor skeleton #85 -> #56 -> #57 (First flight done). The spike has no file overlap with #55 and #84.
 2. Propeller L1 (#59, gz full parity) - needed before any moving-flight SITL comparison.
 3. Motor+shaft L1 + ESC L1 (#86); Battery L1 (#61, battery stage) - voltage only matters once the motor model reads it.
-4. Rotor dynamics on body L1 (#87); Propeller L2 (#60, BEMT; density constant 1.225 until Atmosphere L1); ESC L2 (#88).
+4. Rotor dynamics on body L1 (#87); Propeller L2 (#60, BEMT; density from Atmosphere L1, #119); ESC L2 (#88).
 5. Environment: Atmosphere L1 (#119), Wind L1, Body aero L1 (#63); Rigid body L1 (params only).
 6. Sensors L1-L2 (#64) -> Estimator L1 (#65) -> M5.2 SITL comparison (#68).
 7. Later, on need: Propeller L3, Battery L2-L3, Rigid body L2-L3, Sensors L3, Estimator L2.

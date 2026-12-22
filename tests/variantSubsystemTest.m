@@ -32,6 +32,8 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
             testCase.verifyEqual(sets.x500_L1.propeller, propulsion.PropellerModel.gzFull);
             testCase.verifyEqual(sets.x500_L0.atmosphere, env.AtmosphereModel.isaSeaLevel);
             testCase.verifyEqual(sets.x500_L1.atmosphere, env.AtmosphereModel.isaAltitude);
+            testCase.verifyEqual(sets.x500_L2, struct("propeller", propulsion.PropellerModel.bemt, ...
+                "atmosphere", env.AtmosphereModel.isaAltitude));
             for set = reshape(string(fieldnames(sets)), 1, [])
                 testCase.verifyEqual(fieldnames(sets.(set)), fieldnames(sets.x500_L0), set);
                 for part = reshape(string(fieldnames(sets.x500_L0)), 1, [])
