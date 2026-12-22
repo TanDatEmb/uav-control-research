@@ -39,6 +39,8 @@ classdef propulsionPropellerL1Test < matlab.unittest.TestCase
             [w0, t0] = propulsionPropellerL1Test.oneStep(omega, [0; 0; 0], [0; 0; 0], pr, pp);
             [w, t] = propulsionPropellerL1Test.oneStep(omega, [5; -4; 3], [1; -2; 3], pr, pp);
             testCase.verifyTrue(isequaln(w, w0) && isequaln(t, t0));
+            old = rmfield(pp, ["rotor_drag_coeff_n_s2_m", "rolling_moment_coeff_nm_s2_m"]);   % L0 does not need the L1 values
+            testCase.verifyTrue(isequaln(propulsionPropellerL1Test.oneStep(omega, [5; -4; 3], [1; -2; 3], pr, old), w0));
             testCase.verifyEqual(w.force_frd_n(:, 1:4), [zeros(2, 4); -testCase.KF * omega'.^2], "AbsTol", 1e-12);
             testCase.verifyEqual(w.moment_frd_nm(:, 1:4), [zeros(2, 4); testCase.KQ * omega'.^2 .* [1 1 -1 -1]], "AbsTol", 1e-12);
         end

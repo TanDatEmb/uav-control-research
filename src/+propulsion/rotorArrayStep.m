@@ -103,7 +103,8 @@ function checkGzFullInputs(env, p_rotor, pp, n)
         error("propulsion:input", "env.air_velocity_frd_m_s and env.body_rates_frd_rad_s must be finite real 3x1 doubles.");
     end
     for i = 1:n
-        if ~finiteVector(p_rotor(i).position_frd_m) || abs(sum(p_rotor(i).axis_frd .^ 2) - 1) > 1e-9
+        if ~finiteVector(p_rotor(i).position_frd_m) || ~finiteVector(p_rotor(i).axis_frd) ...
+                || abs(sum(p_rotor(i).axis_frd .^ 2) - 1) > 1e-9
             error("propulsion:params", "p_rotor(%d): position_frd_m finite 3x1, axis_frd a unit vector.", i);
         end
     end
