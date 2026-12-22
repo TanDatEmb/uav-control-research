@@ -109,6 +109,11 @@ Set both when you create the issue or PR, not later. `gh issue create` and `gh p
    `gh issue create --label module:ctrl --milestone "<title>" ...`
 2. **PR:** the same labels and milestone as the issue it closes. `gh pr create --label ... --milestone ...`
    (`gh pr edit` fails on this repo; use `gh api -X PATCH repos/:owner/:repo/issues/<n>` with `labels` and `milestone`).
+   Module label from the changed paths (the label of the files a PR touches, as in Autoware's path-based labeler, done by hand
+   because this repo has no CI): `src/+<m>/`, `tests/<m>*` and `config/<m>/` -> `module:<m>`; `models/`,
+   `tools/build_first_flight_model.m`, `src/+models/` -> `module:models`; `tools/`, `startup.m`, `buildfile.m` -> `module:tools`;
+   `docs/`, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `.github/` -> `module:docs`; `icd/` -> `decision` + `module:` of the
+   bus owner. One label per module the issue's scope names (rule 5).
 3. No fitting label or milestone exists -> do not create one; list the gap in the issue and tell the Owner.
 4. **Before a PR is ready**, read every document that describes the changed behaviour (`docs/MODULES.md`, ADR rows and
    their "Now:" notes, `docs/ROADMAP.md`, `README.md`, `CONTRIBUTING.md`, help text) and update it in the same PR, or
