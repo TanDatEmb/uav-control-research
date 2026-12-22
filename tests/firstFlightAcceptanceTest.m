@@ -117,7 +117,7 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
             m = eval.hoverMetrics(log.time_s, log.state, sc.position_ned_m, [1; 0; 0; 0], [0 sc.duration_s]);
             testCase.verifyEqual(sc.duration_s, 30);
             testCase.gate("S5 position error, m", m.position_error_max_m, 1e-3);
-            testCase.gate("S5 attitude error, deg", rad2deg(m.attitude_error_max_rad), 0.05);
+            testCase.gate("S5 attitude error, rad (0.05 deg)", m.attitude_error_max_rad, frames.degToRad(0.05));
         end
 
         function impulseRecovery(testCase)
