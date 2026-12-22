@@ -373,6 +373,11 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
             end
             model = forEachRotorSpikeTest.buildModel(testCase.Folder, forEachRotorSpikeTest.options("pr", pr));
             set_param(model, "SystemTargetFile", "grt.tlc", "GenCodeOnly", "on", "GenerateReport", "off");
+            % The code goes to Simulink.fileGenControl CodeGenFolder (a folder outside the repo since #95, not the
+            % model's folder): point it at the test folder for this build and put the user's folder back.
+            testCase.addTeardown(@Simulink.fileGenControl, "set", "CodeGenFolder", ...
+                Simulink.fileGenControl("get", "CodeGenFolder"), "createDir", true);
+            Simulink.fileGenControl("set", "CodeGenFolder", char(testCase.Folder), "createDir", true);
             slbuild(char(model));
             folder = fullfile(char(testCase.Folder), char(model + "_grt_rtw"));
             code = @(suffix) regexprep(fileread(fullfile(folder, char(model + suffix))), "/\*.*?\*/", "");
