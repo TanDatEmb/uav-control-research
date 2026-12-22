@@ -18,6 +18,9 @@ function log = run_flight(cfg, model)
     if isempty(cfg.flight_sequence)
         error("run_flight:config", "the first-flight model needs cfg.flight_sequence.");
     end
+    if ~isempty(cfg.external_wrench_events)
+        error("run_flight:config", "the model has no external_wrench_events; use run_loop.");
+    end
     [folder, name] = fileparts(string(model));
     if bdIsLoaded(name) && folder ~= ""
         loaded = string(get_param(name, "FileName"));

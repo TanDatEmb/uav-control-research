@@ -94,6 +94,59 @@ classdef loopExternalWrenchTest < matlab.unittest.TestCase
             ok = cfg; ok.external_wrench = struct("torque_frd_nm", zeros(3, 1), "force_frd_n", zeros(3, 1));   % any field order
             testCase.verifyEqual(run_loop(ok), run_loop(cfg));
         end
+        function eventActsInItsStepsOnly(testCase)
+            % One event of 0.6 N along x from 0.1 s for 0.05 s (steps 400 to 599): the state is bit-identical to the run without
+            % it up to and including t = 0.1 s, differs one step later, and the velocity gained is F * duration / m.
+            cfg = loopExternalWrenchTest.cfg(0.3);
+            base = run_loop(cfg);
+            cfg.external_wrench_events = struct("start_s", 0.1, "duration_s", 0.05, "force_frd_n", [0.6; 0; 0], ...
+                "torque_frd_nm", zeros(3, 1));
+            pushed = run_loop(cfg);
+            m = rigid_body_params().rigid_body_params.mass_kg;
+            gain = pushed.state(:, 4) - base.state(:, 4);
+            testCase.verifyEqual(pushed.state(1:401, :), base.state(1:401, :), "no change before the start");
+            testCase.verifyEqual(gain(402), 0.6 * 0.00025 / m, "AbsTol", 1e-12, "one step after the start");
+            testCase.verifyEqual(gain(600), 0.6 * 0.04975 / m, "AbsTol", 1e-12, "one step before the end");
+            testCase.verifyEqual(gain(601:end), repmat(0.6 * 0.05 / m, 601, 1), "AbsTol", 1e-12, "constant from the end on");
+        end
+
+        function eventsAddToEachOtherAndToTheConstantWrench(testCase)
+            % Two overlapping events and a constant wrench over the same steps equal one event with the sum.
+            wrench = @(f, t) struct("force_frd_n", f, "torque_frd_nm", t);
+            event = @(a, d, f, t) struct("start_s", a, "duration_s", d, "force_frd_n", f, "torque_frd_nm", t);
+            cfg = loopExternalWrenchTest.cfg(0.2);
+            cfg.external_wrench = wrench([0.5; 0; 0], [0; 0.25; 0]);
+            cfg.external_wrench_events = [event(0.05, 0.1, [0; 1; 0], [0.125; 0; 0]), event(0.05, 0.1, [0; 0; -2], [0; 0; 0.5])];
+            a = run_loop(cfg);
+            cfg.external_wrench_events = event(0.05, 0.1, [0; 1; -2], [0.125; 0; 0.5]);
+            testCase.verifyEqual(run_loop(cfg), a);
+            cfg.external_wrench_events = [];
+            b = run_loop(cfg);
+            testCase.verifyGreaterThan(max(abs(a.state(end, 11:13) - b.state(end, 11:13))), 1e-3, "the torque acts");
+            cfg = rmfield(cfg, "external_wrench_events");
+            testCase.verifyEqual(run_loop(cfg), b, "no events is the default");
+        end
+
+        function badEventsAreRejected(testCase)
+            cfg = loopExternalWrenchTest.cfg(0.1);
+            good = struct("start_s", 0.01, "duration_s", 0.01, "force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
+            bad = {rmfield(good, "duration_s"), 1, setfield(good, "extra", 1), setfield(good, "start_s", 0), ...
+                setfield(good, "start_s", 0.0101), setfield(good, "duration_s", 0), setfield(good, "duration_s", -0.01), ...
+                setfield(good, "duration_s", 0.0001), setfield(good, "start_s", NaN), setfield(good, "force_frd_n", [0 0 0]), ...
+                setfield(good, "torque_frd_nm", [0; Inf; 0])}; %#ok<SFLD>
+            for k = 1:numel(bad)
+                cfg.external_wrench_events = bad{k};
+                testCase.verifyError(@() run_loop(cfg), "loop:config", sprintf("bad event %d", k));
+            end
+        end
+
+        function modelRunRejectsEvents(testCase)
+            % The model has no events input: run_flight stops instead of flying without them.
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(fileparts(fileparts(mfilename("fullpath"))), "config")));
+            cfg = runLoopGoldenTest.firstFlight();
+            cfg.external_wrench_events = struct("start_s", 1, "duration_s", 0.1, "force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
+            testCase.verifyError(@() run_flight(cfg), "run_flight:config");
+        end
     end
 
     methods (Static)
