@@ -218,17 +218,26 @@ function [run, v, at] = compile(schedule, p, ic)
         run.delays{g} = find(kind == "delay" & due);
         run.slow{g} = find(work & due & every > steps(1));
     end
-    checkOrder(rows, run, at, [find(work & every > steps(1)), run.fast], numel(names));
+    checkOrder(rows, run, at, [find(work & every > steps(1)), run.fast], every == steps(1), numel(names));
 end
 
-function checkOrder(rows, run, at, order, nSignals)
+function checkOrder(rows, run, at, order, isG0, nSignals)
     % At a shared hit every row reads values of this instant, as in the model, where Simulink sorts the blocks by their
     % lines. order holds the rows as they run: G1 to G3, then G0. Every row that makes an input must come before.
     kind = [rows.kind];
     made = zeros(1, nSignals);   % position in order of the last row that makes the signal
     exists = false(1, nSignals);
     exists([run.out{:}]) = true;
-    for i = 1:numel(order), made(run.out{order(i)}) = i; end
+    written = false(1, nSignals);
+    written([run.out{kind == "delay" | kind == "constant"}]) = true;
+    for i = 1:numel(order)
+        out = run.out{order(i)};
+        if any(written(out)) && rows(order(i)).inModel   % only a row outside the model may replace a value, after its row
+            error("run_loop:order", "row %s writes a signal that another row makes.", rows(order(i)).block);
+        end
+        written(out) = true;
+        made(out) = i;
+    end
     for i = 1:numel(order)
         bad = run.in{order(i)};
         bad = bad(~exists(bad) | made(bad) >= i);
@@ -241,7 +250,7 @@ function checkOrder(rows, run, at, order, nSignals)
         error("run_loop:order", "a delay has an input that no row makes.");
     end
     % run_loop logs every signal but these two at the G1 hits only.
-    fast = setdiff([run.out{run.fast}], [at.x_k, at.rotor_telemetry]);
+    fast = setdiff([run.out{isG0}], [at.x_k, at.rotor_telemetry]);
     slow = ["actuator_outputs_prev", "rates_sp", "torque_sp", "control", "torque_setpoint_achieved", "unallocated_torque", ...
         "vel_sp", "thrust_sp", "actuator_armed", "vehicle_land_detected", "takeoff_status", "in_contact", "rate_landed", ...
         "trajectory_setpoint", "sequence_taken_off", "sequence_disarmed"];
