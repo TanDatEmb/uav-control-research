@@ -81,10 +81,16 @@ classdef modelBuildKeepTest < matlab.unittest.TestCase
         end
 
         function noScratchFolderLeft(testCase)
-            scratch = @() string({dir(fullfile(tempdir, "tp*")).name});
-            before = scratch();
+            % The copy of the script makes its temporary names in a folder of this test: other MATLAB sessions add and
+            % remove tp* folders in the shared temp folder during the build.
+            folder = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+            testCase.copyScript(@(text) regexprep(text, '\<tempname\>(?!\()', char("tempname(""" + folder + """)")));
+            script = fileread(fullfile(testCase.Root, "tools", "build_first_flight_model.m"));
+            testCase.assertSubstring(script, "scratch = tempname(""" + folder + """);");
+            testCase.assertEmpty(regexp(script, '\<(tempdir|tempname\((?!"))', "once"), "a temporary place this test cannot see");
             build_first_flight_model();
-            testCase.verifyEqual(scratch(), before);
+            left = setdiff(string({dir(folder).name}), [".", ".."]);
+            testCase.verifyEmpty(left, "the build left its scratch folder");
         end
     end
 
