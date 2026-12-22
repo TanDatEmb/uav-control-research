@@ -107,7 +107,7 @@ classdef buildPlanTest < matlab.unittest.TestCase
             writelines(replace(lines, "true);", "false);"), fullfile(tests, "oneTest.m"));
             rehash
             testCase.verifySubstring(run_build_task(testCase.Root, "test"), "1 of 1 tests failed or incomplete");
-            testCase.verifySubstring(run_build_task(testCase.Root, "test", {"Mode", "affected"}), "This is not the gate");
+            testCase.verifySubstring(run_build_task(testCase.Root, "test", {"Mode", "affected"}), "This is not the full check");
         end
     end
 

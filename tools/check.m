@@ -11,8 +11,9 @@ function check(root, options)
 %   Step 5 runs the tests in worker processes when Parallel Computing Toolbox is there and memory allows
 %   (tools/run_tests.m), else in this session.
 %   Errors out when any step fails, so `matlab -batch` returns a non-zero exit code.
-%   check(Mode="affected") runs only the tests affected by the changes since origin/main: quick feedback on a branch,
-%   not the gate. It never prints CHECK PASSED; the full check runs before a merge.
+%   check(Mode="affected") runs only the tests affected by the changes since origin/main: quick feedback on a branch
+%   and the related tests of a light PR. It never prints CHECK PASSED; AGENTS.md ("When to run check") says when the
+%   full check has to run.
 %   check(Workers=1) runs the tests in this session; Workers=n in n worker processes.
 %   check(root) checks another repo root (used by tests/checkGateTest.m).
 %   Paste the printed output into the PR. Agents without MATLAB must write `check: NOT RUN`.
@@ -203,7 +204,7 @@ function check(root, options)
 
     % Summary ----------------------------------------------------------------------------
     if isempty(failures) && options.Mode == "affected"
-        fprintf("AFFECTED TESTS OK. This is not the gate: run the full check before a merge.\n");
+        fprintf("AFFECTED TESTS OK. This is not the full check: AGENTS.md says when that has to run.\n");
     elseif isempty(failures)
         fprintf("CHECK PASSED\n");
     else

@@ -58,7 +58,7 @@ classdef runTestsTest < matlab.unittest.TestCase
             testCase.plant("src/+b/two.m", ["function y = two()"; "y = 2 + 0;"; "end"]);
             out = string(evalc("check(testCase.Repo, ""Mode"", ""affected"")"));
             testCase.verifySubstring(out, "affected mode: 1 of 2 tests");
-            testCase.verifySubstring(out, "This is not the gate");
+            testCase.verifySubstring(out, "This is not the full check");
             testCase.verifyFalse(contains(out, "CHECK PASSED"));
         end
 

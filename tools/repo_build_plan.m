@@ -81,7 +81,7 @@ function testAction(context, options)
     end
     report = run_tests(context.Plan.RootFolder, "Mode", options.Mode);
     if options.Mode == "affected"
-        fprintf("Affected mode: %d of %d tests. This is not the gate.\n", report.n_run, report.n_total);
+        fprintf("Affected mode: %d of %d tests. This is not the full check.\n", report.n_run, report.n_total);
     end
     if report.n_total == 0 || report.n_failed > 0 || ~isempty(report.problems)
         error("repo_build_plan:tests", "%s", strjoin([sprintf("%d of %d tests failed or incomplete", ...
