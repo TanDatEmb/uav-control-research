@@ -7,7 +7,8 @@ Closes #
 - [ ] criterion 1: pass/fail
 - [ ] criterion 2: pass/fail
 
-## check
+## Tier and check
+Tier (from the issue): strict / light. Tested SHA: ___
 ```
 paste the real output, or write: check: NOT RUN
 ```
@@ -24,6 +25,9 @@ Advisor: ___ Verdict: ___
 
 ## Estimate vs actual (owner-executed tasks only)
 Estimate: ___ h / Actual: ___ h
+
+## Labels, milestone, docs
+Labels and milestone: same as the issue. docs synced: yes / n/a
 
 ## Handoff / known gaps
 <!-- anything left undone, or "none" -->

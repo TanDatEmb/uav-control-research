@@ -101,10 +101,31 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 6. **Merging `main` into the branch, or `main` moving on:** no new run if there is no conflict and no file changed on both
    sides. The next full check covers the combination.
 
+## Labels, milestone and document sync (#113)
+Per issue and PR the overhead is labels, a milestone and one line "docs synced: yes/n/a". Set them with the flags of
+`gh issue create` and `gh pr create`, which set neither by default.
+1. **Issue:** at least one `module:<name>` label for the module of its scope (`docs/MODULES.md`, plus `tools`, `docs`, `viz`),
+   `decision` when it is a decision (rule 4), and a milestone.
+   `gh issue create --label module:ctrl --milestone "<title>" ...`
+2. **PR:** the same labels and milestone as the issue it closes. `gh pr create --label module:ctrl --milestone "<title>" ...`
+3. **Which module:** the module of the files the issue names; the most specific path wins (`tools/build_first_flight_model.m`
+   and `src/+models/` are `module:models`; other `tools/` is `module:tools`; `docs/`, `README.md`, `CONTRIBUTING.md`,
+   `AGENTS.md`, `.github/` are `module:docs`). No match -> ask the Owner.
+4. No fitting label or milestone -> do not create one; say so in the issue and tell the Owner.
+5. **Docs synced:** before a PR is ready, read the documents that describe the changed behaviour (`docs/MODULES.md`, ADR
+   rows, `docs/ROADMAP.md`, `README.md`, `CONTRIBUTING.md`, help text) and write "docs synced: yes" in the PR, or "n/a" when
+   none describes it. Rules 4 and 5 still apply: for a protected file or another module, open a follow-up issue and link it.
+6. **ADR "Now:" notes:** a PR may delete a "Now:" note without a decision issue if its issue says so; the PR lists the removed
+   lines and the commit that made the code match. The decision wording stays unchanged; a wording change still needs a
+   decision issue.
+7. **Table first:** when the Owner asks for a table first, create or change nothing on GitHub (issues, PRs, labels,
+   milestones) until the Owner writes "duyệt".
+
 ## Definition of done (every PR)
 - Strict: full `check` output. Light: output of the related tests. Both run by the thread and pasted with the tested SHA.
   No MATLAB: `check: NOT RUN`, and the Owner runs it.
 - Advisor review recorded in the PR.
+- Labels and milestone set (same as the issue); "docs synced: yes/n/a" stated.
 - Tests added/updated; each acceptance criterion stated pass/fail.
 
 ## When unsure
