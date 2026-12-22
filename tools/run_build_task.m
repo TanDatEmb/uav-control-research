@@ -8,7 +8,7 @@ function [failure, upToDate] = run_build_task(root, name, args)
     end
     upToDate = false;
     try
-        [text, result] = evalc('run(repo_build_plan(root), name, args, "Skip", setdiff("dictionary", name))');
+        [text, result] = evalc('run(repo_build_plan(buildplan({}, "RootFolder", root)), name, {args}, "Skip", setdiff("dictionary", name))');
     catch err
         failure = name + " task failed: " + string(err.message);
         return

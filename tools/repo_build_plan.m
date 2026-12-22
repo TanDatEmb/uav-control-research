@@ -1,5 +1,5 @@
-function plan = repo_build_plan(root)
-%REPO_BUILD_PLAN Build tasks of the repo at root, used by buildfile.m and by check (issue #100, ADR-0006 D40, D67).
+function plan = repo_build_plan(plan)
+%REPO_BUILD_PLAN Add the build tasks of the repo to an empty buildplan at its root, used by buildfile.m and by check (issue #100, ADR-0006 D40, D67).
 %   dictionary  model_data.sldd from icd/ and config/ (tools/build_dictionary.m). Skipped when nothing changed.
 %   model       models/uav_first_flight.slx against its build script. Skipped when the script, the ICD and the .slx are
 %               unchanged; a change in src/ alone does not rebuild the model, which only calls those functions.
@@ -8,7 +8,6 @@ function plan = repo_build_plan(root)
 %   test        the full test suite; buildtool test(Mode="affected") runs only the affected tests. Never skipped.
 %   coverage, advisor  developer jobs outside check (Simulink Coverage, Simulink Check), output in results/.
 %   buildtool keeps its record of the last run in the git-ignored folder .buildtool/.
-    plan = buildplan({}, "RootFolder", root);
     plan("dictionary") = matlab.buildtool.Task( ...
         "Description", "Generate model_data.sldd from icd/ and config/", ...
         "Actions", @dictionaryAction, ...
