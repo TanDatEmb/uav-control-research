@@ -139,6 +139,9 @@ classdef propulsionPropellerL2Test < matlab.unittest.TestCase
             [pr, pp] = propulsionPropellerL2Test.params("bemt");
             step = @(density, pp) propulsionPropellerL2Test.oneStep(500, zeros(3, 1), density, pr, pp);
             testCase.verifyError(@() step(1.225, rmfield(pp, "blade")), "propulsion:params");
+            two = pp;
+            two.blade = [pp.blade, pp.blade];
+            testCase.verifyError(@() step(1.225, two), "propulsion:params");
             for field = string(fieldnames(pp.blade))'
                 for value = {0, -1, NaN, single(1), true, [], [1 1], [1; 1]}
                     bad = pp;
