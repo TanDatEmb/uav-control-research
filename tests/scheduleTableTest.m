@@ -52,8 +52,8 @@ classdef scheduleTableTest < matlab.unittest.TestCase
         function aChangedRowChangesLoopAndModel(testCase)
             % Twice the motor step in the table: both logs change, and by the same amount (classes 1a and 1b).
             cfg = modelAirStartTest.air(0.2);
-            cfg.position_sp_times_s = [0 0.02];
-            cfg.position_sp = [0 1; 0 0; -10 -10.5];
+            cfg.attitude_sp_times_s = [0 0.02];
+            cfg.attitude_sp_q = [[1; 0; 0; 0], frames.quatFromRotationVector([0.17; 0; 0])];
             schedule = models.firstFlightSchedule();
             row = [schedule.block] == "motor_mechanical";
             changed = replace(schedule(row).call, "p.dt0", "2 * p.dt0");
