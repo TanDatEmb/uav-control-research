@@ -23,6 +23,14 @@ classdef modelDisplayTest < matlab.unittest.TestCase
         end
     end
 
+    methods
+        function compile(testCase)
+            % Compiled port types can be read until the teardown ends the compilation.
+            feval(testCase.Model, [], [], [], "compile");
+            testCase.addTeardown(@() feval(testCase.Model, [], [], [], "term"));
+        end
+    end
+
     methods (Static)
         function paths = blocks()
             % Every block but the hidden content of the MATLAB Function blocks.
@@ -71,7 +79,13 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 outer = get_param(mine, "Position");
                 inner = get_param(block, "Position");
                 testCase.verifyTrue(all(outer(1:2) < inner(1:2)) && all(outer(3:4) > inner(3:4)), block + " inside its area");
-                testCase.verifyEqual(string(get_param(mine, "BackgroundColor")), "[0.94, 0.94, 0.94]", "light grey");
+                testCase.verifyEqual(string(get_param(mine, "BackgroundColor")), "[0.940000, 0.940000, 0.940000]", "light grey");
+                for other = setdiff(areas', mine)
+                    if string(get_param(other, "Parent")) ~= string(get_param(block, "Parent")), continue, end
+                    p = get_param(other, "Position");
+                    apart = p(1) >= outer(3) || p(3) <= outer(1) || p(2) >= outer(4) || p(4) <= outer(2);
+                    testCase.verifyTrue(apart, "two areas overlap at " + block);
+                end
                 for other = setdiff(testCase.blocks(), block)   % no other block of the same canvas touches the area
                     if string(get_param(other, "Parent")) ~= string(get_param(block, "Parent")), continue, end
                     p = get_param(other, "Position");
@@ -107,7 +121,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function busesCrossAtBusElementPorts(testCase)
             % Rule 3: a bus crosses a subsystem boundary at a bus element port, any other line at Inport or Outport.
-            set_param(testCase.Model, "SimulationCommand", "update");
+            testCase.compile();
             for block = testCase.blocks()
                 type = string(get_param(block, "BlockType"));
                 if ~ismember(type, ["Inport", "Outport"]), continue, end
@@ -120,7 +134,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function linesResolveToTheirSignalObjects(testCase)
             % Rule 6: exactly the producer ports of lines that are neither a bus nor a copy resolve to an object.
-            set_param(testCase.Model, "SimulationCommand", "update");
+            testCase.compile();
             objects = string(fieldnames(models.signalObjects()));
             resolved = strings(0, 1);
             for block = testCase.blocks()
