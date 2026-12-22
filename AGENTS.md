@@ -93,7 +93,11 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 ## When to run `check` (ADR-0006 D70, Owner 2026-12-22)
 1. **Strict PR:** one full check, on the head with the final code, before merge. The Owner's own rerun is optional.
 2. **Light PR:** the related tests only, before merge. Rule 13 (the Owner says "merge") still holds for every PR.
-3. **`main`:** one full check each evening after light PRs were merged that day. A failure there gets a fix or a revert,
+   **Wiring-free PR** (Owner 2026-12-22): a PR, also a strict one, that only adds new functions with their tests, and no
+   `run_loop`, model, gate or other existing code path calls them, is treated like a light PR: related tests before merge,
+   the evening `main` check (rule 3) covers it. The PR states that nothing calls the new code. As soon as a PR wires
+   the function in or changes existing behaviour, rule 1 holds.
+3. **`main`:** one full check each evening after light or wiring-free PRs were merged that day. A failure there gets a fix or a revert,
    and the Owner approves it.
 4. **Documentation after a passed run** (`*.md`, `docs/`): no new run. If a test reads the changed document, run that test.
    The PR names the tested SHA and shows with `git diff --stat <tested SHA>..<head>` that only documentation changed.
