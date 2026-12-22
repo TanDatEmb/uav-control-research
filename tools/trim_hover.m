@@ -20,10 +20,10 @@ function trim = trim_hover(cfg)
 %   Limits: every rotor with omega_max_scale > 0 turns at 1 % or more of its own (scaled) maximum speed. With more than
 %   four rotors the solver does not search all rotor-speed combinations, so trim:noSolution does not prove that none
 %   exists: it can miss a hover that needs an enabled rotor stopped, or one with several rotors at their maximum speed.
-    [p, env, power] = setup(cfg);
+    [p, environment, power] = setup(cfg);
     n = numel(p.rotor);
     x = [0; 0; -10; zeros(3, 1); 1; zeros(6, 1)];
-    derivative = @(xs, omega) rigidBody(xs, omega, p, env, power);
+    derivative = @(xs, omega) rigidBody(xs, omega, p, environment, power);
 
     omegaMax = p.propulsion.SIM_GZ_EC_MAX * [p.rotor.omega_max_scale]' / 1.002;
     omega = 0.5 * omegaMax;
@@ -47,21 +47,21 @@ function trim = trim_hover(cfg)
             "rotors this is no proof that none exists, see help trim_hover.", residual);
     end
     trim = struct("x", x, "rotor_speed_rad_s", omega, "residual_norm", residual, "iterations", iterations, "p", p, ...
-        "environment", env, "power", power, "rigid_body_derivative", derivative);
+        "environment", environment, "power", power, "rigid_body_derivative", derivative);
 end
 
-function dx = rigidBody(x, omega, p, env, power)
+function dx = rigidBody(x, omega, p, environment, power)
     % A rotor step with the command equal to the speed leaves the speed unchanged, so this is the wrench at that speed.
     ref = NaN(16, 1);
     ref(1:numel(omega)) = omega;
     zeroWrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
-    wrench = propulsion.rotorArrayStep(ref, propulsion.rotorArrayStepInit(p.rotor, omega), env(x), power, p.rotor, ...
+    wrench = propulsion.rotorArrayStep(ref, propulsion.rotorArrayStepInit(p.rotor, omega), environment(x), power, p.rotor, ...
         p.propulsion, 0.00025);
     [force, torque] = plant.wrenchSum(wrench, p.rotor, zeroWrench, zeroWrench);
     dx = plant.rigidBodyDerivative(x, force, torque, p.vehicle);
 end
 
-function [p, env, power] = setup(cfg)
+function [p, environment, power] = setup(cfg)
     if ~isstruct(cfg) || ~isscalar(cfg) || ~all(ismember(fieldnames(cfg), ["vehicle", "rotor", "propulsion"]))
         error("trim:config", "cfg must be a scalar struct with only the fields vehicle, rotor, propulsion.");
     end
@@ -88,6 +88,7 @@ function [p, env, power] = setup(cfg)
     end
     air = environment_params().environment_params;
     groundZ = ground_contact_params().ground_contact_params.ground_z_ned_m;
-    env = @(x) plant.rotorEnvironment(x, air.wind_ned_m_s, air.air_density_kg_m3, groundZ);
+    density = @(x) env.airDensity(air.origin_altitude_amsl_m - x(3), air);
+    environment = @(x) plant.rotorEnvironment(x, air.wind_ned_m_s, density(x), groundZ);
     power = power_params().power_params;
 end

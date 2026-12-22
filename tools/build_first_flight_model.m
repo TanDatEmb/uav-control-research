@@ -123,9 +123,14 @@ function file = buildModel(root, folder)
 
     % vehicle, G0 0.25 ms: rotor group and plant --------------------------------------------------------------------------
     unitDelay("vehicle/g0", "x_delay", "x_next", "x_k", "", "ic.x0");
-    fn("vehicle/g0", "rotor_environment_step", "x_k", ["rotor_environment", "Bus: RotorEnvironment"], false, [ ...
-        "function rotor_environment = rotor_environment_step(x)"
-        "rotor_environment = plant.rotorEnvironment(x, p.wind_ned_m_s, p.air_density_kg_m3, p.ground_z_ned_m);"
+    fn("vehicle/g0", "air_density", "x_k", ["air_density_kg_m3", ""], false, [ ...
+        "function air_density_kg_m3 = air_density_step(x)"
+        "air_density_kg_m3 = env.airDensity(p.environment.origin_altitude_amsl_m - x(3), p.environment);"
+        "end"]);
+    fn("vehicle/g0", "rotor_environment_step", ["x_k", "air_density_kg_m3"], ...
+        ["rotor_environment", "Bus: RotorEnvironment"], false, [ ...
+        "function rotor_environment = rotor_environment_step(x, air_density_kg_m3)"
+        "rotor_environment = plant.rotorEnvironment(x, p.wind_ned_m_s, air_density_kg_m3, p.ground_z_ned_m);"
         "end"]);
     constant("vehicle/g0", "battery", "p.power", "Bus: PowerBus", "power_bus");
     constant("vehicle/g0", "body_aero_l0", "p.body_aero", "Bus: ExternalWrench", "body_aero");

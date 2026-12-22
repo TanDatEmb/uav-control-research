@@ -1,7 +1,7 @@
 function [log, events] = run_loop(cfg)
 %RUN_LOOP MATLAB loop harness: plant, motors, estimator, controllers, allocation and output stage, no Simulink.
 %   log = run_loop(cfg) runs the step functions the model will wire, at their rates with integer step counters:
-%     G0  0.25 ms (4 kHz)  plant.rotorEnvironment, propulsion.rotorArrayStep, plant.wrenchSum, plant.rk4Step
+%     G0  0.25 ms (4 kHz)  env.airDensity, plant.rotorEnvironment, propulsion.rotorArrayStep, plant.wrenchSum, plant.rk4Step
 %     G1  2 ms (500 Hz)    estimator.truthToEstimate, ctrl.saturationFlags, ctrl.rateControl, alloc.allocate,
 %                          alloc.motorOutput, and a one-sample delay on the rotor speed command
 %     G2  4 ms (250 Hz)    ctrl.attitudeControl (cfg.attitude_control true), run before the rate control of the same
@@ -63,7 +63,7 @@ function [log, events] = run_loop(cfg)
     nRotor = p.n_rotor;
     groundZ = p.ground_z_ned_m;
     wind = p.wind_ned_m_s;
-    airDensity = p.air_density_kg_m3;
+    pEnvironment = p.environment;
     power = p.power;
     bodyAero = p.body_aero;
     pEst = p.est;
@@ -209,8 +209,9 @@ function [log, events] = run_loop(cfg)
         end
         if k < nSteps
             % G0: rotor group from the start-of-step state x_k, wrench about the origin, plant
-            env = plant.rotorEnvironment(x, wind, airDensity, groundZ);
-            [rotorWrench, rotorTelemetry, sRotor] = propulsion.rotorArrayStep(cmdApplied, sRotor, env, power, ...
+            airDensity = env.airDensity(pEnvironment.origin_altitude_amsl_m - x(3), pEnvironment);
+            rotorEnvironment = plant.rotorEnvironment(x, wind, airDensity, groundZ);
+            [rotorWrench, rotorTelemetry, sRotor] = propulsion.rotorArrayStep(cmdApplied, sRotor, rotorEnvironment, power, ...
                 pRotor, pPropulsion, dt0);
             externalWrench = plant.externalWrench(p.external_wrench, p.wrench_events, k);
             [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, bodyAero, externalWrench);
