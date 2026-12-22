@@ -67,7 +67,7 @@ that load vehicle, environment, mission and controller sets (#102), one paramete
 Accept:
 - The top canvas shows `scenario`, `flight_stack`, `vehicle` and `logging`; no block combines two physical steps (D76).
 - Every line that crosses a subsystem is named and the display settings are as in ADR-0006 D78 (test on the built model).
-- Every swappable part is a Variant Subsystem whose choice a shortcut sets; with the L0 choices the output is bit for bit the
+- Every swappable part is a Variant Subsystem whose choice a shortcut sets (a vehicle profile that differs only in values is a config set); with the L0 choices the output is bit for bit the
   output before the change (D77).
 - The model matches `tools/run_loop.m` bit-identical after #94; otherwise the #56 split 1a-1d tolerances apply (ADR-0006 D60).
 - A tunable parameter `k` changed under Fast Restart is applied: bit for bit the result of a run without Fast Restart
