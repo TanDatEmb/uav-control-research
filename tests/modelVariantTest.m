@@ -150,7 +150,9 @@ classdef modelVariantTest < matlab.unittest.TestCase
 
         function fastRestartSwitchesTheLevel(testCase)
             % L0, L1, L0 while the model stays compiled equal separate runs, bit for bit (same code, same input). The L1 run
-            % to compare with has L1 in p as well, so a level read from the inlined p would show (D77 rules 1, 4 and 5).
+            % to compare with has L1 in p as well, so a level read from the inlined p would show (D77 rules 1, 4 and 5). It
+            % starts from the ic of L0: ic.force and ic.torque hold the wrench of the initial state at the level of p, and
+            % Fast Restart keeps ic, so in a moving start the first tick (2 ms) would differ.
             stop = @(in) in.setModelParameter("StopTime", "0.2");
             state = @(out) out.logsout.get("x_k").Values.Data;
             [in, p, ic] = flight_input(testCase.moving(), testCase.File);
@@ -175,7 +177,9 @@ classdef modelVariantTest < matlab.unittest.TestCase
             end
             clear off closeModel
             testCase.useCopyWithGzFull();
-            full = state(sim(stop(flight_input(testCase.moving(), testCase.File))));
+            [in, ~, icFull] = flight_input(testCase.moving(), testCase.File);
+            testCase.verifyNotEqual(icFull.force, ic.force, "the initial wrench depends on the level");
+            full = state(sim(stop(in).setVariable("ic", ic, "Workspace", testCase.Model)));
             testCase.verifyEqual(x, {hover, full, hover});
             testCase.verifyGreaterThan(max(abs(full - hover), [], "all"), 1e-5, "the levels fly differently");
         end
