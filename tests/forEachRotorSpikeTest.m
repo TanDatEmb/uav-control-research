@@ -6,7 +6,7 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
     %
     % Tolerance of forEachMatchesMatlabLoop: the block runs the same function on the same inputs, so 1e-12 (the
     % issue's figure, absolute, thrust in N of order 1) is far above rounding; a real difference is a state or
-    % parameter handling bug. Criterion 8 (runtime) is measured and logged, never asserted.
+    % parameter handling bug. Criterion 8 (runtime) is logged; only the For Each to single-block ratio is asserted (> 2).
 
     properties (Constant)
         Dt = 0.00025;           % s, plant step
@@ -400,23 +400,26 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
         end
 
         function runtimeAgainstSingleFunctionBlock(testCase)
-            % Criterion 8: measured, reported, never asserted (machine dependent). Above 1.5x the Owner chooses.
-            % Same source, Selector and sink in all three models, no signal logging; "base" has no rotor stage, so
-            % (t - base) is the cost of the rotor stage alone.
+            % Criterion 8: all numbers are reported. Only the ratio of For Each to the single MATLAB Function block
+            % (same rotor stage in both) is asserted, with a wide margin (measured 8.3 to 8.6, threshold 2), so it
+            % holds on any machine and in a fresh session. The base (no rotor stage) is printed, never asserted:
+            % tAlt - tBase is only about 20 ms and flips sign with start-up cost (#109).
+            % Same source, Selector and sink in all three models, no signal logging.
             steps = 200000;   % 50 s of simulated time, long enough that start-up noise is small
             timed = @(variant, name) forEachRotorSpikeTest.timeRun(testCase.Folder, ...
                 forEachRotorSpikeTest.options("name", name, "variant", variant, "logging", false, "steps", steps), 3);
             tBase = timed("base", "spike_foreach_c");
             tFor = timed("foreach", "spike_foreach");
             tAlt = timed("fallback", "spike_foreach_b");
-            testCase.assertGreaterThan(tAlt - tBase, 0, "the rotor stage of fallback A is measurable above the base");
             ratioTotal = tFor / tAlt;
             ratioRotors = (tFor - tBase) / (tAlt - tBase);
             message = sprintf("runtime, normal mode, %d steps: base %.3f s, For Each %.3f s, one MATLAB Function block %.3f s; ratio of totals %.2f, ratio of rotor stages %.2f", ...
                 steps, tBase, tFor, tAlt, ratioTotal, ratioRotors);
             testCase.log(1, message);
             fprintf("forEachRotorSpikeTest %s\n", message);
-            testCase.verifyTrue(all(isfinite([ratioTotal ratioRotors])), "all runs timed");
+            testCase.verifyTrue(all(isfinite([tBase tFor tAlt])) && all([tBase tFor tAlt] > 0), "all runs timed with positive duration");
+            testCase.verifyTrue(isfinite(ratioTotal), "total runtime ratio is finite");
+            testCase.verifyGreaterThan(ratioTotal, 2, "For Each stays clearly slower than the single block (D33, fallback A)");
         end
     end
 
