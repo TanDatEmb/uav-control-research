@@ -44,11 +44,12 @@ Unchanged: `run_experiment` output `time_s` (a non-PX4 log time vector, already 
   topics; it is the only allow-listed truth reader besides `+eval` and `+plant` (D10 as amended).
 - Q4 `double` (D24). Q5 `uint64` microseconds (D24); the fallback "double in us" was not needed: the codegen spike
   (#47, `tests/modelBuildTest.m`) shows `uint64` bus elements work in a MATLAB Function block and in generated code.
-- Q6 *(amended 2026-12-22, #117; was: these four buses and `BatteryStatus` keep their names until M3)* the sensor buses
-  (`ImuSample`, `GnssSample`, `BaroSample`, `MagSample`) keep their names and fields until sensors are built, after the
-  controllers and the vehicle model are complete. Their PX4 names and fields, and how a lost sample is shown, stay open
-  in #117. `BatteryStatus` now follows D22 to D24: `timestamp`, `voltage_v`, `current_a`, `remaining`. Approved rates:
-  IMU 1 kHz, baro and mag 50 Hz, GNSS and battery 10 Hz.
+- Q6 *(amended 2026-12-22, #117; was: all five sensor buses, `BatteryStatus` included, keep their names until M3)*
+  `ImuSample`, `GnssSample`, `BaroSample` and `MagSample` stay as they are; sensors and estimation come after the
+  controllers and the vehicle model are complete. Open in #117: the IMU, baro and mag messages, the GNSS format (when a
+  new estimator needs it) and dropout. No dropout or sensor fault is simulated for now. `BatteryStatus` follows D22 to
+  D24: `timestamp`, `voltage_v`, `current_a`, `remaining`. Approved rates: IMU 1 kHz, baro and mag 50 Hz, GNSS and
+  battery 10 Hz.
 - Q7 motor arrays hold 12 slots (PX4 `NUM_CONTROLS`), NaN in unused slots.
 
 **Deviations from PX4 recorded here** (D24 and D26): `float32` fields are `double`; `vehicle_rates_setpoint.thrust_body`
