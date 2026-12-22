@@ -52,7 +52,7 @@ function check(root, options)
     else
         files = splitlines(string(out));
         files = files(files ~= "");
-        bad = regexpi(files, ['(^|/)(slprj|codegen|results)/|\.mex|' ...
+        bad = regexpi(files, ['(^|/)(slprj|codegen|results|\.buildtool)/|\.mex|' ...
             '\.(slxc|asv|autosave|sldd|mat)$'], 'once', 'forceCellOutput');
         baseline = regexp(files, '^tests/baselines/[^/]+\.mat$', 'once', 'forceCellOutput');
         bad = ~cellfun(@isempty, bad) & cellfun(@isempty, baseline);

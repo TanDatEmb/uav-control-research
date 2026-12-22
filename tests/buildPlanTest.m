@@ -32,7 +32,6 @@ classdef buildPlanTest < matlab.unittest.TestCase
             testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(testCase.Root));
             testCase.addTeardown(@() buildPlanTest.closeProject());
             openProject(testCase.Root);
-            addpath(fullfile(testCase.Root, "src"));
         end
     end
 
@@ -82,6 +81,13 @@ classdef buildPlanTest < matlab.unittest.TestCase
             failure = run_build_task(testCase.Root, "model", gate);
             testCase.verifySubstring(failure, "does not match tools/build_first_flight_model.m");
             testCase.verifyEqual(buildPlanTest.bytes(file), committed, "the gate writes no tracked file");
+
+            load_system(file);
+            set_param("uav_first_flight", "StopTime", "1");
+            failure = run_build_task(testCase.Root, "model", gate);
+            testCase.verifySubstring(failure, "unsaved changes");
+            testCase.verifyTrue(bdIsLoaded("uav_first_flight"), "the user's edit is kept");
+            close_system("uav_first_flight", 0);
 
             testCase.verifyRuns("model", "rebuild");
             testCase.verifyNotEqual(buildPlanTest.bytes(file), committed);

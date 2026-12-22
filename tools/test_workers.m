@@ -35,6 +35,8 @@ function gib = availableGiB()
     gib = 7;
     if isfile("/proc/meminfo")
         kib = regexp(fileread("/proc/meminfo"), 'MemAvailable:\s*(\d+)', "tokens", "once");
-        gib = str2double(kib{1}) / 2^20;
+        if ~isempty(kib)
+            gib = str2double(kib{1}) / 2^20;
+        end
     end
 end

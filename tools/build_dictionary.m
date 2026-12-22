@@ -9,6 +9,9 @@ function build_dictionary(root)
 %   build_dictionary(root) builds the dictionary of another repo root.
 
     if nargin < 1
+        if exist("getCurrentWorker", "file") && ~isempty(getCurrentWorker())
+            return   % project startup on a pool worker: the session that owns the pool has built the file, and the
+        end          % workers would replace it under each other (issue #100)
         root = fileparts(fileparts(mfilename("fullpath")));
     end
     [found, info] = fileattrib(root);   % absolute path: dir() returns absolute folders

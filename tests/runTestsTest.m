@@ -68,7 +68,7 @@ classdef runTestsTest < matlab.unittest.TestCase
         end
 
         function workersGiveTheSameResultsAsOneSession(testCase)
-            % Packages, parameters, a failing and an incomplete test; one file also has to survive a worker that dies.
+            % Packages, parameters, a failing and an incomplete test, and one file that runs alone after the pool closed.
             if ~canUseParallelPool()
                 testCase.log(1, "no Parallel Computing Toolbox: serial only");
                 return
@@ -79,6 +79,7 @@ classdef runTestsTest < matlab.unittest.TestCase
                 "properties (TestParameter), x = {1, 2}; end"
                 "methods (Test), function positive(testCase, x), testCase.verifyGreaterThan(x, 0); end, end"
                 "end"]);
+            testCase.plantTest("projectTest", "verifyTrue(testCase, true);");   % a name in the Alone list
             serial = testCase.runQuiet("Workers", 1);
             before = Simulink.fileGenControl("getConfig");
 
@@ -87,16 +88,37 @@ classdef runTestsTest < matlab.unittest.TestCase
             testCase.verifyEqual(parallel.workers, 2);
             columns = ["name", "file", "failed"];
             testCase.verifyEqual(sortrows(parallel.tests(:, columns)), sortrows(serial.tests(:, columns)));
-            testCase.verifyEqual([parallel.n_total, parallel.n_run, parallel.n_failed], [6 6 2]);
+            testCase.verifyEqual([parallel.n_total, parallel.n_run, parallel.n_failed], [7 7 2]);
             testCase.verifyEmpty(parallel.problems);
             testCase.verifyEmpty(gcp("nocreate"), "the pool is closed again");
             testCase.verifyEqual(Simulink.fileGenControl("getConfig").CacheFolder, before.CacheFolder);
             testCase.verifyFalse(isfolder(fullfile(testCase.Repo, "slprj")));
 
             testCase.plantTest("dyingTest", "feature('getpid'); system(sprintf('kill -9 %d', feature('getpid')));");
-            lost = testCase.runQuiet("Workers", 2);
-            testCase.verifyNotEmpty(lost.problems, "a lost worker is a problem of the run");
-            testCase.verifyFalse(any(lost.tests.name == "dyingTest/testOne"));
+            [out, id] = runTestsTest.checkOutcome(testCase.Repo, "Workers", 2);
+            testCase.verifyEqual(id, "check:failed", "a lost worker fails the gate");
+            testCase.verifySubstring(out, "tests/dyingTest.m did not finish on its worker");
+            testCase.verifySubstring(out, "of 8 selected tests gave a result");
+            testCase.verifyEmpty(gcp("nocreate"), "the pool is closed after a crash too");
+        end
+
+        function relativeRootNamesTheSameFiles(testCase)
+            testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(testCase.Repo));
+            evalc("report = run_tests(""."");");
+            testCase.verifyEqual(sort(report.tests.file), ["tests/aTest.m"; "tests/bTest.m"]);
+        end
+
+        function badWorkerCountIsRejected(testCase)
+            for bad = [0 -1 2.5 Inf]
+                testCase.verifyError(@() run_tests(testCase.Repo, "Workers", bad), "run_tests:workers");
+            end
+        end
+
+        function testTaskFailsWithTheTests(testCase)
+            testCase.verifyEqual(run_build_task(testCase.Repo, "test"), "");
+            testCase.plant("src/+b/two.m", ["function y = two()"; "y = 3;"; "end"]);
+            testCase.verifySubstring(run_build_task(testCase.Repo, "test"), "1 of 2 tests failed or incomplete");
+            testCase.verifySubstring(run_build_task(testCase.Repo, "test", {"Mode", "affected"}), "This is not the gate");
         end
 
         function memorySetsTheWorkerCount(testCase)
@@ -160,6 +182,11 @@ classdef runTestsTest < matlab.unittest.TestCase
     end
 
     methods (Static)
+        function [out, id] = checkOutcome(root, varargin) %#ok<INUSD>
+            id = "";
+            out = string(evalc("try, check(root, varargin{:}); catch err, id = string(err.identifier); end"));
+        end
+
         function checkQuiet(root, mode)
             evalc("check(root, ""Mode"", mode)");
         end

@@ -26,6 +26,10 @@ function model_coverage(root, stopTime)
     cvhtml(char(fullfile(folder, "coverage")), total, "-sRT=0");
     for metric = ["decision", "condition", "mcdc"]
         value = feval(metric + "info", total, char(name));
+        if isempty(value) || value(2) == 0
+            fprintf("%s coverage of the model blocks: nothing to cover\n", metric);
+            continue
+        end
         fprintf("%s coverage of the model blocks: %d of %d (%.1f %%)\n", metric, value(1), value(2), 100 * value(1) / value(2));
     end
     fprintf("Report, with one page per src/ function: %s\n", fullfile(folder, "coverage.html"));

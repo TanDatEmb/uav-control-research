@@ -10,9 +10,10 @@ function selection = affected_tests(root, base)
 %   depends on every repo file whose name it contains outside whole-line comments:
 %     package function      "pkg.name", or the bare name in the same folder or after import pkg
 %     private function      the bare name in the folder above or in the private folder
-%     any other file        the bare name; for a .m file named by one plain word (check) only name( or @name
+%     any other file        the bare name; for a .m file named by one plain word (check) only a call,
+%                           a handle or the quoted name
 %     models/x.slx          depends on every tools/build_*.m script
-%     dir(fullfile(root, "folder", "**", ...))   depends on every file below that folder
+%     dir(fullfile(root, "folder", "**", ...)) or "*.m"   depends on every file below that folder
 %     git ls-files, or a "**" that names no folder   depends on the whole repo: runs on every change
 %   Too many matches only cost time. A name put together at run time is missed: the full check before the merge covers it.
 %   Every test runs when the base is unknown, or when a changed file is not mapped by these rules: the gate itself, the
@@ -63,8 +64,7 @@ function selection = affected_tests(root, base)
 end
 
 function tf = isUnmapped(file, files, needs)
-    gate = ["buildfile.m", "tools/check.m", "tools/run_tests.m", "tools/affected_tests.m", "tools/repo_build_plan.m"];
-    if ismember(file, gate)
+    if ismember(file, gateFiles()) || contains(file, "/@")   % no rule for class folders
         tf = true;
     elseif endsWith(file, ".md") || file == "LICENSE" || startsWith(file, [".github/", ".githooks/"])
         tf = false;   % text for people
@@ -73,6 +73,13 @@ function tf = isUnmapped(file, files, needs)
     else
         tf = true;
     end
+end
+
+function files = gateFiles()
+    % A change here runs every test. Their scans look at the root they are given (a throwaway repo in the tests), so a
+    % test that calls check does not depend on the whole repo.
+    files = ["buildfile.m", "tools/check.m", "tools/run_tests.m", "tools/affected_tests.m", "tools/repo_build_plan.m", ...
+        "tools/run_build_task.m", "tools/test_workers.m", "tools/set_cache_folders.m"];
 end
 
 function [needs, wholeRepo] = dependencies(root, files)
@@ -92,19 +99,19 @@ function [needs, wholeRepo] = dependencies(root, files)
             needs(i, j) = needs(i, j) || names(text(i), folder(i), string(parent), string(name), endsWith(files(j), ".m"));
         end
     end
-    wholeRepo = contains(text, "ls-files");
-    for i = find(contains(text, "**"))'
+    scanner = ~ismember(files, gateFiles());
+    wholeRepo = scanner & contains(text, "ls-files");
+    for i = find(scanner & contains(text, ["**", "*.m"]))'
         scans = tokens(text(i), 'dir\(\s*fullfile\(([^;\n]*?)"\*\*"');
         if numel(scans) ~= count(text(i), "**")
             wholeRepo(i) = true;
         end
+        scans = [scans, tokens(text(i), 'dir\(\s*fullfile\(([^;\n*]*?)"\*\.m"')]; %#ok<AGROW>
         for scan = reshape(scans, 1, [])
             below = tokens(scan, '"([^"]+)"');
-            if isempty(below)
-                wholeRepo(i) = true;
-            else
-                needs(i, :) = needs(i, :) | startsWith(files, strjoin(below, "/") + "/")';
-            end
+            inside = startsWith(files, strjoin([below, ""], "/"));
+            needs(i, :) = needs(i, :) | inside';
+            wholeRepo(i) = wholeRepo(i) || isempty(below) || ~any(inside);   % a folder these rules cannot tell
         end
     end
 end
@@ -123,9 +130,10 @@ function tf = names(text, folder, parent, name, isCode)
     elseif ~isempty(packages)
         qualified = regexptranslate("escape", strjoin([packages, name], "."));
         tf = folder == parent || ~isempty(regexp(text, "(?<!\w)" + qualified + "(?!\w)", "once")) ...
-            || ~isempty(regexp(text, "\<import\s+" + packages(1) + "\.", "once"));
+            || ~isempty(regexp(text, "\<import\>[^\n]*\<" + packages(1) + "\.", "once"));
     elseif isCode && ~isempty(regexp(name, '^[a-z]+$', "once"))
-        tf = ~isempty(regexp(text, "(?<![\w.])" + name + "\s*\(|@" + name + "(?!\w)", "once"));
+        tf = ~isempty(regexp(text, "(?<![\w.])" + name + "\s*\(|@" + name + "(?!\w)|[""']" + name + "[""']|=\s*" + name ...
+            + "\s*(;|,|\n|$)", "once"));
     else
         tf = true;
     end

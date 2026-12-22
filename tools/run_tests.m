@@ -18,6 +18,11 @@ function report = run_tests(root, options)
         options.Mode (1,1) string {mustBeMember(options.Mode, ["full", "affected"])} = "full"
         options.Workers (1,1) double = NaN
     end
+    if ~isnan(options.Workers) && ~(options.Workers >= 1 && options.Workers == fix(options.Workers) && isfinite(options.Workers))
+        error("run_tests:workers", "Workers is %g, not a whole number from 1.", options.Workers);
+    end
+    here = dir(root);
+    root = string(here(1).folder);   % absolute, without a trailing separator: test files are named relative to it
     Alone = ["buildPlanTest", "forEachRotorSpikeTest", "projectTest", "runExperimentTest", "runTestsTest"];
     LongestFirst = ["firstFlightAcceptanceTest", "modelEquivalenceTest", "plantGroundContactTest", "modelBuildTest"];
 
@@ -46,7 +51,7 @@ function report = run_tests(root, options)
     if isnan(workers)
         workers = test_workers(numel(unique(file(~alone))));
     end
-    if workers < 2
+    if workers < 2 || all(alone)
         results = run(testrunner("textoutput"), suite);
         tests = resultTable(results);
     else
@@ -72,18 +77,15 @@ function [tests, problems, workers] = runOnWorkers(root, suite, file, workers, l
     tests = emptyTests();
     problems = strings(0, 1);
     pool = parpool("Processes", workers);
-    closePool = onCleanup(@() delete(pool));
     workers = pool.NumWorkers;
     base = string(Simulink.fileGenControl("get", "CacheFolder"));
     if base == "" || base == string(pwd)
         base = string(tempname);   % no cache folder set: never build into the repo
-        removeBase = onCleanup(@() rmdir(base, "s"));
+        cleaner = onCleanup(@() closePool(pool, base));
+    else
+        cleaner = onCleanup(@() closePool(pool, ""));
     end
     prepareWorkers(root, path, base);
-    project = matlab.project.rootProject;
-    if ~isempty(project)
-        build_dictionary(project.RootFolder);   % the workers opened the project too, each rebuilding this one file
-    end
 
     files = unique(file);
     [~, name] = fileparts(files);
@@ -91,7 +93,8 @@ function [tests, problems, workers] = runOnWorkers(root, suite, file, workers, l
     rank(rank == 0) = Inf;
     [~, order] = sort(rank);
     files = files(order);
-    for k = numel(files):-1:1
+    futures(1:numel(files)) = parallel.FevalFuture;
+    for k = 1:numel(files)   % the pool starts them in this order
         futures(k) = parfeval(pool, @runFile, 1, suite(file == files(k)));
     end
     for k = 1:numel(files)
@@ -105,9 +108,17 @@ function [tests, problems, workers] = runOnWorkers(root, suite, file, workers, l
     end
 end
 
+function closePool(pool, temporaryFolder)
+    delete(pool);   % first: the workers use the folder
+    if temporaryFolder ~= "" && isfolder(temporaryFolder)
+        rmdir(temporaryFolder, "s");
+    end
+end
+
 function prepareWorkers(root, clientPath, base)
     % Same path and folder as this session and a cache folder of its own, kept between runs so the next one starts
-    % warm. MATLAB opens the session's project on every worker when the pool starts: close it, the path is enough.
+    % warm. MATLAB opens the session's project on every worker when the pool starts (build_dictionary does nothing
+    % there): close it, the path is enough.
     spmd
         project = matlab.project.rootProject;
         if ~isempty(project)
