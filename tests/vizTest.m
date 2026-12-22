@@ -103,14 +103,14 @@ classdef vizTest < matlab.unittest.TestCase
             testCase.verifyEqual(numel(panels(7).series), 4, "noutputs rotors");
             testCase.verifyEqual(panels(7).series(1).y(end), 600, "AbsTol", 1e-9, "motor speed rad/s");
             testCase.verifyTrue(panels(8).stairs && panels(9).stairs);
-            testCase.verifyEqual(panels(8).series.y(end), 5, "last phase: flight");
+            testCase.verifyEqual(panels(8).series.y(end), 4, "last phase: rampup (1 + floor(4 * 0.999))");
             testCase.verifyEqual(panels(9).series.y([1 end]), [0; 1], "saturated flag: 0 while achieved, 1 after 80 % of the run");
         end
 
         function discreteSignalsKeepEveryChange(testCase)
             log = vizTest.syntheticLog(100);            % 5001 samples: stride 2 would skip single-sample pulses
             n = height(log.signals.torque_setpoint_achieved);
-            flag = true(n, 1); flag(1001) = false;      % a one-sample dropout at an odd row of a stride-2 grid
+            flag = true(n, 1); flag(1000) = false;      % a one-sample dropout on a row the stride-2 grid skips
             log.signals.torque_setpoint_achieved.Data = flag;
             sat = viz.plotData(log); sat = sat(9).series;
             testCase.verifyEqual(max(sat.y), 1, "the pulse is still in the data");
