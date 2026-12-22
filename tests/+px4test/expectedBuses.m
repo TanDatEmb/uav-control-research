@@ -1,9 +1,9 @@
 function expected = expectedBuses()
 %EXPECTEDBUSES The 16 bus types of ICD rev 2 (first-flight-icd-rev2.md, section "ICD per bus"), typed from the doc,
-%   plus the six rotor-group buses of ADR-0005 D35.
+%   plus the six rotor-group buses of ADR-0005 D35 and BatteryStatus (ADR-0004, Owner decision 2026-12-22, #117).
 %   One struct field per bus object (PX4 message type, plus PlantState and the D35 buses). Each entry is a Nx4 cell
 %   {element name, Simulink data type, dimension, unit}, in the order of the doc, which is PX4 field order for
-%   the 15 PX4 types. PX4 float32 is double (ADR-0004 D24); timestamps are uint64 in us; normalised values carry
+%   the PX4 types. PX4 float32 is double (ADR-0004 D24); timestamps are uint64 in us; normalised values carry
 %   the unit "1" with the range in the description.
     u = "us"; one = "1"; none = "";
     expected.VehicleLocalPosition = {
@@ -53,6 +53,8 @@ function expected = expectedBuses()
     expected.PlantState = {
         "timestamp", "uint64", 1, u; "rotor_speed_rad_s", "double", 12, "rad/s"; "rotor_thrust_n", "double", 12, "N"
         "force_body_n", "double", 3, "N"; "torque_body_nm", "double", 3, "N*m"; "in_contact", "boolean", 1, none};
+    expected.BatteryStatus = {
+        "timestamp", "uint64", 1, u; "voltage_v", "double", 1, "V"; "current_a", "double", 1, "A"; "remaining", "double", 1, one};
     % Rotor-group interface buses (ADR-0005 D35, issue #84), typed from the D35 table.
     expected.MassProperties = {
         "mass_kg", "double", 1, "kg"; "inertia_kg_m2", "double", [3 3], "kg*m^2"; "cg_frd_m", "double", 3, "m"};

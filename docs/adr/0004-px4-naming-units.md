@@ -3,7 +3,7 @@
 Status: **Accepted by the Owner** (chat, 2026-12-18, first-flight ICD rev 2; decision issue #49, including the
 answers Q1 to Q7 in section "Owner answers" below). PX4 reference: **v1.18.0**, tag e148285b, commit
 `935addf1d6bec6e955b155494a52e7eb4b750eb3`; PX4-gazebo-models commit `bb0b9cf974acf4f1bcb5f5fcf80b88841562dea9`.
-Amended by ADR-0006 D53 (2026-12-22, #96): the unit-string rule in D25.
+Amended by ADR-0006 D53 (2026-12-22, #96): the unit-string rule in D25. Answer Q6 amended by the Owner (2026-12-22, #117).
 Scope: names, types and units of buses, signals, ports, logs, parameters and functions. Replaces ADR-0002 D20.
 Licence note: PX4 names and field lists are facts about an interface; no PX4 code is copied (ADR-0001 D12).
 
@@ -44,7 +44,12 @@ Unchanged: `run_experiment` output `time_s` (a non-PX4 log time vector, already 
   topics; it is the only allow-listed truth reader besides `+eval` and `+plant` (D10 as amended).
 - Q4 `double` (D24). Q5 `uint64` microseconds (D24); the fallback "double in us" was not needed: the codegen spike
   (#47, `tests/modelBuildTest.m`) shows `uint64` bus elements work in a MATLAB Function block and in generated code.
-- Q6 the sensor buses (`ImuSample`, `GnssSample`, `BaroSample`, `MagSample`, `BatteryStatus`) keep their names until M3.
+- Q6 *(amended 2026-12-22, #117; was: all five sensor buses, `BatteryStatus` included, keep their names until M3)*
+  `ImuSample`, `GnssSample`, `BaroSample` and `MagSample` stay as they are; sensors and estimation come after the
+  controllers and the vehicle model are complete. Open in #117: the IMU, baro and mag messages, the GNSS format (when a
+  new estimator needs it) and dropout. No dropout or sensor fault is simulated for now. `BatteryStatus` follows D22 to
+  D24: `timestamp`, `voltage_v`, `current_a`, `remaining`. Approved rates: IMU 1 kHz, baro and mag 50 Hz, GNSS and
+  battery 10 Hz.
 - Q7 motor arrays hold 12 slots (PX4 `NUM_CONTROLS`), NaN in unused slots.
 
 **Deviations from PX4 recorded here** (D24 and D26): `float32` fields are `double`; `vehicle_rates_setpoint.thrust_body`
