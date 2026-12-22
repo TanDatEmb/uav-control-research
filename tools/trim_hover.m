@@ -16,7 +16,10 @@ function trim = trim_hover(cfg)
 %     rigid_body_derivative  @(x, rotor_speed_rad_s) 13x1, the function that is zero at the trim
 %   Method: Newton with a central-difference Jacobian and the pseudo-inverse (minimum-norm step for N > 4), from half
 %   the maximum speed. Speeds stay 0.2 % below the maximum, so that linearize_hover can step to both sides.
-%   Error ids: trim:config, trim:noSolution (too heavy, or no level hover, for example a failed rotor).
+%   Error ids: trim:config, trim:noSolution (no level hover found: too heavy, or for example a failed rotor of four).
+%   Limits: every rotor with omega_max_scale > 0 turns at 1 % of its maximum or more. With more than four rotors the
+%   solver does not search all splits, so trim:noSolution does not prove that none exists: it can miss a hover that needs
+%   an enabled rotor stopped, or one with several rotors at their maximum speed (Codex, PR 110).
     [p, env, power] = setup(cfg);
     n = numel(p.rotor);
     x = [0; 0; -10; zeros(3, 1); 1; zeros(6, 1)];
@@ -40,7 +43,7 @@ function trim = trim_hover(cfg)
     end
     residual = norm(derivative(x, omega));
     if ~(residual <= 1e-9)
-        error("trim:noSolution", "No level hover inside the rotor speed range (residual %.3g).", residual);
+        error("trim:noSolution", "No level hover found inside the rotor speed range (residual %.3g, see the limits in the help).", residual);
     end
     trim = struct("x", x, "rotor_speed_rad_s", omega, "residual_norm", residual, "iterations", iterations, "p", p, ...
         "environment", env, "power", power, "rigid_body_derivative", derivative);
