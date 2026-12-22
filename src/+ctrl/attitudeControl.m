@@ -26,12 +26,12 @@ function [rates_sp, s] = attitudeControl(q, q_sp, yawspeed_ff, s, p, dt)
 %   model is exact in the error 2 sin(theta / 2), not in theta); the samples in between are smoother here.
 %   Error ids: ctrl:input, ctrl:params.
     checkInputs(q, q_sp, yawspeed_ff, s, dt);
-    q = q / norm(q);   % checkInputs allows 1e-3 off unit norm: PX4 inverts with 1/|q|^2, the conjugate needs a unit quaternion
+    q = q / vecNorm(q);   % checkInputs allows 1e-3 off unit norm: PX4 inverts with 1/|q|^2, the conjugate needs a unit quaternion
     g = attitudeParams(p);
     dt = min(max(dt, 0.0002), 0.02);
 
     % setAttitudeSetpoint
-    n = norm(q_sp);
+    n = vecNorm(q_sp);
     if isfinite(n) && n >= 1e-3
         qd = q_sp / n;
         if s.ref_initialized
@@ -95,7 +95,7 @@ function s = propagate(s, qd, yawspeed, dt, omegaN)
     end
     s.omega_command = omegaCommand;
     qRef = frames.quatMultiply(s.q_ref, frames.quatFromRotationVector(deltaPhi));
-    s.q_ref = qRef / norm(qRef);
+    s.q_ref = qRef / vecNorm(qRef);
 end
 
 function checkInputs(q, q_sp, yawspeed_ff, s, dt)
