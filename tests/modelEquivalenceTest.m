@@ -155,13 +155,14 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                     next = ports.Outport(str2double(get_param(block, "Port")));
                 elseif type == "SubSystem" && string(get_param(block, "SFBlockType")) == "NONE"
                     in = find_system(block, "SearchDepth", 1, "BlockType", "Inport", "Port", number);
-                    ports = get_param(in{1}, "PortHandles");
-                    next = ports.Outport;
+                    next = cellfun(@(b) get_param(b, "PortHandles").Outport, reshape(in, 1, []));
                 end
                 if isempty(next)
                     names(end + 1) = modelEquivalenceTest.portName(model, dst); %#ok<AGROW>
                 else
-                    names = [names, modelEquivalenceTest.readers(model, next)]; %#ok<AGROW>
+                    for out = next
+                        names = [names, modelEquivalenceTest.readers(model, out)]; %#ok<AGROW>
+                    end
                 end
             end
         end
@@ -543,6 +544,14 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                     "ctrl.saturationFlags", "ctrl.attitudeControl", "ctrl.flightSequencer", "ctrl.takeoffStep", ...
                     "ctrl.positionControl", "ctrl.landDetector"]
                 testCase.verifyTrue(contains(scripts, name + "("), name);
+            end
+            % One physical step per block: each rotor block calls one stage, its own (telemetry only packs the bus).
+            stages = struct("esc", "escStep", "motor_electrical", "motorElectricalStep", "motor_mechanical", ...
+                "motorMechanicalStep", "propeller_aero", "propellerStep", "hub_wrench", "hubWrench", "telemetry", strings(1, 0));
+            for block = string(fieldnames(stages))'
+                chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(model + "/vehicle/g0/rotor_group/" + block));
+                called = string(regexp(chart.Script, "(?<=propulsion\.)\w+(?=\()", "match"));
+                testCase.verifyEqual(reshape(called, 1, []), reshape(stages.(block), 1, []), block);
             end
             % Disarmed at the start: the reset branch runs (the vehicle is disarmed for the first 0.5 s).
             testCase.verifyFalse(testCase.Flight.signals.actuator_armed.armed(1));
