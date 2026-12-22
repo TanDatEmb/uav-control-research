@@ -536,7 +536,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             set_param(model, "SimulationCommand", "update");
             scripts = string({sfroot().find("-isa", "Stateflow.EMChart").Script});
             scripts = strjoin(scripts(contains(string({sfroot().find("-isa", "Stateflow.EMChart").Path}), model + "/")));
-            for name = ["env.airDensity", "plant.rotorEnvironment", "propulsion.escStep", ...
+            for name = ["plant.airDensity", "plant.rotorEnvironment", "propulsion.escStep", ...
                     "propulsion.motorElectricalStep", "propulsion.motorMechanicalStep", "propulsion.propellerStep", ...
                     "propulsion.hubWrench", "plant.wrenchSum", "plant.rk4Step", ...
                     "plant.contactWrench", "plant.rigidBodyDerivative", "plant.truthTopics", "plant.truthBuses", ...
@@ -559,24 +559,25 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
         end
 
         function airDensityFollowsTheAltitude(testCase)
-            % Atmosphere isaAltitude (#119): the air_density block gives env.airDensity at the altitude of the start-of-step
-            % state, above sea level. No present propeller level reads the density, so the flight does not change.
+            % Atmosphere isaAltitude (#119): the rotor environment carries the density at the altitude of the start-of-step
+            % state above sea level, 20 K above ISA. No present propeller level reads it, so the flight does not change.
             cfg = runLoopGoldenTest.externalWrench();
             cfg.initial_state(6) = -5;   % m/s, climbing, so the altitude changes by metres
+            testCase.addTeardown(@() modelEquivalenceTest.close());
             modelEquivalenceTest.close();
-            [in, p] = flight_input(cfg, testCase.file());
-            reference = sim(in);
-            p.environment.level.atmosphere = env.AtmosphereModel.isaAltitude;
-            p.environment.origin_altitude_amsl_m = 488;
-            out = sim(in.setVariable("p", p, "Workspace", modelEquivalenceTest.Model));
-            density = squeeze(out.logsout.get("rotor_environment").Values.air_density_kg_m3.Data);
-            state = out.logsout.get("x_k").Values.Data;
-            testCase.verifyEqual(state, reference.logsout.get("x_k").Values.Data, "AbsTol", 0);
+            reference = sim(flight_input(cfg, testCase.file())).logsout.get("x_k").Values.Data;
+            cfg.environment = environment_params().environment_params;
+            cfg.environment.level.atmosphere = env.AtmosphereModel.isaAltitude;
+            cfg.environment.origin_altitude_amsl_m = 488;
+            cfg.environment.temperature_offset_k = 20;
+            logs = sim(flight_input(cfg, testCase.file())).logsout;
+            density = squeeze(logs.get("rotor_environment").Values.air_density_kg_m3.Data);
+            state = logs.get("x_k").Values.Data;
+            testCase.verifyEqual(state, reference, "AbsTol", 0);
             testCase.assertEqual(numel(density), size(state, 1));
-            expected = arrayfun(@(z) env.airDensity(488 - z, p.environment), state(:, 3));
+            expected = arrayfun(@(z) env.airDensity(488 - z, cfg.environment), state(:, 3));
             testCase.verifyEqual(density, expected, "AbsTol", 1e-12);
             testCase.verifyGreaterThan(max(state(:, 3)) - min(state(:, 3)), 1, "the altitude changes");
-            modelEquivalenceTest.close();
         end
 
         function modelIsLayered(testCase)

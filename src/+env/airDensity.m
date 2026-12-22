@@ -17,18 +17,17 @@ function air_density_kg_m3 = airDensity(altitude_amsl_m, p_env)
     if ~isa(p_env.level.atmosphere, "env.AtmosphereModel") || ~isscalar(p_env.level.atmosphere)
         error("env:params", "p_env.level.atmosphere must be an env.AtmosphereModel member.");
     end
-    switch p_env.level.atmosphere
-        case env.AtmosphereModel.isaSeaLevel
-            if ~isa(p_env.air_density_kg_m3, "double") || ~isreal(p_env.air_density_kg_m3) ...
-                    || ~isscalar(p_env.air_density_kg_m3) || ~isfinite(p_env.air_density_kg_m3) ...
-                    || ~(p_env.air_density_kg_m3 > 0)
-                error("env:params", "air_density_kg_m3 must be a finite real double scalar > 0.");
-            end
-            air_density_kg_m3 = p_env.air_density_kg_m3;
-        case env.AtmosphereModel.isaAltitude
-            air_density_kg_m3 = isaDensity(altitude_amsl_m, p_env.temperature_offset_k);
-        otherwise
-            error("env:params", "This atmosphere level is not implemented.");
+    if p_env.level.atmosphere == env.AtmosphereModel.isaSeaLevel   % if, not switch: 3x faster on an enum, called at 4 kHz
+        if ~isa(p_env.air_density_kg_m3, "double") || ~isreal(p_env.air_density_kg_m3) ...
+                || ~isscalar(p_env.air_density_kg_m3) || ~isfinite(p_env.air_density_kg_m3) ...
+                || ~(p_env.air_density_kg_m3 > 0)
+            error("env:params", "air_density_kg_m3 must be a finite real double scalar > 0.");
+        end
+        air_density_kg_m3 = p_env.air_density_kg_m3;
+    elseif p_env.level.atmosphere == env.AtmosphereModel.isaAltitude
+        air_density_kg_m3 = isaDensity(altitude_amsl_m, p_env.temperature_offset_k);
+    else
+        error("env:params", "This atmosphere level is not implemented.");
     end
 end
 

@@ -5,6 +5,7 @@ function trim = trim_hover(cfg)
 %     vehicle     rigid_body_params struct: mass_kg, inertia_kg_m2, gravity_m_s2
 %     rotor       p_rotor of rotor_params (1xN struct array); N rotors are used
 %     propulsion  p_propulsion of rotor_params
+%     environment environment_params (config/env): atmosphere level, altitude of the NED origin, wind
 %   trim fields:
 %     x                      13x1 [pos_ned_m; vel_ned_m_s; q_wb; rates_rad_s]: level, at rest, 10 m above the NED origin
 %                            (L0 does not depend on the height)
@@ -62,8 +63,8 @@ function dx = rigidBody(x, omega, p, environment, power)
 end
 
 function [p, environment, power] = setup(cfg)
-    if ~isstruct(cfg) || ~isscalar(cfg) || ~all(ismember(fieldnames(cfg), ["vehicle", "rotor", "propulsion"]))
-        error("trim:config", "cfg must be a scalar struct with only the fields vehicle, rotor, propulsion.");
+    if ~isstruct(cfg) || ~isscalar(cfg) || ~all(ismember(fieldnames(cfg), ["vehicle", "rotor", "propulsion", "environment"]))
+        error("trim:config", "cfg must be a scalar struct with only the fields vehicle, rotor, propulsion, environment.");
     end
     root = fileparts(fileparts(mfilename("fullpath")));
     origPath = path;
@@ -73,6 +74,11 @@ function [p, environment, power] = setup(cfg)
     end
     rotor = rotor_params();
     p = struct("vehicle", rigid_body_params().rigid_body_params, "rotor", rotor.p_rotor, "propulsion", rotor.p_propulsion);
+    air = environment_params().environment_params;
+    if isfield(cfg, "environment")
+        air = cfg.environment;
+        cfg = rmfield(cfg, "environment");
+    end
     for name = string(fieldnames(cfg))'
         p.(name) = cfg.(name);
     end
@@ -86,9 +92,7 @@ function [p, environment, power] = setup(cfg)
         error("trim:config", "vehicle and propulsion must be scalar structs (SIM_GZ_EC_MAX > 0), rotor a struct " + ...
             "array with finite omega_max_scale >= 0.");
     end
-    air = environment_params().environment_params;
     groundZ = ground_contact_params().ground_contact_params.ground_z_ned_m;
-    density = @(x) env.airDensity(air.origin_altitude_amsl_m - x(3), air);
-    environment = @(x) plant.rotorEnvironment(x, air.wind_ned_m_s, density(x), groundZ);
+    environment = @(x) plant.rotorEnvironment(x, air.wind_ned_m_s, plant.airDensity(x, air), groundZ);
     power = power_params().power_params;
 end

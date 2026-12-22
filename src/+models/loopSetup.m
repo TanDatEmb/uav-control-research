@@ -6,7 +6,7 @@ function [p, ic, cfg] = loopSetup(cfg)
 %         steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
 %         contact, alloc (profile + allocation + motor parameters), M, gains, pos (gains and MPC_THR_HOVER), est,
 %         rotor (p_rotor), propulsion (p_propulsion), n_rotor, ground_z_ned_m, wind_ned_m_s,
-%         environment (environment_params), power (PowerBus), body_aero and external_wrench (ExternalWrench), mass_properties
+%         environment (cfg.environment), power (PowerBus), body_aero and external_wrench (ExternalWrench), mass_properties
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
 %         acceleration read it, vehicle keeps the nominal values), wrench_events (cfg.external_wrench_events in G0 steps, see
 %         plant.externalWrench; one event that never acts when there is none), flight_sequence, sequence and position_loop
@@ -46,9 +46,8 @@ function [p, ic, cfg] = loopSetup(cfg)
     p.propulsion = rotor.p_propulsion;
     p.n_rotor = numel(p.rotor);
     p.ground_z_ned_m = ground_contact_params().ground_contact_params.ground_z_ned_m;
-    environment = environment_params().environment_params;
-    p.wind_ned_m_s = environment.wind_ned_m_s;
-    p.environment = environment;   % read by env.airDensity
+    p.environment = cfg.environment;   % read by plant.airDensity
+    p.wind_ned_m_s = p.environment.wind_ned_m_s;
     p.power = power_params().power_params;   % L0 PowerBus constant (not read by the rotor group at L0)
     p.body_aero = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));   % ExternalWrench, zero at L0
     p.external_wrench = cfg.external_wrench;
@@ -116,7 +115,7 @@ function [p, ic, cfg] = loopSetup(cfg)
     [ic.sat_pos, ic.sat_neg] = ctrl.saturationFlags(ic.status.unallocated_torque, ic.status.torque_setpoint_achieved);
     % Wrench of the initial speeds: a step with the command equal to the speed leaves the speed unchanged. L0 only:
     % a level with an ESC integrator or rotor momentum (#86, #87) needs its own initial wrench here.
-    airDensity = env.airDensity(p.environment.origin_altitude_amsl_m - ic.x0(3), p.environment);
+    airDensity = plant.airDensity(ic.x0, p.environment);
     [rotorWrench, ic.rotor_telemetry] = propulsion.rotorArrayStep(cmd, ic.rotor, ...
         plant.rotorEnvironment(ic.x0, p.wind_ned_m_s, airDensity, p.ground_z_ned_m), p.power, p.rotor, ...
         p.propulsion, p.dt0);
@@ -133,6 +132,13 @@ function cfg = checkConfig(cfg)
         end
     end
     if ~isfield(cfg, "profile"), cfg.profile = "x500_corrected"; end
+    nominal = environment_params().environment_params;
+    if ~isfield(cfg, "environment"), cfg.environment = nominal; end
+    if ~isstruct(cfg.environment) || ~isscalar(cfg.environment) ...
+            || ~isequal(sort(string(fieldnames(cfg.environment))), sort(string(fieldnames(nominal))))
+        error("loop:config", "environment must be a struct with the fields of environment_params.");
+    end
+    checkVector(cfg.environment.wind_ned_m_s, 3, "environment.wind_ned_m_s");
     if ~isfield(cfg, "rates_sp_rad_s"), cfg.rates_sp_rad_s = zeros(3, 1); end
     if ~(ischar(cfg.profile) || (isstring(cfg.profile) && isscalar(cfg.profile))) ...
             || ~any(strcmp(char(cfg.profile), {'x500_corrected', 'px4_v1_18_sitl'}))
