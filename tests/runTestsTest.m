@@ -122,11 +122,11 @@ classdef runTestsTest < matlab.unittest.TestCase
 
         function memorySetsTheWorkerCount(testCase)
             testCase.unsetWorkers();
-            counts = arrayfun(@(gib) test_workers(40, gib, true), [0.5 3 5 8 14 100]);
+            counts = arrayfun(@(gib) test_workers(40, gib, true), [0.5 3 8 12 100]);
             testCase.verifyTrue(issorted(counts));
-            testCase.verifyEqual(counts([1 2]), [1 1], "too little memory: this session");
+            testCase.verifyEqual(counts(1:3), [1 1 1], "too little memory: this session");
             testCase.verifyGreaterThan(counts(4), 1);
-            testCase.verifyEqual(counts(6), 6, "capped");
+            testCase.verifyEqual(counts(5), 6, "capped");
         end
 
         function noPoolForASmallSuiteOrWithoutTheToolbox(testCase)
