@@ -138,8 +138,8 @@ M_roll,i = -mu_1 omega_i v_perp            (gz: no s_i, same sign for every roto
 
 | Param | Value | Source |
 |---|---|---|
-| rotor_drag_coeff (lambda_1) | 8.06428e-5 N s^2 / m | gz rotorDragCoefficient |
-| rolling_moment_coeff (mu_1) | 1e-6 N m s^2 / m | gz rollingMomentCoefficient |
+| rotor_drag_coeff_n_s2_m (lambda_1) | 8.06428e-5 N s^2 / m | gz rotorDragCoefficient |
+| rolling_moment_coeff_nm_s2_m (mu_1) | 1e-6 N m s^2 / m | gz rollingMomentCoefficient |
 
 Size: at omega_h, H = 0.062 N per rotor per m/s, 0.248 N/(m/s) for the vehicle (linear drag of the rotors); M_roll = 7.7e-4 N m per rotor per m/s. gz uses the rotor link velocity (= v_i above) and the previous physics step speed (not copied).
 
