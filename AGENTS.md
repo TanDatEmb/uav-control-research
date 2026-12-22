@@ -103,24 +103,27 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 
 ## Labels, milestone and document sync (#113)
 Set both when you create the issue or PR, not later. `gh issue create` and `gh pr create` set neither by default.
-1. **Issue:** at least one label and one milestone. Labels: `module:<name>` for the module of the scope (the labels
-   follow `docs/MODULES.md`), `decision` for a decision issue (rule 4). A type label (`bug`, `documentation`) may be added.
+1. **Issue:** at least one label and one milestone. `module:<name>` for each module of the scope (`docs/MODULES.md`, plus
+   `tools` and `docs`); `decision` for a decision issue (rule 4); a type label (`bug`, `documentation`) is optional.
    Milestone: the Owner's current one for that kind of work; unsure -> ask, never leave it empty.
    `gh issue create --label module:ctrl --milestone "<title>" ...`
-2. **PR:** the same labels and milestone as the issue it closes. `gh pr create --label ... --milestone ...`
-   (`gh pr edit` fails on this repo; use `gh api -X PATCH repos/:owner/:repo/issues/<n>` with `labels` and `milestone`).
-   Module label from the changed paths (the label of the files a PR touches, as in Autoware's path-based labeler, done by hand
-   because this repo has no CI): `src/+<m>/`, `tests/<m>*` and `config/<m>/` -> `module:<m>`; `models/`,
-   `tools/build_first_flight_model.m`, `src/+models/` -> `module:models`; `tools/`, `startup.m`, `buildfile.m` -> `module:tools`;
-   `docs/`, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `.github/` -> `module:docs`; `icd/` -> `decision` + `module:` of the
-   bus owner. One label per module the issue's scope names (rule 5).
-3. No fitting label or milestone exists -> do not create one; list the gap in the issue and tell the Owner.
-4. **Before a PR is ready**, read every document that describes the changed behaviour (`docs/MODULES.md`, ADR rows and
-   their "Now:" notes, `docs/ROADMAP.md`, `README.md`, `CONTRIBUTING.md`, help text) and update it in the same PR, or
-   open a follow-up issue and link it. A "Now:" note stays until the bundle it names merges; the PR that merges it removes the note.
-5. **Gap check** (run before marking a PR ready; the PR states the result):
-   `gh pr list --state all --json number,labels,milestone --jq '.[]|select((.labels|length==0) or (.milestone==null))|.number'`
-   and the same with `gh issue list`. Anything listed that you created is fixed first.
+2. **PR:** the same labels and milestone as the issue it closes: `gh pr create --label ... --milestone ...`.
+   `gh pr edit` fails on this repo (Projects classic error). Use REST; `labels[]` replaces the whole set, so list every label,
+   and `milestone` is the number from `gh api repos/:owner/:repo/milestones`:
+   `gh api -X PATCH repos/:owner/:repo/issues/<n> -f 'labels[]=module:ctrl' -f 'labels[]=decision' -F milestone=<number>`
+3. **Which module:** the module of the files the issue names (as in Autoware's path labeler, by hand because there is no CI).
+   `src/+<m>/`, `config/<m>/` and the tests of `<m>` -> `module:<m>`; `models/`, `src/+models/` and
+   `tools/build_first_flight_model.m` -> `module:models`; other `tools/`, `startup.m`, `buildfile.m` -> `module:tools`;
+   `docs/` (except ADR rows of a module), `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `.github/` -> `module:docs`; `icd/` ->
+   `decision` and the producer module of the bus in `docs/MODULES.md`. The most specific path wins. No match -> ask the Owner.
+4. No fitting label or milestone exists -> do not create one; list the gap in the issue and tell the Owner.
+5. **Before a PR is ready**, read the documents that describe the changed behaviour (`docs/MODULES.md`, ADR rows and their
+   "Now:" notes, `docs/ROADMAP.md`, `README.md`, `CONTRIBUTING.md`, help text). Rules 4 and 5 still apply: fix what is in
+   your module's scope in the same PR; for a protected file (rule 4) or another module, open a follow-up issue and link it
+   in the PR. A "Now:" note is removed by the bundle it names, if the bundle issue lists that in its Scope.
+6. **Gap check** before marking a PR ready; the PR states the result. Yours = this PR, the issue it closes, follow-ups you opened:
+   `gh pr list --state open --limit 500 --json number,labels,milestone --jq '.[]|select((.labels|length==0) or (.milestone==null))|.number'`
+   and the same with `gh issue list`. Anything of yours that is listed is fixed first.
 
 ## Definition of done (every PR)
 - Strict: full `check` output. Light: output of the related tests. Both run by the thread and pasted with the tested SHA.

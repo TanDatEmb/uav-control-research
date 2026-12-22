@@ -28,6 +28,7 @@ Estimate: ___ h / Actual: ___ h
 
 ## Labels, milestone, documents (AGENTS.md "Labels, milestone and document sync")
 - [ ] Labels and milestone set, same as the issue
+- [ ] Gap check (AGENTS.md item 6): ___
 - [ ] Documents that describe the changed behaviour checked and updated: ___ (or "none affected")
 
 ## Handoff / known gaps

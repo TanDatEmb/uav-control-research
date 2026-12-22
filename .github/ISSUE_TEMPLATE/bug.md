@@ -35,3 +35,4 @@ paste the real output, or write: check: NOT RUN
 <!-- label `module:<name>` (plus `decision` if it is one) and a milestone; none fits -> say so here -->
 Labels: 
 Milestone: 
+Tier: strict / light (AGENTS.md "Rigor tiers")
