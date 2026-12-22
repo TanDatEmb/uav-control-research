@@ -9,7 +9,8 @@ function file = build_first_flight_model(folder)
 %   Fixed-step discrete, base 0.25 ms, SingleTasking (ADR-0001 D6 as amended by #56); the model has no continuous
 %   states (RK4 lives in plant.rk4Step). Every block runs the same src/ function as tools/run_loop.m, in the same
 %   order and with the same delays:
-%     G0 0.25 ms  rotor_environment -> rotor (propulsion.rotorArrayStep, persistent state) -> wrench_sum -> rigid_body
+%     G0 0.25 ms  rotor_environment -> rotor (propulsion.rotorArrayStep, persistent state) -> wrench_sum (with
+%                 external_wrench: constant plus events, plant.externalWrench) -> rigid_body
 %                 (plant.rk4Step with contact); x_k from the Unit Delay x_k; the wrench of the previous step
 %                 (Unit Delays force_prev, torque_prev) for the estimator's state derivative.
 %     G1 2 ms     estimator (plant.truthTopics, estimator.truthToEstimate), rate_control (reset when disarmed,
@@ -18,6 +19,9 @@ function file = build_first_flight_model(folder)
 %     G2 4 ms     attitude_control.
 %     G3 20 ms    flight_sequencer, takeoff, position_control, land_detector; Unit Delay land_delay (every reader
 %                 sees vehicle_land_detected one 20 ms tick late).
+%   Without a flight sequence (p.sequence false) the same blocks start in the air, as run_loop: flight_sequencer gives the
+%   position timeline p.air and stays armed, takeoff reports flight, land_detector keeps its initial output, and with
+%   p.position_loop false position_control passes on the attitude timeline. p is constant, so only one branch is compiled.
 %   Rate crossings: fast to slow with data integrity and deterministic transfer (zero-order hold at the slow hit,
 %   no delay); slow to fast with neither (zero-order hold, no delay: in SingleTasking the slow block runs first at a
 %   shared hit). Automatic Rate Transition insertion is off. Parameters p and initial conditions ic live in the model
@@ -71,7 +75,11 @@ function file = build_first_flight_model(folder)
     constant(m + "power_bus", "p.power", "Bus: PowerBus");
     constant(m + "mass_properties", "p.mass_properties", "Bus: MassProperties");
     constant(m + "body_aero", "p.body_aero", "Bus: ExternalWrench");
-    constant(m + "external_wrench", "p.external_wrench", "Bus: ExternalWrench");
+    add_block("simulink/Sources/Digital Clock", m + "clock_g0", "SampleTime", "p.dt0");
+    fn(m + "external_wrench", "p.dt0", ["t"], ["external_wrench", "Bus: ExternalWrench"], false, [ ...
+        "function external_wrench = external_wrench_step(t)"
+        "external_wrench = plant.externalWrench(p.external_wrench, p.wrench_events, round(t / p.dt0));"
+        "end"]);
     fn(m + "wrench_sum", "p.dt0", ["rotor_wrench", "body_aero", "external_wrench"], ...
         ["force_frd_n", ""; "torque_frd_nm", ""], false, [ ...
         "function [force_frd_n, torque_frd_nm] = wrench_sum_step(rotor_wrench, body_aero, external_wrench)"
@@ -159,36 +167,52 @@ function file = build_first_flight_model(folder)
         "function [trajectory_setpoint, actuator_armed, sequence_taken_off, sequence_disarmed] = flight_sequencer_step(..."
         "    vehicle_local_position, vehicle_land_detected)"
         "persistent s"
-        "if isempty(s)"
-        "    s = ic.seq;"
+        "if p.sequence"
+        "    if isempty(s)"
+        "        s = ic.seq;"
+        "    end"
+        "    [trajectory_setpoint, actuator_armed, s] = ctrl.flightSequencer(vehicle_local_position, vehicle_land_detected, s, ..."
+        "        p.pos, p.flight_sequence);"
+        "    sequence_taken_off = s.taken_off;"
+        "    sequence_disarmed = s.disarm.state;"
+        "else"
+        "    [trajectory_setpoint, actuator_armed] = models.airTrajectory(vehicle_local_position.timestamp, p.air);"
+        "    sequence_taken_off = false;"
+        "    sequence_disarmed = false;"
         "end"
-        "[trajectory_setpoint, actuator_armed, s] = ctrl.flightSequencer(vehicle_local_position, vehicle_land_detected, s, ..."
-        "    p.pos, p.flight_sequence);"
-        "sequence_taken_off = s.taken_off;"
-        "sequence_disarmed = s.disarm.state;"
         "end"]);
     fn(m + "takeoff", "p.dt3", ["actuator_armed", "vehicle_land_detected", "trajectory_setpoint", "vehicle_local_position"], ...
         ["takeoff_status", "Bus: TakeoffStatus"; "speed_up", ""], true, [ ...
         "function [takeoff_status, speed_up] = takeoff_step(actuator_armed, vehicle_land_detected, trajectory_setpoint, ..."
         "    vehicle_local_position)"
         "persistent s"
-        "if isempty(s)"
-        "    s = ic.tko;"
+        "if p.sequence"
+        "    if isempty(s)"
+        "        s = ic.tko;"
+        "    end"
+        "    [takeoff_status, speed_up, s] = ctrl.takeoffStep(actuator_armed.armed, vehicle_land_detected.landed, ..."
+        "        trajectory_setpoint, vehicle_local_position, s, p.pos, p.dt3);"
+        "else"
+        "    takeoff_status = struct('timestamp', vehicle_local_position.timestamp, 'takeoff_state', uint8(5));   % flight"
+        "    speed_up = p.pos.MPC_Z_VEL_MAX_UP;"
         "end"
-        "[takeoff_status, speed_up, s] = ctrl.takeoffStep(actuator_armed.armed, vehicle_land_detected.landed, ..."
-        "    trajectory_setpoint, vehicle_local_position, s, p.pos, p.dt3);"
         "end"]);
     fn(m + "position_control", "p.dt3", ["vehicle_local_position", "trajectory_setpoint", "takeoff_status", "speed_up", ...
         "vehicle_land_detected"], ["vehicle_attitude_setpoint", "Bus: VehicleAttitudeSetpoint"; "vel_sp", ""], true, [ ...
         "function [vehicle_attitude_setpoint, vel_sp] = position_control_step(vehicle_local_position, trajectory_setpoint, ..."
         "    takeoff_status, speed_up, vehicle_land_detected)"
         "persistent s"
-        "if isempty(s)"
-        "    s = ic.pos;"
+        "if p.position_loop"
+        "    if isempty(s)"
+        "        s = ic.pos;"
+        "    end"
+        "    [vehicle_attitude_setpoint, position_sp, ~, s] = ctrl.positionControl(vehicle_local_position, trajectory_setpoint, ..."
+        "        takeoff_status.takeoff_state, speed_up, vehicle_land_detected.ground_contact, p.hover_thrust, s, p.pos, p.dt3);"
+        "    vel_sp = [position_sp.vx; position_sp.vy; position_sp.vz];"
+        "else"
+        "    vehicle_attitude_setpoint = models.airAttitude(vehicle_local_position.timestamp, p.air);"
+        "    vel_sp = zeros(3, 1);"
         "end"
-        "[vehicle_attitude_setpoint, position_sp, ~, s] = ctrl.positionControl(vehicle_local_position, trajectory_setpoint, ..."
-        "    takeoff_status.takeoff_state, speed_up, vehicle_land_detected.ground_contact, p.hover_thrust, s, p.pos, p.dt3);"
-        "vel_sp = [position_sp.vx; position_sp.vy; position_sp.vz];"
         "end"]);
     fn(m + "land_detector", "p.dt3", ["vehicle_local_position", "vehicle_angular_velocity", "vehicle_acceleration", ...
         "thrust_sp", "trajectory_setpoint", "actuator_armed"], ["vehicle_land_detected", "Bus: VehicleLandDetected"], true, [ ...
@@ -196,13 +220,17 @@ function file = build_first_flight_model(folder)
         "    vehicle_acceleration, thrust_sp, trajectory_setpoint, actuator_armed)"
         "% thrust_sp: the allocator thrust of the latest G1 tick before this one (Unit Delay thrust_delay)."
         "persistent s"
-        "if isempty(s)"
-        "    s = ic.land;"
+        "if p.sequence"
+        "    if isempty(s)"
+        "        s = ic.land;"
+        "    end"
+        "    thrust = struct('timestamp', vehicle_local_position.timestamp, 'timestamp_sample', vehicle_local_position.timestamp, ..."
+        "        'xyz', thrust_sp);"
+        "    [vehicle_land_detected, s] = ctrl.landDetector(vehicle_local_position, vehicle_angular_velocity, ..."
+        "        vehicle_acceleration, thrust, trajectory_setpoint, actuator_armed.armed, p.hover_thrust, s, p.pos);"
+        "else"
+        "    vehicle_land_detected = ic.land_detected;"
         "end"
-        "thrust = struct('timestamp', vehicle_local_position.timestamp, 'timestamp_sample', vehicle_local_position.timestamp, ..."
-        "    'xyz', thrust_sp);"
-        "[vehicle_land_detected, s] = ctrl.landDetector(vehicle_local_position, vehicle_angular_velocity, ..."
-        "    vehicle_acceleration, thrust, trajectory_setpoint, actuator_armed.armed, p.hover_thrust, s, p.pos);"
         "end"]);
     unitDelay(m + "land_delay", "ic.land_detected", "p.dt3");
 
@@ -234,6 +262,7 @@ function file = build_first_flight_model(folder)
     wire("power_bus/1", "rotor/3");
     wire("rotor/1", "wrench_sum/1");
     wire("body_aero/1", "wrench_sum/2");
+    wire("clock_g0/1", "external_wrench/1");
     wire("external_wrench/1", "wrench_sum/3");
     wire("wrench_sum/1", "rigid_body/2");
     wire("wrench_sum/2", "rigid_body/3");
