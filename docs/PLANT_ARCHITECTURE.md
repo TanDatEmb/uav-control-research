@@ -318,14 +318,14 @@ Model names follow He, Xiong and Fan (2011): Rint, Thevenin. Discharge current i
 
 | Level | Member | Equations |
 |---|---|---|
-| L0 | `idealSource` (0) | V_bus = 14.8 V (`power_params.bus_voltage_v`), as today; the state is held |
-| L1 | `rint` (1) | V_bus = N_s OCV(SOC) - R_pack I ;  dSOC/dt = -I / (3600 Q_n) |
+| L0 | `idealSource` (0) | V_bus = `bus_voltage_v` (14.8 V), as today; the state is held |
+| L1 | `rint` (1) | V_bus = N_s OCV(SOC) - R_pack I ;  dSOC/dt = -I / (3600 N_p Q_n) |
 | L2 | `thevenin` (2) | V_bus = N_s OCV(SOC) - R_pack I - U_1 ;  dU_1/dt = -U_1 / tau_1 + I R_1,pack / tau_1 ;  tau_1 = R_1 C_1 |
-| L3 (on need) | logical switch `battery_temperature`, needs L2 | C_th dT/dt = I^2 R_pack + U_1^2 / R_1,pack - (T - T_amb) / R_th ; tables OCV(SOC, T), R_0(T), Q(T) |
+| L3 (on need) | logical switch `battery_temperature`, needs L2 | C_th dT/dt = I^2 (N_s / N_p) R_0 + U_1^2 / R_1,pack - (T - T_amb) / R_th ; tables OCV(SOC, T), R_0(T), Q(T) |
 
 R_pack = (N_s / N_p) R_0 + R_w and R_1,pack = (N_s / N_p) R_1, with R_0, R_1 of one cell. I = sum of `RotorTelemetry.battery_current_a` over the
-rotors in use, previous step. I is constant over a step, so the update is exact: SOC_k+1 = SOC_k - I dt / (3600 Q_n) and
-U_1,k+1 = phi U_1,k + (1 - phi) R_1,pack I, phi = exp(-dt / tau_1). The output uses SOC_k and U_1,k. The OCV table is read with SOC limited to
+rotors in use, previous step. I is constant over a step, so the update is exact: SOC_k+1 = SOC_k - I dt / (3600 N_p Q_n) and
+U_1,k+1 = U_1,k + alpha (R_1,pack I - U_1,k), alpha = -expm1(-dt / tau_1), computed once. The output uses SOC_k and U_1,k. The OCV table is read with SOC limited to
 [0, 1]; the state itself is not limited. Not modelled: hysteresis, self-discharge, coulombic efficiency (1), avionics current.
 
 ### 10.2 Names and values (`config/power/battery_params.m`, entry `battery_params`)
@@ -333,7 +333,8 @@ U_1,k+1 = phi U_1,k + (1 - phi) R_1,pack I, phi = exp(-dt / tau_1). The output u
 | Symbol | Parameter | Value | Origin |
 |---|---|---|---|
 | N_s, N_p | `cells_in_series`, `cells_in_parallel` | 4, 1 | Holybro X500 V2 (4S) |
-| Q_n | `nominal_capacity_ah` | 5.0 | Holybro X500 V2 hover test pack (5000 mAh) |
+| V_bus at L0 | `bus_voltage_v` | 14.8 | taken from `power_params`, not typed again |
+| Q_n, cell | `cell_capacity_ah` | 5.0 | Holybro X500 V2 hover test pack (5000 mAh) |
 | OCV(SOC), cell | `ocv_soc_breakpoints`, `ocv_cell_v` | breakpoints below | Chen and Rincon-Mora 2006, eq. (2) |
 | R_0, cell | `ohmic_resistance_cell_ohm` | 3.0e-3 | estimate: 1 to 4 mOhm is typical for larger packs (RC guide) |
 | R_w | `wiring_resistance_ohm` | 4.0e-3 | estimate: leads and connector |
@@ -344,6 +345,7 @@ U_1,k+1 = phi U_1,k + (1 - phi) R_1,pack I, phi = exp(-dt / tau_1). The output u
 Chen 2006: OCV = -1.031 exp(-35 SOC) + 3.685 + 0.2156 SOC - 0.1178 SOC^2 + 0.3201 SOC^3 (polymer Li-ion, 850 mAh). The voltage curve belongs to the
 chemistry, so it is used for the larger cell; the resistances are not. Breakpoints 0, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3 to 1.0 in
 steps of 0.1, computed from the formula in config; linear interpolation, error at most 16 mV per cell, 5.4 mV above SOC 0.1.
+This curve ends at 4.10 V per cell (16.4 V for 4S). A LiPo pack charged to 4.20 V starts at 16.8 V, so a real log begins about 0.4 V higher.
 A table and not the formula in the step: a published table can replace it, and `exp` can differ by 1 ulp between compiled and interpreted code.
 
 State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (degC, held at 25 below L3).
@@ -352,9 +354,13 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 
 - Block `battery` in `vehicle/g0` (0.25 ms) changes from a constant to a row with state and `level = "battery.level.battery"` (one Variant Subsystem).
   Calls: `[power_bus, state_of_charge, s] = power.batteryStep(current_a, s, p_battery, dt)`, `power.batteryStepInit(p_battery)`, `power.openCircuitVoltage(soc, p_battery)`.
-- New delay `battery_current_delay`: `battery_current_a` to `battery_current_a_prev`, the one-step delay of ADR-0005 D34. No algebraic loop; no bus changes.
+  `p.battery` = `battery_params`; it replaces the constant `p.power` in this block.
+- New row `battery_current_sum` in `vehicle/g0` after the rotor group: `propulsion.batteryCurrentSum(battery_current_a, p.rotor)` adds slots 1 to N_rotor only, so the NaN of the
+  unused slots never enters and a NaN of a real rotor is not hidden. Output: `battery_current_total_a`.
+- New delay `battery_current_delay`: `battery_current_total_a` to `battery_current_total_a_prev`, the one-step delay of ADR-0005 D34. No algebraic loop; no bus changes.
   `PowerBus.bus_voltage_v` stays the only field; `state_of_charge` is a named, logged line.
-- Initial condition: `models.loopSetup` iterates bus voltage and hover current to a fixed point, so a trimmed start has no voltage transient.
+- Initial condition: `models.loopSetup` iterates bus voltage and hover current to a fixed point and stores the current in `ic.battery_current_total_a` (delay)
+  and the battery state in `ic.battery`. U_1(0) = 0 (rested pack).
 - `BatteryStatus` (10 Hz): `timestamp`, `voltage_v` = V_bus, `current_a` = I, `remaining` = SOC limited to [0, 1], true values without noise. 10 Hz needs a new rate
   group g4 (100 ms). Nothing reads it yet; see decision 4 in section 12.
 
@@ -362,8 +368,9 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 
 - Hover at SOC 1: 17.9 A, 16.12 V (sag 0.29 V). 20 % SOC is reached after 12.6 min at constant hover power. Holybro states about 18 min for its kit;
   the difference is not explained here (mass, propeller efficiency, end of discharge).
-- **Limit on R_pack.** At full duty the delayed current closes a loop with gain g = N_rotor R_pack d^2 / R_m = 0.64 (R_m = 0.10 ohm). For g >= 1, that is R_pack >= 25 mOhm at d = 1,
-  the bus voltage oscillates from step to step. Setup must reject such parameters with an error instead of hiding the oscillation.
+- **Limit on R_pack.** Away from the current limit, the delayed current closes a loop with gain g = -R_pack sum(d_i^2 / (eta_esc R_m)), eta_esc = 1 at ESC L1. At d = 1 its size
+  is 0.64 (0.67 with ESC L2), so an error changes sign each step and dies out in about 4 ms. From |g| = 1 on, that is R_pack >= 25 mOhm (23.8 with ESC L2), it grows. An aged or
+  cold pack, or 8 rotors (|g| = 1.28), crosses that line. ADR-0005 D34 looked only at the size of the delay error, not at this limit. Setup rejects |g| >= 1 at d = 1 when Motor L1 is on; see decision 8.
 - With the ESC governor (L1) the sag hardly limits flight: the reachable speed is 1173 rad/s at SOC 0.5 and 1153 rad/s at 0.2, above the 1000 rad/s limit, and falls
   below it only under about SOC 0.02. The effect on thrust becomes visible with ESC L2 (#88).
 - Without Motor L1 (#86) every `battery_current_a` is 0, so L1 only shows OCV(SOC(0)).
@@ -373,12 +380,12 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 | Test | Limit |
 |---|---|
 | L0 unchanged: 45 s first flight against `main` | bit for bit |
-| Constant current: SOC(t) = SOC(0) - I t / (3600 Q_n), and V_bus from 10.1 | 1e-12 relative |
+| Constant current: SOC(t) = SOC(0) - I t / (3600 N_p Q_n), N_p = 1 and 2, and V_bus from 10.1 | 1e-12 relative |
 | L2 current step: U_1(t) = R_1,pack I (1 - exp(-t / tau_1)); R_1 = 0 gives L1 | 1e-12 relative; bit for bit |
 | OCV: breakpoints exact, table rises, SOC outside [0, 1] gives the end values; negative current raises SOC and V_bus | exact |
-| Parameters with g >= 1 are rejected; at g = 0.64 a full-duty step settles | error id; 1e-6 V after 50 steps |
-| Energy at L1: integral of V_bus I dt + resistive loss = integral of N_s OCV I dt | 1e-9 relative |
-| Speed limit at d = 1: 1153 rad/s at SOC 0.2 and 948 rad/s at SOC 0.01 (prediction above; needs #86) | 1 % |
+| Parameters with \|g\| >= 1 at d = 1 are rejected; at 0.64, with d = 1 and the speed held at 1150 rad/s (motor current below 20 A, so the limit is not active), a voltage error shrinks by 0.64 per step | error id; 1e-9 |
+| Energy at L1: integral of (V_bus I + R_pack I^2) dt = 3600 N_p Q_n N_s x the exact integral of the OCV table from SOC(T) to SOC(0) (fails for a wrong sign or capacity) | 1e-6 relative |
+| Speed limit at d = 1, L1, SOC held: 1153 rad/s at SOC 0.2 and 948 rad/s at SOC 0.01 (predictions; needs #86) | 1 % |
 | Flight with sag, SOC(0) = 0.3, Motor and ESC L1: the First flight gates, unchanged (needs #86) | FF-xx gates |
 | Model against `run_loop` at each level; compiled against interpreted | ADR-0006 D60 classes; 1e-12 |
 
@@ -395,7 +402,7 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 L1 is the Dryden form of MIL-F-8785C, low-altitude model (h below 1000 ft). In metres:
 
 ```text
-c(h) = 0.177 + 0.0027001 h                      (0.000823 per ft)
+c(h) = 0.177 + (0.000823 / 0.3048) h             (0.000823 per ft; computed, not typed)
 L_w = h,  L_u = L_v = h / c^1.2                  (h in m gives L in m)
 sigma_w = 0.1 W_20,  sigma_u = sigma_v = sigma_w / c^0.4
 Phi_u(w) = sigma_u^2 (2 L_u / (pi V)) / (1 + (L_u w / V)^2)                                      (one-sided, w in rad/s)
@@ -404,26 +411,29 @@ Phi_v(w) = sigma_v^2 (L_v / (pi V)) (1 + 3 (L_v w / V)^2) / (1 + (L_v w / V)^2)^
 
 - h: height above ground, limited to [3.048, 304.8] m (10 ft to 1000 ft). The first flight at 2.5 to 3 m sits on the lower limit: L_w = 3.05 m, L_u = 23.05 m, sigma_u / sigma_w = 1.96.
 - W_20: wind speed at 20 ft (6.096 m). The mean wind has no height profile here, so W_20 = horizontal magnitude of `wind_ned_m_s`. Zero wind gives exactly zero turbulence.
+  A purely vertical mean wind gives none either.
 - V: airspeed = |v - W| without turbulence, at least 0.1 m/s. **Frozen-field limit:** the model assumes that the vehicle flies through a frozen gust field. At hover V = |W|:
   the field drifts past the vehicle. This is an approximation: MIL-F-8785C was written for aeroplanes, and rotorcraft literature calls it weak at low speed.
-- Wind axes: u_g along the horizontal mean wind, w_g down, v_g completes the right-handed set. The turn goes through `+frames`. The axes are fixed to the mean wind, not to the relative wind, so they do not jump when the vehicle turns.
+- Wind axes: u_g along the horizontal mean wind, w_g down, v_g completes the right-handed set. The heading is atan2(W_E, W_N), which is 0 without wind (no division), and the turn goes through `+frames`.
+  MIL-F-8785C uses the relative wind. Both agree at hover; in crosswind flight ours swaps part of the u and v spectra, but the axes do not jump when the vehicle turns.
 - Not modelled: p_g, q_g, r_g (defined with a wing span) and differences between the rotors.
 
-Discrete filters, dt = 2 ms, T = L / V, phi = exp(-dt / T), eta = unit normal numbers, states normalised to unit variance:
+Discrete filters, dt = 2 ms, T = L / V, phi = exp(-dt / T), eta = unit normal numbers; the output before sigma has unit variance:
 
 ```text
-u:     xi+ = phi xi + sqrt(1 - phi^2) eta,   u_g = sigma_u xi
+u:     xi+ = phi xi + sqrt(1 - phi^2) eta,   u_g = sigma_u xi        (every output uses the states before the update)
 v, w:  n = eta sqrt(T / dt)
        xi1+ = phi xi1 + (1 - phi) n
        xi2+ = phi xi2 + (dt / T) phi xi1 + (1 - phi - (dt / T) phi) n       (xi1 of the old step)
        v_g = sigma_v (sqrt(3) xi1 + (1 - sqrt(3)) xi2) ;  w_g the same with sigma_w, L_w
 ```
 
-Computed (no simulation): variance within 2e-5 and spectrum within 7e-5 of the formula up to w L / V = 3 for V up to 15 m/s. The first-order update of the MathWorks discrete
+1 - phi and 1 - phi^2 are computed with `expm1`. Computed (no simulation): variance within 2e-5 and spectrum within 7e-5 of the formula up to w L / V = 3 for V up to 15 m/s. The first-order update of the MathWorks discrete
 block uses one pole for all three axes; ours keeps the zero and the double pole of the v and w spectra.
 
 Seed: `cfg.seed` of the scenario. `models.loopSetup` draws the 3 x (ticks + 1) numbers eta once from `RandStream("mt19937ar", "Seed", seed)`; model and `run_loop` read the same table.
-It has the same size at every level, and it belongs to the tunable `k` (ADR-0006 D52), so a new seed needs no recompile. States start at zero.
+It belongs to the tunable `k` (ADR-0006 D52) and has the same size at every level, so a new seed or level needs no recompile. Another flight duration changes the size and does (cases of
+one duration form a Fast Restart group). Size: 0.54 MB for 45 s, 9 MB for 12.6 min. States start at zero, so the wind at t = 0 is the mean wind and the initial wrench stays right.
 
 ### 11.2 Body drag, `aero.BodyAeroModel`
 
@@ -448,13 +458,15 @@ steady tilt with both 4.4 deg and 10.4 deg.
 
 | Block | Place, rate | Call | Output |
 |---|---|---|---|
-| `wind` (Variant, part `wind`) | `vehicle/g1`, 2 ms, held for g0 | `plant.windStep(x_k, eta, s, p_env, ground_z_ned_m, dt)`, which calls `env.drydenStep(height_agl_m, airspeed_m_s, eta, s, p_env, dt)` | `wind_ned_m_s` |
+| `wind_noise` (new) | `scenario/g1`, 2 ms | reads the column of the tick from the table in `k`, by the time of `clock_g1` | `wind_white_noise` (3x1) |
+| `wind` (Variant, part `wind`) | `vehicle/g1`, 2 ms, held for g0 | `plant.windStep(x_k, wind_white_noise, s, p_env, ground_z_ned_m, dt)`, which calls `env.drydenStep(height_agl_m, airspeed_m_s, eta, s, p_env, dt)` | `wind_ned_m_s` |
 | `body_aero` (Variant, part `body_aero`), replaces the constant `body_aero_l0` | `vehicle/g0`, 0.25 ms | `aero.bodyDrag(rotor_environment, p_body_aero)` | `body_aero` (`ExternalWrench`) |
 
-- `rotor_environment_step` reads the signal `wind_ned_m_s` instead of `p.wind_ned_m_s`. No bus changes.
+- `rotor_environment_step` reads the signal `wind_ned_m_s` (as `wind_ned_m_s_g0` after the Rate Transition) instead of `p.wind_ned_m_s`. No bus changes.
+- Mean wind: `p.environment.wind_ned_m_s` is the one source; the copy `p.wind_ned_m_s` goes away.
 - 2 ms is enough for the wind: the fastest filter pole V / L_w is 5 rad/s at 15 m/s, and the block then costs one eighth of a 4 kHz block.
 - `environment_params` gains `level.wind`; `body_aero_params` holds `level.body_aero` and `drag_area_m2`.
-- **Truth access (open point of #63 and ADR-0005 D35):** `+env` does not read truth. `plant.windStep` takes height and airspeed from x_k and passes numbers, as `plant.airDensity` does. The allow-list of ADR-0001 D10 stays as it is.
+- **Truth access (open point of #63 and ADR-0005 D35):** `+env` does not read truth. `plant.windStep` takes height and airspeed from x_k and passes numbers, as `plant.airDensity` does. v and W are both NED there. The allow-list of ADR-0001 D10 stays as it is.
 
 ### 11.4 Tests
 
@@ -482,8 +494,9 @@ PSD against the MathWorks Dryden block stays an optional dev comparison (#156).
 | 3 | Values: estimates of 10.2 and 11.2 | accept, calibrate on hardware later (as #137) |
 | 4 | `BatteryStatus` at 10 Hz now, with a new rate group g4 | later, with its first reader (battery failsafe or `MC_BAT_SCALE_EN`); until then SOC, voltage and current are logged. This moves a deliverable out of #61 |
 | 5 | V in the Dryden filters | airspeed, so hover uses \|W\|; the alternative is a fixed V from the scenario |
-| 6 | Turbulence strength | from the mean wind (W_20 = \|W\|); the alternative is its own parameter, which allows turbulence without mean wind |
+| 6 | Turbulence strength | from the mean wind (W_20 = \|W\|); the alternative is its own parameter, which allows turbulence without mean wind (and then needs a heading) |
 | 7 | Order | drag and wind first (needs nothing); battery functions at the same time, their wiring after Motor L1 (#86) |
+| 8 | Packs with \|g\| >= 1 (10.4) | reject with a clear error now; solve voltage and current together in one step only when an aged pack or more rotors is needed (that changes D34) |
 
 After approval a `decision` issue carries the protected edits: level names in ADR-0005 D38, suffixes `_m2`, `_ohm`, `_ah` in ADR-0004 D25, and in `docs/MODULES.md` the
 `aero` row and the `env` row (consumes height and airspeed from `+plant`, not the truth topics).
