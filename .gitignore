@@ -8,6 +8,8 @@ slprj/
 *.mexmaci64
 *.mexmaca64
 codegen/
+# buildtool record of the last run
+.buildtool/
 # Data dictionary is generated from config/*.m + icd by tools/build_dictionary.m (ADR-0001 D7)
 *.sldd
 # Simulation output stays out of git (use GitHub Releases or Drive)
