@@ -27,6 +27,7 @@ classdef propulsionPropellerTableTest < matlab.unittest.TestCase
             kT = testCase.KF * (2 * pi)^2 / (1.225 * testCase.D^4);
             kP = 2 * pi * testCase.KQ * (2 * pi)^2 / (1.225 * testCase.D^5);
             entries = rotor_params();
+            testCase.assertEqual(entries.p_rotor(1).spin_dir, 1);
             env = struct("air_density_kg_m3", 1.225, "air_velocity_frd_m_s", zeros(3, 1), "body_rates_frd_rad_s", zeros(3, 1), ...
                 "height_agl_m", 10, "down_axis_frd", [0; 0; 1]);
             for omega = [0, 0.5, 150, 769.4, 1000]
@@ -79,6 +80,14 @@ classdef propulsionPropellerTableTest < matlab.unittest.TestCase
             [t, p, valid] = propulsion.propellerCoefficients(0, [-0.5; 0.5], [0.2; 0.1], [0.06; 0.02]);
             testCase.verifyEqual([t, p], [0.15, 0.04], "AbsTol", 1e-15);
             testCase.verifyTrue(valid);
+            % Constant tables give the constants exactly, or within rounding, also between the rows.
+            [t, p] = propulsion.propellerCoefficients(0.1, [-0.5; 0.5], [0.1; 0.1], [0.04; 0.04]);
+            testCase.verifyEqual([t, p], [0.1, 0.04], "AbsTol", 1e-15);
+        end
+
+        function aNaNIsNotHidden(testCase)
+            [t, p, valid] = propulsion.propellerCoefficients(NaN, testCase.J, testCase.KT, testCase.KP);
+            testCase.verifyTrue(isnan(t) && isnan(p) && ~valid);
         end
 
         function thrustAndTorqueHandValues(testCase)

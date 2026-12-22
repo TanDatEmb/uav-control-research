@@ -26,7 +26,9 @@ classdef propulsionPropellerTableCodegenTest < matlab.unittest.TestCase
             [t, p, valid] = tableMex(0.1, J, kT, kP);
             testCase.verifyEqual([t, p], [0.095, 0.041], "AbsTol", 1e-15);
             testCase.verifyTrue(valid);
-            testCase.verifyEqual(thrustMex(0.1, 0.04, 1.2, 200 * pi, 0.25), 4.6875, "AbsTol", 1e-12);
+            [T, Q] = thrustMex(0.1, 0.04, 1.2, 200 * pi, 0.25);
+            testCase.verifyEqual([T, Q], [4.6875, 46.875 / (200 * pi)], "AbsTol", 1e-12);
+            testCase.verifyEqual([ratioMex(5, 0, 0.25), ratioMex(5, 0.5, 0.25)], [0, 0]);
 
             stream = RandStream("mt19937ar", "Seed", 155);
             for k = 1:300
