@@ -175,7 +175,7 @@ function [out, velInt, valid] = core(x, sp, lim, hover, velInt, g, dt)
         specificForceZ = specificForceZ + acc(3);
     end
     bodyZ = [-acc(1); -acc(2); -specificForceZ];
-    bodyZ = limitTilt(bodyZ / norm(bodyZ), lim.tilt);
+    bodyZ = limitTilt(bodyZ / vecNorm(bodyZ), lim.tilt);
     thrustNedZ = acc(3) * (hover / gravity) - hover;
     collective = pxMin(thrustNedZ / bodyZ(3), -lim.thr_min);
     thr = bodyZ * collective;
@@ -187,7 +187,7 @@ function [out, velInt, valid] = core(x, sp, lim, hover, velInt, g, dt)
 
     % vertical thrust first, keeping a horizontal margin
     thrXy = thr(1:2);
-    normXy = norm(thrXy);
+    normXy = vecNorm(thrXy);
     maxSquared = lim.thr_max ^ 2;
     allocatedXy = pxMin(normXy, g.xy_margin);
     thr(3) = pxMax(thr(3), -sqrt(maxSquared - allocatedXy ^ 2));
@@ -243,16 +243,16 @@ end
 
 function v = constrainXY(v0, v1, maximum)
 % ControlMath::constrainXY: limit |v0 + v1| and keep v0 (the position part) first.
-    if norm(v0 + v1) <= maximum
+    if vecNorm(v0 + v1) <= maximum
         v = v0 + v1;
-    elseif norm(v0) >= maximum
-        v = v0 / norm(v0) * maximum;
-    elseif norm(v1 - v0) < 0.001
-        v = v0 / norm(v0) * maximum;
-    elseif norm(v0) < 0.001
-        v = v1 / norm(v1) * maximum;
+    elseif vecNorm(v0) >= maximum
+        v = v0 / vecNorm(v0) * maximum;
+    elseif vecNorm(v1 - v0) < 0.001
+        v = v0 / vecNorm(v0) * maximum;
+    elseif vecNorm(v0) < 0.001
+        v = v1 / vecNorm(v1) * maximum;
     else
-        u = v1 / norm(v1);
+        u = v1 / vecNorm(v1);
         m = dot(u, v0);
         c = dot(v0, v0) - maximum ^ 2;
         v = v0 + u * (-m + sqrt(m * m - c));
@@ -268,7 +268,7 @@ function bodyZ = limitTilt(bodyZ, maxAngle)
     if sum(rejection .^ 2) < double(eps("single"))
         rejection(1) = 1;
     end
-    bodyZ = cos(angle) * down + sin(angle) * (rejection / norm(rejection));
+    bodyZ = cos(angle) * down + sin(angle) * (rejection / vecNorm(rejection));
 end
 
 function checkInputs(lpos, traj_sp, takeoff_state, speed_up, ground_contact, hover_thrust, s, dt)

@@ -1,7 +1,7 @@
 function gap = coder_norm_gap()
 %CODER_NORM_GAP Reproduce the model/run_loop command gap of issue #56 with the norm of MATLAB Coder (diagnostic).
 %   gap = coder_norm_gap() runs tools/run_loop.m on the first-flight cfg of tests/runLoopGoldenTest.m twice: as it is,
-%   and with every norm() of ctrl.positionControl replaced by the scaled sum of squares that MATLAB Coder generates
+%   and with every vecNorm() of ctrl.positionControl (sqrt(sum(v .* v)) since #94) replaced by the scaled sum of squares that MATLAB Coder generates
 %   (the compiled MATLAB Function blocks of models/uav_first_flight.slx use it; it can differ from MATLAB's norm by
 %   1 ulp, first at norm(bodyZ) at 15.000 s). Copies of run_loop and positionControl go to a temporary folder; nothing
 %   in the repo changes. Not part of check (two 45 s runs).
@@ -17,9 +17,9 @@ function gap = coder_norm_gap()
 
     pos = fileread(fullfile(root, "src", "+ctrl", "positionControl.m"));
     pos = replaceOnce(pos, "= positionControl(", "= positionControlCoderNorm(");
-    pos = regexprep(pos, "(?<![\w.])norm\(", "coderNorm(");
+    pos = regexprep(pos, "(?<![\w.])vecNorm\(", "coderNorm(");
     if count(pos, "coderNorm(") < 1
-        error("coder_norm_gap:source", "no norm() found in ctrl.positionControl.");
+        error("coder_norm_gap:source", "no vecNorm() found in ctrl.positionControl.");
     end
     writeFile(fullfile(folder, "positionControlCoderNorm.m"), pos);
     copyfile(fullfile(root, "src", "+ctrl", "private"), fullfile(folder, "private"));

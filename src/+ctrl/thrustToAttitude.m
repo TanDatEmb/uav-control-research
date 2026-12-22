@@ -13,5 +13,5 @@ function [q_d, thrust_body] = thrustToAttitude(thr_sp, yaw_sp)
         error("ctrl:input", "yaw_sp must be a finite real double scalar.");
     end
     q_d = frames.quatFromBodyZYaw(-thr_sp, yaw_sp);
-    thrust_body = [0; 0; -norm(thr_sp)];
+    thrust_body = [0; 0; -vecNorm(thr_sp)];
 end
