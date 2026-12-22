@@ -24,8 +24,8 @@ function panels = plotData(log)
     xyz = ["x", "y", "z"];
     att = s.vehicle_attitude; attSp = s.vehicle_attitude_setpoint;
     pos = s.vehicle_local_position; traj = s.trajectory_setpoint;
-    angles = frames.radToDeg(frames.quatToEuler(att.q.')).';
-    spAngles = frames.radToDeg(frames.quatToEuler(attSp.q_d.')).';
+    angles = rad2deg(frames.quatToEuler(att.q.')).';
+    spAngles = rad2deg(frames.quatToEuler(attSp.q_d.')).';
     p = newPanel("Attitude", "deg", false);
     names = ["roll", "pitch", "yaw"];
     for k = 1:3
@@ -33,8 +33,8 @@ function panels = plotData(log)
     end
     panels = p;
 
-    rates = frames.radToDeg(column(s.vehicle_angular_velocity, "xyz"));
-    ratesSp = frames.radToDeg(column(s.rates_sp, ["roll", "pitch", "yaw"]));
+    rates = rad2deg(column(s.vehicle_angular_velocity, "xyz"));
+    ratesSp = rad2deg(column(s.rates_sp, ["roll", "pitch", "yaw"]));
     panels(2) = threeAxes("Body rates", "deg/s", ["p", "q", "r"], s.vehicle_angular_velocity, rates, s.rates_sp, ratesSp);
 
     position = [pos.x, pos.y, pos.z];
