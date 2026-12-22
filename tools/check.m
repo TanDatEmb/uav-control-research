@@ -132,10 +132,11 @@ function check(root, options)
     % 4. Truth separation (text scan; the Advisor reviews .slx wiring) --------------------
     % Deny by default (ADR-0001 D10 as amended by ADR-0004): the truth topics are the three *_groundtruth topics and
     % plant_state (bus PlantState). Only the top-level packages +eval and +plant, and the one file
-    % +estimator/truthToEstimate.m, may name them in src/ (a real estimator added to +estimator later is not exempt).
+    % +estimator/truthToEstimate.m, may name them in src/ (a real estimator added to +estimator later is not exempt), and
+    % +models/firstFlightSchedule.m, which connects truth_publisher with the estimator (Owner 2026-12-22, #97 Q1).
     before = numel(failures);
     truthUsers = ["+eval", "+plant"];
-    truthFiles = "+estimator/truthToEstimate.m";
+    truthFiles = ["+estimator/truthToEstimate.m", "+models/firstFlightSchedule.m"];
     truthTokens = ["_groundtruth", "plant_state", "PlantState"];
     srcDir = fullfile(root, "src");
     if isfolder(srcDir)
