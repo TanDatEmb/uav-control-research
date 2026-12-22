@@ -102,34 +102,28 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
    sides. The next full check covers the combination.
 
 ## Labels, milestone and document sync (#113)
-Set both when you create the issue or PR, not later. `gh issue create` and `gh pr create` set neither by default.
-1. **Issue:** at least one label and one milestone. `module:<name>` for each module of the scope (`docs/MODULES.md`, plus
-   `tools` and `docs`); `decision` for a decision issue (rule 4); a type label (`bug`, `documentation`) is optional.
-   Milestone: the Owner's current one for that kind of work; unsure -> ask, never leave it empty.
+Per issue and PR the overhead is labels, a milestone and one line "docs synced: yes/n/a". Set them with the flags of
+`gh issue create` and `gh pr create`, which set neither by default.
+1. **Issue:** at least one `module:<name>` label for the module of its scope (`docs/MODULES.md`, plus `tools`, `docs`, `viz`),
+   `decision` when it is a decision (rule 4), and a milestone.
    `gh issue create --label module:ctrl --milestone "<title>" ...`
-2. **PR:** the same labels and milestone as the issue it closes: `gh pr create --label ... --milestone ...`.
-   `gh pr edit` fails on this repo (Projects classic error). Use REST; `labels[]` replaces the whole set, so list every label,
-   and `milestone` is the number from `gh api repos/:owner/:repo/milestones`:
-   `gh api -X PATCH repos/:owner/:repo/issues/<n> -f 'labels[]=module:ctrl' -f 'labels[]=decision' -F milestone=<number>`
-3. **Which module:** the module of the files the issue names (as in Autoware's path labeler, by hand because there is no CI).
-   `src/+<m>/`, `config/<m>/` and the tests of `<m>` -> `module:<m>`; `models/`, `src/+models/` and
-   `tools/build_first_flight_model.m` -> `module:models`; other `tools/`, `startup.m`, `buildfile.m` -> `module:tools`;
-   `docs/` (except ADR rows of a module), `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `.github/` -> `module:docs`; `icd/` ->
-   `decision` and the producer module of the bus in `docs/MODULES.md`. The most specific path wins. No match -> ask the Owner.
-4. No fitting label or milestone exists -> do not create one; list the gap in the issue and tell the Owner.
-5. **Before a PR is ready**, read the documents that describe the changed behaviour (`docs/MODULES.md`, ADR rows and their
-   "Now:" notes, `docs/ROADMAP.md`, `README.md`, `CONTRIBUTING.md`, help text). Rules 4 and 5 still apply: fix what is in
-   your module's scope in the same PR; for a protected file (rule 4) or another module, open a follow-up issue and link it
-   in the PR. A "Now:" note is removed by the bundle it names, if the bundle issue lists that in its Scope.
-6. **Gap check** before marking a PR ready; the PR states the result. Yours = this PR, the issue it closes, follow-ups you opened:
-   `gh pr list --state open --limit 500 --json number,labels,milestone --jq '.[]|select((.labels|length==0) or (.milestone==null))|.number'`
-   and the same with `gh issue list`. Anything of yours that is listed is fixed first.
+2. **PR:** the same labels and milestone as the issue it closes. `gh pr create --label module:ctrl --milestone "<title>" ...`
+3. **Which module:** the module of the files the issue names; the most specific path wins (`tools/build_first_flight_model.m`
+   and `src/+models/` are `module:models`; other `tools/` is `module:tools`; `docs/`, `README.md`, `CONTRIBUTING.md`,
+   `AGENTS.md`, `.github/` are `module:docs`). No match -> ask the Owner.
+4. No fitting label or milestone -> do not create one; say so in the issue and tell the Owner.
+5. **Docs synced:** before a PR is ready, read the documents that describe the changed behaviour (`docs/MODULES.md`, ADR
+   rows, `docs/ROADMAP.md`, `README.md`, `CONTRIBUTING.md`, help text) and write "docs synced: yes" in the PR, or "n/a" when
+   none describes it. Rules 4 and 5 still apply: for a protected file or another module, open a follow-up issue and link it.
+6. **ADR "Now:" notes:** a PR may delete a "Now:" note without a decision issue if its issue says so; the PR lists the removed
+   lines and the commit that made the code match. The decision wording stays unchanged; a wording change still needs a
+   decision issue.
 
 ## Definition of done (every PR)
 - Strict: full `check` output. Light: output of the related tests. Both run by the thread and pasted with the tested SHA.
   No MATLAB: `check: NOT RUN`, and the Owner runs it.
 - Advisor review recorded in the PR.
-- Labels and milestone set (same as the issue); documents that describe the change checked and updated, or follow-up issue linked.
+- Labels and milestone set (same as the issue); "docs synced: yes/n/a" stated.
 - Tests added/updated; each acceptance criterion stated pass/fail.
 
 ## When unsure
