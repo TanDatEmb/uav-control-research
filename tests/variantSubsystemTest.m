@@ -12,7 +12,7 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
-            for folder = ["src", "tools", "icd", "config/vehicle", "config/env", "config/power"]
+            for folder = ["src", "tools", "icd", "config/vehicle", "config/power"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
             fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
@@ -28,17 +28,42 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
     methods (Test)
         function setsHoldOneLevelPerPart(testCase)
             sets = variant_sets();
-            testCase.verifyEqual(sets.x500_L0, struct("propeller", propulsion.PropellerModel.gzHover, ...
-                "atmosphere", env.AtmosphereModel.isaSeaLevel));
-            testCase.verifyEqual(sets.x500_L1, struct("propeller", propulsion.PropellerModel.gzFull, ...
-                "atmosphere", env.AtmosphereModel.isaAltitude));
+            testCase.verifyEqual(sets.x500_L0.propeller, propulsion.PropellerModel.gzHover);
+            testCase.verifyEqual(sets.x500_L1.propeller, propulsion.PropellerModel.gzFull);
+            for set = reshape(string(fieldnames(sets)), 1, [])
+                testCase.verifyEqual(fieldnames(sets.(set)), fieldnames(sets.x500_L0), set);
+                for part = reshape(string(fieldnames(sets.x500_L0)), 1, [])
+                    testCase.verifyClass(sets.(set).(part), class(sets.x500_L0.(part)));
+                    testCase.verifyTrue(isscalar(sets.(set).(part)) && isa(sets.(set).(part), "Simulink.IntEnumType"));
+                end
+            end
         end
 
         function defaultSetEqualsTheConfigLevels(testCase)
             % ADR-0006 D77 rule 5: selector default and config level are the same member.
-            sets = variant_sets();
-            testCase.verifyEqual(sets.x500_L0.propeller, rotor_params().p_propulsion.level.propeller);
-            testCase.verifyEqual(sets.x500_L0.atmosphere, environment_params().environment_params.level.atmosphere);
+            testCase.verifyEqual(variant_sets().x500_L0.propeller, rotor_params().p_propulsion.level.propeller);
+        end
+
+        function helpersRejectWhatTheRulesForbid(testCase)
+            block = variantSubsystemTest.Model + "/rejected";
+            testCase.verifyError(@() variant_selector(0, "propeller", "gzHover"), "MATLAB:validators:mustBeA");
+            testCase.verifyError(@() variant_selector(0, "propeller", 1), "MATLAB:validators:mustBeA");
+            for control = ["(default)", "variant_propeller == 1"]
+                testCase.verifyError(@() variant_subsystem(block, "u", "y", ["a", control]), ...
+                    "MATLAB:validators:mustBeValidVariableName");
+            end
+            testCase.verifyError(@() variant_subsystem(block, "u", "y", strings(0, 2)), "MATLAB:validators:mustBeNonempty");
+            testCase.verifyEqual(getSimulinkBlockHandle(block), -1);
+        end
+
+        function portsKeepTheirOrder(testCase)
+            new_system("variant_ports");
+            closer = onCleanup(@() close_system("variant_ports", 0));
+            variant_subsystem("variant_ports/part", ["b", "a"], ["z", "x", "y"], ["one", "c_one"; "two", "c_two"]);
+            for system = "variant_ports/part" + ["", "/one", "/two"]
+                testCase.verifyEqual(variantSubsystemTest.portNames(system, "Inport"), ["b", "a"]);
+                testCase.verifyEqual(variantSubsystemTest.portNames(system, "Outport"), ["z", "x", "y"]);
+            end
         end
 
         function selectorEntriesFollowTheEnum(testCase)
@@ -64,7 +89,10 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
             testCase.verifyEqual(get_param(block, "VariantControlMode"), 'expression');
             testCase.verifyEqual(get_param(block, "VariantActivationTime"), 'startup');
             testCase.verifyEqual(get_param(block, "AllowZeroVariantControls"), 'off');
-            for member = ["gzHover", "gzFull"]
+            members = reshape(string(enumeration("propulsion.PropellerModel")), 1, []);
+            choices = find_system(block, "SearchDepth", 1, "MatchFilter", @Simulink.match.allVariants, "BlockType", "SubSystem");
+            testCase.verifyEqual(sort(reshape(string(choices), 1, [])), sort([block, block + "/" + members]));
+            for member = members
                 choice = block + "/" + member;
                 testCase.verifyEqual(get_param(choice, "TreatAsAtomicUnit"), 'on');
                 testCase.verifyEqual(string(get_param(choice, "VariantControl")), "variant_propeller_" + member);
@@ -78,22 +106,28 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
         function eachChoiceEqualsItsLevelInMatlab(testCase)
             for level = reshape(enumeration("propulsion.PropellerModel"), 1, [])
                 out = sim(variantSubsystemTest.input(level));
-                testCase.verifyEqual(variantSubsystemTest.force(out), variantSubsystemTest.reference(level), string(level));
+                testCase.verifyEqual(variantSubsystemTest.wrench(out), variantSubsystemTest.reference(level), string(level));
             end
         end
 
+        function dictionaryDefaultIsL0(testCase)
+            out = sim(Simulink.SimulationInput(variantSubsystemTest.Model));
+            testCase.verifyEqual(variantSubsystemTest.wrench(out), ...
+                variantSubsystemTest.reference(propulsion.PropellerModel.gzHover));
+        end
+
         function fastRestartSwitchEqualsFreshRuns(testCase)
-            hover = propulsion.PropellerModel.gzHover;
-            full = propulsion.PropellerModel.gzFull;
-            in = [variantSubsystemTest.input(hover), variantSubsystemTest.input(full), variantSubsystemTest.input(hover)];
+            levels = [propulsion.PropellerModel.gzHover, propulsion.PropellerModel.gzFull, propulsion.PropellerModel.gzHover];
+            fresh = arrayfun(@(level) variantSubsystemTest.wrench(sim(variantSubsystemTest.input(level))), levels);
+            in = arrayfun(@variantSubsystemTest.input, levels);
+            restoreMode = onCleanup(@() set_param(variantSubsystemTest.Model, "FastRestart", "off"));
             out = sim(in, "UseFastRestart", "on", "ShowProgress", "off");
-            set_param(variantSubsystemTest.Model, "FastRestart", "off");
             testCase.verifyEqual(string({out.ErrorMessage}), ["", "", ""]);
-            forces = arrayfun(@variantSubsystemTest.force, out, "UniformOutput", false);
-            testCase.verifyEqual(forces{1}, variantSubsystemTest.reference(hover));
-            testCase.verifyEqual(forces{2}, variantSubsystemTest.reference(full));
-            testCase.verifyEqual(forces{3}, forces{1});
-            testCase.verifyNotEqual(forces{2}, forces{1});
+            for k = 1:3
+                testCase.verifyEqual(variantSubsystemTest.wrench(out(k)), fresh(k), "run " + k);
+            end
+            testCase.verifyNotEqual(fresh(2), fresh(1));
+            clear restoreMode
         end
 
         function valueWithoutChoiceIsAnError(testCase)
@@ -124,8 +158,12 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
                 Simulink.Parameter(level));
         end
 
-        function f = force(out)
-            f = out.logsout.get("rotor_wrench").Values.force_frd_n.Data(:, 1:4, :);
+        function w = wrench(out)
+            % The whole RotorWrench bus over time; the slots of absent rotors are NaN and compare as equal.
+            values = out.logsout.get("rotor_wrench").Values;
+            for field = reshape(string(fieldnames(values)), 1, [])
+                w.(field) = values.(field).Data;
+            end
         end
 
         function p = parameters()
@@ -137,14 +175,16 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
             p.command = [700; 650; 720; 690; zeros(12, 1)];   % rad/s
         end
 
-        function f = reference(level)
+        function w = reference(level)
             p = variantSubsystemTest.parameters();
             p.propulsion.level.propeller = level;
             s = propulsion.rotorArrayStepInit(p.rotor, 0);
-            f = zeros(3, 4, variantSubsystemTest.Steps + 1);
-            for k = 1:size(f, 3)
-                [wrench, ~, s] = propulsion.rotorArrayStep(p.command, s, p.environment, p.power, p.rotor, p.propulsion, p.dt);
-                f(:, :, k) = wrench.force_frd_n(:, 1:4);
+            w = struct("force_frd_n", zeros(3, 12, variantSubsystemTest.Steps + 1), ...
+                "moment_frd_nm", zeros(3, 12, variantSubsystemTest.Steps + 1));
+            for k = 1:variantSubsystemTest.Steps + 1
+                [bus, ~, s] = propulsion.rotorArrayStep(p.command, s, p.environment, p.power, p.rotor, p.propulsion, p.dt);
+                w.force_frd_n(:, :, k) = bus.force_frd_n;
+                w.moment_frd_nm(:, :, k) = bus.moment_frd_nm;
             end
         end
 

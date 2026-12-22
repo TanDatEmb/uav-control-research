@@ -5,6 +5,12 @@ function variant_subsystem(path, inputs, outputs, choices)
 %     inputs, outputs  port names in port order, the same at the boundary and in every choice
 %     choices          Mx2 string: subsystem name, name of its Simulink.VariantExpression (tools/variant_selector.m)
 %   The choices are empty but for their ports; the caller adds the blocks and lines inside.
+    arguments
+        path (1, 1) string
+        inputs (1, :) string {mustBeValidVariableName}
+        outputs (1, :) string {mustBeValidVariableName}
+        choices (:, 2) string {mustBeNonempty, mustBeValidVariableName}   % rejects (default) and an inline condition
+    end
     add_block("simulink/Ports & Subsystems/Variant Subsystem", path);
     Simulink.SubSystem.deleteContents(path);
     addPorts(path, inputs, outputs);

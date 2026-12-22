@@ -5,6 +5,11 @@ function names = variant_selector(section, part, default)
 %     variant_<part>_<member>  Simulink.VariantExpression, one per member of the class of default
 %   and returns the expression names in the order of the members. A condition compares with the integer value of the member:
 %   at activation time startup, R2025b rejects the name of an enum class inside a package.
+    arguments
+        section (1, 1)
+        part (1, 1) string {mustBeValidVariableName}
+        default (1, 1) {mustBeA(default, "Simulink.IntEnumType")}
+    end
     selector = "variant_" + part;
     addEntry(section, char(selector), Simulink.Parameter(default));
     members = reshape(enumeration(default), 1, []);
