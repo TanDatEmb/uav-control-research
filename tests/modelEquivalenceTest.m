@@ -155,13 +155,14 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                     next = ports.Outport(str2double(get_param(block, "Port")));
                 elseif type == "SubSystem" && string(get_param(block, "SFBlockType")) == "NONE"
                     in = find_system(block, "SearchDepth", 1, "BlockType", "Inport", "Port", number);
-                    ports = get_param(in{1}, "PortHandles");
-                    next = ports.Outport;
+                    next = cellfun(@(b) get_param(b, "PortHandles").Outport, reshape(in, 1, []));
                 end
                 if isempty(next)
                     names(end + 1) = modelEquivalenceTest.portName(model, dst); %#ok<AGROW>
                 else
-                    names = [names, modelEquivalenceTest.readers(model, next)]; %#ok<AGROW>
+                    for out = next
+                        names = [names, modelEquivalenceTest.readers(model, out)]; %#ok<AGROW>
+                    end
                 end
             end
         end
@@ -447,8 +448,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(armed, 0.5, "AbsTol", 1e-9, "armed");
             out = s.actuator_outputs.output(:, 1);
             testCase.verifyEqual(first(s.actuator_outputs, out ~= out(1)), armed, "AbsTol", 1e-9, "actuator_outputs, same tick");
-            applied = s.actuator_outputs_applied.output(:, 1);
-            testCase.verifyEqual(first(s.actuator_outputs_applied, applied ~= applied(1)), armed + p.dt1, "AbsTol", 1e-9, ...
+            applied = s.actuator_outputs_prev_g0.output(:, 1);
+            testCase.verifyEqual(first(s.actuator_outputs_prev_g0, applied ~= applied(1)), armed + p.dt1, "AbsTol", 1e-9, ...
                 "applied one G1 tick later");
             step = 15;
             for name = ["vehicle_attitude_setpoint", "rates_sp", "torque_sp"]
@@ -509,7 +510,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifySize(p.rotor(1).position_frd_m, [3 1]);
             testCase.verifySize(p.rotor(1).axis_frd, [3 1]);
             testCase.verifySize(s.rotor_wrench.force_frd_n, [height(s.rotor_wrench), 36]);
-            k = find(seconds(s.state.Time) >= 20, 1);   % in flight, moving north
+            k = find(seconds(s.x_k.Time) >= 20, 1);   % in flight, moving north
             wrench = struct("force_frd_n", reshape(s.rotor_wrench.force_frd_n(k, :), 3, 12), ...
                 "moment_frd_nm", reshape(s.rotor_wrench.moment_frd_nm(k, :), 3, 12));
             testCase.verifyTrue(all(isnan(wrench.force_frd_n(:, 5:12)), "all"), "unused force columns NaN");
@@ -523,7 +524,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             end
             [~, torqueAtOrigin] = plant.wrenchSum(wrench, moved, p.body_aero, p.external_wrench);
             testCase.verifyGreaterThan(max(abs(torqueAtOrigin - torque)), 1e-6, "hub positions change the torque");
-            testCase.verifyEqual(size(s.actuator_outputs_applied.output, 2), 16, "actuator_outputs 16 to 12 slots");
+            testCase.verifyEqual(size(s.actuator_outputs_prev_g0.output, 2), 16, "actuator_outputs 16 to 12 slots");
         end
 
         function everyFunctionCompiles(testCase)
@@ -543,6 +544,14 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                     "ctrl.saturationFlags", "ctrl.attitudeControl", "ctrl.flightSequencer", "ctrl.takeoffStep", ...
                     "ctrl.positionControl", "ctrl.landDetector"]
                 testCase.verifyTrue(contains(scripts, name + "("), name);
+            end
+            % One physical step per block: each rotor block calls one stage, its own (telemetry only packs the bus).
+            stages = struct("esc", "escStep", "motor_electrical", "motorElectricalStep", "motor_mechanical", ...
+                "motorMechanicalStep", "propeller_aero", "propellerStep", "hub_wrench", "hubWrench", "telemetry", strings(1, 0));
+            for block = string(fieldnames(stages))'
+                chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(model + "/vehicle/g0/rotor_group/" + block));
+                called = string(regexp(chart.Script, "(?<=propulsion\.)\w+(?=\()", "match"));
+                testCase.verifyEqual(reshape(called, 1, []), reshape(stages.(block), 1, []), block);
             end
             % Disarmed at the start: the reset branch runs (the vehicle is disarmed for the first 0.5 s).
             testCase.verifyFalse(testCase.Flight.signals.actuator_armed.armed(1));

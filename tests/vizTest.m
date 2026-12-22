@@ -38,7 +38,7 @@ classdef vizTest < matlab.unittest.TestCase
             s.vel_sp = vizTest.tt(tSlow, "Data", [0.5 * ones(nS, 1), zeros(nS, 2)]);
             s.thrust_sp = vizTest.tt(tSlow, "Data", [zeros(nS, 2), -0.6 * ones(nS, 1)]);
             s.torque_sp = vizTest.tt(tFast, "Data", 0.01 * [sin(2 * pi * rampF), zeros(nF, 2)]);
-            s.actuator_outputs_applied = vizTest.tt(tFast, ["noutputs", "output"], ...
+            s.actuator_outputs_prev_g0 = vizTest.tt(tFast, ["noutputs", "output"], ...
                 [4 * ones(nF, 1), 500 + 100 * rampF * ones(1, 4), zeros(nF, 12)]);
             s.takeoff_status = vizTest.tt(tSlow, "takeoff_state", uint8(1 + floor(4 * min(rampS, 0.999))));
             s.torque_setpoint_achieved = vizTest.tt(tSlow, "Data", rampS < 0.8);
@@ -156,7 +156,7 @@ classdef vizTest < matlab.unittest.TestCase
             reference = viz.plotData(log);
             log.state = NaN(10, 13);                       % run_flight truth state
             log.time_s = nan(10, 1);
-            log.signals.state = log.signals.vehicle_attitude; log.signals.state.q(:) = NaN;
+            log.signals.x_k = log.signals.vehicle_attitude; log.signals.x_k.q(:) = NaN;
             log.signals.rotor_telemetry = log.signals.vehicle_attitude; log.signals.rotor_telemetry.q(:) = NaN;
             log.signals.vehicle_local_position_groundtruth = log.signals.vehicle_local_position;
             log.signals.vehicle_local_position_groundtruth.x(:) = 99;
@@ -203,7 +203,7 @@ classdef vizTest < matlab.unittest.TestCase
                 log.signals.(name{1}).Time = log.signals.(name{1}).Time + seconds(10);   % a cropped log: starts at 10 s
             end
             log.state = NaN(5, 13);
-            log.signals.state = log.signals.vehicle_attitude; log.signals.state.q(:) = NaN;
+            log.signals.x_k = log.signals.vehicle_attitude; log.signals.x_k.q(:) = NaN;
             [n, file] = viz.replay3d(log, pRotor, fullfile(folder, "late.mp4"));
             testCase.verifyEqual(n, 30, "the duration counts from the first logged time");
             reader = VideoReader(file);

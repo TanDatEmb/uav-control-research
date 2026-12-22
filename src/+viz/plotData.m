@@ -15,7 +15,7 @@ function panels = plotData(log)
     s = log.signals;
     need = ["vehicle_attitude", "vehicle_attitude_setpoint", "vehicle_angular_velocity", "rates_sp", ...
         "vehicle_local_position", "trajectory_setpoint", "vel_sp", "thrust_sp", "torque_sp", ...
-        "actuator_outputs_applied", "takeoff_status", "torque_setpoint_achieved"];
+        "actuator_outputs_prev_g0", "takeoff_status", "torque_setpoint_achieved"];
     for name = need
         if ~isfield(s, name)
             error("viz:log", "log.signals.%s is missing.", name);
@@ -47,7 +47,7 @@ function panels = plotData(log)
     torque = column(s.torque_sp, "xyz");
     panels(6) = oneSignal("Torque setpoint", "1", ["roll", "pitch", "yaw"], s.torque_sp, torque, "setpoint", false);
 
-    out = s.actuator_outputs_applied;
+    out = s.actuator_outputs_prev_g0;
     n = max(double(out.noutputs));
     labels = "motor " + string(1:n);
     panels(7) = oneSignal("Motor speeds", "rad/s", labels, out, out.output(:, 1:n), "estimate", false);
