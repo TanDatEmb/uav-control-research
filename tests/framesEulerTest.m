@@ -25,8 +25,9 @@ classdef framesEulerTest < matlab.unittest.TestCase
             qy = [cos(pitch / 2); 0; sin(pitch / 2); 0];
             qx = [cos(roll / 2); sin(roll / 2); 0; 0];
             q = frames.quatMultiply(qz, frames.quatMultiply(qy, qx));
-            testCase.verifyEqual(frames.quatToEuler(q), [roll; pitch; yaw], "AbsTol", 1e-14);
-            testCase.verifyEqual(frames.quatToEuler(q)(3), frames.quatToYaw(q), "AbsTol", 1e-15, "same yaw as quatToYaw");
+            angles = frames.quatToEuler(q);
+            testCase.verifyEqual(angles, [roll; pitch; yaw], "AbsTol", 1e-14);
+            testCase.verifyEqual(angles(3), frames.quatToYaw(q), "AbsTol", 1e-15, "same yaw as quatToYaw");
         end
 
         function columnsAreIndependent(testCase)
@@ -39,8 +40,9 @@ classdef framesEulerTest < matlab.unittest.TestCase
 
         function pitchAtTheSingularityIsClamped(testCase)
             q = [cos(pi / 4); 0; sin(pi / 4); 0];   % pitch +90 deg: rounding may push the asin argument past 1
-            testCase.verifyEqual(frames.quatToEuler(q)(2), pi / 2, "AbsTol", 1e-7);
-            testCase.verifyTrue(isreal(frames.quatToEuler(q)));
+            angles = frames.quatToEuler(q);
+            testCase.verifyEqual(angles(2), pi / 2, "AbsTol", 1e-7);
+            testCase.verifyTrue(isreal(angles));
         end
 
         function inputErrors(testCase)
