@@ -6,6 +6,8 @@ function entries = rotor_params()
 %   scales are per-rotor fault and test knobs (docs/PLANT_ARCHITECTURE.md section 5), all 1 at L0.
 %   p_propulsion (non-tunable): fidelity levels (L0), the logical feature switches (false at L0), and the shared
 %   constants of propulsion.rotorStep from motor_params and rigid_body_params; k_Q = k_F * momentConstant is computed.
+%   Propeller L1 (gzFull, #59) coefficients: PX4-gazebo-models bb0b9cf9 models/x500/model.sdf, rotorDragCoefficient and
+%   rollingMomentCoefficient, the same for the four rotors; not read at L0.
     rb = rigid_body_params().rigid_body_params;
     motor = motor_params().motor_params;
     n = size(rb.motor_pos_frd_m, 2);
@@ -25,5 +27,7 @@ function entries = rotor_params()
         "time_constant_down_s", motor.time_constant_down_s, ...      % s
         "SIM_GZ_EC_MAX", motor.SIM_GZ_EC_MAX, ...                    % rad/s, rotor speed limit (PX4 name, D27)
         "motor_thrust_coeff_n_s2", rb.motor_thrust_coeff_n_s2, ...   % N s^2/rad^2, k_F
-        "rotor_moment_coeff_nm_s2", rb.motor_thrust_coeff_n_s2 * rb.yaw_torque_per_thrust_m);   % N m s^2/rad^2, k_Q
+        "rotor_moment_coeff_nm_s2", rb.motor_thrust_coeff_n_s2 * rb.yaw_torque_per_thrust_m, ...   % N m s^2/rad^2, k_Q
+        "rotor_drag_coeff_n_s2_m", 8.06428e-5, ...                   % N s^2/m, lambda_1 (drag per rad/s and m/s)
+        "rolling_moment_coeff_nm_s2_m", 1e-6);                       % N m s^2/m, mu_1 (moment per rad/s and m/s)
 end

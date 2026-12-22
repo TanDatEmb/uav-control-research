@@ -3,7 +3,7 @@ function [rotor_wrench, rotor_telemetry, s] = rotorArrayStep(omega_ref_rad_s, s,
 %   [rotor_wrench, rotor_telemetry, s] = propulsion.rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)
 %     omega_ref_rad_s  16x1 double, actuator_outputs.output in rad/s; the first N = numel(p_rotor) are used
 %     s                1x12 state from propulsion.rotorArrayStepInit; slots after N are carried unchanged
-%     env, power       RotorEnvironment and PowerBus buses (not read at L0)
+%     env, power       RotorEnvironment and PowerBus buses (env is read by propeller gzFull, power by no level yet)
 %     p_rotor          1xN struct array (config/vehicle/rotor_params.m), N = CA_ROTOR_COUNT <= 12
 %     p_propulsion     non-tunable levels, switches and shared constants (see propulsion.rotorStep)
 %     dt               s, > 0 (0.25 ms in the plant rate group)
@@ -13,6 +13,9 @@ function [rotor_wrench, rotor_telemetry, s] = rotorArrayStep(omega_ref_rad_s, s,
 %   Error ids: propulsion:input, propulsion:params.
     n = numel(p_rotor);
     checkInputs(omega_ref_rad_s, s, p_rotor, p_propulsion, dt, n);
+    if p_propulsion.level.propeller == propulsion.PropellerModel.gzFull
+        checkGzFullInputs(env, p_rotor, n);
+    end
 
     rotor_wrench = struct("force_frd_n", NaN(3, 12), "moment_frd_nm", NaN(3, 12));
     rotor_telemetry = struct("rotor_speed_rad_s", NaN(12, 1), "rotor_thrust_n", NaN(12, 1), ...
@@ -53,9 +56,14 @@ function checkInputs(ref, s, p_rotor, pp, dt, n)
     end
     if ~isstruct(pp) || ~isscalar(pp) || ~isfield(pp, "level") || ~isfield(pp, "time_constant_up_s") ...
             || ~isfield(pp, "time_constant_down_s") || ~isfield(pp, "SIM_GZ_EC_MAX") ...
-            || ~isfield(pp, "motor_thrust_coeff_n_s2") || ~isfield(pp, "rotor_moment_coeff_nm_s2")
+            || ~isfield(pp, "motor_thrust_coeff_n_s2") || ~isfield(pp, "rotor_moment_coeff_nm_s2") ...
+            || ~isfield(pp, "rotor_drag_coeff_n_s2_m") || ~isfield(pp, "rolling_moment_coeff_nm_s2_m")
         error("propulsion:params", "p_propulsion needs level, time_constant_up_s, time_constant_down_s, SIM_GZ_EC_MAX, " + ...
-            "motor_thrust_coeff_n_s2, rotor_moment_coeff_nm_s2 (config/vehicle/rotor_params.m).");
+            "motor_thrust_coeff_n_s2, rotor_moment_coeff_nm_s2, rotor_drag_coeff_n_s2_m, " + ...
+            "rolling_moment_coeff_nm_s2_m (config/vehicle/rotor_params.m).");
+    end
+    if ~isa(pp.level.propeller, "propulsion.PropellerModel")
+        error("propulsion:params", "p_propulsion.level.propeller must be a propulsion.PropellerModel member.");
     end
     if ~isfield(pp, "ground_effect") || ~isfield(pp, "vortex_ring") || ~isfield(pp, "imbalance") ...
             || ~isfield(pp, "winding_inductance") || ~isfield(pp, "winding_temperature") ...
@@ -69,6 +77,10 @@ function checkInputs(ref, s, p_rotor, pp, dt, n)
             && finiteScalar(pp.rotor_moment_coeff_nm_s2) && pp.rotor_moment_coeff_nm_s2 > 0)
         error("propulsion:params", "The p_propulsion constants must be finite positive real double scalars.");
     end
+    if ~(finiteScalar(pp.rotor_drag_coeff_n_s2_m) && pp.rotor_drag_coeff_n_s2_m >= 0 ...
+            && finiteScalar(pp.rolling_moment_coeff_nm_s2_m) && pp.rolling_moment_coeff_nm_s2_m >= 0)
+        error("propulsion:params", "The propeller L1 coefficients must be finite real double scalars >= 0.");
+    end
     for i = 1:n
         pr = p_rotor(i);
         % time_constant_scale > 0; the other scales >= 0 (0 models a failed rotor)
@@ -81,6 +93,22 @@ function checkInputs(ref, s, p_rotor, pp, dt, n)
                 "spin_dir +-1, axis_frd finite 3x1.", i);
         end
     end
+end
+
+function checkGzFullInputs(env, p_rotor, n)
+    % What only propeller gzFull reads: the air data, the hub positions, and a unit axis for the in-plane projection.
+    if ~finiteVector(env.air_velocity_frd_m_s) || ~finiteVector(env.body_rates_frd_rad_s)
+        error("propulsion:input", "env.air_velocity_frd_m_s and env.body_rates_frd_rad_s must be finite real 3x1 doubles.");
+    end
+    for i = 1:n
+        if ~finiteVector(p_rotor(i).position_frd_m) || abs(sum(p_rotor(i).axis_frd .^ 2) - 1) > 1e-9
+            error("propulsion:params", "p_rotor(%d): position_frd_m finite 3x1, axis_frd a unit vector.", i);
+        end
+    end
+end
+
+function ok = finiteVector(x)
+    ok = isa(x, "double") && isreal(x) && isequal(size(x), [3 1]) && all(isfinite(x));
 end
 
 function ok = logicalScalar(x)
