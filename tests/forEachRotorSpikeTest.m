@@ -6,7 +6,7 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
     %
     % Tolerance of forEachMatchesMatlabLoop: the block runs the same function on the same inputs, so 1e-12 (the
     % issue's figure, absolute, thrust in N of order 1) is far above rounding; a real difference is a state or
-    % parameter handling bug. Criterion 8 (runtime) is measured and logged, never asserted.
+    % parameter handling bug. Criterion 8 (runtime) is logged; only the For Each to single-block ratio is asserted (> 2).
 
     properties (Constant)
         Dt = 0.00025;           % s, plant step
@@ -417,7 +417,8 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
                 steps, tBase, tFor, tAlt, ratioTotal, ratioRotors);
             testCase.log(1, message);
             fprintf("forEachRotorSpikeTest %s\n", message);
-            testCase.verifyTrue(all(isfinite([tBase tFor tAlt])), "all runs timed");
+            testCase.verifyTrue(all(isfinite([tBase tFor tAlt])) && all([tBase tFor tAlt] > 0), "all runs timed with positive duration");
+            testCase.verifyTrue(isfinite(ratioTotal), "total runtime ratio is finite");
             testCase.verifyGreaterThan(ratioTotal, 2, "For Each stays clearly slower than the single block (D33, fallback A)");
         end
     end
