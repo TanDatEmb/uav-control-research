@@ -31,6 +31,8 @@ classdef propulsionBemtTest < matlab.unittest.TestCase
         function hoverEqualsL0(testCase)
             % V = 0 and rho = 1.225, also through the slow branch: thrust and torque of the rotor group at gzHover.
             entries = rotor_params();
+            entries.p_propulsion.level.propeller = propulsion.PropellerModel.gzHover;
+            testCase.assertEqual(entries.p_rotor(1).spin_dir, 1);
             env = struct("air_density_kg_m3", 1.225, "air_velocity_frd_m_s", zeros(3, 1), "body_rates_frd_rad_s", zeros(3, 1), ...
                 "height_agl_m", 10, "down_axis_frd", [0; 0; 1]);
             for sigma = [0.064, 0.0911, 0.118]
@@ -90,6 +92,22 @@ classdef propulsionBemtTest < matlab.unittest.TestCase
             end
         end
 
+        function inflowConvergesAtTheCorners(testCase)
+            % Edge of the hold, hover and 10 m/s climb at 1 rad/s, each with mu 0 and 0.3; residual checked here.
+            for sigma = [0.064, 0.0911, 0.118]
+                b = propulsionBemtTest.blade(sigma);
+                for mu = [0, 0.3]
+                    for lambdaC = [-0.5 * b.hover_inflow_ratio, 0, 10 / testCase.R]
+                        [lambda, converged] = propulsion.bemtInflow(mu, lambdaC, b);
+                        thrustCoeff = sigma * 5.7 / 2 * (b.pitch_75_rad / 3 * (1 + 1.5 * mu^2) - lambda / 2);
+                        residual = lambda - lambdaC - thrustCoeff / (2 * sqrt(mu^2 + lambda^2));
+                        testCase.verifyTrue(converged);
+                        testCase.verifyLessThan(abs(residual), 1e-12 * max(1, abs(lambdaC)));
+                    end
+                end
+            end
+        end
+
         function axialClimbMatchesTheClosedForm(testCase)
             % mu = 0: lambda_i = -lambda_c / 2 + sqrt(lambda_c^2 / 4 + C_T / 2) (momentum theory in climb).
             b = propulsionBemtTest.blade(0.0911);
@@ -124,21 +142,38 @@ classdef propulsionBemtTest < matlab.unittest.TestCase
             [T, Q, valid] = propulsion.bemtThrustTorque(0.999, -3, 4, 1.225, b);
             testCase.verifyEqual([T, Q], [testCase.KF, testCase.KQ] * 0.999^2, "RelTol", 1e-12);
             testCase.verifyTrue(valid, "below 1 rad/s the solve is skipped");
+            % From 1 rad/s the solve runs: a slow descent of 0.01 m/s is beyond 0.5 v_h = 0.0038 m/s, and climb unloads.
+            [~, ~, valid] = propulsion.bemtThrustTorque(1, -0.01, 0, 1.225, b);
+            testCase.verifyFalse(valid);
+            testCase.verifyLessThan(propulsion.bemtThrustTorque(20, 0.1, 0, 1.225, b), 0.95 * testCase.KF * 20^2);
+            % The hold also acts in forward flight, with the thrust of the held climb ratio.
+            held = -0.5 * b.hover_inflow_ratio * testCase.Hover * testCase.R;
+            Theld = propulsion.bemtThrustTorque(testCase.Hover, held * (1 - 1e-9), 5, 1.225, b);
+            [T, ~, valid] = propulsion.bemtThrustTorque(testCase.Hover, -8, 5, 1.225, b);
+            testCase.verifyEqual(T, Theld, "RelTol", 1e-8);
+            testCase.verifyFalse(valid);
         end
 
         function rollingMomentCancelsOverTheVehicle(testCase)
             % 5 m/s forward: M_roll = -s mu_1 omega v_perp. CCW -3.847e-3 N m about x (rolls left), CW the opposite.
             entries = rotor_params();
+            entries.p_propulsion.level.propeller = propulsion.PropellerModel.gzFull;
             total = zeros(3, 1);
-            totalL1 = zeros(3, 1);
             for i = 1:4
                 M = propulsion.rollingMoment(769.4, [5; 0; 0], entries.p_rotor(i).spin_dir, 1e-6);
                 testCase.verifyEqual(M, -entries.p_rotor(i).spin_dir * [3.847e-3; 0; 0], "AbsTol", 1e-15);
                 total = total + M;
-                totalL1 = totalL1 + propulsion.rollingMoment(769.4, [5; 0; 0], 1, 1e-6);   % gz: no spin sign
             end
             testCase.verifyEqual(total, zeros(3, 1), "AbsTol", 1e-15);
-            testCase.verifyEqual(totalL1, [-4 * 3.847e-3; 0; 0], "AbsTol", 1e-15);
+            % L1 has no spin sign: the four moments add to -4 mu_1 omega v_perp.
+            env = struct("air_density_kg_m3", 1.225, "air_velocity_frd_m_s", [5; 0; 0], "body_rates_frd_rad_s", zeros(3, 1), ...
+                "height_agl_m", 10, "down_axis_frd", [0; 0; 1]);
+            s = propulsion.rotorArrayStepInit(entries.p_rotor, 769.4);
+            w = propulsion.rotorArrayStep(769.4 * ones(16, 1), s, env, struct("bus_voltage_v", 14.8), ...
+                entries.p_rotor, entries.p_propulsion, 0.00025);
+            testCase.verifyEqual(sum(w.moment_frd_nm(1:2, 1:4), 2), [-4 * 3.847e-3; 0], "AbsTol", 1e-12);
+            % Every component counts.
+            testCase.verifyEqual(propulsion.rollingMoment(1000, [3; -4; 2], 1, 1e-6), [-3e-3; 4e-3; -2e-3], "AbsTol", 1e-15);
         end
     end
 
