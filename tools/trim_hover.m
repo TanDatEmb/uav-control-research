@@ -1,0 +1,89 @@
+function trim = trim_hover(cfg)
+%TRIM_HOVER Rotor speeds that hold a level hover at zero velocity with the L0 rotor group (issue #103).
+%   trim = trim_hover(cfg) solves the speeds of the used rotors so that the rigid-body derivative is zero. cfg is a
+%   scalar struct; every field is optional and replaces the value of config/ (struct() = the X500 of config/vehicle):
+%     vehicle     rigid_body_params struct: mass_kg, inertia_kg_m2, gravity_m_s2
+%     rotor       p_rotor of rotor_params (1xN struct array); N rotors are used
+%     propulsion  p_propulsion of rotor_params
+%   trim fields:
+%     x                      13x1 [pos_ned_m; vel_ned_m_s; q_wb; rates_rad_s]: level, at rest, 10 m above the NED origin
+%                            (L0 does not depend on the height)
+%     rotor_speed_rad_s      Nx1, rad/s; also the command (actuator_outputs.output) that holds it
+%     residual_norm          norm of the 13x1 derivative at the trim, <= 1e-9 (SI units)
+%     iterations             Newton iterations
+%     p                      the vehicle, rotor and propulsion structs that were used
+%     environment, power     @(x) RotorEnvironment and the PowerBus (constants of config/, not read at L0)
+%     rigid_body_derivative  @(x, rotor_speed_rad_s) 13x1, the function that is zero at the trim
+%   Method: Newton with a central-difference Jacobian and the pseudo-inverse (minimum-norm step for N > 4), from half
+%   the maximum speed. Speeds stay 0.2 % below the maximum, so that linearize_hover can step to both sides.
+%   Error ids: trim:config, trim:noSolution (too heavy, or no level hover, for example a failed rotor).
+    [p, env, power] = setup(cfg);
+    n = numel(p.rotor);
+    x = [0; 0; -10; zeros(3, 1); 1; zeros(6, 1)];
+    derivative = @(xs, omega) rigidBody(xs, omega, p, env, power);
+
+    omegaMax = p.propulsion.SIM_GZ_EC_MAX * [p.rotor.omega_max_scale]' / 1.002;
+    omega = 0.5 * omegaMax;
+    for iterations = 1:50
+        J = zeros(13, n);
+        for i = find(omega > 0)'   % a rotor with omega_max_scale 0 stays off
+            h = zeros(n, 1);
+            h(i) = 1e-3 * omega(i);
+            J(:, i) = (derivative(x, omega + h) - derivative(x, omega - h)) / (2 * h(i));
+        end
+        next = min(max(omega - pinv(J) * derivative(x, omega), 0.01 * omegaMax), omegaMax);
+        step = norm(next - omega);
+        omega = next;
+        if step <= 1e-12 * norm(omega)
+            break
+        end
+    end
+    residual = norm(derivative(x, omega));
+    if ~(residual <= 1e-9)
+        error("trim:noSolution", "No level hover inside the rotor speed range (residual %.3g).", residual);
+    end
+    trim = struct("x", x, "rotor_speed_rad_s", omega, "residual_norm", residual, "iterations", iterations, "p", p, ...
+        "environment", env, "power", power, "rigid_body_derivative", derivative);
+end
+
+function dx = rigidBody(x, omega, p, env, power)
+    % A rotor step with the command equal to the speed leaves the speed unchanged, so this is the wrench at that speed.
+    ref = NaN(16, 1);
+    ref(1:numel(omega)) = omega;
+    zeroWrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
+    wrench = propulsion.rotorArrayStep(ref, propulsion.rotorArrayStepInit(p.rotor, omega), env(x), power, p.rotor, ...
+        p.propulsion, 0.00025);
+    [force, torque] = plant.wrenchSum(wrench, p.rotor, zeroWrench, zeroWrench);
+    dx = plant.rigidBodyDerivative(x, force, torque, p.vehicle);
+end
+
+function [p, env, power] = setup(cfg)
+    if ~isstruct(cfg) || ~isscalar(cfg) || ~all(ismember(fieldnames(cfg), ["vehicle", "rotor", "propulsion"]))
+        error("trim:config", "cfg must be a scalar struct with only the fields vehicle, rotor, propulsion.");
+    end
+    root = fileparts(fileparts(mfilename("fullpath")));
+    origPath = path;
+    restorePath = onCleanup(@() path(origPath));
+    for folder = ["vehicle", "env", "power"]
+        addpath(fullfile(root, "config", folder));
+    end
+    rotor = rotor_params();
+    p = struct("vehicle", rigid_body_params().rigid_body_params, "rotor", rotor.p_rotor, "propulsion", rotor.p_propulsion);
+    for name = string(fieldnames(cfg))'
+        p.(name) = cfg.(name);
+    end
+    maxScale = [];
+    if isstruct(p.rotor) && isfield(p.rotor, "omega_max_scale")
+        maxScale = [p.rotor.omega_max_scale];
+    end
+    if ~isstruct(p.vehicle) || ~isscalar(p.vehicle) || ~isstruct(p.propulsion) || ~isscalar(p.propulsion) ...
+            || ~isfield(p.propulsion, "SIM_GZ_EC_MAX") || ~(p.propulsion.SIM_GZ_EC_MAX > 0) || isempty(maxScale) ...
+            || numel(maxScale) ~= numel(p.rotor) || ~all(isfinite(maxScale) & maxScale >= 0)
+        error("trim:config", "vehicle and propulsion must be scalar structs (SIM_GZ_EC_MAX > 0), rotor a struct " + ...
+            "array with finite omega_max_scale >= 0.");
+    end
+    air = environment_params().environment_params;
+    groundZ = ground_contact_params().ground_contact_params.ground_z_ned_m;
+    env = @(x) plant.rotorEnvironment(x, air.wind_ned_m_s, air.air_density_kg_m3, groundZ);
+    power = power_params().power_params;
+end

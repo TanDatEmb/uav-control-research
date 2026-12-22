@@ -69,30 +69,70 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
             testCase.verifyError(@() trim_hover(struct("vehicle", heavy)), "trim:noSolution");
             rotor(1).thrust_scale = 0;             % three rotors cannot hold a level hover
             testCase.verifyError(@() trim_hover(struct("rotor", rotor)), "trim:noSolution");
+            rotor(1).thrust_scale = 1;
+            rotor(1).omega_max_scale = 0;          % a rotor that cannot turn
+            testCase.verifyError(@() trim_hover(struct("rotor", rotor)), "trim:noSolution");
         end
 
         function badConfigRaises(testCase)
             testCase.verifyError(@() trim_hover(3), "trim:config");
             testCase.verifyError(@() trim_hover(struct("vehicel", 1)), "trim:config");
             testCase.verifyError(@() linearize_hover(struct("vehicel", 1)), "trim:config");
+            testCase.verifyError(@() trim_hover(struct("vehicle", 1)), "trim:config");
+            testCase.verifyError(@() trim_hover(struct("rotor", [])), "trim:config");
+            testCase.verifyError(@() trim_hover(struct("propulsion", struct("SIM_GZ_EC_MAX", 0))), "trim:config");
         end
 
         function linearizationMatchesTheHandModel(testCase)
             [vehicle, rotor, pp] = trimLinearizeTest.params();
             [A, B, trim] = linearize_hover(struct());
-            [Ahand, Bhand] = trimLinearizeTest.handModel(vehicle, rotor, pp, trim.rotor_speed_rad_s(1));
             testCase.verifySize(A, [17 17]);
             testCase.verifySize(B, [17 4]);
-            used = Ahand ~= 0;
-            testCase.verifyEqual(A(used), Ahand(used), "RelTol", testCase.RelTol);
-            testCase.verifyEqual(B(Bhand ~= 0), Bhand(Bhand ~= 0), "RelTol", testCase.RelTol);
-            testCase.verifyLessThanOrEqual(max(abs(A(~used))), 1e-8, "entries that are zero by hand");
-            testCase.verifyLessThanOrEqual(max(abs(B(Bhand == 0))), 1e-8, "entries that are zero by hand");
+            testCase.verifyHandModel(A, B, vehicle, rotor, pp, trim.rotor_speed_rad_s);
+        end
+
+        function sixScaledRotorsMatchTheHandModel(testCase)
+            % N = 6 on a 0.25 m circle, alternating spin, rotor 3 four times slower, all at 0.9 thrust and 0.8 torque.
+            [vehicle, rotor, pp] = trimLinearizeTest.params();
+            rotor = repmat(rotor(1), 1, 6);
+            angles = (0:5) * pi / 3 + pi / 6;
+            for i = 1:6
+                rotor(i).position_frd_m = [0.25 * cos(angles(i)); 0.25 * sin(angles(i)); -0.06];
+                rotor(i).spin_dir = (-1)^i;
+                rotor(i).thrust_scale = 0.9;
+                rotor(i).torque_scale = 0.8;
+            end
+            rotor(3).time_constant_scale = 4;
+            [A, B, trim] = linearize_hover(struct("rotor", rotor));
+            testCase.verifySize(A, [19 19]);
+            testCase.verifySize(B, [19 6]);
+            omega = sqrt(vehicle.mass_kg * vehicle.gravity_m_s2 / (6 * 0.9 * pp.motor_thrust_coeff_n_s2));
+            testCase.verifyEqual(trim.rotor_speed_rad_s, omega * ones(6, 1), "RelTol", 1e-9);
+            testCase.verifyHandModel(A, B, vehicle, rotor, pp, trim.rotor_speed_rad_s);
+        end
+
+        function lagPredictsTheRotorStep(testCase)
+            % Equal time constants (no kink): A and B rows 14 to 17 give the exact lag (u - w) / tau of a held command,
+            % checked with propulsion.motorStep over dt = 0.25 ms: w + (1 - exp(-dt / tau)) (u - w).
+            [vehicle, ~, pp] = trimLinearizeTest.params();
+            pp.time_constant_down_s = pp.time_constant_up_s;
+            [A, B, trim] = linearize_hover(struct("propulsion", pp));
+            tau = pp.time_constant_up_s;
+            dt = 0.00025;
+            w0 = trim.rotor_speed_rad_s;
+            dw = [5; -8; 3; -2];
+            du = [-10; 4; 7; 6];
+            pMotor = struct("time_constant_up_s", tau, "time_constant_down_s", tau, "SIM_GZ_EC_MAX", pp.SIM_GZ_EC_MAX, ...
+                "motor_thrust_coeff_n_s2", vehicle.motor_thrust_coeff_n_s2);
+            next = propulsion.motorStep(w0 + du, struct("omega_rad_s", w0 + dw), pMotor, dt);
+            rate = A(14:17, 14:17) * dw + B(14:17, :) * du;
+            testCase.verifyEqual(w0 + dw + tau * (1 - exp(-dt / tau)) * rate, next, "AbsTol", 1e-6);
         end
 
         function linearizationPredictsASmallStep(testCase)
-            % A x + B u against the nonlinear derivative built from other src functions (plant.quadXWrench), attitude,
-            % rate and rotor speeds perturbed together: the error is second order.
+            % Rows 1 to 13 of A (B is zero there) against the nonlinear derivative built from another wrench function
+            % (plant.quadXWrench), all states perturbed together: the error is second order. Rows 14 to 17: see
+            % lagPredictsTheRotorStep.
             vehicle = trimLinearizeTest.params();
             [A, ~, trim] = linearize_hover(struct());
             stream = RandStream("mt19937ar", "Seed", 103);
@@ -147,7 +187,8 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
         function toolboxScanFindsCalls(testCase)
             % the names are joined to "(" at run time, so this file has no hit itself
             bad = ["q = quatmultiply" + "(a, b);", "sys = linearize" + "(mdl, io);", "f = @" + "atmosisa;", ...
-                "s = uavScenario" + "();", "add_block(""aero" + "lib6dof2/x"", p);", "x = sprintf(""%d"", findop" + "(m));"];
+                "s = uav" + "Scenario();", "add_block(""aero" + "lib6dof2/x"", p);", "x = sprintf(""%d"", findop" + "(m));", ...
+                "s = uav" + "Scenario;", "o = linearize" + "Options;", "add_block(""slctrl" + "blks/x"", p);"];
             good = ["[A, B] = linearize_hover(cfg);", "q = frames.quatMultiply(a, b);", "    % linearize" + "(mdl) in a comment", ...
                 "s.airspeed = 3;"];
             for text = bad
@@ -156,6 +197,17 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
             for text = good
                 testCase.verifyEmpty(trimLinearizeTest.toolboxCalls(text), text);
             end
+        end
+    end
+
+    methods
+        function verifyHandModel(testCase, A, B, vehicle, rotor, pp, w)
+            [Ahand, Bhand] = trimLinearizeTest.handModel(vehicle, rotor, pp, w);
+            used = abs(Ahand) > 1e-12;   % a hub on an axis gives an entry of about 1e-17, zero by hand
+            testCase.verifyEqual(A(used), Ahand(used), "RelTol", testCase.RelTol);
+            testCase.verifyEqual(B(Bhand ~= 0), Bhand(Bhand ~= 0), "RelTol", testCase.RelTol);
+            testCase.verifyLessThanOrEqual(max(abs(A(~used))), 1e-8, "entries that are zero by hand");
+            testCase.verifyLessThanOrEqual(max(abs(B(Bhand == 0))), 1e-8, "entries that are zero by hand");
         end
     end
 
@@ -168,24 +220,26 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
         end
 
         function [A, B] = handModel(vehicle, rotor, pp, w)
+            % w: Nx1 trim speeds
+            n = numel(rotor);
             m = vehicle.mass_kg;
             g = vehicle.gravity_m_s2;
-            J = vehicle.inertia_kg_m2;
-            A = zeros(17);
-            B = zeros(17, 4);
+            J = vehicle.inertia_kg_m2;   % diagonal
+            A = zeros(13 + n);
+            B = zeros(13 + n, n);
             A(1:3, 4:6) = eye(3);
             A(4, 9) = -2 * g;
             A(5, 8) = 2 * g;
             A(8:10, 11:13) = 0.5 * eye(3);
-            lag = (1 / pp.time_constant_up_s + 1 / pp.time_constant_down_s) / 2;
-            for i = 1:4
+            for i = 1:n
                 c = 13 + i;
-                slope = 2 * pp.motor_thrust_coeff_n_s2 * w;   % dT/dw
+                slope = 2 * rotor(i).thrust_scale * pp.motor_thrust_coeff_n_s2 * w(i);   % dT/dw
                 r = rotor(i).position_frd_m;
+                lag = (1 / pp.time_constant_up_s + 1 / pp.time_constant_down_s) / 2 / rotor(i).time_constant_scale;
                 A(6, c) = -slope / m;
                 A(11, c) = -r(2) * slope / J(1, 1);
                 A(12, c) = r(1) * slope / J(2, 2);
-                A(13, c) = rotor(i).spin_dir * 2 * pp.rotor_moment_coeff_nm_s2 * w / J(3, 3);
+                A(13, c) = rotor(i).spin_dir * 2 * rotor(i).torque_scale * pp.rotor_moment_coeff_nm_s2 * w(i) / J(3, 3);
                 A(c, c) = -lag;
                 B(c, i) = lag;
             end
@@ -193,7 +247,7 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
 
         function calls = toolboxCalls(text)
             % Calls "name(" or "@name" of the public functions of the three products (R2025b), and their block libraries.
-            % Whole-line comments are skipped. Package or field access (frames.name, s.name) is not a call to them.
+            % Class and option names that no other code uses also count without a parenthesis. Whole-line comments are skipped. Package or field access (frames.name, s.name) is not a call to them.
             names = ["airspeed", "alphabeta", "angle2dcm", "angle2quat", "angle2rod", "atmos\w+", "conv(acc|angacc|ang|" + ...
                 "angvel|density|force|length|mass|pres|temp|vel)", "correctairspeed", "datcomimport", "dcm2\w+", ...
                 "dcmbody2\w+", "dcmecef2ned", "dcmeci2ecef", "decyear", "dpressure", "ecef2lla", "eci2aer", "eci2lla", ...
@@ -208,9 +262,10 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
             lines = splitlines(string(text));
             lines = lines(~startsWith(strip(lines), "%"));
             group = "(" + strjoin(names, "|") + ")";
-            library = "\<" + "(aero" + "lib\w*|uav" + "lib\w*)";
+            library = "\<" + "(aero" + "lib\w*|uav" + "lib\w*|slctrl" + "blks\w*)";
             text = strjoin(lines, newline);
-            pattern = "(?<![\w.])" + group + "\s*\(|@" + group + "\>|" + library;
+            bare = "(?<![\w.""])(uav[A-Z]\w+|Aero\.\w+|linearize" + "Options|slLin" + "earizer|slTun" + "er\w*)\>";
+            pattern = "(?<![\w.])" + group + "\s*\(|@" + group + "\>|" + library + "|" + bare;
             calls = reshape(regexp(text, pattern, "match"), [], 1);
         end
     end
