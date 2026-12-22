@@ -15,7 +15,8 @@ function file = build_first_flight_model(folder, schedule)
 %   All subsystems are virtual, so they do not change the execution order, but for the Variant Subsystems of the swappable
 %   parts (a row with a level, ADR-0006 D77, #152) and their choices.
 %     scenario      mass_properties_l0; g0: clock_g0, external_wrench_events (constant wrench plus events).
-%     vehicle       g0 0.25 ms: x_delay (state x_k), rotor_environment_step, battery, body_aero_l0, rotor_group (esc,
+%     vehicle       g0 0.25 ms: x_delay (state x_k), air_density, rotor_environment_step, battery, body_aero_l0,
+%                   rotor_group (esc,
 %                   motor_electrical, motor_mechanical, propeller_aero, hub_wrench, telemetry: the five stages of
 %                   propulsion.rotorArrayStep plus its telemetry bus), wrench_sum, rigid_body (plant.rk4Step with
 %                   contact), and the wrench of the previous step (force_delay, torque_delay).

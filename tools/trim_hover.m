@@ -5,6 +5,7 @@ function trim = trim_hover(cfg)
 %     vehicle     rigid_body_params struct: mass_kg, inertia_kg_m2, gravity_m_s2
 %     rotor       p_rotor of rotor_params (1xN struct array); N rotors are used
 %     propulsion  p_propulsion of rotor_params
+%     environment environment_params (config/env): atmosphere level, altitude of the NED origin, wind
 %   trim fields:
 %     x                      13x1 [pos_ned_m; vel_ned_m_s; q_wb; rates_rad_s]: level, at rest, 10 m above the NED origin
 %                            (L0 does not depend on the height)
@@ -20,10 +21,10 @@ function trim = trim_hover(cfg)
 %   Limits: every rotor with omega_max_scale > 0 turns at 1 % or more of its own (scaled) maximum speed. With more than
 %   four rotors the solver does not search all rotor-speed combinations, so trim:noSolution does not prove that none
 %   exists: it can miss a hover that needs an enabled rotor stopped, or one with several rotors at their maximum speed.
-    [p, env, power] = setup(cfg);
+    [p, environment, power] = setup(cfg);
     n = numel(p.rotor);
     x = [0; 0; -10; zeros(3, 1); 1; zeros(6, 1)];
-    derivative = @(xs, omega) rigidBody(xs, omega, p, env, power);
+    derivative = @(xs, omega) rigidBody(xs, omega, p, environment, power);
 
     omegaMax = p.propulsion.SIM_GZ_EC_MAX * [p.rotor.omega_max_scale]' / 1.002;
     omega = 0.5 * omegaMax;
@@ -47,23 +48,23 @@ function trim = trim_hover(cfg)
             "rotors this is no proof that none exists, see help trim_hover.", residual);
     end
     trim = struct("x", x, "rotor_speed_rad_s", omega, "residual_norm", residual, "iterations", iterations, "p", p, ...
-        "environment", env, "power", power, "rigid_body_derivative", derivative);
+        "environment", environment, "power", power, "rigid_body_derivative", derivative);
 end
 
-function dx = rigidBody(x, omega, p, env, power)
+function dx = rigidBody(x, omega, p, environment, power)
     % A rotor step with the command equal to the speed leaves the speed unchanged, so this is the wrench at that speed.
     ref = NaN(16, 1);
     ref(1:numel(omega)) = omega;
     zeroWrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
-    wrench = propulsion.rotorArrayStep(ref, propulsion.rotorArrayStepInit(p.rotor, omega), env(x), power, p.rotor, ...
+    wrench = propulsion.rotorArrayStep(ref, propulsion.rotorArrayStepInit(p.rotor, omega), environment(x), power, p.rotor, ...
         p.propulsion, 0.00025);
     [force, torque] = plant.wrenchSum(wrench, p.rotor, zeroWrench, zeroWrench);
     dx = plant.rigidBodyDerivative(x, force, torque, p.vehicle);
 end
 
-function [p, env, power] = setup(cfg)
-    if ~isstruct(cfg) || ~isscalar(cfg) || ~all(ismember(fieldnames(cfg), ["vehicle", "rotor", "propulsion"]))
-        error("trim:config", "cfg must be a scalar struct with only the fields vehicle, rotor, propulsion.");
+function [p, environment, power] = setup(cfg)
+    if ~isstruct(cfg) || ~isscalar(cfg) || ~all(ismember(fieldnames(cfg), ["vehicle", "rotor", "propulsion", "environment"]))
+        error("trim:config", "cfg must be a scalar struct with only the fields vehicle, rotor, propulsion, environment.");
     end
     root = fileparts(fileparts(mfilename("fullpath")));
     origPath = path;
@@ -73,6 +74,11 @@ function [p, env, power] = setup(cfg)
     end
     rotor = rotor_params();
     p = struct("vehicle", rigid_body_params().rigid_body_params, "rotor", rotor.p_rotor, "propulsion", rotor.p_propulsion);
+    air = environment_params().environment_params;
+    if isfield(cfg, "environment")
+        air = models.checkEnvironment(cfg.environment, air, "trim:config");
+        cfg = rmfield(cfg, "environment");
+    end
     for name = string(fieldnames(cfg))'
         p.(name) = cfg.(name);
     end
@@ -86,8 +92,7 @@ function [p, env, power] = setup(cfg)
         error("trim:config", "vehicle and propulsion must be scalar structs (SIM_GZ_EC_MAX > 0), rotor a struct " + ...
             "array with finite omega_max_scale >= 0.");
     end
-    air = environment_params().environment_params;
     groundZ = ground_contact_params().ground_contact_params.ground_z_ned_m;
-    env = @(x) plant.rotorEnvironment(x, air.wind_ned_m_s, air.air_density_kg_m3, groundZ);
+    environment = @(x) plant.rotorEnvironment(x, air.wind_ned_m_s, plant.airDensity(x, air), groundZ);
     power = power_params().power_params;
 end

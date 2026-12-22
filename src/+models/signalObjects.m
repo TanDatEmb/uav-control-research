@@ -9,6 +9,7 @@ function signals = signalObjects()
         "time_inner_loop_s", "s", "Simulation time at the inner-loop rate"
         "x_k", "", "Plant state: position NED (m), velocity NED (m/s), quaternion wxyz FRD to NED (1), body rates FRD (rad/s)"
         "x_next", "", "Plant state after this step: position NED (m), velocity NED (m/s), quaternion wxyz FRD to NED (1), body rates FRD (rad/s)"
+        "air_density_kg_m3", "kg/m^3", "Air density at the altitude of the vehicle"
         "omega_ref_rad_s", "rad/s", "Rotor speed reference from the ESC, 12 slots, NaN after the last rotor"
         "esc_duty", "1", "ESC duty cycle, 0 at level passThrough"
         "shaft_ref_rad_s", "rad/s", "Speed reference that drives the shaft"
