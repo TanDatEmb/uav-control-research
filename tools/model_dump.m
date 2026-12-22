@@ -13,6 +13,9 @@ function lines = model_dump(model)
             "SignalLoggingName", "SaveOutput", "SaveTime", "SaveState", "SaveFormat", "AlgebraicLoopMsg", ...
             "SingleTaskRateTransMsg", "MultiTaskRateTransMsg", "UnconnectedInputMsg", "UnconnectedOutputMsg", ...
             "UnconnectedLineMsg", "UnitsInconsistencyMsg", "PreLoadFcn", "PostLoadFcn", "InitFcn", "StartFcn", ...
+            "SampleTimeColors", ...
+            "SampleTimeAnnotations", "ShowPortDataTypes", "PortDataTypeDisplayFormat", "ShowPortUnits", ...
+            "ShowLineDimensions", "ShowStorageClass", "ShowDesignRanges", "ShowAllPropagatedSignalLabels", ...
             "PauseFcn", "ContinueFcn", "StopFcn", "PreSaveFcn", "PostSaveFcn", "CloseFcn"]
         lines(end + 1) = "model " + name + " = " + string(get_param(model, name)); %#ok<AGROW>
     end
@@ -49,6 +52,9 @@ function lines = model_dump(model)
             end
         end
         lines(end + 1) = text; %#ok<AGROW>
+        if string(get_param(block, "Mask")) == "on"
+            lines(end + 1) = "mask " + rel + " : " + string(get_param(block, "MaskDisplay")); %#ok<AGROW>
+        end
         if ismember(block, charts)
             chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
             lines(end + 1) = "function " + rel + " : update " + string(chart.ChartUpdate) + " | sample time " ...
@@ -68,6 +74,11 @@ function lines = model_dump(model)
             if get_param(port, "DataLogging") == "on"
                 lines(end + 1) = "log " + rel + "/" + k + " as " + string(get_param(port, "DataLoggingName")); %#ok<AGROW>
             end
+            for flag = ["ShowPropagatedSignals", "MustResolveToSignalObject"]
+                if get_param(port, flag) == "on"
+                    lines(end + 1) = "port " + rel + "/" + k + " " + flag; %#ok<AGROW>
+                end
+            end
             line = get_param(port, "Line");
             if line == -1
                 continue
@@ -81,6 +92,9 @@ function lines = model_dump(model)
                     + string(get_param(dst, "PortNumber")); %#ok<AGROW>
             end
         end
+    end
+    for area = reshape(find_system(model, "FindAll", "on", "Type", "annotation", "AnnotationType", "area_annotation"), 1, [])
+        lines(end + 1) = "area " + extractAfter(string(get_param(area, "Parent")), model + "/") + " : " + string(get_param(area, "Name")); %#ok<AGROW>
     end
     lines = sort(lines(:));
 end
