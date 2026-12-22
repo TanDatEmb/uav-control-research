@@ -10,7 +10,7 @@ classdef runCampaignTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function setUp(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
-            for folder = ["src", "tools", "config", "config/vehicle", "config/scenario"]
+            for folder = ["src", "tools", "config", "config/vehicle", "config/profiles", "config/scenario"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
             testCase.Cases = first_flight_cases();
