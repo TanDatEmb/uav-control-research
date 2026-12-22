@@ -4,6 +4,8 @@ function m = caseMetrics(c, cfg, log, contact, motor)
 %   run_flight log; contact and motor (config/vehicle/ parameters) are read by full_flight only. Fields by c.kind:
 %     attitude_step   rise_s, overshoot_pct, settle_s, steady_error_deg, cross_axis_deg (largest angle about the other axes);
 %                     one attitude event about one body axis
+%     position_step   xy_settle_s, xy_overshoot_pct (a step in the horizontal plane) or z_settle_s, z_overshoot_pct, and
+%                     steady_error_m, of the distance along the step (eval.stepMetrics); one position event along one axis
 %     hover           position_error_max_m and attitude_error_max_deg over the run, peak_deviation_m and late_deviation_m:
 %                     largest distance from position_ned_m after the start and from c.settled_from_s on
 %     full_flight     the fields of eval.flightMetrics, and run_time_s for a run on the model (wall time of sim, s)
@@ -22,6 +24,22 @@ function m = caseMetrics(c, cfg, log, contact, motor)
             m = struct("rise_s", response.rise_s, "overshoot_pct", response.overshoot_pct, "settle_s", response.settle_s, ...
                 "steady_error_deg", abs(response.steady_state - abs(target)), ...
                 "cross_axis_deg", max(abs(angles(:, setdiff(1:3, axis))), [], "all"));
+        case "position_step"
+            step = c.events([c.events.type] == "position");
+            axis = find([step.offset_ned_m] ~= 0);
+            if ~isscalar(step) || ~isscalar(axis)
+                error("eval:input", "a position_step case needs one position event along one axis.");
+            end
+            target = step.offset_ned_m(axis);
+            response = eval.stepMetrics(t, sign(target) * (log.state(:, axis) - c.position_ned_m(axis)), step.start_s);
+            m = struct("steady_error_m", abs(response.steady_state - abs(target)));
+            if axis == 3
+                prefix = "z_";
+            else
+                prefix = "xy_";
+            end
+            m.(prefix + "settle_s") = response.settle_s;
+            m.(prefix + "overshoot_pct") = response.overshoot_pct;
         case "hover"
             whole = eval.hoverMetrics(t, log.state, c.position_ned_m, [1; 0; 0; 0], [t(1) t(end)]);
             distance = vecnorm(log.state(:, 1:3) - c.position_ned_m', 2, 2);

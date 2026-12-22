@@ -3,8 +3,8 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
     % from the predictions of D-3, B-3 and #57 (yaw step and impulse), never from measured output.
     %   S1  full flight (config/scenario_first_flight.m) through models/uav_first_flight.slx: the gates are on the model log.
     %       The same metrics on the run_loop log are an oracle: every gate margin must be at least 10 x the difference.
-    %   S2-S4  roll, pitch and yaw 10 deg steps, S5 trim hover, S6 impulse: in the air through tools/run_loop.m, because the
-    %       model starts disarmed on the ground; modelEquivalenceTest keeps both equal.
+    %   S2-S4  roll, pitch and yaw 10 deg steps, S5 trim hover, S6 impulse: in the air through tools/run_loop.m;
+    %       tools/run_campaign.m flies them on the model, and modelEquivalenceTest and modelAirStartTest keep both equal.
     % Yaw gates (Owner decision 2026-12-22 on #57): 1.3 x the prediction written before the first run, the margin of D-3 (roll
     % rise 0.38 -> 0.5 s, settle 0.84 -> 1.1 s), rounded up: rise 0.455 -> 0.6 s, settle 4.86 -> 6.4 s, overshoot 40.2 -> 53 %.
     % Prediction: https://github.com/TanDatEmb/uav-control-research/issues/57#issuecomment-7943765880. PX4 v1.18.0

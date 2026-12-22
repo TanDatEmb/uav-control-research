@@ -1,14 +1,14 @@
 id,cases,metric,side,limit,unit,text,source
-FF-01,full_flight,xy_settle_s,max,9,s,"Full flight, 2 m north: settling time (2 % band)",#57 D-3
-FF-02,full_flight,xy_overshoot_pct,max,20,%,"Full flight, 2 m north: overshoot",#57 D-3
-FF-03,full_flight,z_settle_s,max,5.2,s,"Full flight, 0.5 m up: settling time (2 % band)",#57 D-3
-FF-04,full_flight,z_overshoot_pct,max,5,%,"Full flight, 0.5 m up: overshoot",#57 D-3
-FF-05,full_flight,contact_vz_m_s,max,0.8,m/s,"Full flight, touchdown: vertical speed at the first foot contact, down positive",#55 B-3
-FF-06,full_flight,landed_after_s,max,4,s,"Full flight, touchdown: landed after the first foot contact",#55 B-3
-FF-07,full_flight,hold_min,min,0.05,1,"Full flight, holds: smallest motor command",#57
-FF-08,full_flight,hold_max,max,0.95,1,"Full flight, holds: largest motor command",#57
-FF-09,full_flight,saturated_pct,below,5,%,"Full flight: saturated samples in flight",#57
-FF-10,full_flight,run_time_s,below,120,s,"Full flight on the model: run time",#57
+FF-01,first_flight pos_xy_1m,xy_settle_s,max,9,s,"Position step north (2 m in the full flight, 1 m in the air): settling time (2 % band)",#57 D-3
+FF-02,first_flight pos_xy_1m,xy_overshoot_pct,max,20,%,"Position step north (2 m in the full flight, 1 m in the air): overshoot",#57 D-3
+FF-03,first_flight pos_z_0p5m,z_settle_s,max,5.2,s,"Position step 0.5 m up: settling time (2 % band)",#57 D-3
+FF-04,first_flight pos_z_0p5m,z_overshoot_pct,max,5,%,"Position step 0.5 m up: overshoot",#57 D-3
+FF-05,first_flight,contact_vz_m_s,max,0.8,m/s,"Full flight, touchdown: vertical speed at the first foot contact, down positive",#55 B-3
+FF-06,first_flight,landed_after_s,max,4,s,"Full flight, touchdown: landed after the first foot contact",#55 B-3
+FF-07,first_flight,hold_min,min,0.05,1,"Full flight, holds: smallest motor command",#57
+FF-08,first_flight,hold_max,max,0.95,1,"Full flight, holds: largest motor command",#57
+FF-09,first_flight,saturated_pct,below,5,%,"Full flight: saturated samples in flight",#57
+FF-10,first_flight,run_time_s,below,120,s,"Full flight on the model: run time",#57
 FF-11,roll_step pitch_step,rise_s,max,0.5,s,"Roll and pitch step of 10 deg: rise time 10-90 %",#57 D-3
 FF-12,roll_step pitch_step,overshoot_pct,max,10,%,"Roll and pitch step of 10 deg: overshoot",#57 D-3
 FF-13,roll_step pitch_step,settle_s,max,1.1,s,"Roll and pitch step of 10 deg: settling time (2 % band)",#57 D-3
@@ -22,6 +22,6 @@ FF-20,yaw_step,cross_axis_deg,max,0.5,deg,"Yaw step of 10 deg: roll and pitch co
 FF-21,trim_hover,position_error_max_m,max,0.001,m,"Trim hover 30 s, position loop open: position error",#57
 FF-22,trim_hover,attitude_error_max_deg,max,0.05,deg,"Trim hover 30 s, position loop open: attitude error",#57
 FF-23,impulse,late_deviation_m,max,0.01,m,"Force and torque impulse in position hold: deviation from 5 s after the impulse on",#57
-FF-24,mass_hover,peak_deviation_m,max,0.21,m,"Hover with +10 % mass, nominal controller: largest deviation (predicted 0.160 m x 1.3)",#99
-FF-25,mass_hover,late_deviation_m,max,0.01,m,"Hover with +10 % mass, nominal controller: deviation from 10.3 s on (predicted 7.85 s x 1.3)",#99
-FF-26,full_flight,end_s,min,45,s,"Full flight: scenario end",#55 B-3
+FF-24,mass_plus_10,peak_deviation_m,max,0.21,m,"Hover with +10 % mass, nominal controller: largest deviation (predicted 0.160 m x 1.3)",#99
+FF-25,mass_plus_10,late_deviation_m,max,0.01,m,"Hover with +10 % mass, nominal controller: deviation from 10.3 s on (predicted 7.85 s x 1.3)",#99
+FF-26,first_flight,end_s,min,45,s,"Full flight: scenario end",#55 B-3

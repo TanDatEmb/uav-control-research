@@ -1,7 +1,7 @@
 classdef runCampaignTest < matlab.unittest.TestCase
-    % tools/run_campaign.m and config/scenario/first_flight_cases.m (issue #99). Short cases through run_loop check the runner;
-    % the +10 % mass hover runs in full against its limits. The complete 9-case campaign takes minutes and repeats the flights
-    % of tests/firstFlightAcceptanceTest.m, so it is run for the PR, not in check.
+    % tools/run_campaign.m and config/scenario/first_flight_cases.m (issue #99). Short cases on the model check the
+    % runner; the +10 % mass hover runs in full against its limits. The complete campaign takes minutes and repeats the flights
+    % of tests/firstFlightAcceptanceTest.m, so it is run for the PR, not in check. Needs the project open (bus types).
 
     properties
         Cases    % the first-flight set
@@ -19,7 +19,7 @@ classdef runCampaignTest < matlab.unittest.TestCase
 
     methods (Test, TestTags = {'FF-24', 'FF-25'})
         function hoverWithTenPercentMoreMass(testCase)
-            [results, gates] = run_campaign(testCase.pick("mass_hover"), 1);
+            [results, gates] = run_campaign(testCase.pick("mass_plus_10"), 1);
             testCase.log(1, formattedDisplayText(gates));
             testCase.verifyEqual(gates.id, ["FF-24"; "FF-25"]);
             testCase.verifyTrue(results.pass, "every limit holds");
@@ -29,10 +29,11 @@ classdef runCampaignTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function theSetHasNineCases(testCase)
+        function theSetIsTheOneOfTheOwner(testCase)
+            % 9 cases (Owner 2026-12-22 on #99) and the optional tenth, the full flight with 1.1 x inertia.
             names = [testCase.Cases.name];
-            testCase.verifyEqual(names, ["roll_step", "pitch_step", "yaw_step", "trim_hover", "impulse", "mass_hover", ...
-                "full_flight", "full_flight_mass_110", "full_flight_inertia_110"]);
+            testCase.verifyEqual(names, ["first_flight", "trim_hover", "mass_plus_10", "impulse", "roll_step", "pitch_step", ...
+                "yaw_step", "pos_xy_1m", "pos_z_0p5m", "first_flight_inertia_110"]);
             r = readtable(fullfile(fileparts(fileparts(mfilename("fullpath"))), "docs", "requirements.csv"), "TextType", "string", ...
                 "Delimiter", ",");
             testCase.verifyEqual(unique(split(join(r.cases, " "))), unique([testCase.Cases.gates_of])', "every limit has its case");
@@ -111,26 +112,42 @@ classdef runCampaignTest < matlab.unittest.TestCase
             testCase.verifyError(@() run_campaign(other, 1), "run_campaign:cases", "no limits");
         end
 
-        function timelineBecomesTheRunLoopConfig(testCase)
-            [cfg, runner] = case_config(testCase.pick("yaw_step"));
-            testCase.verifyEqual(runner, "run_loop");
+        function timelineBecomesTheConfig(testCase)
+            cfg = case_config(testCase.pick("yaw_step"));
             testCase.verifyEqual(cfg.attitude_sp_times_s, [0 0.5]);
             testCase.verifyEqual(cfg.attitude_sp_q(:, 1), [1; 0; 0; 0]);
             testCase.verifyEqual(cfg.attitude_sp_q(:, 2), [cos(pi / 36); 0; 0; sin(pi / 36)], "AbsTol", 1e-15);
-            [cfg, runner] = case_config(testCase.pick("impulse"));
-            testCase.verifyEqual(runner, "run_loop");
+            cfg = case_config(testCase.pick("impulse"));
             testCase.verifyEqual(cfg.external_wrench_events, struct("start_s", 20, "duration_s", 0.2, "force_frd_n", [1; 0; -1], ...
                 "torque_frd_nm", [0.1; 0; 0]));
             testCase.verifyEqual(cfg.position_sp, [0; 0; -10]);
-            [cfg, runner] = case_config(testCase.pick("full_flight_mass_110"));
-            testCase.verifyEqual(runner, "run_flight");
-            testCase.verifyEqual([cfg.mass_factor, cfg.inertia_factor], [1.1, 1]);
+            cfg = case_config(testCase.pick("pos_z_0p5m"));
+            testCase.verifyEqual(cfg.position_sp_times_s, [0 10]);
+            testCase.verifyEqual(cfg.position_sp, [0 0; 0 0; -10 -10.5]);
+            cfg = case_config(testCase.pick("first_flight_inertia_110"));
+            testCase.verifyEqual([cfg.mass_factor, cfg.inertia_factor], [1, 1.1]);
+        end
+
+        function eventsThatCannotRunAreRejected(testCase)
+            tilt = testCase.pick("roll_step").events;
+            move = testCase.pick("pos_xy_1m").events;
+            c = testCase.pick("first_flight");
+            c.events = tilt;
+            testCase.verifyError(@() case_config(c), "run_campaign:cases", "setpoint event in a flight sequence");
+            c = testCase.pick("pos_xy_1m");
+            c.events = [move, tilt];
+            testCase.verifyError(@() case_config(c), "run_campaign:cases", "attitude event with the position loop closed");
+            c = testCase.pick("roll_step");
+            c.events = move;
+            testCase.verifyError(@() case_config(c), "run_campaign:cases", "position event with the position loop open");
+            c.events.type = "gust";
+            testCase.verifyError(@() case_config(c), "run_campaign:cases", "unknown type");
         end
 
         function hoverThrustCarriesTheNominalWeight(testCase)
             % 0.5963 on x500_corrected (config/profiles/x500_corrected.m), also for a heavier vehicle: the controller's trim.
             testCase.verifyEqual(case_config(testCase.pick("trim_hover")).thrust_sp, [0; 0; -0.5963], "AbsTol", 1e-4);
-            testCase.verifyEqual(case_config(testCase.pick("mass_hover")).thrust_sp, case_config(testCase.pick("trim_hover")).thrust_sp);
+            testCase.verifyEqual(case_config(testCase.pick("mass_plus_10")).thrust_sp, case_config(testCase.pick("trim_hover")).thrust_sp);
         end
 
         function attitudeStepMetricsOfASyntheticLog(testCase)
@@ -150,8 +167,21 @@ classdef runCampaignTest < matlab.unittest.TestCase
             testCase.verifyEqual(m.cross_axis_deg, 0.3, "AbsTol", 1e-9);
         end
 
+        function positionStepMetricsOfASyntheticLog(testCase)
+            % Up 0.5 m at 10 s: peak 0.52 m until 12 s, then 0.501 m. Overshoot (0.52 - 0.501) / 0.501, steady error 1 mm.
+            c = testCase.pick("pos_z_0p5m");
+            t = (0:0.02:25)';
+            height = 0.52 * (t >= 11 & t < 12) + 0.501 * (t >= 12);
+            state = [zeros(numel(t), 2), -10 - height, zeros(numel(t), 10)];
+            m = eval.caseMetrics(c, struct(), struct("time_s", t, "state", state));
+            testCase.verifyEqual(m.z_settle_s, 2, "AbsTol", 1e-9);
+            testCase.verifyEqual(m.z_overshoot_pct, 100 * 0.019 / 0.501, "AbsTol", 1e-9);
+            testCase.verifyEqual(m.steady_error_m, 0.001, "AbsTol", 1e-9);
+            testCase.verifyFalse(isfield(m, "xy_settle_s"));
+        end
+
         function hoverMetricsOfASyntheticLog(testCase)
-            c = testCase.pick("mass_hover");
+            c = testCase.pick("mass_plus_10");
             t = (0:20)';
             state = repmat([0 0 -10 0 0 0 1 0 0 0 0 0 0], 21, 1);
             state(3, 3) = -9.8;      % 2 s

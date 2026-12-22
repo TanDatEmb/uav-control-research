@@ -2,18 +2,18 @@ function [results, gates] = run_campaign(cases, workers)
 %RUN_CAMPAIGN Run the cases of a scenario file and check them against the requirement limits (issue #99, ADR-0006 D56).
 %   results = run_campaign() runs config/scenario/first_flight_cases.m. run_campaign(cases) takes a case array of the same
 %   fields, or the name of another function in config/scenario/.
-%   results: table, one row per case in the given order: name, runner (run_flight: the model, run_loop: starts in the air),
-%     group, mass_factor, inertia_factor, seed, pass, failed (IDs of the missed limits), error, metrics (cell of structs,
+%   results: table, one row per case in the given order: name, group, mass_factor, inertia_factor, seed, pass, failed (IDs of the missed limits), error, metrics (cell of structs,
 %     eval.caseMetrics), wall_s, commit (with -dirty when the worktree has changes).
 %   [results, gates] = ... adds one row per limit: name, id, metric, value, side, limit, unit, pass. The limits are the rows
 %     of docs/requirements.csv with the gates_of name of the case.
-%   Cases with the same structural parameters (runner, duration, mass, inertia, control loops, flight sequence) share a group
+%   Every case flies on the model (tools/run_flight.m); tools/run_loop.m is the reference of the equivalence tests only.
+%   Cases with the same structural parameters (duration, mass, inertia, control loops, flight sequence) share a group
 %   and run one after the other. No Fast Restart until gains and setpoints are tunable (#98): today it would ignore changes
 %   (ADR-0006 D52). A case that names the case it varies must differ from it in exactly one field, and that field must
 %   change the logged state; otherwise the row fails with "<field> moves no output".
 %   A run that errors is a failed row, the others still run. Same cases, same table (but wall_s and metrics.run_time_s).
 %   workers (optional): 1 runs in this session. Default: with Parallel Computing Toolbox, the size of the open pool, or as
-%   many workers as the free memory holds (WorkerGib each); model cases go through parsim, the others through parfeval.
+%   many workers as the free memory holds (WorkerGib each), through parsim.
 %   Error id: run_campaign:cases (repeated names, no limits, a wrong "varies").
     root = string(fileparts(fileparts(mfilename("fullpath"))));
     originalPath = path;
@@ -32,35 +32,34 @@ function [results, gates] = run_campaign(cases, workers)
     n = numel(cases);
 
     configs = cell(1, n);
-    runner = strings(n, 1);
     key = strings(n, 1);
     for k = 1:n
-        [configs{k}, runner(k)] = case_config(cases(k));
+        configs{k} = case_config(cases(k));
         c = cases(k);
-        key(k) = runner(k) + jsonencode({c.duration_s, c.mass_factor, c.inertia_factor, c.position_loop, c.sequence});
+        key(k) = jsonencode({c.duration_s, c.mass_factor, c.inertia_factor, c.position_loop, c.sequence});
     end
     [~, ~, group] = unique(key, "stable");
     [~, order] = sort(group);   % stable: the given order inside a group
 
     model = "uav_first_flight";
-    if any(runner == "run_flight") && ~bdIsLoaded(model)
+    if ~bdIsLoaded(model)
         closer = onCleanup(@() closeModel(model));   % loaded by the first flight, kept until the last one is done
     end
     if nargin < 2
         workers = defaultWorkers(n);
     end
     if workers > 1
-        runs = runParallel(cases, configs, runner, order, workers, folders);
+        runs = runParallel(cases, configs, order, workers, folders);
     else
         runs = cell(1, n);
         for k = order'
-            runs{k} = runCase(cases(k), configs{k}, runner(k));
+            runs{k} = runCase(cases(k), configs{k});
         end
     end
 
     commit = currentCommit(root);
-    results = table('Size', [n 12], 'VariableTypes', ["string", "string", "double", "double", "double", "double", "logical", ...
-        "string", "string", "cell", "double", "string"], 'VariableNames', ["name", "runner", "group", "mass_factor", ...
+    results = table('Size', [n 11], 'VariableTypes', ["string", "double", "double", "double", "double", "logical", ...
+        "string", "string", "cell", "double", "string"], 'VariableNames', ["name", "group", "mass_factor", ...
         "inertia_factor", "seed", "pass", "failed", "error", "metrics", "wall_s", "commit"]);
     gates = table('Size', [0 8], 'VariableTypes', ["string", "string", "string", "double", "string", "double", "string", ...
         "logical"], 'VariableNames', ["name", "id", "metric", "value", "side", "limit", "unit", "pass"]);
@@ -77,7 +76,7 @@ function [results, gates] = run_campaign(cases, workers)
         end
         rows = checkLimits(c, runs{k}.metrics, limits);
         gates = [gates; rows]; %#ok<AGROW>
-        results(k, :) = {c.name, runner(k), group(k), c.mass_factor, c.inertia_factor, c.seed, ...
+        results(k, :) = {c.name, group(k), c.mass_factor, c.inertia_factor, c.seed, ...
             problem == "" && all(rows.pass), strip(join(["", rows.id(~rows.pass)'], " ")), problem, {runs{k}.metrics}, ...
             runs{k}.wall_s, commit};
     end
@@ -112,15 +111,10 @@ function varied = checkCases(cases, limits)
     end
 end
 
-function run = runCase(c, cfg, runner)
+function run = runCase(c, cfg)
     clock = tic;
     try
-        if runner == "run_flight"
-            log = run_flight(cfg);
-        else
-            log = run_loop(cfg);
-        end
-        run = evaluate(c, cfg, log);
+        run = evaluate(c, cfg, run_flight(cfg));
     catch ME
         run = failedRun(ME);
     end
@@ -160,7 +154,7 @@ function rows = checkLimits(c, metrics, limits)
         'VariableNames', ["name", "id", "metric", "value", "side", "limit", "unit", "pass"]);
 end
 
-function runs = runParallel(cases, configs, runner, order, workers, folders)
+function runs = runParallel(cases, configs, order, workers, folders)
     pool = gcp("nocreate");
     if isempty(pool)
         pool = parpool("Processes", workers);
@@ -168,16 +162,10 @@ function runs = runParallel(cases, configs, runner, order, workers, folders)
     end
     wait(parfevalOnAll(pool, @addpath, 0, folders{:}));
     runs = cell(1, numel(cases));
-
-    loops = order(runner(order) == "run_loop")';
-    for k = numel(loops):-1:1
-        futures(k) = parfeval(pool, @runCase, 1, cases(loops(k)), configs{loops(k)}, runner(loops(k)));
-    end
-    flights = order(runner(order) == "run_flight")';
     inputs = Simulink.SimulationInput.empty();
     setup = cell(1, numel(cases));   % p and ic of each flight
     ready = [];
-    for k = flights
+    for k = order'
         try
             [in, p, ic] = flight_input(configs{k});
             inputs(end + 1) = in; %#ok<AGROW>
@@ -203,9 +191,6 @@ function runs = runParallel(cases, configs, runner, order, workers, folders)
                 runs{k} = failedRun(ME);
             end
         end
-    end
-    for j = 1:numel(loops)
-        runs{loops(j)} = fetchOutputs(futures(j));
     end
 end
 
