@@ -118,6 +118,8 @@ Per issue and PR the overhead is labels, a milestone and one line "docs synced: 
 6. **ADR "Now:" notes:** a PR may delete a "Now:" note without a decision issue if its issue says so; the PR lists the removed
    lines and the commit that made the code match. The decision wording stays unchanged; a wording change still needs a
    decision issue.
+7. **Table first:** when the Owner asks for a table first, create or change nothing on GitHub (issues, PRs, labels,
+   milestones) until the Owner writes "duyệt".
 
 ## Definition of done (every PR)
 - Strict: full `check` output. Light: output of the related tests. Both run by the thread and pasted with the tested SHA.
