@@ -7,6 +7,7 @@ classdef projectTest < matlab.unittest.TestCase
 
     properties
         Root
+        CacheDir
     end
 
     methods (TestClassSetup)
@@ -45,6 +46,7 @@ classdef projectTest < matlab.unittest.TestCase
             startDir = pwd;
             testCase.addTeardown(@() cd(startDir));
             testCase.addTeardown(@closeAnyProject);
+            testCase.isolateCacheFolders();
         end
     end
 
@@ -295,6 +297,94 @@ classdef projectTest < matlab.unittest.TestCase
             testCase.verifyEmpty(matlab.project.rootProject);
         end
 
+        function startupSetsTheCacheFolders(testCase)
+            % Issue #95 criterion 1: UCR_CACHE_DIR wins; both folders are created.
+            target = fullfile(testCase.CacheDir, "chosen");
+            setenv("UCR_CACHE_DIR", target);
+
+            run(fullfile(testCase.Root, "startup.m"));
+
+            testCase.verifyEqual(string(Simulink.fileGenControl("get", "CacheFolder")), string(target));
+            testCase.verifyEqual(string(Simulink.fileGenControl("get", "CodeGenFolder")), string(target));
+            testCase.verifyTrue(isfolder(target));
+        end
+
+        function defaultFolderIsUnderXdgCacheHomeAndReleaseName(testCase)
+            setenv("UCR_CACHE_DIR", "");
+            xdg = fullfile(testCase.CacheDir, "xdg");
+            setenv("XDG_CACHE_HOME", xdg);
+            expected = fullfile(xdg, "uav-control-research", version("-release"));
+
+            set_cache_folders(testCase.Root);
+
+            testCase.verifyEqual(string(Simulink.fileGenControl("get", "CacheFolder")), string(expected));
+            testCase.verifyEqual(string(Simulink.fileGenControl("get", "CodeGenFolder")), string(expected));
+            testCase.verifyTrue(isfolder(expected));
+        end
+
+        function defaultFolderFallsBackToHomeDotCache(testCase)
+            setenv("UCR_CACHE_DIR", "");
+            setenv("XDG_CACHE_HOME", "");
+            home = fullfile(testCase.CacheDir, "home");
+            setenv("HOME", home);
+            expected = fullfile(home, ".cache", "uav-control-research", version("-release"));
+
+            set_cache_folders(testCase.Root);
+
+            testCase.verifyEqual(string(Simulink.fileGenControl("get", "CacheFolder")), string(expected));
+        end
+
+        function folderInsideTheRepoIsRejected(testCase)
+            % Criterion 2: the repo root itself, a child of it and a relative spelling are all rejected, and
+            % nothing is created or changed.
+            before = Simulink.fileGenControl("get", "CacheFolder");
+            inside = fullfile(testCase.Root, "cache");
+            cd(testCase.Root);
+            for dirValue = [string(testCase.Root), string(inside), "cache", "./a/../cache"]
+                setenv("UCR_CACHE_DIR", dirValue);
+                testCase.verifyError(@() set_cache_folders(testCase.Root), "set_cache_folders:insideRepo");
+            end
+            testCase.verifyFalse(isfolder(inside));
+            testCase.verifyEqual(Simulink.fileGenControl("get", "CacheFolder"), before);
+        end
+
+        function startupRejectsAFolderInsideTheRepo(testCase)
+            setenv("UCR_CACHE_DIR", fullfile(testCase.Root, "cache"));
+
+            startup = fullfile(testCase.Root, "startup.m");
+            testCase.verifyError(@() runScript(startup), "set_cache_folders:insideRepo");
+        end
+
+        function checkSetsTheCacheFoldersAndRestoresTheOnesItFound(testCase)
+            % Criterion 3. The dummy test records the folders seen while check runs.
+            target = fullfile(testCase.CacheDir, "during");
+            setenv("UCR_CACHE_DIR", target);
+            found = fullfile(testCase.CacheDir, "found");
+            Simulink.fileGenControl("set", "CacheFolder", found, "CodeGenFolder", found, "createDir", true);
+            seen = fullfile(testCase.CacheDir, "seen.txt");
+            testCase.replaceTests(sprintf( ...
+                'writelines(string(Simulink.fileGenControl("get", "CacheFolder")), "%s")', seen));
+
+            evalc("check(testCase.Root)");
+
+            testCase.verifyEqual(strip(string(fileread(seen))), string(target));
+            testCase.verifyEqual(string(Simulink.fileGenControl("get", "CacheFolder")), string(found));
+            testCase.verifyEqual(string(Simulink.fileGenControl("get", "CodeGenFolder")), string(found));
+        end
+
+        function checkLeavesTheCacheFoldersOfAnOpenProjectAlone(testCase)
+            % The folders belong to whoever opened the project (startup.m); check only restores its own.
+            found = fullfile(testCase.CacheDir, "found");
+            Simulink.fileGenControl("set", "CacheFolder", found, "CodeGenFolder", found, "createDir", true);
+            setenv("UCR_CACHE_DIR", fullfile(testCase.CacheDir, "other"));
+            testCase.replaceTests("assert(true)");
+            openProject(testCase.Root);
+
+            evalc("check(testCase.Root)");
+
+            testCase.verifyEqual(string(Simulink.fileGenControl("get", "CacheFolder")), string(found));
+        end
+
         function checkLeavesAnOpenProjectOpen(testCase)
             testCase.replaceTests("assert(true)");
             openProject(testCase.Root);
@@ -328,6 +418,20 @@ classdef projectTest < matlab.unittest.TestCase
     end
 
     methods
+        function isolateCacheFolders(testCase)
+            % Tests must not touch the user's real Simulink cache folders or environment (issue #95).
+            tmp = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            testCase.CacheDir = string(tmp.Folder);
+            for name = ["UCR_CACHE_DIR", "XDG_CACHE_HOME", "HOME"]
+                testCase.addTeardown(@setenv, name, getenv(name));
+            end
+            cache = Simulink.fileGenControl("get", "CacheFolder");
+            codegen = Simulink.fileGenControl("get", "CodeGenFolder");
+            testCase.addTeardown(@Simulink.fileGenControl, "set", "CacheFolder", cache, ...
+                "CodeGenFolder", codegen, "createDir", true);
+            setenv("UCR_CACHE_DIR", fullfile(testCase.CacheDir, "default"));
+        end
+
         function file = dictionaryFile(testCase)
             file = fullfile(testCase.Root, testCase.DictionaryName);
         end
@@ -391,6 +495,10 @@ classdef projectTest < matlab.unittest.TestCase
             out = strip(string(out));
         end
     end
+end
+
+function runScript(file)
+run(file);
 end
 
 function closeAnyProject()

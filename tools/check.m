@@ -22,8 +22,16 @@ function check(root)
     if hasProject && isempty(matlab.project.rootProject)
         project = openProject(root);
         openedRoot = project.RootFolder;
+        try
+            cacheFolders = set_cache_folders(root);   % issue #95: only where check opened the project itself
+        catch ME
+            close(project);
+            rethrow(ME);
+        end
+    else
+        cacheFolders = [];
     end
-    restoreSession = onCleanup(@() restore(openedRoot, origPath));
+    restoreSession = onCleanup(@() restore(openedRoot, origPath, cacheFolders));
     failures = strings(0, 1);
 
     % 1. Forbidden files tracked by git --------------------------------------------------
@@ -178,9 +186,13 @@ function check(root)
     end
 end
 
-function restore(openedRoot, origPath)
-    % Close only the project check opened (a test may have replaced it), and only then
+function restore(openedRoot, origPath, cacheFolders)
+    % Cache folders first: set_cache_folders is on the project path, which closing the project removes.
+    % Then close only the project check opened (a test may have replaced it), and only then
     % restore the path: closing a project also removes folders the caller had added.
+    if ~isempty(cacheFolders)
+        set_cache_folders(cacheFolders);
+    end
     project = matlab.project.rootProject;
     if ~isempty(project) && project.RootFolder == openedRoot
         close(project);
