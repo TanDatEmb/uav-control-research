@@ -5,6 +5,7 @@ function file = build_slreq(folder)
 %   source, tools/trace_report.m is the report used in review (ADR-0006 D62). An existing set in the folder is replaced.
 %   Each row becomes a requirement (Id, Summary = text, Description = limit, cases and source); each test method tagged with its
 %   ID gets a link of type Verify from the lines of the method. Not run by check: needs Requirements Toolbox.
+%   To open it with its links: addpath(folder) first, then slreq.load(file); off the path the links stay unloaded.
 %   The rows are added with slreq.add because slreq.import cannot read a csv file on Linux.
 %   Error id: build_slreq:method (a tagged test method or its end is not found in its file).
     root = string(fileparts(fileparts(fileparts(mfilename("fullpath")))));
