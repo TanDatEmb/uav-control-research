@@ -25,7 +25,8 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %     Propeller gzFull     T and Q as gzHover, H = -lambda_1 omega v_perp, M_roll = -mu_1 omega v_perp (gz: no spin sign);
 %                          v_perp = v - (v . a) a, v = air_velocity + body_rates x r_i; the scales do not act on H, M_roll
 %     Body reactionOnly    F = T a + H, M = -s_i Q a + M_roll (a = axis_frd; L0 a = [0; 0; -1] gives M = [0; 0; s_i Q])
-%   Inputs are checked by propulsion.rotorArrayStep, the only caller in the loop and the model. Any other level
+%   Scalar reference of the stages the loop and the model run (propulsion.rotorArrayStep): tests/propulsionStagesTest.m
+%   compares them bit for bit, so a new level goes into both. Inputs are not checked here. Any other level
 %   or any feature switch set raises propulsion:params (not implemented yet).
     if p_propulsion.level.esc ~= propulsion.EscModel.passThrough || p_propulsion.level.motor ~= propulsion.MotorModel.gzLag ...
             || (p_propulsion.level.propeller ~= propulsion.PropellerModel.gzHover ...

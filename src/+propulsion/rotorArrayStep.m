@@ -1,15 +1,16 @@
 function [rotor_wrench, rotor_telemetry, s] = rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)
-%ROTORARRAYSTEP One step of the rotor group: propulsion.rotorStep for rotors 1..N, packed into 12-slot buses.
+%ROTORARRAYSTEP One step of the rotor group: the five stages of ADR-0006 D76 for rotors 1..N, in 12-slot buses.
 %   [rotor_wrench, rotor_telemetry, s] = propulsion.rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)
 %     omega_ref_rad_s  16x1 double, actuator_outputs.output in rad/s; the first N = numel(p_rotor) are used
 %     s                1x12 state from propulsion.rotorArrayStepInit; slots after N are carried unchanged
 %     env, power       RotorEnvironment and PowerBus buses (env is read by propeller gzFull, power by no level yet)
 %     p_rotor          1xN struct array (config/vehicle/rotor_params.m), N = CA_ROTOR_COUNT <= 12
-%     p_propulsion     non-tunable levels, switches and shared constants (see propulsion.rotorStep)
+%     p_propulsion     non-tunable levels, switches and shared constants (see propulsion.rotorStep, the scalar reference)
 %     dt               s, > 0 (0.25 ms in the plant rate group)
 %   rotor_wrench: RotorWrench bus (force_frd_n, moment_frd_nm, 3x12; column i acts at hub i, plant.wrenchSum sums it).
 %   rotor_telemetry: RotorTelemetry bus (12x1 fields). Slots after N are NaN in numeric fields and false in
-%   propeller_model_valid (ADR-0005 D35). The model's rotor block calls this function (ADR-0005 D33, fallback A).
+%   propeller_model_valid (ADR-0005 D35). Stages: escStep, motorElectricalStep, motorMechanicalStep, propellerStep,
+%   hubWrench; the model has one block per stage and calls the same functions (ADR-0005 D33 as amended by #151).
 %   Error ids: propulsion:input, propulsion:params.
     n = numel(p_rotor);
     checkInputs(omega_ref_rad_s, s, p_rotor, p_propulsion, dt, n);
@@ -17,23 +18,15 @@ function [rotor_wrench, rotor_telemetry, s] = rotorArrayStep(omega_ref_rad_s, s,
         checkGzFullInputs(env, p_rotor, p_propulsion, n);
     end
 
-    rotor_wrench = struct("force_frd_n", NaN(3, 12), "moment_frd_nm", NaN(3, 12));
-    rotor_telemetry = struct("rotor_speed_rad_s", NaN(12, 1), "rotor_thrust_n", NaN(12, 1), ...
-        "motor_current_a", NaN(12, 1), "battery_current_a", NaN(12, 1), "esc_duty", NaN(12, 1), ...
-        "winding_temperature_degc", NaN(12, 1), "propeller_model_valid", false(12, 1));
-    for i = 1:n
-        [y, si] = propulsion.rotorStep(omega_ref_rad_s(i), s(i), env, power, p_rotor(i), p_propulsion, dt);
-        s(i) = si;
-        rotor_wrench.force_frd_n(:, i) = y.force_frd_n;
-        rotor_wrench.moment_frd_nm(:, i) = y.moment_frd_nm;
-        rotor_telemetry.rotor_speed_rad_s(i) = y.rotor_speed_rad_s;
-        rotor_telemetry.rotor_thrust_n(i) = y.rotor_thrust_n;
-        rotor_telemetry.motor_current_a(i) = y.motor_current_a;
-        rotor_telemetry.battery_current_a(i) = y.battery_current_a;
-        rotor_telemetry.esc_duty(i) = y.esc_duty;
-        rotor_telemetry.winding_temperature_degc(i) = y.winding_temperature_degc;
-        rotor_telemetry.propeller_model_valid(i) = y.propeller_model_valid;
-    end
+    [reference, duty] = propulsion.escStep(omega_ref_rad_s, p_rotor, p_propulsion);
+    [shaftReference, motorCurrent, batteryCurrent, temperature] = propulsion.motorElectricalStep(reference, s, power, ...
+        p_rotor, p_propulsion);
+    [speed, s] = propulsion.motorMechanicalStep(shaftReference, s, p_rotor, p_propulsion, dt);
+    [thrust, torque, drag, rolling, valid] = propulsion.propellerStep(speed, env, p_rotor, p_propulsion);
+    rotor_wrench = propulsion.hubWrench(thrust, torque, drag, rolling, p_rotor, p_propulsion);
+    rotor_telemetry = struct("rotor_speed_rad_s", speed, "rotor_thrust_n", thrust, "motor_current_a", motorCurrent, ...
+        "battery_current_a", batteryCurrent, "esc_duty", duty, "winding_temperature_degc", temperature, ...
+        "propeller_model_valid", valid);
 end
 
 function checkInputs(ref, s, p_rotor, pp, dt, n)

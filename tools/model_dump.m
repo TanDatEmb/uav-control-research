@@ -1,9 +1,9 @@
 function lines = model_dump(model)
-%MODEL_DUMP Canonical text dump of a flat Simulink model, for comparing two builds (issue #56).
+%MODEL_DUMP Canonical text dump of a Simulink model, for comparing two builds (issues #56, #97).
 %   lines = model_dump(model) returns a sorted string column: the model settings that matter for simulation, the
-%   model workspace source, one line per top-level block (path, block type, key parameters including sample times,
+%   model workspace source, one line per block at every level (path, block type, key parameters including sample times,
 %   initial conditions and Rate Transition settings; for a MATLAB Function block its script, sample time and data),
-%   one line per logged port and one line per connection (source block/port -> destination block/port).
+%   one line per logged port, one per connection (source block/port -> destination block/port) and one per line name.
 %   Positions, timestamps and other file metadata are left out, so two builds from the same script give the same
 %   dump. model is a loaded model name.
     model = string(model);
@@ -21,8 +21,13 @@ function lines = model_dump(model)
     keys = struct("UnitDelay", ["InitialCondition", "SampleTime"], ...
         "RateTransition", ["Integrity", "Deterministic", "X0", "OutPortSampleTime"], ...
         "Constant", ["Value", "OutDataTypeStr", "SampleTime"], "DigitalClock", "SampleTime", ...
-        "Terminator", strings(1, 0), "SubSystem", strings(1, 0));
-    blocks = string(find_system(model, "SearchDepth", 1, "Type", "Block"));
+        "Terminator", strings(1, 0), "SubSystem", "TreatAsAtomicUnit", "Inport", ["Port", "IsBusElementPort"], ...
+        "Outport", ["Port", "IsBusElementPort"]);
+    blocks = string(find_system(model, "LookUnderMasks", "none", "Type", "Block"));
+    charts = blocks(arrayfun(@(b) string(get_param(b, "BlockType")) == "SubSystem" ...
+        && string(get_param(b, "SFBlockType")) == "MATLAB Function", blocks));
+    inside = arrayfun(@(b) any(startsWith(b, charts + "/")), blocks);   % the hidden blocks of a MATLAB Function block
+    blocks = blocks(~inside);
     for block = blocks'
         type = string(get_param(block, "BlockType"));
         rel = extractAfter(block, model + "/");
@@ -33,6 +38,10 @@ function lines = model_dump(model)
         for key = keys.(type)
             text = text + " | " + key + " = " + string(get_param(block, key));
         end
+        if (type == "Inport" || type == "Outport") && string(get_param(block, "IsBusElementPort")) == "on"
+            text = text + " | PortName = " + string(get_param(block, "PortName")) + " | Element = " ...
+                + string(get_param(block, "Element"));
+        end
         for callback = ["InitFcn", "StartFcn", "StopFcn", "OpenFcn", "LoadFcn", "CopyFcn", "DeleteFcn"]
             code = string(get_param(block, callback));
             if code ~= ""
@@ -40,11 +49,8 @@ function lines = model_dump(model)
             end
         end
         lines(end + 1) = text; %#ok<AGROW>
-        if type == "SubSystem"
+        if ismember(block, charts)
             chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
-            if isempty(chart)
-                error("model_dump:subsystem", "%s is a subsystem but not a MATLAB Function block", rel);
-            end
             lines(end + 1) = "function " + rel + " : update " + string(chart.ChartUpdate) + " | sample time " ...
                 + string(chart.SampleTime) + " | script " + strjoin(splitlines(string(chart.Script)), " \n "); %#ok<AGROW>
             for d = reshape(chart.find("-isa", "Stateflow.Data"), 1, [])
@@ -65,6 +71,9 @@ function lines = model_dump(model)
             line = get_param(port, "Line");
             if line == -1
                 continue
+            end
+            if string(get_param(line, "Name")) ~= ""
+                lines(end + 1) = "name " + rel + "/" + k + " = " + string(get_param(line, "Name")); %#ok<AGROW>
             end
             for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
                 lines(end + 1) = "line " + rel + "/" + k + " -> " ...
