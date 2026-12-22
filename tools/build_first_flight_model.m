@@ -24,8 +24,8 @@ function file = build_first_flight_model(folder, schedule)
 %                   land_delay (every reader sees vehicle_land_detected one 20 ms tick late).
 %     logging       ends every logged signal; the logging itself is set at the port that produces the signal
 %                   (the motor command as the rotors see it: at its Rate Transition in vehicle/g0).
-%   The blocks come from models.firstFlightSchedule, which tools/run_loop.m executes; route draws the lines, the boundary ports and the Rate Transitions from the signal
-%   names, so a new block is one row and no hand-placed line.
+%   The blocks come from models.firstFlightSchedule, which tools/run_loop.m executes; route draws the lines, the boundary
+%   ports and the Rate Transitions from the signal names, so a new block is one row and no hand-placed line.
 %   file = build_first_flight_model(folder, schedule) builds another schedule (tests).
 %   Without a flight sequence (p.sequence false) the same blocks start in the air, as run_loop: flight_sequencer gives the
 %   position timeline p.air and stays armed, takeoff reports flight, land_detector keeps its initial output, and with
