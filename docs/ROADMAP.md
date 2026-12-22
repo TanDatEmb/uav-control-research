@@ -63,7 +63,7 @@ Runs beside First flight and M2. M3 and the battery (#61) wait for #97 only, not
 One fast, reproducible simulation base (ADR-0006): one schedule table (#97), one parameter source with Fast Restart (#98),
 faster `check` (#100), plots and replay (#101), walkthroughs (#102).
 Accept:
-- The model matches `tools/run_loop.m` bit for bit, or within a named tolerance class of ADR-0006.
+- The model matches `tools/run_loop.m` bit-identical after #94; otherwise the #56 split 1a-1d tolerances apply (ADR-0006 D60).
 - A tunable parameter `k` changed under Fast Restart is applied: bit for bit the result of a run without Fast Restart
   (ADR-0006 D52).
 - `check` passes in a fresh MATLAB session (#109) and on a machine without a Coder licence (#111).
@@ -75,14 +75,16 @@ Accept: each sensor passes its statistics test; sensors read truth, autopilot ne
 Needs: #97.
 
 ## M4 Estimation and sensor-based flight
-Estimator (attitude, position and velocity) replacing the first-flight stand-in estimator (the controllers and allocator exist since first flight, retuned here), position controller refinements.
-Accept: attitude step and hover-in-wind scenarios pass metric thresholds with sensor data only.
+Estimator (attitude, position and velocity) replacing the first-flight stand-in estimator (the controllers and allocator exist since first flight), position controller refinements.
+The first acceptance run uses the PX4 default gains (#122). Retuning (#121) follows only if that run fails.
+Accept: attitude step and hover-in-wind scenarios pass metric thresholds with sensor data only; the gates come from
+a prediction, never from measured output.
 Needs: M3.
 
 ## M5 Commander, flight modes and failsafe
-Commander/modes (code transition table and a generated state diagram, ADR-0006 D42), navigator, failsafe, failure injection, parameters, logger.
+Commander/modes (code transition table and a generated state diagram, ADR-0006 D42), navigator, failsafe, failure injection, parameters, logger with PX4 ULog topic names (#139).
 Accept: every mode change and every failsafe has a passing scenario test; log comparison against PX4 SITL on one shared
-scenario (#68), differences explained.
+scenario (#68, after #139), differences explained.
 Needs: M4, #59 (SITL comparison), #61 (battery failsafe). Failure injection also waits for all of M2 (scope rule above).
 
 ## M6 Experiment framework
