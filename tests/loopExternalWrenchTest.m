@@ -143,14 +143,6 @@ classdef loopExternalWrenchTest < matlab.unittest.TestCase
                 testCase.verifyError(@() run_loop(cfg), "loop:config", sprintf("bad event %d", k));
             end
         end
-
-        function modelRunRejectsEvents(testCase)
-            % The model has no events input: run_flight stops instead of flying without them.
-            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(fileparts(fileparts(mfilename("fullpath"))), "config")));
-            cfg = runLoopGoldenTest.firstFlight();
-            cfg.external_wrench_events = struct("start_s", 1, "duration_s", 0.1, "force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
-            testCase.verifyError(@() run_flight(cfg), "run_flight:config");
-        end
     end
 
     methods (Static)

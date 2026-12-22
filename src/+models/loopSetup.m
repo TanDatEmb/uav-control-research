@@ -4,16 +4,19 @@ function [p, ic, cfg] = loopSetup(cfg)
 %   fills its defaults and returns:
 %     p   parameters: step sizes dt0 (G0 0.25 ms), dt1 (G1 2 ms), dt2 (G2 4 ms), dt3 (G3 20 ms), the counts
 %         steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
-%         contact (flight sequence only), alloc (profile + allocation + motor parameters), M, gains, pos (position
-%         control only), est, rotor (p_rotor), propulsion (p_propulsion), n_rotor, ground_z_ned_m, wind_ned_m_s,
+%         contact, alloc (profile + allocation + motor parameters), M, gains, pos (gains and MPC_THR_HOVER), est,
+%         rotor (p_rotor), propulsion (p_propulsion), n_rotor, ground_z_ned_m, wind_ned_m_s,
 %         air_density_kg_m3, power (PowerBus), body_aero and external_wrench (ExternalWrench), mass_properties
-%         (MassProperties, L0: cg 0), flight_sequence, sequence (logical), hover_thrust (NaN with a flight sequence).
+%         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
+%         acceleration read it, vehicle keeps the nominal values), wrench_events (cfg.external_wrench_events in G0 steps, see
+%         plant.externalWrench; one event that never acts when there is none), flight_sequence, sequence and position_loop
+%         (logical), hover_thrust (NaN with a flight sequence, else MPC_THR_HOVER), air (without a flight sequence, for the
+%         model: the setpoint timelines of cfg, position_sp the start position without position control).
 %     ic  initial conditions: x0, est (truthToEstimate state), rate, att, pos / seq / tko / land (when used),
 %         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, rates_sp, vel_sp,
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
 %         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, force and torque (wrench of the
 %         initial speeds), sat_pos and sat_neg, thrust_g1 (thrust of the latest G1 tick, for the land detector).
-%   cfg.external_wrench_events is checked here and used by run_loop only (not in p or ic).
 %   Needs config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power
 %   on the path. Nothing is random or persistent: the same cfg gives the same p and ic.
     cfg = checkConfig(cfg);
@@ -48,15 +51,32 @@ function [p, ic, cfg] = loopSetup(cfg)
     p.power = power_params().power_params;   % L0 PowerBus constant (not read by the rotor group at L0)
     p.body_aero = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));   % ExternalWrench, zero at L0
     p.external_wrench = cfg.external_wrench;
-    p.mass_properties = struct("mass_kg", p.vehicle.mass_kg, "inertia_kg_m2", p.vehicle.inertia_kg_m2, ...
-        "cg_frd_m", zeros(3, 1));   % MassProperties at L0: no consumer (ADR-0005 D32)
+    p.wrench_events = eventSteps(cfg.external_wrench_events, p.dt0);
+    p.mass_properties = struct("mass_kg", cfg.mass_factor * p.vehicle.mass_kg, ...   % MassProperties (ADR-0006 D57)
+        "inertia_kg_m2", cfg.inertia_factor * p.vehicle.inertia_kg_m2, "cg_frd_m", zeros(3, 1));
     p.est = struct("gyro_filter_on", estimator_params().estimator_params.gyro_filter_on, ...
         "IMU_GYRO_CUTOFF", p.gains.IMU_GYRO_CUTOFF, "IMU_DGYRO_CUTOFF", p.gains.IMU_DGYRO_CUTOFF, ...
         "gravity_m_s2", p.vehicle.gravity_m_s2);
     p.M = alloc.mixMatrix(alloc.effectivenessMatrix(pAlloc));
     p.flight_sequence = cfg.flight_sequence;
     p.sequence = ~isempty(cfg.flight_sequence);
-    p.hover_thrust = NaN;   % no hover thrust estimate with a flight sequence
+    p.position_loop = cfg.position_control;
+    p.contact = ground_contact_params().ground_contact_params;
+    p.pos = p.gains;
+    p.pos.MPC_THR_HOVER = pAlloc.MPC_THR_HOVER;
+    if p.sequence
+        p.hover_thrust = NaN;   % no hover thrust estimate with a flight sequence
+    else
+        p.hover_thrust = p.pos.MPC_THR_HOVER;
+        p.air = struct("position_sp_times_s", 0, "position_sp", cfg.initial_state(1:3), "yaw_sp", 0, ...
+            "attitude_sp_times_s", cfg.attitude_sp_times_s, "attitude_sp_q", cfg.attitude_sp_q, ...
+            "yawspeed_ff_rad_s", cfg.yawspeed_ff_rad_s, "thrust_sp", cfg.thrust_sp);
+        if p.position_loop
+            p.air.position_sp_times_s = cfg.position_sp_times_s;
+            p.air.position_sp = cfg.position_sp;
+            p.air.yaw_sp = cfg.yaw_sp;
+        end
+    end
 
     ic = struct();
     ic.x0 = cfg.initial_state;
@@ -73,13 +93,9 @@ function [p, ic, cfg] = loopSetup(cfg)
     ic.rate_landed = p.sequence;   % the flight sequence starts landed
     ic.thrust_g1 = zeros(3, 1);    % thrust of the latest G1 tick, for the land detector
     if cfg.position_control
-        pPos = p.gains;
-        pPos.MPC_THR_HOVER = pAlloc.MPC_THR_HOVER;
-        p.pos = pPos;
-        ic.pos = ctrl.positionControlInit(pPos, ~p.sequence);
+        ic.pos = ctrl.positionControlInit(p.pos, ~p.sequence);
     end
     if p.sequence
-        p.contact = ground_contact_params().ground_contact_params;
         ic.armed = false;
         ic.seq = ctrl.flightSequencerInit(p.pos, cfg.flight_sequence);
         ic.tko = ctrl.takeoffStepInit(p.pos, false);
@@ -156,6 +172,13 @@ function cfg = checkConfig(cfg)
         "torque_frd_nm", cfg.external_wrench.torque_frd_nm);   % ICD field order
     if ~isfield(cfg, "external_wrench_events"), cfg.external_wrench_events = []; end
     checkEvents(cfg.external_wrench_events, cfg.duration_s);
+    for name = ["mass_factor", "inertia_factor"]
+        if ~isfield(cfg, name), cfg.(name) = 1; end
+        checkVector(cfg.(name), 1, name);
+        if cfg.(name) <= 0
+            error("loop:config", "%s must be positive.", name);
+        end
+    end
     if ~isfield(cfg, "position_control"), cfg.position_control = false; end
     if ~islogical(cfg.position_control) || ~isscalar(cfg.position_control)
         error("loop:config", "position_control must be a logical scalar.");
@@ -182,6 +205,17 @@ function cfg = checkConfig(cfg)
             error("loop:config", "yaw_sp must be a finite real double scalar.");
         end
     end
+end
+
+function steps = eventSteps(events, dt0)
+    % The wrench events in G0 steps, one column per event.
+    if isempty(events)   % one event that never acts: no empty arrays in the model parameters
+        steps = struct("start_step", 0, "end_step", 0, "force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
+        return
+    end
+    first = round([events.start_s] / dt0);
+    steps = struct("start_step", first, "end_step", first + round([events.duration_s] / dt0), ...
+        "force_frd_n", [events.force_frd_n], "torque_frd_nm", [events.torque_frd_nm]);
 end
 
 function checkEvents(events, duration)

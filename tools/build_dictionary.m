@@ -1,7 +1,7 @@
 function build_dictionary(root)
 %BUILD_DICTIONARY Generate model_data.sldd from icd/ and config/ (ADR-0001 D7).
 %   The project runs it at startup; the .sldd is generated and never committed.
-%   Every .m file under config/ is a zero-argument function returning a scalar struct;
+%   Every .m file under config/ (but config/px4/ and config/scenario/) is a zero-argument function returning a scalar struct;
 %   each field becomes one dictionary entry. config/ may be absent. Buses come from icd/ only.
 %   root/src (when present) is on the path while the entries are built and stored, so config values of the
 %   enumeration classes in src/ (e.g. propulsion.PropellerModel, ADR-0005 D31) resolve with the project closed;
@@ -62,10 +62,11 @@ function entries = collectEntries(root)
     entries = icd_buses();
 
     files = dir(fullfile(root, "config", "**", "*.m"));
-    % config/px4/ holds the PX4 parameter manifest (a table) and its checker (takes an argument): bookkeeping,
-    % not model data.
-    px4Dir = string(fullfile(root, "config", "px4"));
-    files(arrayfun(@(f) string(f.folder) == px4Dir || startsWith(string(f.folder), px4Dir + filesep), files)) = [];
+    % Not model data: config/px4/ holds the PX4 parameter manifest (a table) and its checker (takes an argument),
+    % config/scenario/ the case arrays of tools/run_campaign.m (ADR-0006 D56).
+    for skipped = string(fullfile(root, "config", ["px4", "scenario"]))
+        files(arrayfun(@(f) string(f.folder) == skipped || startsWith(string(f.folder), skipped + filesep), files)) = [];
+    end
     for k = 1:numel(files)
         [~, fn] = fileparts(files(k).name);
         addpath(files(k).folder);

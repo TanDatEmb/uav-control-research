@@ -56,5 +56,31 @@ classdef plantCodegenTest < matlab.unittest.TestCase
             noContact = plant.rk4Step(x, F, T, testCase.Dt, p);
             testCase.verifyGreaterThan(max(abs(expected - noContact)), 1e-6, "the contact wrench really acts");
         end
+
+        function withMassPropertiesGenerates(testCase)
+            p = rigid_body_params().rigid_body_params;
+            bus = struct("mass_kg", 2.5, "inertia_kg_m2", diag([0.03 0.04 0.05]), "cg_frd_m", zeros(3, 1));
+            codegen("-config:mex", "plant.withMassProperties", "-args", {p, bus}, "-o", "massMex");
+            testCase.addTeardown(@() clear("massMex"));
+            testCase.verifyEqual(massMex(p, bus), plant.withMassProperties(p, bus));
+        end
+
+        function externalWrenchGenerates(testCase)
+            base = struct("force_frd_n", [1; 0; 0], "torque_frd_nm", [0; 0; 1]);
+            events = struct("start_step", [4 5], "end_step", [6 8], "force_frd_n", [0 1; 2 0; 0 0], "torque_frd_nm", [0.5 0; 0 0; 0 3]);
+            codegen("-config:mex", "plant.externalWrench", "-args", {base, coder.Constant(events), 0}, "-o", "wrenchMex");
+            testCase.addTeardown(@() clear("wrenchMex"));
+            force = zeros(3, 10);
+            torque = zeros(3, 10);
+            for k = 0:9
+                w = wrenchMex(base, events, k);
+                testCase.verifyEqual(w, plant.externalWrench(base, events, k));
+                force(:, k + 1) = w.force_frd_n;
+                torque(:, k + 1) = w.torque_frd_nm;
+            end
+            % steps 0..9: event 1 acts at 4 and 5, event 2 at 5, 6 and 7
+            testCase.verifyEqual(force, [1 1 1 1 1 2 2 2 1 1; 0 0 0 0 2 2 0 0 0 0; zeros(1, 10)]);
+            testCase.verifyEqual(torque, [0 0 0 0 0.5 0.5 0 0 0 0; zeros(1, 10); 1 1 1 1 1 4 4 4 1 1]);
+        end
     end
 end

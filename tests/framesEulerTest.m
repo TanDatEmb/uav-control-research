@@ -1,5 +1,5 @@
 classdef framesEulerTest < matlab.unittest.TestCase
-    % frames.quatToEuler (issue #101): ZYX Euler angles of an attitude quaternion for plots, written once in +frames
+    % frames.radToDeg (issue #99) and frames.quatToEuler (issue #101): ZYX Euler angles of an attitude quaternion for plots, written once in +frames
     % (AGENTS.md rule 8); same convention as PX4 matrix::Euler (Hamilton, w first, yaw-pitch-roll). Expected values are hand calculations.
 
     methods (TestClassSetup)
@@ -75,6 +75,13 @@ classdef framesEulerTest < matlab.unittest.TestCase
             qz = [cos(yaw / 2); 0; 0; sin(yaw / 2)]; qy = [cos(pitch / 2); 0; sin(pitch / 2); 0]; qx = [cos(roll / 2); sin(roll / 2); 0; 0];
             angles = frames.quatToEuler(frames.quatMultiply(qz, frames.quatMultiply(qy, qx)));
             testCase.verifyEqual(angles, [roll; pitch; yaw], "AbsTol", 1e-9);
+        end
+
+        function radToDegKnownValues(testCase)
+            testCase.verifyEqual(frames.radToDeg([0 pi/2 pi; -pi 1 2*pi]), [0 90 180; -180 180 / pi 360], "AbsTol", 1e-13);
+            testCase.verifyEqual(frames.radToDeg(frames.degToRad(37.5)), 37.5, "AbsTol", 1e-13, "round trip");
+            testCase.verifyError(@() frames.radToDeg(1i), "frames:type");
+            testCase.verifyError(@() frames.radToDeg("1"), "frames:type");
         end
     end
 end
