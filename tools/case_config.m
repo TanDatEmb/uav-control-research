@@ -7,7 +7,7 @@ function [cfg, runner] = case_config(c)
     cfg = struct("duration_s", c.duration_s, "profile", "x500_corrected", "attitude_control", true, ...
         "mass_factor", c.mass_factor, "inertia_factor", c.inertia_factor);
     vehicle = rigid_body_params().rigid_body_params;
-    types = [c.events.type];
+    types = string([c.events.type]);   % 0x0 string without events
     if ~isempty(c.sequence)
         if ~isempty(types)
             error("run_campaign:cases", "%s: a flight sequence takes no events (the model has no input for them).", c.name);
