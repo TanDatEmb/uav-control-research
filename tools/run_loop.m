@@ -32,6 +32,8 @@ function [log, events] = run_loop(cfg)
 %   duration_s (s, positive multiples of 0.25 ms), force_frd_n (3x1 N) and torque_frd_nm (3x1 N m), FRD at the body
 %   origin. Each event adds its wrench to external_wrench at the G0 steps from start_s up to, not including, start_s +
 %   duration_s; events may overlap and must end within the run.
+%   mass_factor and inertia_factor (optional, default 1): the true mass and inertia over the nominal ones of
+%   config/vehicle (MassProperties bus, ADR-0006 D57); controllers, allocator and estimator keep the nominal values.
 %   flight_sequence (scenario struct, config/scenario_first_flight.m; needs position_control): the loop starts disarmed on
 %   the ground (initial_state from plant.groundRestState), the sequencer replaces position_sp and yaw_sp, the ground contact
 %   of config/vehicle acts on the plant and on the truth acceleration, a disarmed vehicle has stopped rotors and a zero rate
@@ -53,7 +55,7 @@ function [log, events] = run_loop(cfg)
     dt1 = p.dt1;
     stepsPerTick = p.steps_per_tick;
     nSteps = p.n_steps;
-    vehicle = p.vehicle;
+    vehicle = plant.withMassProperties(p.vehicle, p.mass_properties);
     gains = p.gains;
     pAlloc = p.alloc;
     pRotor = p.rotor;

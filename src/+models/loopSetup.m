@@ -7,7 +7,8 @@ function [p, ic, cfg] = loopSetup(cfg)
 %         contact (flight sequence only), alloc (profile + allocation + motor parameters), M, gains, pos (position
 %         control only), est, rotor (p_rotor), propulsion (p_propulsion), n_rotor, ground_z_ned_m, wind_ned_m_s,
 %         air_density_kg_m3, power (PowerBus), body_aero and external_wrench (ExternalWrench), mass_properties
-%         (MassProperties, L0: cg 0), flight_sequence, sequence (logical), hover_thrust (NaN with a flight sequence).
+%         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
+%         acceleration read it, vehicle keeps the nominal values), flight_sequence, sequence (logical), hover_thrust (NaN with a flight sequence).
 %     ic  initial conditions: x0, est (truthToEstimate state), rate, att, pos / seq / tko / land (when used),
 %         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, rates_sp, vel_sp,
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
@@ -48,8 +49,8 @@ function [p, ic, cfg] = loopSetup(cfg)
     p.power = power_params().power_params;   % L0 PowerBus constant (not read by the rotor group at L0)
     p.body_aero = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));   % ExternalWrench, zero at L0
     p.external_wrench = cfg.external_wrench;
-    p.mass_properties = struct("mass_kg", p.vehicle.mass_kg, "inertia_kg_m2", p.vehicle.inertia_kg_m2, ...
-        "cg_frd_m", zeros(3, 1));   % MassProperties at L0: no consumer (ADR-0005 D32)
+    p.mass_properties = struct("mass_kg", cfg.mass_factor * p.vehicle.mass_kg, ...   % MassProperties (ADR-0006 D57)
+        "inertia_kg_m2", cfg.inertia_factor * p.vehicle.inertia_kg_m2, "cg_frd_m", zeros(3, 1));
     p.est = struct("gyro_filter_on", estimator_params().estimator_params.gyro_filter_on, ...
         "IMU_GYRO_CUTOFF", p.gains.IMU_GYRO_CUTOFF, "IMU_DGYRO_CUTOFF", p.gains.IMU_DGYRO_CUTOFF, ...
         "gravity_m_s2", p.vehicle.gravity_m_s2);
@@ -156,6 +157,13 @@ function cfg = checkConfig(cfg)
         "torque_frd_nm", cfg.external_wrench.torque_frd_nm);   % ICD field order
     if ~isfield(cfg, "external_wrench_events"), cfg.external_wrench_events = []; end
     checkEvents(cfg.external_wrench_events, cfg.duration_s);
+    for name = ["mass_factor", "inertia_factor"]
+        if ~isfield(cfg, name), cfg.(name) = 1; end
+        checkVector(cfg.(name), 1, name);
+        if cfg.(name) <= 0
+            error("loop:config", "%s must be positive.", name);
+        end
+    end
     if ~isfield(cfg, "position_control"), cfg.position_control = false; end
     if ~islogical(cfg.position_control) || ~isscalar(cfg.position_control)
         error("loop:config", "position_control must be a logical scalar.");
