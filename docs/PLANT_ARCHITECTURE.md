@@ -4,7 +4,7 @@ Design reference for the plant blocks and their fidelity levels. Decisions: ADR-
 live in the issue named in each section; this file holds the design (blocks, ladders, equations, parameters, order).
 Reference vehicle: PX4 gz x500 only (PX4 v1.18.0, PX4-gazebo-models bb0b9cf9). Repo state when written: main 913a4a3.
 Status: stage 1 (skeleton) and stage 2 (Rotor group) approved by the Owner 2026-12-20. Battery, wind and body drag (sections 10
-to 12) are proposed and wait for the Owner. Other environment parts, sensors, estimator and rigid-body levels carry names only
+to 12) approved by the Owner 2026-12-23, not coded yet. Other environment parts, sensors, estimator and rigid-body levels carry names only
 until their stage is approved. Change this file only through a PR.
 
 ## 1. Principles
@@ -309,7 +309,7 @@ repo main fde4033 and 913a4a3 (`src/+plant`, `src/+propulsion`, `config/vehicle`
 
 gz-sim `FirstOrderFilter` (same file); Leishman, Principles of Helicopter Aerodynamics, 2nd ed., ch. 2-3 and 5 (BEMT, Glauert inflow, ground effect); Holybro 2216 KV920 product listing (KV, 10x4.5 prop); ISO 21940-11 balance grades.
 
-## 10. Battery (#61, design proposed 2026-12-23, not yet approved)
+## 10. Battery (#61, design approved by the Owner 2026-12-23)
 
 Own code in `+power`, with the structure of the Simscape Battery Equivalent Circuit so that published parameters fit (Owner, #61).
 Model names follow He, Xiong and Fan (2011): Rint, Thevenin. Discharge current is positive, as in PX4 `battery_status` (Simscape: negative).
@@ -389,7 +389,7 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 | Flight with sag, SOC(0) = 0.3, Motor and ESC L1: the First flight gates, unchanged (needs #86) | FF-xx gates |
 | Model against `run_loop` at each level; compiled against interpreted | ADR-0006 D60 classes; 1e-12 |
 
-## 11. Body drag and wind (#63, design proposed 2026-12-23, not yet approved)
+## 11. Body drag and wind (#63, design approved by the Owner 2026-12-23)
 
 ### 11.1 Wind, `env.WindModel`
 
@@ -485,9 +485,11 @@ steady tilt with both 4.4 deg and 10.4 deg.
 
 PSD against the MathWorks Dryden block stays an optional dev comparison (#156).
 
-## 12. Decisions for the Owner (sections 10 and 11)
+## 12. Decisions of the Owner (sections 10 and 11)
 
-| # | Question | Recommendation |
+All eight approved as written, 2026-12-23.
+
+| # | Question | Decision |
 |---|---|---|
 | 1 | Level names | `BatteryModel` idealSource, rint, thevenin; `WindModel` steady, dryden; `BodyAeroModel` none, quadraticDrag |
 | 2 | Home of the body drag: `+env`, `+plant` or a new `+aero` | new `src/+aero` with its own row in MODULES: drag is a property of the vehicle, not of the environment |
@@ -498,7 +500,7 @@ PSD against the MathWorks Dryden block stays an optional dev comparison (#156).
 | 7 | Order | drag and wind first (needs nothing); battery functions at the same time, their wiring after Motor L1 (#86) |
 | 8 | Packs with \|g\| >= 1 (10.4) | reject with a clear error now; solve voltage and current together in one step only when an aged pack or more rotors is needed (that changes D34) |
 
-After approval a `decision` issue carries the protected edits: level names in ADR-0005 D38, suffixes `_m2`, `_ohm`, `_ah` in ADR-0004 D25, and in `docs/MODULES.md` the
+A separate `decision` issue carries the protected edits: level names in ADR-0005 D38, suffixes `_m2`, `_ohm`, `_ah` in ADR-0004 D25, and in `docs/MODULES.md` the
 `aero` row and the `env` row (consumes height and airspeed from `+plant`, not the truth topics).
 Hours (estimate for a person): battery functions 4, wiring 4; drag 3; wind 6.
 
