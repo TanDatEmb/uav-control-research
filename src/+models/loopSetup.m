@@ -10,7 +10,8 @@ function [p, ic, cfg] = loopSetup(cfg)
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
 %         acceleration read it, vehicle keeps the nominal values), wrench_events (cfg.external_wrench_events in G0 steps, see
 %         plant.externalWrench; one event that never acts when there is none), flight_sequence, sequence and position_loop
-%         (logical), hover_thrust (NaN with a flight sequence, else MPC_THR_HOVER), air (without a flight sequence, for the
+%         (logical), hover_thrust (NaN with a flight sequence, else MPC_THR_HOVER), attitude_loop and attitude_timeline (logical,
+%         the rows tools/run_loop.m runs), air (without a flight sequence, for the
 %         model: the setpoint timelines of cfg, position_sp the start position without position control).
 %     ic  initial conditions: x0, est (truthToEstimate state), rate, att, pos / seq / tko / land (when used),
 %         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, rates_sp, vel_sp,
@@ -61,6 +62,8 @@ function [p, ic, cfg] = loopSetup(cfg)
     p.flight_sequence = cfg.flight_sequence;
     p.sequence = ~isempty(cfg.flight_sequence);
     p.position_loop = cfg.position_control;
+    p.attitude_loop = cfg.attitude_control;
+    p.attitude_timeline = ~cfg.position_control;   % run_loop reads the attitude timeline at 250 Hz
     p.contact = ground_contact_params().ground_contact_params;
     p.pos = p.gains;
     p.pos.MPC_THR_HOVER = pAlloc.MPC_THR_HOVER;

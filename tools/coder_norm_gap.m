@@ -3,7 +3,7 @@ function gap = coder_norm_gap()
 %   gap = coder_norm_gap() runs tools/run_loop.m on the first-flight cfg of tests/runLoopGoldenTest.m twice: as it is,
 %   and with every norm() of ctrl.positionControl replaced by the scaled sum of squares that MATLAB Coder generates
 %   (the compiled MATLAB Function blocks of models/uav_first_flight.slx use it; it can differ from MATLAB's norm by
-%   1 ulp, first at norm(bodyZ) at 15.000 s). Copies of run_loop and positionControl go to a temporary folder; nothing
+%   1 ulp, first at norm(bodyZ) at 15.000 s). Copies of positionControl and its step function go to a temporary folder; nothing
 %   in the repo changes. Not part of check (two 45 s runs).
 %   gap fields (rad/s, max abs applied motor command difference): before (until the first touchdown after takeoff),
 %   after, first_over_1e9_s (time of the first difference over 1e-9 rad/s, NaN if none).
@@ -41,10 +41,10 @@ function gap = coder_norm_gap()
         "end"
         "y = scale * sqrt(y);"
         "end"], newline));
-    loop = fileread(fullfile(root, "tools", "run_loop.m"));
-    loop = replaceOnce(loop, "function [log, events] = run_loop(cfg)", "function [log, events] = runLoopCoderNorm(cfg)");
-    loop = replaceOnce(loop, "ctrl.positionControl(", "positionControlCoderNorm(");
-    writeFile(fullfile(folder, "runLoopCoderNorm.m"), loop);
+    step = fileread(fullfile(root, "src", "+models", "positionControlStep.m"));
+    step = replaceOnce(step, "= positionControlStep(", "= positionStepCoderNorm(");
+    step = replaceOnce(step, "= ctrl.positionControl(", "= positionControlCoderNorm(");
+    writeFile(fullfile(folder, "positionStepCoderNorm.m"), step);
 
     % This repo's code first (not another checkout on the path), the copies above all of it.
     for sub = ["src", "tools", "tests", "config", "config/vehicle", "config/alloc", "config/ctrl", "config/estimator", ...
@@ -52,12 +52,15 @@ function gap = coder_norm_gap()
         addpath(fullfile(root, sub));
     end
     addpath(folder);
-    for name = ["runLoopCoderNorm", "positionControlCoderNorm", "coderNorm"]
+    for name = ["positionStepCoderNorm", "positionControlCoderNorm", "coderNorm"]
         assert(startsWith(which(name), folder), "coder_norm_gap: %s must come from the temporary folder.", name);
     end
     cfg = runLoopGoldenTest.firstFlight();
     [a, events] = run_loop(cfg);
-    b = runLoopCoderNorm(cfg);
+    schedule = models.firstFlightSchedule();
+    row = [schedule.block] == "mc_pos_control";
+    schedule(row).call = replaceOnce(schedule(row).call, "models.positionControlStep(", "positionStepCoderNorm(");
+    b = run_loop(cfg, schedule);
     d = max(abs(a.motor_cmd_rad_s - b.motor_cmd_rad_s), [], 2);
     k = find(diff(a.in_contact) > 0 & events.sequence_taken_off(1:end - 1), 1) + 1;
     if isempty(k)

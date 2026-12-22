@@ -1,22 +1,19 @@
-function [log, events] = run_loop(cfg)
+function [log, events] = run_loop(cfg, schedule)
 %RUN_LOOP MATLAB loop harness: plant, motors, estimator, controllers, allocation and output stage, no Simulink.
-%   log = run_loop(cfg) runs the step functions the model will wire, at their rates with integer step counters:
-%     G0  0.25 ms (4 kHz)  plant.rotorEnvironment, propulsion.rotorArrayStep, plant.wrenchSum, plant.rk4Step
-%     G1  2 ms (500 Hz)    estimator.truthToEstimate, ctrl.saturationFlags, ctrl.rateControl, alloc.allocate,
-%                          alloc.motorOutput, and a one-sample delay on the rotor speed command
-%     G2  4 ms (250 Hz)    ctrl.attitudeControl (cfg.attitude_control true), run before the rate control of the same
-%                          instant on the estimate of that instant (no extra delay)
-%     G3  20 ms (50 Hz)    ctrl.positionControl (cfg.position_control true), run before G2 of the same instant on the
-%                          estimate of that instant; without a flight sequence: in flight (takeoff state 5, no ground
-%                          contact), hover thrust signal MPC_THR_HOVER of the profile. With cfg.flight_sequence, in this order:
-%                          ctrl.flightSequencer, ctrl.takeoffStep, ctrl.positionControl, ctrl.landDetector. The land detector
-%                          output is used from the next 20 ms tick by all its readers, the rate control included; it reads
-%                          the thrust of the latest G1 tick. No hover thrust estimate (NaN).
+%   log = run_loop(cfg) executes models.firstFlightSchedule, the table that the model is built from: every row whose rate
+%   group hits at the step, in row order, delays first (ADR-0006 D48). Rates: G0 0.25 ms plant and rotors, G1 2 ms
+%   estimator, rate control, allocation and output (its command acts one tick later), G2 4 ms attitude control
+%   (cfg.attitude_control true), G3 20 ms flight sequence, takeoff, position control and land detector
+%   (cfg.position_control true). A slower block runs before the faster ones that read it, on the estimate of the same
+%   instant. Without a flight sequence: in flight (takeoff state 5, no ground contact flags), hover thrust signal
+%   MPC_THR_HOVER of the profile. With cfg.flight_sequence the land detector output is used from the next 20 ms tick by
+%   all its readers, the rate control included; it reads the thrust of the latest G1 tick. No hover thrust estimate (NaN).
+%   run_loop(cfg, schedule) executes another table (tests).
 %   With position control off, the attitude setpoint, the rate setpoint (when attitude control is off) and the normalised
 %   thrust come from cfg. Init functions are the model's (spec D8); nothing is persistent, so the same cfg gives a
 %   bit-identical log (AGENTS.md rule 9).
 %   Needs src, config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power on
-%   the path. Parameters and initial conditions come from models.loopSetup (shared with models/uav_first_flight.slx).
+%   the path. Parameters and initial conditions come from models.loopSetup.
 %   cfg fields: duration_s (s, a multiple of 0.002), initial_state (13x1 [pos NED; vel; q wxyz; rates FRD]),
 %   thrust_sp (3x1 normalised, FRD, hover is [0; 0; -MPC_THR_HOVER]); optional profile ("x500_corrected" or
 %   "px4_v1_18_sitl", default x500_corrected), rates_sp_rad_s (3x1, default 0, used when attitude_control is false),
@@ -50,59 +47,14 @@ function [log, events] = run_loop(cfg)
 %   sequence_setpoint (6: position and velocity of the latest trajectory setpoint of ctrl.flightSequencer, m and m/s
 %   NED, NaN where unset), sequence_taken_off and sequence_disarmed (its state taken_off and disarm.state, logical).
 %   Error id: loop:config.
-    [p, ic, cfg] = models.loopSetup(cfg);   % parameters, initial conditions and cfg defaults, shared with the model
-    dt0 = p.dt0;
-    dt1 = p.dt1;
-    stepsPerTick = p.steps_per_tick;
+    if nargin < 2
+        schedule = models.firstFlightSchedule();
+    end
+    [p, ic] = models.loopSetup(cfg);   % parameters, initial conditions and cfg defaults, shared with the model
     nSteps = p.n_steps;
-    vehicle = plant.withMassProperties(p.vehicle, p.mass_properties);
-    gains = p.gains;
-    pAlloc = p.alloc;
-    pRotor = p.rotor;
-    pPropulsion = p.propulsion;
+    dt0 = p.dt0;
     nRotor = p.n_rotor;
-    groundZ = p.ground_z_ned_m;
-    wind = p.wind_ned_m_s;
-    airDensity = p.air_density_kg_m3;
-    power = p.power;
-    bodyAero = p.body_aero;
-    pEst = p.est;
-    M = p.M;
-
-    x = ic.x0;
-    sEst = ic.est;
-    sRate = ic.rate;
-    sAtt = ic.att;
-    ratesSp = ic.rates_sp;
-    thrustSp = ic.thrust_sp;
-    velSp = ic.vel_sp;
-    stepsPerPosition = p.steps_per_position;
-    sequence = p.sequence;
-    armed = ic.armed;
-    takeoffState = ic.takeoff_state;
-    landDetected = ic.land_detected;
-    inContact = false;
-    rateLanded = ic.rate_landed;
-    thrustG1 = ic.thrust_g1;
-    if cfg.position_control
-        pPos = p.pos;
-        sPos = ic.pos;
-    end
-    if sequence
-        contact = p.contact;
-        sSeq = ic.seq;
-        sTko = ic.tko;
-        sLand = ic.land;
-    end
-
-    control = ic.control;
-    status = ic.status;
-    cmdPending = ic.actuator_outputs.output;
-    cmdApplied = cmdPending;
-    sRotor = ic.rotor;
-    torque = zeros(3, 1);
-    satPos = ic.sat_pos;
-    satNeg = ic.sat_neg;
+    [run, v, at] = compile(schedule, p, ic);
 
     log = struct("time_s", (0:nSteps)' * dt0, "state", zeros(nSteps + 1, 13), "rotor_speed_rad_s", zeros(nSteps + 1, 4), ...
         "motor_cmd_rad_s", zeros(nSteps + 1, 4), "rates_sp", zeros(nSteps + 1, 3), "torque_sp", zeros(nSteps + 1, 3), "control", zeros(nSteps + 1, 4), ...
@@ -115,111 +67,131 @@ function [log, events] = run_loop(cfg)
         events = struct("rate_landed", false(nSteps + 1, 1), "sequence_setpoint", zeros(nSteps + 1, 6), ...
             "sequence_taken_off", false(nSteps + 1, 1), "sequence_disarmed", false(nSteps + 1, 1));
     end
-    rotorTelemetry = ic.rotor_telemetry;
-    force = ic.force;
-    torqueBody = ic.torque;
 
+    state = run.state;
     for k = 0:nSteps
-        if mod(k, stepsPerTick) == 0
-            % G1: the estimator reads the truth at the start of the tick; the command computed now is applied next tick.
-            % force and torqueBody: the rotor wrench of the latest G0 step
-            if sequence
-                [contactForce, contactTorque] = plant.contactWrench(x, contact);
-                inContact = any(contactForce ~= 0);
-                dx = plant.rigidBodyDerivative(x, force + contactForce, torqueBody + contactTorque, vehicle);
-            else
-                dx = plant.rigidBodyDerivative(x, force, torqueBody, vehicle);
-            end
-            [est, sEst] = estimator.truthToEstimate(plant.truthTopics(x, dx, k * dt0), sEst, pEst, dt1);
-            av = est.vehicle_angular_velocity;
-            if cfg.position_control && mod(k, stepsPerPosition) == 0
-                lpos = est.vehicle_local_position;
-                rateLanded = landDetected.maybe_landed || landDetected.landed;   % previous 20 ms tick, as G3 reads it
-                if sequence
-                    [trajectory, actuatorArmed, sSeq] = ctrl.flightSequencer(lpos, landDetected, sSeq, pPos, cfg.flight_sequence);
-                    armed = actuatorArmed.armed;
-                    [takeoffStatus, speedUp, sTko] = ctrl.takeoffStep(armed, landDetected.landed, trajectory, lpos, sTko, ...
-                        pPos, 10 * dt1);
-                    takeoffState = takeoffStatus.takeoff_state;
-                    positionState = takeoffState;
-                    hover = NaN;
-                else
-                    col = find(cfg.position_sp_times_s <= k * dt0 + 1e-12, 1, "last");
-                    trajectory = struct("timestamp", lpos.timestamp, "position", cfg.position_sp(:, col), "velocity", NaN(3, 1), ...
-                        "acceleration", NaN(3, 1), "yaw", cfg.yaw_sp, "yawspeed", NaN);
-                    positionState = uint8(5);
-                    speedUp = pPos.MPC_Z_VEL_MAX_UP;
-                    hover = pPos.MPC_THR_HOVER;
-                end
-                [attSp, lposSp, ~, sPos] = ctrl.positionControl(lpos, trajectory, positionState, speedUp, ...
-                    landDetected.ground_contact, hover, sPos, pPos, 10 * dt1);
-                qSp = attSp.q_d;
-                yawspeedFf = attSp.yaw_sp_move_rate;
-                thrustSp = attSp.thrust_body;
-                velSp = [lposSp.vx; lposSp.vy; lposSp.vz];
-                if sequence
-                    thrustMsg = struct("timestamp", lpos.timestamp, "timestamp_sample", lpos.timestamp, "xyz", thrustG1);
-                    [landDetected, sLand] = ctrl.landDetector(lpos, av, est.vehicle_acceleration, thrustMsg, trajectory, ...
-                        armed, NaN, sLand, pPos);
-                end
-            end
-            if cfg.attitude_control && mod(k, 2 * stepsPerTick) == 0
-                if ~cfg.position_control
-                    col = find(cfg.attitude_sp_times_s <= k * dt0 + 1e-12, 1, "last");
-                    qSp = cfg.attitude_sp_q(:, col);
-                    yawspeedFf = cfg.yawspeed_ff_rad_s;
-                end
-                [ratesSp, sAtt] = ctrl.attitudeControl(est.vehicle_attitude.q, qSp, yawspeedFf, sAtt, gains, 2 * dt1);
-            end
-            if ~armed
-                sRate = ctrl.rateControlResetIntegral(sRate);
-            end
-            [torque, sRate] = ctrl.rateControl(ratesSp, av.xyz, av.xyz_derivative, ~armed || rateLanded, satPos, satNeg, ...
-                sRate, gains, dt1);
-            [control, status] = alloc.allocate(torque, thrustSp, M, pAlloc);
-            thrustG1 = thrustSp;
-            [~, outputs] = alloc.motorOutput(control, armed, pAlloc);
-            [satPos, satNeg] = ctrl.saturationFlags(status.unallocated_torque, status.torque_setpoint_achieved);
-            cmdApplied = cmdPending;
-            cmdPending = outputs.output;
+        group = run.due(mod(k, run.cycle) + 1);
+        for r = run.delays{group}
+            v{run.out{r}} = v{run.in{r}};
         end
-        log.state(k + 1, :) = x';
-        log.rotor_speed_rad_s(k + 1, :) = rotorTelemetry.rotor_speed_rad_s(1:nRotor)';
-        log.motor_cmd_rad_s(k + 1, :) = cmdApplied(1:nRotor)';
-        log.rates_sp(k + 1, :) = ratesSp';
-        log.torque_sp(k + 1, :) = torque';
-        log.control(k + 1, :) = control';
-        log.torque_setpoint_achieved(k + 1) = status.torque_setpoint_achieved;
-        log.unallocated_torque(k + 1, :) = status.unallocated_torque';
-        log.vel_sp(k + 1, :) = velSp';
-        log.thrust_sp(k + 1, :) = thrustSp';
-        log.takeoff_state(k + 1) = takeoffState;
-        log.armed(k + 1) = armed;
-        log.ground_contact(k + 1) = landDetected.ground_contact;
-        log.maybe_landed(k + 1) = landDetected.maybe_landed;
-        log.landed(k + 1) = landDetected.landed;
-        log.in_contact(k + 1) = inContact;
+        for r = run.slow{group}   % G1 to G3
+            if run.isClock(r)
+                v{run.out{r}} = k * dt0;
+            elseif run.hasState(r)
+                [v{run.out{r}}, state{r}] = run.call{r}(v, state{r}, p, ic);
+            else
+                [v{run.out{r}}] = run.call{r}(v, [], p, ic);
+            end
+        end
+        log.state(k + 1, :) = v{at.x_k}';
+        log.rotor_speed_rad_s(k + 1, :) = v{at.rotor_telemetry}.rotor_speed_rad_s(1:nRotor)';
+        log.motor_cmd_rad_s(k + 1, :) = v{at.actuator_outputs_prev}.output(1:nRotor)';
+        log.rates_sp(k + 1, :) = v{at.rates_sp}';
+        log.torque_sp(k + 1, :) = v{at.torque_sp}';
+        log.control(k + 1, :) = v{at.control}';
+        log.torque_setpoint_achieved(k + 1) = v{at.torque_setpoint_achieved};
+        log.unallocated_torque(k + 1, :) = v{at.unallocated_torque}';
+        log.vel_sp(k + 1, :) = v{at.vel_sp}';
+        log.thrust_sp(k + 1, :) = v{at.thrust_sp}';
+        log.armed(k + 1) = v{at.actuator_armed}.armed;
+        landed = v{at.vehicle_land_detected};
+        log.ground_contact(k + 1) = landed.ground_contact;
+        log.maybe_landed(k + 1) = landed.maybe_landed;
+        log.landed(k + 1) = landed.landed;
+        if p.sequence
+            log.takeoff_state(k + 1) = v{at.takeoff_status}.takeoff_state;
+            log.in_contact(k + 1) = v{at.in_contact};
+        end
         if wantEvents
-            events.rate_landed(k + 1) = rateLanded;
-            if sequence
+            events.rate_landed(k + 1) = v{at.rate_landed};
+            if p.sequence
+                trajectory = v{at.trajectory_setpoint};
                 events.sequence_setpoint(k + 1, :) = [trajectory.position', trajectory.velocity'];
-                events.sequence_taken_off(k + 1) = sSeq.taken_off;
-                events.sequence_disarmed(k + 1) = sSeq.disarm.state;
+                events.sequence_taken_off(k + 1) = v{at.sequence_taken_off};
+                events.sequence_disarmed(k + 1) = v{at.sequence_disarmed};
             end
         end
         if k < nSteps
-            % G0: rotor group from the start-of-step state x_k, wrench about the origin, plant
-            env = plant.rotorEnvironment(x, wind, airDensity, groundZ);
-            [rotorWrench, rotorTelemetry, sRotor] = propulsion.rotorArrayStep(cmdApplied, sRotor, env, power, ...
-                pRotor, pPropulsion, dt0);
-            externalWrench = plant.externalWrench(p.external_wrench, p.wrench_events, k);
-            [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, bodyAero, externalWrench);
-            if sequence
-                x = plant.rk4Step(x, force, torqueBody, dt0, vehicle, contact);
-            else
-                x = plant.rk4Step(x, force, torqueBody, dt0, vehicle);
+            for r = run.fast   % G0: from the start-of-step state x_k to x_next
+                if run.isClock(r)
+                    v{run.out{r}} = k * dt0;
+                elseif run.hasState(r)
+                    [v{run.out{r}}, state{r}] = run.call{r}(v, state{r}, p, ic);
+                else
+                    [v{run.out{r}}] = run.call{r}(v, [], p, ic);
+                end
             end
         end
     end
 end
 
+function [run, v, at] = compile(schedule, p, ic)
+    % The table as index lists and function handles: v holds one value per signal, at.<signal> is its index.
+    keep = true(1, numel(schedule));
+    for r = 1:numel(schedule)
+        if schedule(r).enabled ~= "", keep(r) = p.(schedule(r).enabled); end
+    end
+    rows = schedule(keep);
+    names = unique(["rates_sp", "rotor_telemetry", signalNames(schedule)], "stable");
+    at = struct();
+    for k = 1:numel(names), at.(names(k)) = k; end
+    v = cell(1, numel(names));
+    v{at.rates_sp} = ic.rates_sp;                 % kept without attitude control
+    v{at.rotor_telemetry} = ic.rotor_telemetry;   % logged before the first G0 step
+
+    n = numel(rows);
+    steps = [1, p.steps_per_tick, 2 * p.steps_per_tick, p.steps_per_position];   % G0 steps per tick of G0 to G3
+    every = zeros(1, n);
+    kind = [rows.kind];
+    run = struct("call", {cell(1, n)}, "in", {cell(1, n)}, "out", {cell(1, n)}, "state", {cell(1, n)}, ...
+        "isClock", kind == "clock", "hasState", false(1, n));
+    for r = 1:n
+        row = rows(r);
+        inputs = extractBefore(row.inputs + ":", ":");
+        run.in{r} = arrayfun(@(name) at.(name), inputs);
+        run.out{r} = arrayfun(@(name) at.(name), row.outputs(:, 1)');
+        if kind(r) ~= "constant"
+            every(r) = steps(double(extractBetween(row.scope + "/", "/g", "/")) + 1);
+        end
+        call = row.call;
+        run.hasState(r) = row.state ~= "";
+        if row.condition ~= "" && ~p.(row.condition)
+            call = row.otherwise;
+            run.hasState(r) = false;
+        end
+        if run.hasState(r), run.state{r} = ic.(row.state); end
+        for name = inputs   % the name alone, not a field of the same name and not inside quotes
+            call = regexprep(call, "(?<![\w.'])" + name + "(?![\w'])", "v{" + at.(name) + "}");
+        end
+        if kind(r) == "clock", continue, end
+        run.call{r} = str2func("@(v, s, p, ic) " + call);
+        if kind(r) == "constant"
+            v{run.out{r}} = run.call{r}(v, [], p, ic);
+        elseif kind(r) == "delay"   % the first hit copies the initial value from the input
+            initial = run.call{r}(v, [], p, ic);
+            v{run.out{r}} = initial;
+            v{run.in{r}} = initial;
+        end
+    end
+
+    % Which rows hit: the pattern repeats every G3 tick; run.due maps the step in the cycle to one of the patterns.
+    run.cycle = steps(end);
+    hits = mod((0:run.cycle - 1)', steps) == 0;
+    [patterns, ~, run.due] = unique(hits, "rows");
+    work = kind == "function" | kind == "clock";
+    run.fast = find(work & every == steps(1));
+    run.delays = cell(1, height(patterns));
+    run.slow = cell(1, height(patterns));
+    for g = 1:height(patterns)
+        due = ismember(every, steps(patterns(g, :)));
+        run.delays{g} = find(kind == "delay" & due);
+        run.slow{g} = find(work & due & every > steps(1));
+    end
+end
+
+function names = signalNames(schedule)
+    names = strings(1, 0);
+    for row = schedule
+        names = [names, extractBefore(row.inputs + ":", ":"), row.outputs(:, 1)']; %#ok<AGROW>
+    end
+end
