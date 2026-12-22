@@ -6,7 +6,7 @@ function file = build_slreq(folder)
 %   Each row becomes a requirement (Id, Summary = text, Description = limit, cases and source); each test method tagged with its
 %   ID gets a link of type Verify from the lines of the method. Not run by check: needs Requirements Toolbox.
 %   The rows are added with slreq.add because slreq.import cannot read a csv file on Linux.
-%   Error id: build_slreq:method (a tagged test method is not found in its file).
+%   Error id: build_slreq:method (a tagged test method or its end is not found in its file).
     root = string(fileparts(fileparts(fileparts(mfilename("fullpath")))));
     if nargin < 1
         folder = fullfile(root, "results", "requirements");
@@ -30,6 +30,9 @@ function file = build_slreq(folder)
     end
     save(set);
 
+    originalPath = path;
+    restorePath = onCleanup(@() path(originalPath));
+    addpath(fullfile(root, "tests"));   % which finds the test classes
     suite = matlab.unittest.TestSuite.fromFolder(fullfile(root, "tests"), "IncludingSubfolders", true);
     done = strings(0, 1);   % one range per method: ranges of one file must not overlap
     nLinks = 0;
@@ -65,6 +68,9 @@ function range = methodLines(file, name)
         error("build_slreq:method", "no method %s in %s.", name, file);
     end
     indent = extractBefore(text(first), "function");
-    last = first + find(text(first + 1:end) == indent + "end", 1);
+    last = first + find(~cellfun(@isempty, regexp(text(first + 1:end), "^" + indent + "end\s*(%.*)?$", "once")), 1);
+    if isempty(last)
+        error("build_slreq:method", "no end of method %s in %s.", name, file);
+    end
     range = [first last];
 end

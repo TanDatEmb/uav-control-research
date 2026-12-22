@@ -7,7 +7,8 @@ function [results, gates] = run_campaign(cases, workers)
 %   [results, gates] = ... adds one row per limit: name, id, metric, value, side, limit, unit, pass. The limits are the rows
 %     of docs/requirements.csv with the gates_of name of the case.
 %   Every case flies on the model (tools/run_flight.m); tools/run_loop.m is the reference of the equivalence tests only.
-%   Cases with the same structural parameters (duration, mass, inertia, control loops, flight sequence) share a group
+%   Cases with the same structural parameters (duration, mass, inertia, control loops, flight sequence,
+%   number of events) share a group
 %   and run one after the other. No Fast Restart until gains and setpoints are tunable (#98): today it would ignore changes
 %   (ADR-0006 D52). A case that names the case it varies must differ from it in exactly one field, and that field must
 %   change the logged state; otherwise the row fails with "<field> moves no output".
@@ -36,7 +37,8 @@ function [results, gates] = run_campaign(cases, workers)
     for k = 1:n
         configs{k} = case_config(cases(k));
         c = cases(k);
-        key(k) = jsonencode({c.duration_s, c.mass_factor, c.inertia_factor, c.position_loop, c.sequence});
+        types = string([c.events.type]);   % the number of events sets array sizes in p
+        key(k) = jsonencode({nnz(types == "attitude"), nnz(types == "position"), nnz(types == "wrench"), c.duration_s, c.mass_factor, c.inertia_factor, c.position_loop, c.sequence});
     end
     [~, ~, group] = unique(key, "stable");
     [~, order] = sort(group);   % stable: the given order inside a group
@@ -177,7 +179,7 @@ function runs = runParallel(cases, configs, order, workers, folders)
     end
     if ~isempty(ready)
         file = get_param(inputs(1).ModelName, "FileName");
-        out = parsim(inputs, "SetupFcn", @() load_system(file), "TransferBaseWorkspaceVariables", "off", ...
+        out = parsim(inputs, "SetupFcn", @() setupWorker(file), "TransferBaseWorkspaceVariables", "off", ...
             "UseFastRestart", "off", "ShowProgress", "off");
         for j = 1:numel(ready)
             k = ready(j);
@@ -192,6 +194,14 @@ function runs = runParallel(cases, configs, order, workers, folders)
             end
         end
     end
+end
+
+function setupWorker(file)
+    % Own cache folder per worker: no shared slprj between workers, none in the worktree.
+    folder = tempname;
+    mkdir(folder);
+    Simulink.fileGenControl("set", "CacheFolder", folder, "CodeGenFolder", folder);
+    load_system(file);
 end
 
 function workers = defaultWorkers(nCases)

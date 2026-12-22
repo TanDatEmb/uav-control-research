@@ -21,7 +21,7 @@ function [ok, report] = compare_baseline(signals, baseline)
             error("compare_baseline:signals", "%s has another size than in the baseline.", name);
         end
     end
-    if max(abs(signals.time_s - expected.time_s)) > 1e-9   % s, far below a sample
+    if ~all(abs(signals.time_s - expected.time_s) <= 1e-9)   % s, far below a sample
         error("compare_baseline:signals", "the time stamps are not those of the baseline.");
     end
 
@@ -36,6 +36,8 @@ function [ok, report] = compare_baseline(signals, baseline)
         signal = baseRun.getSignalByIndex(k);
         assert(string(signal.Name) == label(k), "compare_baseline:order", "unexpected SDI signal %s.", signal.Name);
         signal.AbsTol = tolerance(k);
+        signal.RelTol = 0;
+        signal.TimeTol = 0;
     end
     result = Simulink.sdi.compareRuns(run1, run2);
     difference = NaN(numel(label), 1);

@@ -1,7 +1,7 @@
 function [report, text] = trace_report(csv, testFolder)
 %TRACE_REPORT Requirement trace: which tests carry the ID of each requirement as a TestTag (issue #99, ADR-0006 D62).
 %   trace_report() prints one line per requirement of docs/requirements.csv with its tests in tests/. A requirement without
-%   a test shows "NOT TESTED"; an FF tag that is not in the csv shows "NOT IN THE CSV".
+%   a test shows "NOT TESTED"; a tag of the same form (letters, dash, digits) that is not in the csv shows "NOT IN THE CSV".
 %   [report, text] = trace_report(csv, testFolder) reads other files and returns instead of printing. report is a table:
 %   id, text, tests (names, comma separated), tested (logical), known (logical, the ID is in the csv).
 %   A trace shows that a test exists, not that it passes: check runs the tests.
@@ -22,7 +22,7 @@ function [report, text] = trace_report(csv, testFolder)
     name = strings(0, 1);
     for t = reshape(suite, 1, [])
         for tag = reshape(string(t.Tags), 1, [])
-            if startsWith(tag, "FF-")
+            if ~isempty(regexp(tag, "^[A-Z]+-\d+$", "once"))
                 id(end + 1, 1) = tag; %#ok<AGROW>
                 name(end + 1, 1) = string(t.Name); %#ok<AGROW>
             end

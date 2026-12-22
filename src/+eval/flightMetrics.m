@@ -8,7 +8,7 @@ function m = flightMetrics(cfg, log, landed_time_s, landed, contact, motor)
 %     contact_s, contact_vz_m_s, landed_after_s   eval.touchdownMetrics
 %     hold_min, hold_max, saturated_pct           eval.saturationMetrics, commands normalised over the motor speed range; a
 %                                                 hold is the last 2 s of a position phase (the steady-state window)
-%     end_s                                       last time of the log, s
+%     end_s                                       last time of the log, s, rounded to 1 ns (Simulink times differ from k dt by rounding)
     hold_s = 2;
     sc = cfg.flight_sequence;
     home = cfg.initial_state(1:3);
@@ -26,5 +26,5 @@ function m = flightMetrics(cfg, log, landed_time_s, landed, contact, motor)
     m = struct("xy_final_m", north.steady_state, "xy_settle_s", north.settle_s, "xy_overshoot_pct", north.overshoot_pct, ...
         "z_final_m", up.steady_state, "z_settle_s", up.settle_s, "z_overshoot_pct", up.overshoot_pct, ...
         "contact_s", down.contact_s, "contact_vz_m_s", down.contact_vz_m_s, "landed_after_s", down.landed_after_s, ...
-        "hold_min", motors.hold_min, "hold_max", motors.hold_max, "saturated_pct", motors.saturated_pct, "end_s", t(end));
+        "hold_min", motors.hold_min, "hold_max", motors.hold_max, "saturated_pct", motors.saturated_pct, "end_s", round(t(end), 9));
 end

@@ -16,6 +16,9 @@ function cfg = case_config(c)
     end
     tilts = c.events(types == "attitude");
     moves = c.events(types == "position");
+    if any(isfinite([tilts.duration_s, moves.duration_s]))
+        error("run_campaign:cases", "%s: a setpoint holds until the next one, its duration_s must be Inf.", c.name);
+    end
     if ~isempty(c.sequence)
         if ~isempty(tilts) || ~isempty(moves)
             error("run_campaign:cases", "%s: the setpoints come from the flight sequence, not from events.", c.name);

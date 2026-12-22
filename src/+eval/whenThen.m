@@ -14,8 +14,8 @@ function a = whenThen(time_s, when, then, within_s)
     if ~islogical(when) || ~islogical(then) || ~isequal(size(when), size(time_s)) || ~isequal(size(then), size(time_s))
         error("eval:input", "when and then must be logical and as long as time_s.");
     end
-    if ~isnumeric(within_s) || ~isscalar(within_s) || ~(within_s >= 0)
-        error("eval:input", "within_s must be a scalar, at least 0.");
+    if ~isnumeric(within_s) || ~isreal(within_s) || ~isscalar(within_s) || ~isfinite(within_s) || within_s < 0
+        error("eval:input", "within_s must be a finite real scalar, at least 0.");
     end
     triggers = find(when & ~[false; when(1:end - 1)]);
     if isempty(triggers)
