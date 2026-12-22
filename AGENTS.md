@@ -38,6 +38,8 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 5. Touch only files of your issue's module. Need a change elsewhere -> separate issue.
 6. Every `.slx` has one owner (MODULES.md); never edit one you do not own.
    Algorithms live in `src/` as code (functions / System objects); models only wire them.
+   A model built by a script (e.g. `tools/build_first_flight_model.m`) is changed only through that script and a
+   rebuild; never edit its `.slx` by hand or as text.
 7. Controllers, estimators, allocators consume only ICD sensor/estimate buses. The truth topics
    (`*_groundtruth`, `plant_state`) go to logger and metrics only, plus the one allow-listed
    `estimator.truthToEstimate` (ADR-0001 D10, ADR-0004).

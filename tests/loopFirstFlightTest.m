@@ -8,7 +8,7 @@ classdef loopFirstFlightTest < matlab.unittest.TestCase
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
             for folder = ["src", "tools", "config", "config/vehicle", "config/alloc", "config/ctrl", "config/estimator", ...
-                    "config/profiles"]
+                    "config/profiles", "config/env", "config/power"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
         end

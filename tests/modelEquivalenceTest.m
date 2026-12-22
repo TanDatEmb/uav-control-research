@@ -1,0 +1,509 @@
+classdef modelEquivalenceTest < matlab.unittest.TestCase
+    % models/uav_first_flight.slx against tools/run_loop.m (issue #56). The committed model is the one simulated; a
+    % fresh build of tools/build_first_flight_model.m must give the same canonical dump (tools/model_dump.m).
+    % Criterion 1, as split by the Owner on 2026-12-21/22 after D1-D3, same time stamps (rows, and times within
+    % 1e-12 s: Simulink computes the time of step k in its own way, run_loop as k*dt0):
+    %   1a position <= 1e-6 m over the whole run;
+    %   1b applied motor command <= 3e-7 rad/s until the first touchdown after takeoff (in_contact rises; it is true
+    %      from step 0 on the ground);
+    %   1c applied motor command <= 3e-3 rad/s from that touchdown on;
+    %   1d every discrete event has the same value at every step (the gate for wiring errors).
+    % Criterion 9 (external wrench, 2 s, no touchdown): position <= 1e-6 m, command <= 1e-9 rad/s, events as 1d.
+    % Cause (D3): the compiled blocks compute norm() as MATLAB Coder does (scaled sum of squares), 1 ulp from MATLAB's
+    % norm; the first one is norm(bodyZ) in ctrl.positionControl at 15.000 s, raised to 15 ulp of thrust x by acos/sin
+    % in limitTilt. run_loop with every norm() of ctrl.positionControl
+    % replaced by Coder's (tools/coder_norm_gap.m) gives the model's gap: 2.25e-8 rad/s before the
+    % touchdown at 36.296 s, 2.87e-4 after. 1b and 1c are 10x those gaps, rounded up to one significant digit. D2 (20
+    % seeds of +-1 ulp on thrust_body every position step from 15 s) gave at most 7.4e-6 rad/s. Measured with MATLAB
+    % R2025b on glnxa64 (x86_64, Intel Core i7-12700H); reproduce with tools/coder_norm_gap.m (not part of check).
+    % Needs the project open (bus types from model_data.sldd).
+
+    properties (Constant)
+        Model = "uav_first_flight";
+        % Rate crossings: Rate Transition block, source and destination sample time names in p. Every crossing is a
+        % zero-order hold without delay; the delays run_loop has live in Unit Delays (DelayTable).
+        Crossings = struct( ...
+            "rt_x_g1", ["dt0", "dt1"], "rt_force_g1", ["dt0", "dt1"], "rt_torque_g1", ["dt0", "dt1"], ...
+            "rt_attitude_g2", ["dt1", "dt2"], "rt_local_position_g3", ["dt1", "dt3"], ...
+            "rt_angular_velocity_g3", ["dt1", "dt3"], "rt_acceleration_g3", ["dt1", "dt3"], ...
+            "rt_thrust_g3", ["dt1", "dt3"], "rt_cmd_g0", ["dt1", "dt0"], "rt_rates_sp_g1", ["dt2", "dt1"], ...
+            "rt_attitude_sp_g2", ["dt3", "dt2"], "rt_attitude_sp_g1", ["dt3", "dt1"], "rt_armed_g1", ["dt3", "dt1"], ...
+            "rt_land_detected_g1", ["dt3", "dt1"]);
+        % Unit Delays: block, initial condition, sample time (the delays of run_loop, PR table).
+        % Unit Delays: block, initial condition, sample time, source port, destination ports (sorted).
+        DelayTable = [ ...
+            "x_k", "ic.x0", "p.dt0", "rigid_body/1", "rigid_body/1 rotor_environment/1 rt_x_g1/1"; ...
+            "force_prev", "ic.force", "p.dt0", "wrench_sum/1", "rt_force_g1/1"; ...
+            "torque_prev", "ic.torque", "p.dt0", "wrench_sum/2", "rt_torque_g1/1"; ...
+            "cmd_delay", "ic.actuator_outputs", "p.dt1", "rate_control/7", "rt_cmd_g0/1"; ...
+            "sat_pos_delay", "ic.sat_pos", "p.dt1", "rate_control/8", "rate_control/6"; ...
+            "sat_neg_delay", "ic.sat_neg", "p.dt1", "rate_control/9", "rate_control/7"; ...
+            "thrust_delay", "ic.thrust_g1", "p.dt1", "rate_control/2", "rt_thrust_g3/1"; ...
+            "land_delay", "ic.land_detected", "p.dt3", "land_detector/1", ...
+            "flight_sequencer/2 position_control/5 rt_land_detected_g1/1 takeoff/2"];
+    end
+
+    properties (TestParameter)
+        crossing = {'rt_x_g1', 'rt_force_g1', 'rt_torque_g1', 'rt_attitude_g2', 'rt_local_position_g3', ...
+            'rt_angular_velocity_g3', 'rt_acceleration_g3', 'rt_thrust_g3', 'rt_cmd_g0', 'rt_rates_sp_g1', ...
+            'rt_attitude_sp_g2', 'rt_attitude_sp_g1', 'rt_armed_g1', 'rt_land_detected_g1'};   % = fieldnames(Crossings)
+    end
+
+    properties
+        Root
+        Loop        % run_loop log, first flight 45 s
+        LoopEvents  % its discrete events (second output of run_loop)
+        Flight      % run_flight log, same cfg
+        WallTime    % s, run_flight of the 45 s run, compile included
+    end
+
+    methods (TestClassSetup)
+        function setUp(testCase)
+            testCase.Root = string(fileparts(fileparts(mfilename("fullpath"))));
+            for folder = ["src", "tools", "tests", "config", "config/vehicle", "config/alloc", "config/ctrl", ...
+                    "config/estimator", "config/profiles", "config/env", "config/power"]
+                testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(testCase.Root, folder)));
+            end
+            cache = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            previous = Simulink.fileGenControl("getConfig");
+            Simulink.fileGenControl("set", "CacheFolder", cache.Folder, "CodeGenFolder", cache.Folder);
+            testCase.addTeardown(@() Simulink.fileGenControl("set", "CacheFolder", previous.CacheFolder, ...
+                "CodeGenFolder", previous.CodeGenFolder));
+            testCase.addTeardown(@() modelEquivalenceTest.close());
+            modelEquivalenceTest.close();
+            cfg = runLoopGoldenTest.firstFlight();
+            [testCase.Loop, testCase.LoopEvents] = run_loop(cfg);
+            clock = tic;
+            testCase.Flight = run_flight(cfg);
+            testCase.WallTime = toc(clock);
+        end
+    end
+
+    methods
+        function f = file(testCase)
+            % The committed model, loaded by file: models/ stays off the path, so a build in a temporary folder
+            % is never shadowed.
+            f = fullfile(testCase.Root, "models", modelEquivalenceTest.Model + ".slx");
+        end
+    end
+
+    methods (Static)
+        function close()
+            for name = [modelEquivalenceTest.Model, "rt_probe"]
+                if bdIsLoaded(name), close_system(name, 0); end
+            end
+        end
+
+        function name = portName(model, port)
+            name = extractAfter(string(get_param(port, "Parent")), model + "/") + "/" + string(get_param(port, "PortNumber"));
+        end
+
+        function verifySplit(testCase, name, a, ev, b, landing, limits)
+            % Criteria 1a-1c (and 9) of the header; the events of 1d are checked by the callers. landing: the run
+            % has a touchdown after takeoff; limits: command limits before and after it, rad/s.
+            testCase.assertSize(b.state, size(a.state), "same number of 4 kHz rows");
+            for x = {a.state(:, 1:3), a.motor_cmd_rad_s, a.time_s, b.state(:, 1:3), b.motor_cmd_rad_s, b.time_s}
+                testCase.assertTrue(all(isfinite(x{1}), "all"), "finite position, command and time");
+            end
+            [dp, dc, dt] = modelEquivalenceTest.differences(a, b);
+            k = modelEquivalenceTest.touchdown(a, ev);
+            testCase.assertEqual(isfinite(k), landing, "touchdown after takeoff");
+            before = 1:numel(a.time_s) < k;
+            testCase.log(1, modelEquivalenceTest.report(name, a, dp, dc, dt) + sprintf( ...
+                "; touchdown %s, command gap before %.3g, after %.3g rad/s", ...
+                modelEquivalenceTest.firstTime(a.time_s, 1:numel(a.time_s) >= k, 0.5), max([0; dc(before)]), ...
+                max([0; dc(~before)])));
+            testCase.verifyLessThanOrEqual(dt, 1e-12, "same time stamps");
+            testCase.verifyLessThanOrEqual(max(dp), 1e-6, "1a position, m");
+            testCase.verifyLessThanOrEqual(max([0; dc(before)]), limits(1), "applied motor command before touchdown (1b, 9), rad/s");
+            testCase.verifyLessThanOrEqual(max([0; dc(~before)]), limits(2), "applied motor command after touchdown (1c, 9), rad/s");
+        end
+
+        function k = touchdown(a, ev)
+            % Row of the first touchdown after takeoff: in_contact rises once the sequencer has taken off; Inf if none.
+            k = find(diff(a.in_contact) > 0 & ev.sequence_taken_off(1:end - 1), 1) + 1;
+            if isempty(k)
+                k = Inf;
+            end
+        end
+
+        function [dp, dc, dt] = differences(a, b)
+            dp = max(abs(a.state(:, 1:3) - b.state(:, 1:3)), [], 2);
+            dc = max(abs(a.motor_cmd_rad_s - b.motor_cmd_rad_s), [], 2);
+            dt = max(abs(a.time_s - b.time_s));
+        end
+
+        function e = loopEvents(a, ev)
+            % The discrete events of run_loop, one row per 4 kHz step (Owner decision D1 of 2026-12-21). The phase
+            % of the flight sequence is its trajectory setpoint (position and velocity).
+            e = struct("in_contact", a.in_contact, "armed", a.armed, "ground_contact", a.ground_contact, ...
+                "maybe_landed", a.maybe_landed, "landed", a.landed, "takeoff_state", double(a.takeoff_state), ...
+                "rate_landed", ev.rate_landed, "sequence_setpoint", ev.sequence_setpoint, ...
+                "sequence_taken_off", ev.sequence_taken_off, "sequence_disarmed", ev.sequence_disarmed);
+        end
+
+        function e = modelEvents(b, n, dt0)
+            % The same events from the model's logged signals, held between samples (the value a reader sees at
+            % step k is the latest sample at or before k * dt0).
+            s = b.signals;
+            hold = @(tt, v) modelEquivalenceTest.holdSteps(tt, v, n, dt0);
+            e = struct("in_contact", hold(s.in_contact, s.in_contact.Data), ...
+                "armed", hold(s.actuator_armed, s.actuator_armed.armed), ...
+                "ground_contact", hold(s.vehicle_land_detected, s.vehicle_land_detected.ground_contact), ...
+                "maybe_landed", hold(s.vehicle_land_detected, s.vehicle_land_detected.maybe_landed), ...
+                "landed", hold(s.vehicle_land_detected, s.vehicle_land_detected.landed), ...
+                "takeoff_state", double(hold(s.takeoff_status, s.takeoff_status.takeoff_state)), ...
+                "rate_landed", hold(s.rate_landed, s.rate_landed.Data), ...
+                "sequence_setpoint", hold(s.trajectory_setpoint, [s.trajectory_setpoint.position, ...
+                s.trajectory_setpoint.velocity]), ...
+                "sequence_taken_off", hold(s.sequence_taken_off, s.sequence_taken_off.Data), ...
+                "sequence_disarmed", hold(s.sequence_disarmed, s.sequence_disarmed.Data));
+        end
+
+        function y = holdSteps(tt, v, n, dt0)
+            time = seconds(tt.Time);
+            k = round(time / dt0);   % step index of every sample (0-based)
+            assert(k(1) == 0 && all(diff(k) > 0), "samples from step 0 in order");
+            assert(max(abs(time - k * dt0)) <= 1e-9, "samples on the 4 kHz grid");
+            assert(k(end) < n && k(end) + (k(end) - k(end - 1)) >= n, "samples up to the end of the run");
+            idx = zeros(n, 1);
+            idx(k + 1) = 1:numel(k);
+            idx = cummax(idx);
+            y = v(idx, :);
+        end
+
+        function text = verifyEvents(testCase, ea, eb, t)
+            % Every event switches on the same step index over the whole run (criterion 1d).
+            text = strings(0, 1);
+            for name = string(fieldnames(ea))'
+                sa = modelEquivalenceTest.switches(ea.(name));
+                sb = modelEquivalenceTest.switches(eb.(name));
+                testCase.verifyEqual(sb, sa, "switch steps of " + name);
+                testCase.verifyEqual(eb.(name), ea.(name), "values of " + name + " at every step");
+                times = sprintf("%.4f ", t(sa + 1));
+                text(end + 1) = sprintf("%s: %d switches (%s)", name, numel(sa), strtrim(times)); %#ok<AGROW>
+            end
+            testCase.log(1, join(text, newline));
+        end
+
+        function k = switches(x)
+            % Steps after which a row differs from the next (NaN equal to NaN).
+            same = x(1:end - 1, :) == x(2:end, :) | (isnan(x(1:end - 1, :)) & isnan(x(2:end, :)));
+            k = find(~all(same, 2));
+        end
+
+        function text = firstTime(t, d, th)
+            i = find(d > th, 1);
+            if isempty(i)
+                text = "none";
+            else
+                text = sprintf("%.4f s", t(i));
+            end
+        end
+
+        function text = report(name, a, dp, dc, dt)
+            first = @(d, th) modelEquivalenceTest.firstTime(a.time_s, d, th);
+            text = sprintf("%s: max position difference %.3g m (first > 1e-6 m: %s), max applied command difference " ...
+                + "%.3g rad/s (first > 1e-9: %s; max at %.4f s), max time difference %.3g s", name, max(dp), ...
+                first(dp, 1e-6), max(dc), first(dc, 1e-9), a.time_s(find(dc == max(dc), 1)), dt);
+        end
+
+        function [y, t] = probe(settings, fromTs, toTs, folder)
+            % Source at fromTs outputs its hit count n = 0, 1, 2, ... (a step at every hit); the Rate Transition with
+            % the given settings; the destination at toTs; the log of what the destination reads.
+            name = "rt_probe";
+            new_system(name);
+            set_param(name, "Solver", "FixedStepDiscrete", "SolverType", "Fixed-step", "FixedStep", num2str(0.00025), ...
+                "StopTime", "0.1", "EnableMultiTasking", "off", "AutoInsertRateTranBlk", "off");
+            add_block("simulink/User-Defined Functions/MATLAB Function", name + "/src");
+            chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(name + "/src"));
+            chart.Script = sprintf('function y = src()\npersistent n\nif isempty(n), n = 0; end\ny = n;\nn = n + 1;\nend');
+            chart.ChartUpdate = "DISCRETE";
+            chart.SampleTime = sprintf("%.17g", fromTs);
+            add_block("simulink/Signal Attributes/Rate Transition", name + "/RT", "Integrity", settings.Integrity, ...
+                "Deterministic", settings.Deterministic, "X0", "-1", "OutPortSampleTime", sprintf("%.17g", toTs));
+            add_block("simulink/User-Defined Functions/MATLAB Function", name + "/dst");
+            chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(name + "/dst"));
+            chart.Script = sprintf('function y = dst(u)\ny = u;\nend');
+            chart.ChartUpdate = "DISCRETE";
+            chart.SampleTime = sprintf("%.17g", toTs);
+            add_block("simulink/Sinks/To Workspace", name + "/log", "VariableName", "ylog", "SaveFormat", "Timeseries");
+            add_line(name, "src/1", "RT/1");
+            add_line(name, "RT/1", "dst/1");
+            add_line(name, "dst/1", "log/1");
+            save_system(name, fullfile(folder, name + ".slx"));
+            out = sim(name);
+            close_system(name, 0);
+            t = out.ylog.Time(:);
+            y = squeeze(out.ylog.Data);
+        end
+    end
+
+    methods (Test)
+        function modelMatchesRunLoop(testCase)
+            % Criteria 1a-1c; 1d is discreteEventsSwitchOnTheSameStep.
+            modelEquivalenceTest.verifySplit(testCase, "first flight 45 s", testCase.Loop, testCase.LoopEvents, ...
+                testCase.Flight, true, [3e-7, 3e-3]);
+        end
+
+        function discreteEventsSwitchOnTheSameStep(testCase)
+            a = testCase.Loop;
+            ea = modelEquivalenceTest.loopEvents(a, testCase.LoopEvents);
+            eb = modelEquivalenceTest.modelEvents(testCase.Flight, numel(a.time_s), a.time_s(2));
+            modelEquivalenceTest.verifyEvents(testCase, ea, eb, a.time_s);
+        end
+
+        function modelMatchesRunLoopWithExternalWrench(testCase)
+            % Criterion 9: position 1e-6 m, command 1e-9 rad/s over the whole run, events as 1d.
+            cfg = runLoopGoldenTest.externalWrench();
+            [a, ev] = run_loop(cfg);
+            b = run_flight(cfg);
+            modelEquivalenceTest.verifySplit(testCase, "external wrench 2 s", a, ev, b, false, [1e-9, 1e-9]);
+            modelEquivalenceTest.verifyEvents(testCase, modelEquivalenceTest.loopEvents(a, ev), ...
+                modelEquivalenceTest.modelEvents(b, numel(a.time_s), a.time_s(2)), a.time_s);
+            cfg.external_wrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
+            base = run_loop(cfg);
+            testCase.verifyGreaterThan(max(abs(base.state(:, 1:13) - b.state(:, 1:13)), [], "all"), 1e-6, ...
+                "the external wrench changes the run");
+        end
+
+        function modelHasNoAlgebraicLoops(testCase)
+            load_system(testCase.file());
+            loops = Simulink.BlockDiagram.getAlgebraicLoops(modelEquivalenceTest.Model);
+            testCase.verifyEmpty(loops);
+            testCase.verifyEqual(string(get_param(modelEquivalenceTest.Model, "AlgebraicLoopMsg")), "error");
+        end
+
+        function everyCrossRateEdgeHasRateTransition(testCase)
+            model = modelEquivalenceTest.Model;
+            load_system(testCase.file());
+            testCase.verifyEqual(string(get_param(model, "AutoInsertRateTranBlk")), "off");
+            testCase.verifyEqual(string(get_param(model, "EnableMultiTasking")), "off");
+            feval(model, [], [], [], "compile");
+            terminate = onCleanup(@() feval(model, [], [], [], "term"));
+            lines = find_system(model, "SearchDepth", 1, "FindAll", "on", "Type", "line");
+            crossings = strings(0, 1);
+            rates = [];
+            for line = reshape(lines, 1, [])
+                % Both ends of every line run at one rate (a constant source may feed any rate); a rate change
+                % happens only inside a Rate Transition block.
+                src = get_param(line, "SrcPortHandle");
+                ts = get_param(src, "CompiledSampleTime");
+                for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
+                    td = get_param(dst, "CompiledSampleTime");
+                    if ~(isequal(ts, td) || isinf(ts(1)))
+                        crossings(end + 1) = modelEquivalenceTest.portName(model, src) + " -> " ...
+                            + modelEquivalenceTest.portName(model, dst); %#ok<AGROW>
+                    end
+                end
+            end
+            testCase.verifyEmpty(crossings, "lines whose two ends run at different rates");
+            rates = [];
+            for block = string(find_system(model, "SearchDepth", 1, "BlockType", "SubSystem"))'
+                ts = get_param(block, "CompiledSampleTime");
+                rates(end + 1) = ts(1); %#ok<AGROW>
+            end
+            p = models.firstFlightSetup();
+            testCase.verifyEqual(sort(unique(rates)), [p.dt0 p.dt1 p.dt2 p.dt3], "AbsTol", 1e-15, ...
+                "the MATLAB Function blocks run in the four rate groups");
+            rt = string(find_system(model, "SearchDepth", 1, "BlockType", "RateTransition"));
+            testCase.verifyEqual(sort(extractAfter(rt, model + "/")), ...
+                sort(string(fieldnames(modelEquivalenceTest.Crossings))), "one Rate Transition per crossing of the table");
+            for block = rt'
+                ports = get_param(block, "PortHandles");
+                rates = modelEquivalenceTest.Crossings.(extractAfter(block, model + "/"));
+                actual = [get_param(ports.Inport(1), "CompiledSampleTime"); get_param(ports.Outport(1), "CompiledSampleTime")];
+                testCase.verifyEqual(actual(:, 1)', [p.(rates(1)), p.(rates(2))], "AbsTol", 1e-15, block + " from -> to");
+            end
+        end
+
+        function rateCrossingHasNoDelay(testCase, crossing)
+            % Block-level timing of one crossing: with the model's settings, the destination reads at each of its hits
+            % the source value of the latest source hit at or before it (zero-order hold, no added delay).
+            model = modelEquivalenceTest.Model;
+            load_system(testCase.file());
+            block = model + "/" + crossing;
+            p = models.firstFlightSetup();
+            rates = modelEquivalenceTest.Crossings.(crossing);
+            fromTs = p.(rates(1));
+            toTs = p.(rates(2));
+            testCase.verifyEqual(string(get_param(block, "OutPortSampleTime")), "p." + rates(2));
+            settings = struct("Integrity", get_param(block, "Integrity"), "Deterministic", get_param(block, "Deterministic"));
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            [y, t] = modelEquivalenceTest.probe(settings, fromTs, toTs, folder);
+            expected = floor(round(t / p.dt0) / round(fromTs / p.dt0));   % hit count of the latest source hit <= t
+            testCase.verifyEqual(y(:), expected(:), sprintf("%s (%s -> %s)", crossing, rates(1), rates(2)));
+        end
+
+        function delaysMatchRunLoop(testCase)
+            % The delays of run_loop (PR delay table): block, initial condition from ic, sample time from p.
+            model = modelEquivalenceTest.Model;
+            load_system(testCase.file());
+            delays = string(find_system(model, "SearchDepth", 1, "BlockType", "UnitDelay"));
+            testCase.verifyEqual(sort(extractAfter(delays, model + "/")), sort(modelEquivalenceTest.DelayTable(:, 1)));
+            for k = 1:size(modelEquivalenceTest.DelayTable, 1)
+                row = modelEquivalenceTest.DelayTable(k, :);
+                block = model + "/" + row(1);
+                testCase.verifyEqual(string(get_param(block, "InitialCondition")), row(2), block);
+                testCase.verifyEqual(string(get_param(block, "SampleTime")), row(3), block);
+                ports = get_param(block, "PortHandles");
+                in = get_param(get_param(ports.Inport(1), "Line"), "SrcPortHandle");
+                testCase.verifyEqual(modelEquivalenceTest.portName(model, in), row(4), block + " input");
+                dst = get_param(get_param(ports.Outport(1), "Line"), "DstPortHandle");
+                names = arrayfun(@(h) modelEquivalenceTest.portName(model, h), dst);
+                testCase.verifyEqual(strjoin(sort(names), " "), row(5), block + " readers");
+            end
+        end
+
+        function delaysShowAtEventsInTheModel(testCase)
+            % Timing in the model itself: arming at 0.5 s reaches actuator_outputs in the same G1 tick and the rotors
+            % one tick later (command delay); the 15 s horizontal step reaches attitude setpoint, rate setpoint and
+            % torque at 15.000 s (no added delay); the land detector output changes at the run_loop instant.
+            s = testCase.Flight.signals;
+            p = models.firstFlightSetup();
+            first = @(tt, mask) seconds(tt.Time(find(mask, 1)));
+            armed = first(s.actuator_armed, s.actuator_armed.armed);
+            testCase.verifyEqual(armed, 0.5, "AbsTol", 1e-9, "armed");
+            out = s.actuator_outputs.output(:, 1);
+            testCase.verifyEqual(first(s.actuator_outputs, out ~= out(1)), armed, "AbsTol", 1e-9, "actuator_outputs, same tick");
+            applied = s.actuator_outputs_applied.output(:, 1);
+            testCase.verifyEqual(first(s.actuator_outputs_applied, applied ~= applied(1)), armed + p.dt1, "AbsTol", 1e-9, ...
+                "applied one G1 tick later");
+            step = 15;
+            for name = ["vehicle_attitude_setpoint", "rates_sp", "torque_sp"]
+                tt = s.(name);
+                t = seconds(tt.Time);
+                before = find(t < step - 1e-9, 1, "last");
+                at = find(abs(t - step) < 1e-9, 1);
+                data = tt{:, 1};
+                testCase.verifyNotEqual(data(at, :), data(before, :), name + " responds at 15.000 s");
+            end
+            landed = s.vehicle_land_detected.landed;
+            t = seconds(s.vehicle_land_detected.Time);
+            k = find(~landed, 1);
+            loop = testCase.Loop;
+            testCase.verifyEqual(t(k), loop.time_s(find(~loop.landed, 1)), "AbsTol", 1e-9, "takeoff detected as in run_loop");
+        end
+
+        function shortRunLogsAreNotTransposed(testCase)
+            % 0.004 s: three G1 samples of the 3x1 torque_sp (a 3x3 block of data that a wrong orientation would
+            % transpose), compared with run_loop row by row; the external torque makes the rows differ.
+            cfg = runLoopGoldenTest.externalWrench();
+            cfg.duration_s = 0.004;
+            a = run_loop(cfg);
+            b = run_flight(cfg);
+            torque = b.signals.torque_sp;
+            testCase.assertSize(torque.Data, [3 3]);
+            testCase.assertNotEqual(torque.Data, torque.Data', "not symmetric, so a transpose would show");
+            rows = round(seconds(torque.Time) / 0.00025) + 1;
+            testCase.verifyEqual(torque.Data, a.torque_sp(rows, :), "AbsTol", 1e-12);
+        end
+
+        function modelRunsUnderTwoMinutes(testCase)
+            [~, host] = system("hostname");
+            testCase.log(1, sprintf("run_flight 45 s on %s: %.1f s wall clock, compile included (sim alone %.1f s)", ...
+                strtrim(host), testCase.WallTime, testCase.Flight.sim_time_s));
+            testCase.verifyLessThan(testCase.WallTime, 120);
+        end
+
+        function rotorTelemetryLoggedWithNaNInUnusedSlots(testCase)
+            tel = testCase.Flight.signals.rotor_telemetry;
+            testCase.verifyEqual(height(tel), size(testCase.Flight.state, 1), "logged at every G0 step");
+            for name = ["rotor_speed_rad_s", "rotor_thrust_n", "motor_current_a", "battery_current_a", "esc_duty", ...
+                    "winding_temperature_degc"]
+                testCase.verifySize(tel.(name), [height(tel), 12], name);
+                testCase.verifyTrue(all(isnan(tel.(name)(:, 5:12)), "all"), name + " slots 5-12 NaN");
+                testCase.verifyTrue(all(isfinite(tel.(name)(:, 1:4)), "all"), name + " slots 1-4 finite");
+            end
+            testCase.verifyClass(tel.propeller_model_valid, "logical");
+            testCase.verifyFalse(any(tel.propeller_model_valid(:, 5:12), "all"), "slots 5-12 false");
+            testCase.verifyTrue(all(tel.propeller_model_valid(:, 1:4), "all"), "slots 1-4 true at L0");
+        end
+
+        function rotorParametersAndBusesWork(testCase)
+            % p_rotor(i) 3-vector fields reach the blocks and the RotorWrench bus carries 3x12 columns: the logged
+            % rotor wrench summed in MATLAB with p_rotor gives the logged block wrench, and the hub positions matter.
+            s = testCase.Flight.signals;
+            p = models.firstFlightSetup();
+            testCase.verifySize(p.rotor(1).position_frd_m, [3 1]);
+            testCase.verifySize(p.rotor(1).axis_frd, [3 1]);
+            testCase.verifySize(s.rotor_wrench.force_frd_n, [height(s.rotor_wrench), 36]);
+            k = find(seconds(s.state.Time) >= 20, 1);   % in flight, moving north
+            wrench = struct("force_frd_n", reshape(s.rotor_wrench.force_frd_n(k, :), 3, 12), ...
+                "moment_frd_nm", reshape(s.rotor_wrench.moment_frd_nm(k, :), 3, 12));
+            testCase.verifyTrue(all(isnan(wrench.force_frd_n(:, 5:12)), "all"), "unused force columns NaN");
+            testCase.verifyTrue(all(isnan(wrench.moment_frd_nm(:, 5:12)), "all"), "unused moment columns NaN");
+            [force, torque] = plant.wrenchSum(wrench, p.rotor, p.body_aero, p.external_wrench);
+            testCase.verifyEqual(force, s.force_frd_n.Data(k, :)', "AbsTol", 1e-12);
+            testCase.verifyEqual(torque, s.torque_frd_nm.Data(k, :)', "AbsTol", 1e-12);
+            moved = p.rotor;
+            for i = 1:numel(moved)
+                moved(i).position_frd_m = zeros(3, 1);
+            end
+            [~, torqueAtOrigin] = plant.wrenchSum(wrench, moved, p.body_aero, p.external_wrench);
+            testCase.verifyGreaterThan(max(abs(torqueAtOrigin - torque)), 1e-6, "hub positions change the torque");
+            testCase.verifyEqual(size(s.actuator_outputs_applied.output, 2), 16, "actuator_outputs 16 to 12 slots");
+        end
+
+        function everyFunctionCompiles(testCase)
+            % The model compiles every function its blocks call (simulation code of the MATLAB Function blocks),
+            % ctrl.rateControlResetIntegral included (it has no codegen test of its own).
+            model = modelEquivalenceTest.Model;
+            load_system(testCase.file());
+            set_param(model, "SimulationCommand", "update");
+            scripts = string({sfroot().find("-isa", "Stateflow.EMChart").Script});
+            scripts = strjoin(scripts(contains(string({sfroot().find("-isa", "Stateflow.EMChart").Path}), model + "/")));
+            for name = ["plant.rotorEnvironment", "propulsion.rotorArrayStep", "plant.wrenchSum", "plant.rk4Step", ...
+                    "plant.contactWrench", "plant.rigidBodyDerivative", "plant.truthTopics", "estimator.truthToEstimate", ...
+                    "ctrl.rateControlResetIntegral", "ctrl.rateControl", "alloc.allocate", "alloc.motorOutput", ...
+                    "ctrl.saturationFlags", "ctrl.attitudeControl", "ctrl.flightSequencer", "ctrl.takeoffStep", ...
+                    "ctrl.positionControl", "ctrl.landDetector"]
+                testCase.verifyTrue(contains(scripts, name + "("), name);
+            end
+            % Disarmed at the start: the reset branch runs (the vehicle is disarmed for the first 0.5 s).
+            testCase.verifyFalse(testCase.Flight.signals.actuator_armed.armed(1));
+        end
+
+        function modelMatchesBuildScript(testCase)
+            model = modelEquivalenceTest.Model;
+            modelEquivalenceTest.close();
+            load_system(testCase.file());
+            committed = model_dump(model);
+            close_system(model, 0);
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = build_first_flight_model(folder);
+            load_system(file);
+            built = model_dump(model);
+            close_system(model, 0);
+            testCase.verifyEqual(built, committed, "rebuild the model with tools/build_first_flight_model.m");
+        end
+
+        function modelRunsFromItsOwnWorkspace(testCase)
+            % Opens and runs with nothing but the project: the model workspace runs models.firstFlightSetup, the model
+            % cannot see the base workspace, and run_flight leaves the file clean.
+            model = modelEquivalenceTest.Model;
+            modelEquivalenceTest.close();
+            % Only what the project gives: no config subfolder and no tests/ on the path while the model loads.
+            saved = path;
+            restorePath = onCleanup(@() path(saved));
+            for folder = ["config", "config/vehicle", "config/alloc", "config/ctrl", "config/estimator", ...
+                    "config/profiles", "config/env", "config/power", "tests"]
+                if contains(path, fullfile(testCase.Root, folder) + pathsep)
+                    rmpath(fullfile(testCase.Root, folder));
+                end
+            end
+            testCase.assertEmpty(which("rigid_body_params"), "config/vehicle is off the path");
+            load_system(testCase.file());
+            testCase.verifyEqual(string(get_param(model, "EnableAccessToBaseWorkspace")), "off");
+            workspace = get_param(model, "ModelWorkspace");
+            testCase.verifyEqual(string(workspace.DataSource), "MATLAB Code");
+            testCase.verifyTrue(hasVariable(workspace, "p") && hasVariable(workspace, "ic"));
+            out = sim(Simulink.SimulationInput(model).setModelParameter("StopTime", "0.1"));
+            testCase.verifyEmpty(out.ErrorMessage);
+            testCase.verifyFalse(bdIsDirty(model), "sim leaves the model clean");
+            path(saved);
+            run_flight(runLoopGoldenTest.externalWrench());
+            testCase.verifyFalse(bdIsDirty(model), "run_flight leaves the model clean");
+        end
+    end
+end
