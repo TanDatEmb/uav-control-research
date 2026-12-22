@@ -1,8 +1,10 @@
 function file = build_first_flight_model(folder)
 %BUILD_FIRST_FLIGHT_MODEL Build models/uav_first_flight.slx: the only source of the model (issue #56, Owner Q8).
-%   file = build_first_flight_model() builds the model into models/ and returns its file. The committed .slx is a
-%   generated file for the GUI: every change goes through this script and a rebuild, never a hand edit (AGENTS.md).
-%   file = build_first_flight_model(folder) builds into another folder (tests/modelEquivalenceTest.m compares the
+%   file = build_first_flight_model() builds the model and returns models/uav_first_flight.slx. The committed file is
+%   replaced only when the canonical dump of the build differs from it (a rebuild of an unchanged script leaves
+%   `git status` clean, issue #108). The committed .slx is a generated file for the GUI:
+%   every change goes through this script and a rebuild, never a hand edit (AGENTS.md).
+%   file = build_first_flight_model(folder) always builds into that folder (tests/modelEquivalenceTest.m compares the
 %   canonical dump of such a build with the committed model, tools/model_dump.m).
 %   Needs the project open (bus types from model_data.sldd, ADR-0001 D7).
 %
@@ -28,9 +30,55 @@ function file = build_first_flight_model(folder)
 %   workspace, filled by models.firstFlightSetup when the model loads; no literal in a Constant block or a
 %   MATLAB Function body (ADR-0001 D7).
     root = fileparts(fileparts(mfilename("fullpath")));
-    if nargin < 1
-        folder = fullfile(root, "models");
+    name = "uav_first_flight";
+    if nargin >= 1
+        file = buildModel(root, folder);
+        return
     end
+    % Default target: build in a scratch folder and replace the committed file only when the canonical dump differs,
+    % because every save writes different bytes (time stamps) and would dirty `git status` for an unchanged model (#108).
+    file = fullfile(root, "models", name + ".slx");
+    scratch = tempname;
+    mkdir(scratch);
+    cleanScratch = onCleanup(@() rmdir(scratch, "s"));
+    built = buildModel(root, scratch);
+    if isfile(file) && sameDump(built, file, name)
+        return
+    end
+    if ~isfolder(fileparts(file))
+        mkdir(fileparts(file));
+    end
+    copyfile(built, file);
+end
+
+function same = sameDump(built, committed, name)
+    % True when both files have the same canonical dump (tools/model_dump.m). A committed file that cannot be loaded
+    % or dumped counts as different, so the build replaces it. The model is closed again either way.
+    same = false;
+    try
+        same = isequal(dumpOf(built, name), dumpOf(committed, name));
+    catch ME
+        warning("build_first_flight_model:committedUnreadable", "committed model not comparable, replacing it: %s", ...
+            ME.message);
+    end
+end
+
+function lines = dumpOf(file, name)
+    if bdIsLoaded(name)
+        close_system(name, 0);
+    end
+    load_system(file);
+    closer = onCleanup(@() closeIfLoaded(name));
+    lines = model_dump(name);
+end
+
+function closeIfLoaded(name)
+    if bdIsLoaded(name)
+        close_system(name, 0);
+    end
+end
+
+function file = buildModel(root, folder)
     name = "uav_first_flight";
     if bdIsLoaded(name)
         close_system(name, 0);
