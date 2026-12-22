@@ -22,7 +22,8 @@ function file = build_first_flight_model(folder)
 %                   actuator_outputs (the command delay), the saturation flags and the thrust setpoint.
 %                   g2 4 ms: mc_att_control. g3 20 ms: flight_sequencer, takeoff, mc_pos_control, land_detector;
 %                   land_delay (every reader sees vehicle_land_detected one 20 ms tick late).
-%     logging       ends every logged signal; the logging itself is set at the port that produces the signal.
+%     logging       ends every logged signal; the logging itself is set at the port that produces the signal
+%                   (the motor command as the rotors see it: at its Rate Transition in vehicle/g0).
 %   buildModel holds the block rows; route draws the lines, the boundary ports and the Rate Transitions from the signal
 %   names, so a new block is one row and no hand-placed line.
 %   Without a flight sequence (p.sequence false) the same blocks start in the air, as run_loop: flight_sequencer gives the
@@ -547,6 +548,7 @@ function rateTransition(path, from, to)
     % deterministic transfer on). Slow to fast: zero-order hold, no delay, because in SingleTasking the slow block runs
     % first at a shared hit; with data integrity on it would add one slow period (measured, tests/modelEquivalenceTest.m).
     % X0 is never read: the destination's first hit is at t = 0 with the source's.
+    assert(all(ismember([from, to], ["g0", "g1", "g2", "g3"])), path + ": both ends need a rate group");
     setting = "off";
     if double(extractAfter(to, "g")) > double(extractAfter(from, "g")), setting = "on"; end
     add_block("simulink/Signal Attributes/Rate Transition", path, "Integrity", setting, "Deterministic", setting, ...

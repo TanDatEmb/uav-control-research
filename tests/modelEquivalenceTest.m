@@ -148,7 +148,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                     next = get_param(block, "PortHandles").Outport;
                 elseif type == "Outport"
                     parent = string(get_param(block, "Parent"));
-                    if string(get_param(block, "IsBusElementPort")) == "on" && string(get_param(block, "Element")) ~= ""
+                    if string(get_param(block, "IsBusElementPort")) == "on" && endsWith(string(get_param(block, "PortName")), "_log")
                         continue   % an element of a <top level>_log bus: observation only
                     end
                     ports = get_param(parent, "PortHandles");
@@ -362,8 +362,12 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 % happens only inside a Rate Transition block.
                 src = get_param(line, "SrcPortHandle");
                 ts = get_param(src, "CompiledSampleTime");
-                if iscell(ts)
-                    continue   % a <top level>_log bus holds signals of several rates; logging only ends them
+                if iscell(ts)   % a <top level>_log bus holds signals of several rates; only logging may read it
+                    for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
+                        testCase.verifyTrue(ismember(string(get_param(dst, "Parent")), model + "/logging") ...
+                            || startsWith(string(get_param(dst, "Parent")), model + "/logging/"), "multirate bus outside logging");
+                    end
+                    continue
                 end
                 for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
                     td = get_param(dst, "CompiledSampleTime");
@@ -374,14 +378,12 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 end
             end
             testCase.verifyEmpty(crossings, "lines whose two ends run at different rates");
-            rates = [];
-            for block = (model + "/" + modelEquivalenceTest.functions(model))'
-                ts = get_param(block, "CompiledSampleTime");
-                rates(end + 1) = ts(1); %#ok<AGROW>
-            end
             p = models.firstFlightSetup();
-            testCase.verifyEqual(sort(unique(rates)), [p.dt0 p.dt1 p.dt2 p.dt3], "AbsTol", 1e-15, ...
-                "the MATLAB Function blocks run in the four rate groups");
+            for block = modelEquivalenceTest.functions(model)'
+                ts = get_param(model + "/" + block, "CompiledSampleTime");
+                group = extractBetween(block + "/", "/g", "/");
+                testCase.verifyEqual(ts(1), p.("dt" + group(1)), "AbsTol", 1e-15, block + " runs at the rate of its group");
+            end
             rt = string(find_system(model, "BlockType", "RateTransition"));
             names = string(fieldnames(modelEquivalenceTest.Crossings));
             places = cellfun(@string, struct2cell(modelEquivalenceTest.CrossingScope));
@@ -535,7 +537,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             for name = ["plant.rotorEnvironment", "propulsion.escStep", ...
                     "propulsion.motorElectricalStep", "propulsion.motorMechanicalStep", "propulsion.propellerStep", ...
                     "propulsion.hubWrench", "plant.wrenchSum", "plant.rk4Step", ...
-                    "plant.contactWrench", "plant.rigidBodyDerivative", "plant.truthTopics", "estimator.truthToEstimate", ...
+                    "plant.contactWrench", "plant.rigidBodyDerivative", "plant.truthTopics", "plant.truthBuses", ...
+                    "estimator.truthToEstimate", ...
                     "ctrl.rateControlResetIntegral", "ctrl.rateControl", "alloc.allocate", "alloc.motorOutput", ...
                     "ctrl.saturationFlags", "ctrl.attitudeControl", "ctrl.flightSequencer", "ctrl.takeoffStep", ...
                     "ctrl.positionControl", "ctrl.landDetector"]
@@ -559,6 +562,21 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 testCase.verifyEqual(string(get_param(model + "/" + block, "TreatAsAtomicUnit")), "off", block + " is virtual");
             end
             testCase.verifyEqual(sort(modelEquivalenceTest.functions(model)), sort(modelEquivalenceTest.Functions'));
+        end
+
+        function truthReachesOnlyTheEstimator(testCase)
+            % ADR-0001 D10: what the flight stack gets from the vehicle, and who reads it.
+            model = modelEquivalenceTest.Model;
+            load_system(testCase.file());
+            topics = ["vehicle_local_position", "vehicle_attitude", "vehicle_angular_velocity"] + "_groundtruth";
+            in = find_system(model + "/flight_stack", "SearchDepth", 1, "BlockType", "Inport");
+            testCase.verifyEqual(sort(string(get_param(in, "PortName"))), sort(topics'), "inputs of flight_stack");
+            ports = get_param(model + "/vehicle/g1/truth_publisher", "PortHandles");
+            for port = ports.Outport(1:3)
+                readers = modelEquivalenceTest.readers(model, port);
+                testCase.verifyNotEmpty(readers);
+                testCase.verifyTrue(all(startsWith(readers, "flight_stack/g1/estimator/")), strjoin(readers));
+            end
         end
 
         function everyCrossingLineIsNamed(testCase)

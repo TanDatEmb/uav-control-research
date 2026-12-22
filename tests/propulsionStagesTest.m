@@ -28,17 +28,37 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
                 command = zeros(16, 1);
                 command(1:n) = 1100 * rand(stream, n, 1) .* (rand(stream, n, 1) > 0.05);
                 air = propulsionStagesTest.environment(stream);
-                [wrench, speed, thrust, s] = propulsionStagesTest.chain(command, s, air, power, pr, pp);
+                [wrench, own, s] = propulsionStagesTest.chain(command, s, air, power, pr, pp);
                 [arrayWrench, telemetry, sArray] = propulsion.rotorArrayStep(command, sArray, air, power, pr, pp, 0.00025);
                 for i = 1:n
                     [y, sScalar(i)] = propulsion.rotorStep(command(i), sScalar(i), air, power, pr(i), pp, 0.00025);
-                    testCase.assertEqual(num2hex([wrench.force_frd_n(:, i); wrench.moment_frd_nm(:, i); speed(i); thrust(i)]), ...
-                        num2hex([y.force_frd_n; y.moment_frd_nm; y.rotor_speed_rad_s; y.rotor_thrust_n]));
+                    testCase.assertEqual(num2hex([wrench.force_frd_n(:, i); wrench.moment_frd_nm(:, i)]), ...
+                        num2hex([y.force_frd_n; y.moment_frd_nm]));
+                    for name = string(fieldnames(own))'
+                        testCase.assertTrue(isequal(num2hex(double(own.(name)(i))), num2hex(double(y.(name)))), name);
+                    end
                 end
-                testCase.assertTrue(isequaln(arrayWrench, wrench) && isequaln(telemetry.rotor_speed_rad_s, speed));
+                testCase.assertTrue(isequaln(arrayWrench, wrench) && isequaln(telemetry, own));
                 testCase.assertEqual(s, sScalar);
             end
             testCase.verifyTrue(all(isnan(wrench.force_frd_n(:, n + 1:12)), "all"), "unused slots NaN");
+        end
+
+        function badInputsErrorInTheStageThatReadsThem(testCase)
+            % The model calls the stages without rotorArrayStep, so each stage checks its own inputs.
+            [pr, pp, power] = propulsionStagesTest.parameters("gzFull");
+            s = propulsion.rotorArrayStepInit(pr, 0);
+            bad = zeros(16, 1);
+            bad(2) = NaN;
+            testCase.verifyError(@() propulsion.escStep(bad, pr, pp), "propulsion:input");
+            testCase.verifyError(@() propulsion.escStep(zeros(12, 1), pr, pp), "propulsion:input");
+            testCase.verifyError(@() propulsion.escStep(zeros(16, 1), pr, rmfield(pp, "SIM_GZ_EC_MAX")), "propulsion:params");
+            testCase.verifyError(@() propulsion.motorElectricalStep(zeros(12, 1), s(1), power, pr, pp), "propulsion:input");
+            testCase.verifyError(@() propulsion.motorMechanicalStep(bad(1:12), s, pr, pp, 0.00025), "propulsion:input");
+            testCase.verifyError(@() propulsion.motorMechanicalStep(zeros(12, 1), s, pr, pp, 0), "propulsion:input");
+            air = propulsionStagesTest.environment(RandStream("mt19937ar", "Seed", 1));
+            air.air_velocity_frd_m_s(3) = NaN;
+            testCase.verifyError(@() propulsion.propellerStep(zeros(12, 1), air, pr, pp), "propulsion:input");
         end
 
         function unknownSwitchesError(testCase)
@@ -59,12 +79,15 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
     end
 
     methods (Static)
-        function [wrench, speed, thrust, s] = chain(command, s, air, power, pr, pp)
-            reference = propulsion.escStep(command, pr, pp);
-            reference = propulsion.motorElectricalStep(reference, s, power, pr, pp);
+        function [wrench, telemetry, s] = chain(command, s, air, power, pr, pp)
+            [reference, duty] = propulsion.escStep(command, pr, pp);
+            [reference, current, batteryCurrent, temperature] = propulsion.motorElectricalStep(reference, s, power, pr, pp);
             [speed, s] = propulsion.motorMechanicalStep(reference, s, pr, pp, 0.00025);
-            [thrust, torque, drag, rolling] = propulsion.propellerStep(speed, air, pr, pp);
+            [thrust, torque, drag, rolling, valid] = propulsion.propellerStep(speed, air, pr, pp);
             wrench = propulsion.hubWrench(thrust, torque, drag, rolling, pr, pp);
+            telemetry = struct("rotor_speed_rad_s", speed, "rotor_thrust_n", thrust, "motor_current_a", current, ...
+                "battery_current_a", batteryCurrent, "esc_duty", duty, "winding_temperature_degc", temperature, ...
+                "propeller_model_valid", valid);
         end
 
         function [pr, pp, power] = parameters(level)
