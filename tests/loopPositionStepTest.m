@@ -60,31 +60,15 @@ classdef loopPositionStepTest < matlab.unittest.TestCase
             start = [0 0 -loopPositionStepTest.Height];
             % response in the direction of the step, as a distance from the start
             y = (log.state(:, axis) - start(axis)) * sign(step);
-            m = loopPositionStepTest.metrics(log.time_s, y, loopPositionStepTest.StepTime);
+            m = eval.stepMetrics(log.time_s, y, loopPositionStepTest.StepTime);
             testCase.log(1, sprintf("axis %d step %g: rise %.3f s, overshoot %.2f %%, settle %.3f s, final %.4f m", ...
-                axis, step, m.rise_s, m.overshoot_pct, m.settle_s, m.final));
-            testCase.verifyEqual(m.final, abs(step), "RelTol", 0.02, "reaches the setpoint");
+                axis, step, m.rise_s, m.overshoot_pct, m.settle_s, m.steady_state));
+            testCase.verifyEqual(m.steady_state, abs(step), "RelTol", 0.02, "reaches the setpoint");
             testCase.verifyLessThanOrEqual(m.overshoot_pct, overshootGate, "overshoot");
             testCase.verifyLessThanOrEqual(m.settle_s, settleGate, "settle (last time outside 2 %)");
             testCase.verifyLessThan(max(abs(log.vel_sp(log.time_s < loopPositionStepTest.StepTime, axis))), 0.2, "quiet before the step");
             testCase.verifyGreaterThan(max(abs(log.vel_sp(:, axis))), 0.3, "the position loop commands the step");
             testCase.verifyEqual(log.thrust_sp(1, :), [0 0 -x500_corrected().x500_corrected.MPC_THR_HOVER], "AbsTol", 0.02);
-        end
-
-        function m = metrics(t, y, t0)
-            i0 = find(t >= t0, 1);
-            y = y(i0:end); tt = t(i0:end) - t0;
-            final = mean(y(tt >= tt(end) - 2));
-            tLo = tt(find(y >= 0.1 * final, 1)); tHi = tt(find(y >= 0.9 * final, 1));
-            m.rise_s = tHi - tLo;
-            m.overshoot_pct = max(0, (max(y) - final) / final * 100);
-            outside = abs(y - final) > 0.02 * abs(final);
-            if any(outside)
-                m.settle_s = tt(min(find(outside, 1, "last") + 1, numel(tt)));
-            else
-                m.settle_s = 0;
-            end
-            m.final = final;
         end
     end
 end

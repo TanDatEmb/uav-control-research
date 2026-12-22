@@ -27,7 +27,11 @@ function [log, events] = run_loop(cfg)
 %   and the attitude setpoint, thrust and yaw rate feed-forward come from the position controller (thrust_sp of cfg then
 %   only sets the initial rotor speed).
 %   external_wrench (optional, ExternalWrench struct: force_frd_n 3x1 N and torque_frd_nm 3x1 N m, FRD at the body origin,
-%   constant over the run; default zero) is added by plant.wrenchSum at every G0 step; a time-varying impulse is #57.
+%   constant over the run; default zero) is added by plant.wrenchSum at every G0 step.
+%   external_wrench_events (optional struct array, default none; run_loop only, the model has no such input): start_s and
+%   duration_s (s, positive multiples of 0.25 ms), force_frd_n (3x1 N) and torque_frd_nm (3x1 N m), FRD at the body
+%   origin. Each event adds its wrench to external_wrench at the G0 steps from start_s up to, not including, start_s +
+%   duration_s; events may overlap and must end within the run.
 %   flight_sequence (scenario struct, config/scenario_first_flight.m; needs position_control): the loop starts disarmed on
 %   the ground (initial_state from plant.groundRestState), the sequencer replaces position_sp and yaw_sp, the ground contact
 %   of config/vehicle acts on the plant and on the truth acceleration, a disarmed vehicle has stopped rotors and a zero rate
@@ -112,6 +116,14 @@ function [log, events] = run_loop(cfg)
     rotorTelemetry = ic.rotor_telemetry;
     force = ic.force;
     torqueBody = ic.torque;
+
+    wrenchEvents = cfg.external_wrench_events;
+    eventStart = zeros(1, numel(wrenchEvents));   % first G0 step of each event
+    eventEnd = eventStart;                        % first G0 step after it
+    for e = 1:numel(wrenchEvents)
+        eventStart(e) = round(wrenchEvents(e).start_s / dt0);
+        eventEnd(e) = eventStart(e) + round(wrenchEvents(e).duration_s / dt0);
+    end
 
     for k = 0:nSteps
         if mod(k, stepsPerTick) == 0
@@ -206,7 +218,12 @@ function [log, events] = run_loop(cfg)
             env = plant.rotorEnvironment(x, wind, airDensity, groundZ);
             [rotorWrench, rotorTelemetry, sRotor] = propulsion.rotorArrayStep(cmdApplied, sRotor, env, power, ...
                 pRotor, pPropulsion, dt0);
-            [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, bodyAero, cfg.external_wrench);
+            externalWrench = cfg.external_wrench;
+            for e = find(k >= eventStart & k < eventEnd)
+                externalWrench.force_frd_n = externalWrench.force_frd_n + wrenchEvents(e).force_frd_n;
+                externalWrench.torque_frd_nm = externalWrench.torque_frd_nm + wrenchEvents(e).torque_frd_nm;
+            end
+            [force, torqueBody] = plant.wrenchSum(rotorWrench, pRotor, bodyAero, externalWrench);
             if sequence
                 x = plant.rk4Step(x, force, torqueBody, dt0, vehicle, contact);
             else
