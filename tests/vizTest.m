@@ -1,0 +1,162 @@
+classdef vizTest < matlab.unittest.TestCase
+    % viz.plotSet, viz.plotData and viz.replay3d (issue #101, ADR-0006 D63, D64). The unit tests run on a synthetic log
+    % with the signal shapes of run_flight (timetables of the estimate, setpoint and actuator topics); the last test
+    % uses a real run_flight log. Expected values are hand calculations.
+
+    methods (TestClassSetup)
+        function addFolders(testCase)
+            root = fileparts(fileparts(mfilename("fullpath")));
+            for folder = ["src", "tools", "tests", "config", "config/vehicle", "config/alloc", "config/ctrl", "config/estimator", ...
+                    "config/profiles", "config/env", "config/power"]
+                testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
+            end
+        end
+    end
+
+    methods (Static)
+        function log = syntheticLog(duration)
+            % Roll 0.3 rad at the end of a straight climb; two rates in the log (50 Hz estimate, 500 Hz actuator).
+            tSlow = (0:0.02:duration)'; tFast = (0:0.002:duration)';
+            nS = numel(tSlow); nF = numel(tFast);
+            rampS = tSlow / duration; rampF = tFast / duration;
+            roll = 0.3 * rampS;
+            q = [cos(roll / 2), sin(roll / 2), zeros(nS, 2)];
+            z = -2 * rampS;
+            s = struct();
+            s.vehicle_attitude = vizTest.tt(tSlow, "q", q);
+            s.vehicle_attitude_setpoint = vizTest.tt(tSlow, "q_d", [ones(nS, 1), zeros(nS, 3)]);
+            s.vehicle_angular_velocity = vizTest.tt(tSlow, "xyz", [0.3 * ones(nS, 1) / duration, zeros(nS, 2)]);
+            s.rates_sp = vizTest.tt(tSlow, ["roll", "pitch", "yaw"], zeros(nS, 3));
+            s.vehicle_local_position = vizTest.tt(tSlow, ["x", "y", "z", "vx", "vy", "vz"], ...
+                [zeros(nS, 2), z, zeros(nS, 2), -2 * ones(nS, 1) / duration]);
+            s.trajectory_setpoint = vizTest.tt(tSlow, "position", [zeros(nS, 2), -2 * ones(nS, 1)]);
+            s.vel_sp = vizTest.tt(tSlow, "Data", zeros(nS, 3));
+            s.thrust_sp = vizTest.tt(tSlow, "Data", [zeros(nS, 2), -0.6 * ones(nS, 1)]);
+            s.torque_sp = vizTest.tt(tFast, "Data", 0.01 * [sin(2 * pi * rampF), zeros(nF, 2)]);
+            s.actuator_outputs_applied = vizTest.tt(tFast, ["noutputs", "output"], ...
+                [4 * ones(nF, 1), 500 + 100 * rampF * ones(1, 4), zeros(nF, 12)]);
+            s.takeoff_status = vizTest.tt(tSlow, "takeoff_state", uint8(1 + floor(4 * min(rampS, 0.999))));
+            s.torque_setpoint_achieved = vizTest.tt(tSlow, "Data", rampS < 0.8);
+            log = struct("signals", s, "sim_time_s", 0);
+        end
+
+        function tt = tt(t, names, data)
+            % A timetable with one variable per name (columns of data, one each unless a single name takes all).
+            if isscalar(names)
+                tt = timetable(seconds(t), data, "VariableNames", cellstr(names));
+            elseif strcmp(names(2), "output")   % noutputs and output
+                tt = timetable(seconds(t), data(:, 1), data(:, 2:end), "VariableNames", cellstr(names));
+            else
+                cols = num2cell(data, 1);
+                tt = timetable(seconds(t), cols{:}, "VariableNames", cellstr(names));
+            end
+        end
+
+        function closeFigures(result)
+            if isfield(result, "figure") && isvalid(result.figure), close(result.figure); end
+        end
+    end
+
+    methods (Test)
+        function nineAxesWithTheSetTitlesAndUnits(testCase)
+            result = viz.plotSet(vizTest.syntheticLog(4));
+            testCase.addTeardown(@() vizTest.closeFigures(result));
+            testCase.verifyEqual(numel(result.axes), 9);
+            titles = ["Attitude", "Body rates", "Position NED", "Velocity NED", "Thrust setpoint", "Torque setpoint", ...
+                "Motor speeds", "Flight phase", "Saturation"];
+            units = ["deg", "deg/s", "m", "m/s", "1", "1", "rad/s", "1 disarmed 2 spoolup 3 ready 4 rampup 5 flight", ...
+                "1 torque setpoint not achieved"];
+            for k = 1:9
+                testCase.verifyEqual(string(result.axes(k).Title.String), titles(k));
+                testCase.verifyEqual(string(result.axes(k).YLabel.String), units(k));
+                testCase.verifyEqual(string(result.axes(k).XLabel.String), "time, s");
+            end
+        end
+
+        function anglesAreInDegrees(testCase)
+            panels = viz.plotData(vizTest.syntheticLog(4));
+            roll = panels(1).series(1);
+            testCase.verifyEqual(panels(1).series(1).name, "roll");
+            testCase.verifyEqual(roll.y(end), rad2deg(0.3), "AbsTol", 1e-12, "0.3 rad of roll is 17.19 deg");
+            rate = panels(2).series(1);
+            testCase.verifyEqual(rate.y(end), rad2deg(0.3 / 4), "AbsTol", 1e-12, "body rate p in deg/s");
+            testCase.verifyEqual(panels(1).series(2).kind, "setpoint");
+        end
+
+        function sameLogGivesTheSamePlottedData(testCase)
+            log = vizTest.syntheticLog(4);
+            testCase.verifyEqual(viz.plotData(log), viz.plotData(log));
+            a = viz.plotSet(log); b = viz.plotSet(log);
+            testCase.addTeardown(@() vizTest.closeFigures(a));
+            testCase.addTeardown(@() vizTest.closeFigures(b));
+            testCase.verifyEqual(a.panels, b.panels);
+        end
+
+        function longSeriesAreDecimatedWithTheLastSampleKept(testCase)
+            panels = viz.plotData(vizTest.syntheticLog(100));   % 5001 slow and 50001 fast samples
+            torque = panels(6).series(1);
+            testCase.verifyLessThanOrEqual(numel(torque.t_s), 4001);
+            testCase.verifyEqual(torque.t_s(end), 100, "AbsTol", 1e-12, "the last sample is kept");
+            testCase.verifyEqual(torque.t_s(1), 0);
+            testCase.verifyEqual(numel(panels(1).series(1).t_s), 2501, "5001 samples, stride 2");
+        end
+
+        function noTruthTopicIsRead(testCase)
+            log = vizTest.syntheticLog(4);
+            reference = viz.plotData(log);
+            log.state = NaN(10, 13);                       % run_flight truth state
+            log.time_s = nan(10, 1);
+            log.signals.vehicle_local_position_groundtruth = log.signals.vehicle_local_position;
+            log.signals.vehicle_local_position_groundtruth.x(:) = 99;
+            log.signals.plant_state = log.signals.vehicle_attitude;
+            testCase.verifyEqual(viz.plotData(log), reference, "truth fields and topics change nothing");
+            log.signals = rmfield(log.signals, "vehicle_local_position");
+            testCase.verifyError(@() viz.plotData(log), "viz:log", "a missing estimate is not replaced by truth");
+        end
+
+        function exportsPngAndVectorPdfToAFolder(testCase)
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            target = fullfile(folder, "out", "figs");
+            result = viz.plotSet(vizTest.syntheticLog(4), ExportFolder = target);
+            testCase.addTeardown(@() vizTest.closeFigures(result));
+            png = dir(fullfile(target, "plot_set.png")); pdf = dir(fullfile(target, "plot_set.pdf"));
+            testCase.verifyEqual(numel(png), 1); testCase.verifyEqual(numel(pdf), 1);
+            testCase.verifyGreaterThan(png.bytes, 5e3);
+            testCase.verifyGreaterThan(pdf.bytes, 1e3);
+            head = fileread(fullfile(target, "plot_set.pdf"));
+            testCase.verifyTrue(startsWith(head, "%PDF"), "a PDF file");
+        end
+
+        function replayWritesDurationTimesThirtyFrames(testCase)
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = fullfile(folder, "replay.mp4");
+            pRotor = struct("position_frd_m", {[0.2; 0.2; 0], [-0.2; -0.2; 0], [0.2; -0.2; 0], [-0.2; 0.2; 0]}, ...
+                "spin_dir", {1, 1, -1, -1});
+            n = viz.replay3d(vizTest.syntheticLog(1), pRotor, file);
+            testCase.verifyEqual(n, 30, "1 s at 30 frames per second");
+            reader = VideoReader(file);
+            testCase.verifyEqual(reader.NumFrames, 30);
+            testCase.verifyEqual(reader.FrameRate, 30, "AbsTol", 1e-9);
+            testCase.verifyEqual(reader.Duration, 1, "AbsTol", 1e-6);
+        end
+
+        function replayRejectsAMissingSignalAndEmptyGeometry(testCase)
+            log = vizTest.syntheticLog(1);
+            pRotor = struct("position_frd_m", {[0.2; 0.2; 0]}, "spin_dir", {1});
+            testCase.verifyError(@() viz.replay3d(log, struct("position_frd_m", {}), "x.mp4"), "viz:rotor");
+            log.signals = rmfield(log.signals, "takeoff_status");
+            testCase.verifyError(@() viz.replay3d(log, pRotor, "x.mp4"), "viz:log");
+        end
+
+        function plotSetOnARunFlightLog(testCase)
+            log = run_flight(runLoopGoldenTest.firstFlight());
+            result = viz.plotSet(log);
+            testCase.addTeardown(@() vizTest.closeFigures(result));
+            testCase.verifyEqual(numel(result.axes), 9);
+            testCase.verifyEqual(string(result.axes(7).Title.String), "Motor speeds");
+            testCase.verifyEqual(numel(result.panels(7).series), 4, "four rotors");
+            again = viz.plotData(log);
+            testCase.verifyEqual(again, result.panels, "same log, same plotted data");
+        end
+    end
+end
