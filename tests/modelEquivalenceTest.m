@@ -549,6 +549,14 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             set_param(model, "SimulationCommand", "update");
             scripts = string({sfroot().find("-isa", "Stateflow.EMChart").Script});
             scripts = strjoin(scripts(contains(string({sfroot().find("-isa", "Stateflow.EMChart").Path}), model + "/")));
+            % A block may call its function through a step function of src/ (such as models.rateControlStep), so the code of
+            % the functions that a block calls directly counts too: one level, without comments.
+            scripts = regexprep(scripts, "%[^\n]*", "");
+            called = unique(string(regexp(scripts, "(?<![\w.])(?:alloc|ctrl|estimator|models|plant|propulsion)\.\w+(?=\()", "match")));
+            for name = called
+                code = readlines(fullfile(testCase.Root, "src", "+" + replace(name, ".", filesep) + ".m"));
+                scripts = scripts + newline + join(regexprep(code, "%.*$", ""), newline);
+            end
             for name = ["plant.rotorEnvironment", "propulsion.escStep", ...
                     "propulsion.motorElectricalStep", "propulsion.motorMechanicalStep", "propulsion.propellerStep", ...
                     "propulsion.hubWrench", "plant.wrenchSum", "plant.rk4Step", ...
@@ -559,10 +567,10 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                     "ctrl.positionControl", "ctrl.landDetector"]
                 testCase.verifyTrue(contains(scripts, name + "("), name);
             end
-            % One physical step per block: each rotor block calls one stage, its own (telemetry only packs the bus).
+            % One physical step per block: each rotor block calls one function, its own (telemetry only packs the bus).
             stages = struct("esc", "escStep", "motor_electrical", "motorElectricalStep", "motor_mechanical", ...
                 "motorMechanicalStep", "propeller_aero", "propellerStep", ...
-                "hub_wrench", "hubWrench", "telemetry", strings(1, 0));
+                "hub_wrench", "hubWrench", "telemetry", "rotorTelemetry");
             for block = string(fieldnames(stages))'
                 paths = modelEquivalenceTest.functions(model);
                 paths = paths(startsWith(paths + "/", "vehicle/g0/rotor_group/" + block + "/"));   % one, or one per variant choice
@@ -573,6 +581,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                     testCase.verifyEqual(reshape(called, 1, []), reshape(stages.(block), 1, []), path);
                 end
             end
+            code = join(regexprep(readlines(fullfile(testCase.Root, "src", "+propulsion", "rotorTelemetry.m")), "%.*$", ""), newline);
+            testCase.verifyEmpty(regexp(code, "\w\.\w+\(", "once"), "rotorTelemetry calls no package function");
             % Disarmed at the start: the reset branch runs (the vehicle is disarmed for the first 0.5 s).
             testCase.verifyFalse(testCase.Flight.signals.actuator_armed.armed(1));
         end
