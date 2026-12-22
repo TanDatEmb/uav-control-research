@@ -30,7 +30,7 @@ function panels = plotData(log)
     panels = p;
 
     rates = frames.radToDeg(column(s.vehicle_angular_velocity, "xyz"));
-    ratesSp = frames.radToDeg([s.rates_sp.roll, s.rates_sp.pitch, s.rates_sp.yaw]);
+    ratesSp = frames.radToDeg(column(s.rates_sp, ["roll", "pitch", "yaw"]));
     panels(2) = threeAxes("Body rates", "deg/s", ["p", "q", "r"], s.vehicle_angular_velocity, rates, s.rates_sp, ratesSp);
 
     position = [pos.x, pos.y, pos.z];
@@ -85,8 +85,8 @@ end
 
 function v = column(tt, name)
     % The values of a logged signal: a bus element by name, a plain signal under "Data".
-    if ismember(name, tt.Properties.VariableNames)
-        v = tt.(name);
+    if all(ismember(name, tt.Properties.VariableNames))
+        v = tt{:, cellstr(name)};
     else
         v = tt.Data;
     end

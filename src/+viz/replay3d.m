@@ -24,7 +24,7 @@ function nFrames = replay3d(log, pRotor, file, options)
         error("viz:rotor", "pRotor must be a struct array with position_frd_m.");
     end
     hubs = [pRotor.position_frd_m];       % 3 x n, body FRD, m
-    spin = [pRotor.spin_dir];
+    spin = [pRotor.spin_dir].';
     lpos = s.vehicle_local_position; att = s.vehicle_attitude;
     sp = s.trajectory_setpoint; phase = s.takeoff_status;
     tPos = seconds(lpos.Time); tAtt = seconds(att.Time);

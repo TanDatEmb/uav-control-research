@@ -43,12 +43,12 @@ classdef vizTest < matlab.unittest.TestCase
         function tt = tt(t, names, data)
             % A timetable with one variable per name (columns of data, one each unless a single name takes all).
             if isscalar(names)
-                tt = timetable(seconds(t), data, "VariableNames", cellstr(names));
+                tt = timetable(seconds(t), data, 'VariableNames', cellstr(names));
             elseif strcmp(names(2), "output")   % noutputs and output
-                tt = timetable(seconds(t), data(:, 1), data(:, 2:end), "VariableNames", cellstr(names));
+                tt = timetable(seconds(t), data(:, 1), data(:, 2:end), 'VariableNames', cellstr(names));
             else
                 cols = num2cell(data, 1);
-                tt = timetable(seconds(t), cols{:}, "VariableNames", cellstr(names));
+                tt = timetable(seconds(t), cols{:}, 'VariableNames', cellstr(names));
             end
         end
 
