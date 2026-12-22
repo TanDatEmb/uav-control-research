@@ -38,7 +38,7 @@ classdef buildPlanTest < matlab.unittest.TestCase
     methods (Test)
         function buildfileListsTheTasks(testCase)
             plan = matlab.buildtool.Plan.load(fullfile(testCase.Root, "buildfile.m"));
-            testCase.verifyEqual(sort([plan.Tasks.Name]), ["advisor", "coverage", "dictionary", "model", "test"]);
+            testCase.verifyEqual(sort([plan.Tasks.Name]), ["advisor", "coverage", "dictionary", "model", "pool", "test"]);
         end
 
         function dictionaryIsSkippedOnlyWhenNothingChanged(testCase)

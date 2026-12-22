@@ -80,7 +80,7 @@ function files = gateFiles()
     % A change here runs every test. They work on the root they are given, a throwaway repo in the tests, so a test that
     % calls check needs these files but not what they build, scan or run in this repo (buildPlanTest covers that).
     files = ["buildfile.m", "tools/check.m", "tools/run_tests.m", "tools/affected_tests.m", "tools/repo_build_plan.m", ...
-        "tools/run_build_task.m", "tools/test_workers.m", "tools/set_cache_folders.m"];
+        "tools/run_build_task.m", "tools/merge_test_results.m", "tools/test_workers.m", "tools/set_cache_folders.m"];
 end
 
 function [needs, wholeRepo] = dependencies(root, files)

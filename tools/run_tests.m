@@ -8,6 +8,7 @@ function report = run_tests(root, options)
 %   In parallel every test file runs whole on one worker, files that take longest first, each worker with its own
 %   Simulink cache folder. The files in Alone run afterwards in this session with the workers gone: they compare wall
 %   clocks, open and close the project, open a pool, or check that nobody writes to the repo.
+%   The run in worker processes has its own test, tools/dev/poolTest.m: "buildtool pool" after a change here.
 %   report fields:
 %     n_total   tests in the suite          n_run   tests run      n_failed   failed or incomplete tests
 %     workers   worker processes used       problems   string column, faults of the run itself (a lost worker)
@@ -52,30 +53,22 @@ function report = run_tests(root, options)
         workers = test_workers(numel(unique(file(~alone))));
     end
     if workers < 2 || all(alone)
-        results = run(testrunner("textoutput"), suite);
-        tests = resultTable(results);
+        parts = {resultTable(run(testrunner("textoutput"), suite))};
     else
-        [tests, report.problems, report.workers] = runOnWorkers(root, suite(~alone), file(~alone), workers, LongestFirst);
+        [parts, report.workers] = runOnWorkers(root, suite(~alone), file(~alone), workers, LongestFirst);
         if any(alone)
-            tests = [tests; resultTable(run(testrunner("textoutput"), suite(alone)))];
+            parts{end + 1} = resultTable(run(testrunner("textoutput"), suite(alone)));
         end
     end
-
     % Every selected test ran exactly once, whatever the workers did.
-    if ~isequal(sort(tests.name), sort(string({suite.Name}')))
-        report.problems(end + 1, 1) = sprintf("%d of %d selected tests gave a result", height(tests), numel(suite));
-    end
-    [~, row] = ismember(tests.name, string({suite.Name}'));
-    tests.file = file(row);
+    [tests, report.problems] = merge_test_results(string({suite.Name}'), file, parts);
     report.tests = tests;
     report.n_run = height(tests);
     report.n_failed = nnz(tests.failed);
     printSlowest(tests);
 end
 
-function [tests, problems, workers] = runOnWorkers(root, suite, file, workers, longestFirst)
-    tests = emptyTests();
-    problems = strings(0, 1);
+function [parts, workers] = runOnWorkers(root, suite, file, workers, longestFirst)
     pool = parpool("Processes", workers);
     workers = pool.NumWorkers;
     base = string(Simulink.fileGenControl("get", "CacheFolder"));
@@ -97,13 +90,14 @@ function [tests, problems, workers] = runOnWorkers(root, suite, file, workers, l
     for k = 1:numel(files)   % the pool starts them in this order
         futures(k) = parfeval(pool, @runFile, 1, suite(file == files(k)));
     end
+    parts = cell(1, numel(files));
     for k = 1:numel(files)
         wait(futures(k));
         fprintf("%s", futures(k).Diary);
         if isempty(futures(k).Error)
-            tests = [tests; fetchOutputs(futures(k))]; %#ok<AGROW>
+            parts{k} = fetchOutputs(futures(k));
         else
-            problems(end + 1, 1) = files(k) + " did not finish on its worker: " + string(futures(k).Error.message); %#ok<AGROW>
+            parts{k} = files(k) + " did not finish on its worker: " + string(futures(k).Error.message);
         end
     end
 end
@@ -137,8 +131,8 @@ end
 
 function tests = resultTable(results)
     results = results(:);
-    tests = table(string({results.Name}'), strings(numel(results), 1), [results.Failed]' | [results.Incomplete]', ...
-        [results.Duration]', 'VariableNames', {'name', 'file', 'failed', 'duration_s'});
+    tests = table(string({results.Name}'), [results.Failed]' | [results.Incomplete]', [results.Duration]', ...
+        'VariableNames', {'name', 'failed', 'duration_s'});
 end
 
 function tests = emptyTests()

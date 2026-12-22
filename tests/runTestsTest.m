@@ -67,45 +67,29 @@ classdef runTestsTest < matlab.unittest.TestCase
             testCase.verifyError(@() runTestsTest.checkQuiet(testCase.Repo, "affected"), "check:failed");
         end
 
-        function workersGiveTheSameResultsAsOneSession(testCase)
-            % Packages, parameters, a failing and an incomplete test, and one file that runs alone after the pool closed.
-            if ~canUseParallelPool()
-                testCase.log(1, "no Parallel Computing Toolbox: serial only");
-                return
-            end
-            testCase.plantTest("failTest", "verifyTrue(testCase, false);");
-            testCase.plantTest("skipTest", "assumeFail(testCase);");
-            testCase.plant("tests/+pkg/paramTest.m", ["classdef paramTest < matlab.unittest.TestCase"
-                "properties (TestParameter), x = {1, 2}; end"
-                "methods (Test), function positive(testCase, x), testCase.verifyGreaterThan(x, 0); end, end"
-                "end"]);
-            testCase.plantTest("projectTest", "verifyTrue(testCase, true);");   % a name in the Alone list
-            serial = testCase.runQuiet("Workers", 1);
-            before = Simulink.fileGenControl("getConfig");
+        function mergeKeepsEveryResult(testCase)
+            names = ["a/one"; "a/two"; "b/one"];
+            files = ["tests/a.m"; "tests/a.m"; "tests/b.m"];
+            [tests, problems] = merge_test_results(names, files, {runTestsTest.part("b/one", true), ...
+                runTestsTest.part(["a/one"; "a/two"], [false; false])});
+            testCase.verifyEmpty(problems);
+            testCase.verifyEqual(tests.name, ["b/one"; "a/one"; "a/two"]);
+            testCase.verifyEqual(tests.file, ["tests/b.m"; "tests/a.m"; "tests/a.m"]);
+            testCase.verifyEqual(tests.failed, [true; false; false]);
+        end
 
-            parallel = testCase.runQuiet("Workers", 2);
-
-            testCase.verifyEqual(parallel.workers, 2);
-            columns = ["name", "file", "failed"];
-            testCase.verifyEqual(sortrows(parallel.tests(:, columns)), sortrows(serial.tests(:, columns)));
-            testCase.verifyEqual([parallel.n_total, parallel.n_run, parallel.n_failed], [7 7 2]);
-            testCase.verifyEmpty(parallel.problems);
-            testCase.verifyEmpty(gcp("nocreate"), "the pool is closed again");
-            testCase.verifyEqual(Simulink.fileGenControl("getConfig").CacheFolder, before.CacheFolder);
-            testCase.verifyFalse(isfolder(fullfile(testCase.Repo, "slprj")));
-
-            % A lost worker is now the only fault. Its death can take the pool and so other files with it.
-            delete(fullfile(testCase.Repo, "tests", "failTest.m"));
-            delete(fullfile(testCase.Repo, "tests", "skipTest.m"));
-            testCase.plantTest("dyingTest", "feature('getpid'); system(sprintf('kill -9 %d', feature('getpid')));");
-            testCase.git("add -A");
-            [out, id] = runTestsTest.checkOutcome(testCase.Repo, "Workers", 2);
-            testCase.verifyEqual(id, "check:failed", "a lost worker fails the gate");
-            testCase.verifySubstring(out, "tests/dyingTest.m did not finish on its worker");
-            testCase.verifySubstring(out, "of 6 selected tests gave a result");
-            faults = regexp(out, "(?<=\n  - )[^\n]*", "match");
-            testCase.verifyTrue(all(contains(faults, ["did not finish on its worker", "selected tests gave a result"])), out);
-            testCase.verifyEmpty(gcp("nocreate"), "the pool is closed after a crash too");
+        function mergeReportsMissingAndRepeatedTests(testCase)
+            names = ["a/one"; "b/one"];
+            files = ["tests/a.m"; "tests/b.m"];
+            one = runTestsTest.part("a/one", false);
+            [tests, problems] = merge_test_results(names, files, {one, "tests/b.m did not finish"});
+            testCase.verifyEqual(problems, ["tests/b.m did not finish"; "1 of 2 selected tests gave a result"]);
+            testCase.verifyEqual(tests.name, "a/one");
+            [~, problems] = merge_test_results(names, files, {one, one});   % right number, wrong tests
+            testCase.verifyNumElements(problems, 1);
+            [tests, problems] = merge_test_results(names, files, {"lost", "lost"});
+            testCase.verifyEqual(problems(end), "0 of 2 selected tests gave a result");
+            testCase.verifyEmpty(tests);
         end
 
         function relativeRootNamesTheSameFiles(testCase)
@@ -181,9 +165,8 @@ classdef runTestsTest < matlab.unittest.TestCase
     end
 
     methods (Static)
-        function [out, id] = checkOutcome(root, varargin) %#ok<INUSD>
-            id = "";
-            out = string(evalc("try, check(root, varargin{:}); catch err, id = string(err.identifier); end"));
+        function part = part(names, failed)
+            part = table(names, failed, zeros(numel(names), 1), 'VariableNames', {'name', 'failed', 'duration_s'});
         end
 
         function checkQuiet(root, mode)

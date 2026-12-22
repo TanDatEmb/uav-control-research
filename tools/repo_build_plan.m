@@ -7,6 +7,8 @@ function plan = repo_build_plan(plan)
 %               The committed file is replaced only when the canonical dumps differ (tools/model_dump.m).
 %               check runs it with Write=false: the gate reports an outdated model and never writes a tracked file.
 %   test        the full test suite; buildtool test(Mode="affected") runs only the affected tests. Never skipped.
+%   pool        developer job: the tests in two worker processes (tools/dev/poolTest.m, Parallel Computing Toolbox).
+%               Run it after a change in run_tests, test_workers, merge_test_results or build_dictionary.
 %   coverage, advisor  developer jobs outside check (Simulink Coverage, Simulink Check), output in results/.
 %   buildtool keeps its record of the last run in the git-ignored folder .buildtool/.
     plan("dictionary") = matlab.buildtool.Task( ...
@@ -24,6 +26,10 @@ function plan = repo_build_plan(plan)
         "Description", "Run the tests (Mode=""full"" or ""affected"")", ...
         "Dependencies", "dictionary", ...
         "Actions", @testAction);
+    plan("pool") = matlab.buildtool.Task( ...
+        "Description", "Developer job: test the run in worker processes", ...
+        "Dependencies", "dictionary", ...
+        "Actions", @poolAction);
     plan("coverage") = matlab.buildtool.Task( ...
         "Description", "Developer job: model coverage of the campaign cases into results/coverage", ...
         "Dependencies", "dictionary", ...
@@ -86,6 +92,15 @@ function testAction(context, options)
     if report.n_total == 0 || report.n_failed > 0 || ~isempty(report.problems)
         error("repo_build_plan:tests", "%s", strjoin([sprintf("%d of %d tests failed or incomplete", ...
             report.n_failed, report.n_run); report.problems], newline));
+    end
+end
+
+function poolAction(context)
+    original = path;
+    cleaner = onCleanup(@() path(original));
+    results = run(testrunner("textoutput"), testsuite(fullfile(context.Plan.RootFolder, "tools", "dev", "poolTest.m")));
+    if isempty(results) || ~all([results.Passed])
+        error("repo_build_plan:pool", "poolTest failed");
     end
 end
 
