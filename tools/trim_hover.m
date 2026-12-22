@@ -76,7 +76,7 @@ function [p, environment, power] = setup(cfg)
     p = struct("vehicle", rigid_body_params().rigid_body_params, "rotor", rotor.p_rotor, "propulsion", rotor.p_propulsion);
     air = environment_params().environment_params;
     if isfield(cfg, "environment")
-        air = cfg.environment;
+        air = models.checkEnvironment(cfg.environment, air, "trim:config");
         cfg = rmfield(cfg, "environment");
     end
     for name = string(fieldnames(cfg))'

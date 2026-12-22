@@ -49,11 +49,21 @@ classdef loopAirDensityTest < matlab.unittest.TestCase
 
         function badEnvironmentIsRejected(testCase)
             good = environment_params().environment_params;
-            noWind = good;
-            noWind.wind_ned_m_s = [0; NaN; 0];
-            for bad = {1, rmfield(good, "origin_altitude_amsl_m"), setfield(good, "extra", 1), [good, good], noWind} %#ok<SFLD>
-                testCase.verifyError(@() models.loopSetup(loopAirDensityTest.cfg(0, bad{1})), "loop:config");
+            bad = {1, rmfield(good, "origin_altitude_amsl_m"), setfield(good, "extra", 1), [good, good], ...
+                setfield(good, "level", 1), setfield(good, "level", struct("atmosphere", 1)), ...
+                setfield(good, "wind_ned_m_s", [0; NaN; 0]), setfield(good, "origin_altitude_amsl_m", NaN), ...
+                setfield(good, "origin_altitude_amsl_m", single(0)), setfield(good, "temperature_offset_k", [0 0]), ...
+                setfield(good, "air_density_kg_m3", Inf)}; %#ok<SFLD>
+            for k = 1:numel(bad)
+                testCase.verifyError(@() models.loopSetup(loopAirDensityTest.cfg(0, bad{k})), "loop:config", sprintf("%d", k));
+                testCase.verifyError(@() trim_hover(struct("environment", bad{k})), "trim:config", sprintf("%d", k));
             end
+        end
+
+        function fieldOrderDoesNotMatter(testCase)
+            nominal = environment_params().environment_params;
+            p = models.loopSetup(loopAirDensityTest.cfg(0, orderfields(nominal, flip(fieldnames(nominal)))));
+            testCase.verifyEqual(fieldnames(p.environment), fieldnames(nominal));
         end
 
         function trimEnvironmentFollowsTheAltitude(testCase)

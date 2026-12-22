@@ -134,11 +134,7 @@ function cfg = checkConfig(cfg)
     if ~isfield(cfg, "profile"), cfg.profile = "x500_corrected"; end
     nominal = environment_params().environment_params;
     if ~isfield(cfg, "environment"), cfg.environment = nominal; end
-    if ~isstruct(cfg.environment) || ~isscalar(cfg.environment) ...
-            || ~isequal(sort(string(fieldnames(cfg.environment))), sort(string(fieldnames(nominal))))
-        error("loop:config", "environment must be a struct with the fields of environment_params.");
-    end
-    checkVector(cfg.environment.wind_ned_m_s, 3, "environment.wind_ned_m_s");
+    cfg.environment = models.checkEnvironment(cfg.environment, nominal, "loop:config");
     if ~isfield(cfg, "rates_sp_rad_s"), cfg.rates_sp_rad_s = zeros(3, 1); end
     if ~(ischar(cfg.profile) || (isstring(cfg.profile) && isscalar(cfg.profile))) ...
             || ~any(strcmp(char(cfg.profile), {'x500_corrected', 'px4_v1_18_sitl'}))
