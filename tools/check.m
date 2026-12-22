@@ -26,6 +26,7 @@ function check(root)
             cacheFolders = set_cache_folders(root);   % issue #95: only where check opened the project itself
         catch ME
             close(project);
+            path(origPath);
             rethrow(ME);
         end
     else
@@ -187,17 +188,17 @@ function check(root)
 end
 
 function restore(openedRoot, origPath, cacheFolders)
-    % Cache folders first: set_cache_folders is on the project path, which closing the project removes.
-    % Then close only the project check opened (a test may have replaced it), and only then
+    % Close only the project check opened (a test may have replaced it), and only then
     % restore the path: closing a project also removes folders the caller had added.
-    if ~isempty(cacheFolders)
-        set_cache_folders(cacheFolders);
-    end
     project = matlab.project.rootProject;
     if ~isempty(project) && project.RootFolder == openedRoot
         close(project);
     end
     path(origPath);
+    if ~isempty(cacheFolders)   % the built-in call: tools/ may be off the path by now
+        Simulink.fileGenControl("set", "CacheFolder", cacheFolders.CacheFolder, ...
+            "CodeGenFolder", cacheFolders.CodeGenFolder, "createDir", true);
+    end
 end
 
 function s = status(f)

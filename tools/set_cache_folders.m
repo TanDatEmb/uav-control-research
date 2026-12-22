@@ -9,8 +9,8 @@ function previous = set_cache_folders(root)
 %   previous holds the folders found before (fields CacheFolder, CodeGenFolder). set_cache_folders(previous)
 %   puts them back.
     if isstruct(root)
-        Simulink.fileGenControl("set", "CacheFolder", root.CacheFolder, "CodeGenFolder", root.CodeGenFolder, ...
-            "createDir", true);
+        restoreFolders(root);
+        previous = root;
         return
     end
     root = canonical(string(root));
@@ -18,11 +18,15 @@ function previous = set_cache_folders(root)
     if strlength(target) == 0
         base = string(getenv("XDG_CACHE_HOME"));
         if strlength(base) == 0
-            base = fullfile(string(getenv("HOME")), ".cache");
+            home = string(getenv("HOME"));
+            if strlength(home) == 0
+                error("set_cache_folders:noHome", "Set UCR_CACHE_DIR, XDG_CACHE_HOME or HOME.");
+            end
+            base = fullfile(home, ".cache");
         end
         target = fullfile(base, "uav-control-research", version("-release"));
     end
-    target = absolute(target);
+    target = resolve(target);   % symbolic links resolved before anything is created
     if isInside(target, root)
         error("set_cache_folders:insideRepo", "Cache folder %s is inside the repo %s.", target, root);
     end
@@ -31,29 +35,42 @@ function previous = set_cache_folders(root)
     if ~isfolder(target)
         mkdir(target);
     end
-    real = canonical(target);   % a link below the repo shows only now
+    real = canonical(target);   % defence in depth: the created folder is checked again
     if isInside(real, root)
         error("set_cache_folders:insideRepo", "Cache folder %s resolves to %s, inside the repo %s.", ...
             target, real, root);
     end
-    Simulink.fileGenControl("set", "CacheFolder", real, "CodeGenFolder", real, "createDir", true);
+    restoreFolders(struct("CacheFolder", real, "CodeGenFolder", real));
 end
 
-function p = absolute(p)
-    % Relative to the current folder, with . and .. resolved (the folder need not exist yet).
+function restoreFolders(folders)
+    Simulink.fileGenControl("set", "CacheFolder", folders.CacheFolder, "CodeGenFolder", folders.CodeGenFolder, ...
+        "createDir", true);
+end
+
+function p = resolve(p)
+    % Absolute path, resolved from left to right: every existing folder is made canonical (links followed) before
+    % a following .. or name is applied. The tail that does not exist yet is taken as written.
     if ~startsWith(p, filesep)
         p = fullfile(string(pwd), p);
     end
-    parts = split(p, filesep);
-    keep = strings(0, 1);
-    for part = reshape(parts, 1, [])
-        if part == ".."
-            if ~isempty(keep), keep(end) = []; end
-        elseif part ~= "." && part ~= ""
-            keep(end+1) = part; %#ok<AGROW>
+    current = string(filesep);
+    exists = true;
+    for part = reshape(split(p, filesep), 1, [])
+        if part == "" || part == "."
+            continue
+        elseif part == ".."
+            current = string(fileparts(current));
+            if current == "", current = string(filesep); end
+        else
+            current = fullfile(current, part);
+            exists = exists && isfolder(current);
+            if exists
+                current = canonical(current);
+            end
         end
     end
-    p = filesep + strjoin(keep, filesep);
+    p = current;
 end
 
 function p = canonical(p)
