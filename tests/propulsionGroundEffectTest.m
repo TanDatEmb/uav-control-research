@@ -61,7 +61,7 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
             end
             testCase.verifyLessThanOrEqual(max(diff(factor)), 1e-15, "never rises with height");
             testCase.verifyLessThan(max(abs(diff(factor))), 2e-3, "no step");
-            % Second derivative over z_h / R from 3.5 to 9: a step or a kink at 4 R or 8 R would give 0.4 or more.
+            % Second derivative over z_h / R from 3.5 to 9: a step or a kink at 4 R or 8 R would give 0.2 or more.
             testCase.verifyLessThan(max(abs(diff(factor(ratio > 3.5), 2))) / 0.001^2, 0.02, "no kink");
             % The gain is 1 / ((4 z_h / R)^2 - 1) times 27/32, 1/2, 5/32 at 5 R, 6 R, 7 R.
             expected = 1 + [27/32 / 399, 1/2 / 575, 5/32 / 783];
