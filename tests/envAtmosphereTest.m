@@ -24,6 +24,14 @@ classdef envAtmosphereTest < matlab.unittest.TestCase
             end
         end
 
+        function eachLevelReadsOnlyItsOwnParameter(testCase)
+            p = environment_params().environment_params;
+            p.air_density_kg_m3 = 1.1;
+            testCase.verifyEqual(env.airDensity(0, p), 1.1, "AbsTol", 0);
+            p.level.atmosphere = env.AtmosphereModel.isaAltitude;
+            testCase.verifyEqual(env.airDensity(1000, p), 1.11164, "RelTol", 5e-6);
+        end
+
         function configKeepsTheExistingFields(testCase)
             p = environment_params().environment_params;
             testCase.verifyEqual(p.wind_ned_m_s, zeros(3, 1));
@@ -32,7 +40,7 @@ classdef envAtmosphereTest < matlab.unittest.TestCase
 
         function densityMatchesTheIsaTable(testCase)
             p = envAtmosphereTest.altitudeLevel(0);
-            table = [-1000 1.34700; 0 1.22500; 1000 1.11164; 2000 1.00649; 3000 0.909122; 5000 0.736116; ...
+            table = [-2000 1.47808; -1000 1.34700; 0 1.22500; 1000 1.11164; 2000 1.00649; 3000 0.909122; 5000 0.736116; ...
                 10000 0.412706; 11000 0.363918];
             for row = table'
                 testCase.verifyEqual(env.airDensity(row(1), p), row(2), "RelTol", 5e-6, sprintf("%g m", row(1)));
@@ -64,8 +72,15 @@ classdef envAtmosphereTest < matlab.unittest.TestCase
                 testCase.verifyError(@() env.airDensity(0, p), "env:params");
             end
             p = envAtmosphereTest.altitudeLevel(0);
-            p.level.atmosphere = 1;   % a number is not a level
-            testCase.verifyError(@() env.airDensity(0, p), "env:params");
+            for level = {1, repmat(env.AtmosphereModel.isaAltitude, 1, 2)}   % a number or a vector is not a level
+                p.level.atmosphere = level{1};
+                testCase.verifyError(@() env.airDensity(0, p), "env:params");
+            end
+            p = environment_params().environment_params;
+            for density = {0, -1, NaN, Inf, [1 1], single(1), 1i}
+                p.air_density_kg_m3 = density{1};
+                testCase.verifyError(@() env.airDensity(0, p), "env:params");
+            end
         end
 
         function rangeLimitsAreAccepted(testCase)

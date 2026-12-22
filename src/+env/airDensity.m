@@ -19,6 +19,11 @@ function air_density_kg_m3 = airDensity(altitude_amsl_m, p_env)
     end
     switch p_env.level.atmosphere
         case env.AtmosphereModel.isaSeaLevel
+            if ~isa(p_env.air_density_kg_m3, "double") || ~isreal(p_env.air_density_kg_m3) ...
+                    || ~isscalar(p_env.air_density_kg_m3) || ~isfinite(p_env.air_density_kg_m3) ...
+                    || ~(p_env.air_density_kg_m3 > 0)
+                error("env:params", "air_density_kg_m3 must be a finite real double scalar > 0.");
+            end
             air_density_kg_m3 = p_env.air_density_kg_m3;
         case env.AtmosphereModel.isaAltitude
             air_density_kg_m3 = isaDensity(altitude_amsl_m, p_env.temperature_offset_k);

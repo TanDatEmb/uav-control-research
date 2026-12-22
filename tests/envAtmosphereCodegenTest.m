@@ -1,10 +1,11 @@
 classdef envAtmosphereCodegenTest < matlab.unittest.TestCase
     % Code generation of env.airDensity at both atmosphere levels (issue #119). The parameters are a compile-time
     % constant, as the levels in the model (non-tunable, ADR-0005 D31). The MEX matches MATLAB within 1e-12 and one
-    % ISA table value, so a wrong constant fails here too.
+    % reference value per case, so a wrong constant fails here too.
 
     properties (TestParameter)
-        Level = struct("isaSeaLevel", 0, "isaAltitude", 1);
+        % level, temperature offset (K), density at 1000 m: the constant, the ISO 2533 table, the hydrostatic integral
+        Case = struct("isaSeaLevel", [0 0 1.225], "isaAltitude", [1 0 1.11164], "isaAltitudeOffset", [1 20 1.0461357]);
     end
 
     methods (TestClassSetup)
@@ -18,19 +19,19 @@ classdef envAtmosphereCodegenTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function airDensityGeneratesAndMatchesMatlab(testCase, Level)
+        function airDensityGeneratesAndMatchesMatlab(testCase, Case)
             fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(fixture.Folder));
             p = environment_params().environment_params;
-            p.level.atmosphere = env.AtmosphereModel(Level);
-            mexName = "airDensityMex" + Level;
+            p.level.atmosphere = env.AtmosphereModel(Case(1));
+            p.temperature_offset_k = Case(2);
+            mexName = sprintf("airDensityMex%d_%d", Case(1), Case(2));
             codegen("-config:mex", "env.airDensity", "-args", {0, coder.Constant(p)}, "-o", mexName);
             testCase.addTeardown(@() clear(mexName));
             for altitude = -2000:250:11000
                 testCase.verifyEqual(feval(mexName, altitude, p), env.airDensity(altitude, p), "AbsTol", 1e-12);
             end
-            table = [1.225, 0.736116];   % 5000 m: the constant, the ISA table
-            testCase.verifyEqual(feval(mexName, 5000, p), table(Level + 1), "RelTol", 1e-5);
+            testCase.verifyEqual(feval(mexName, 1000, p), Case(3), "RelTol", 5e-6);
         end
     end
 end
