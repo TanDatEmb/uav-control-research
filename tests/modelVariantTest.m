@@ -119,7 +119,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
         end
 
         function selectorFollowsTheParameterSet(testCase)
-            % Rule 5: one source, here the level of config/vehicle/rotor_params.m at L0 and in a copy at L1.
+            % Rule 5: one source, here the levels in config/ (rotor_params, environment_params) at L0 and in a copy at L1.
             sets = variant_sets();
             for name = ["x500_L0", "x500_L1"]
                 if name == "x500_L1", testCase.useCopyAtL1(); end
@@ -146,6 +146,9 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(a.armed) && all(events.actuator_armed.armed), "armed from the start");
             testCase.verifyFalse(any([a.landed; a.ground_contact; ev.rate_landed; events.vehicle_land_detected.landed; ...
                 events.vehicle_land_detected.ground_contact; events.rate_landed.Data; events.in_contact.Data]), "in flight");
+            density = events.rotor_environment.air_density_kg_m3;
+            expected = arrayfun(@(z) env.airDensity(-z, models.firstFlightSetup().environment), b.state(1:4000:end, 3));
+            testCase.verifyEqual(density(1:4000:end), expected, "AbsTol", 1e-12);
             testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - hover.state(end, 1:3))), 1e-4, "the drag changes the flight");
         end
 
