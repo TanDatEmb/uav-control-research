@@ -371,7 +371,7 @@ function script = functionScript(row)
         script(end + 1, 1) = "persistent s";
     end
     if row.condition ~= ""
-        call = ["if p." + row.condition; "    " + call; "else"; "    " + left + " = " + row.otherwise + ";"; "end"];
+        call = ["if p." + row.condition; "    " + call; "else"; "    " + left + " = " + row.fallback + ";"; "end"];
     end
     script = [script; call; "end"];
 end
@@ -393,7 +393,7 @@ function addFunction(path, sampleTime, row)
         end
     end
     parameters = "p";
-    if row.state ~= "" || contains(row.call + row.otherwise, "ic.")
+    if row.state ~= "" || contains(row.call + row.fallback, "ic.")
         parameters(end + 1) = "ic";
     end
     for name = parameters

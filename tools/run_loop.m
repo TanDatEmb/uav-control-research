@@ -156,7 +156,7 @@ function [run, v, at] = compile(schedule, p, ic)
         call = row.call;
         run.hasState(r) = row.state ~= "";
         if row.condition ~= "" && ~p.(row.condition)
-            call = row.otherwise;
+            call = row.fallback;
             run.hasState(r) = false;
         end
         if run.hasState(r), run.state{r} = ic.(row.state); end

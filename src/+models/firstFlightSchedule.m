@@ -11,8 +11,8 @@ function rows = firstFlightSchedule()
 %                parameters p, the initial conditions ic and, with a state, the state s as its last output.
 %                delay: the initial value; constant: the value
 %     state      field of ic that starts the state s, "" for a block without a state
-%     condition  logical field of p: when it is false, otherwise runs in place of call (no state). "" = always call
-%     otherwise  see condition
+%     condition  logical field of p: when it is false, fallback runs in place of call (no state). "" = always call
+%     fallback  see condition
 %     enabled   logical field of p: when it is false, tools/run_loop.m leaves the row out. "" = always enabled
 %     inModel    false for a row that only tools/run_loop.m has
 %     icon       text on the block
@@ -20,7 +20,7 @@ function rows = firstFlightSchedule()
 %   come last: at a shared hit the slower groups read the state x_k and the wrench of the previous G0 step.
 %   Truth topics (ADR-0001 D10): this file names them only to connect truth_publisher with the estimator.
     rows = struct("block", {}, "scope", {}, "kind", {}, "inputs", {}, "outputs", {}, "call", {}, "state", {}, ...
-        "condition", {}, "otherwise", {}, "enabled", {}, "inModel", {}, "icon", {});
+        "condition", {}, "fallback", {}, "enabled", {}, "inModel", {}, "icon", {});
     level = "\nlevel: p.propulsion.level.";
 
     % scenario and constants
@@ -143,15 +143,15 @@ function rows = firstFlightSchedule()
 
     function add(kind, scope, block, inputs, outputs, call, icon)
         rows(end + 1) = struct("block", block, "scope", scope, "kind", kind, "inputs", inputs, "outputs", outputs, ...
-            "call", call, "state", "", "condition", "", "otherwise", "", "enabled", "", "inModel", true, "icon", icon);
+            "call", call, "state", "", "condition", "", "fallback", "", "enabled", "", "inModel", true, "icon", icon);
     end
 
-    function fn(scope, block, inputs, outputs, call, icon, state, condition, otherwise)
+    function fn(scope, block, inputs, outputs, call, icon, state, condition, fallback)
         add("function", scope, block, inputs, outputs, call, icon);
         if nargin >= 7, rows(end).state = state; end
         if nargin >= 9
             rows(end).condition = condition;
-            rows(end).otherwise = otherwise;
+            rows(end).fallback = fallback;
         end
     end
 

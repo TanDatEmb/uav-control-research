@@ -35,7 +35,7 @@ classdef scheduleTableTest < matlab.unittest.TestCase
             for row = rows
                 testCase.verifyTrue(all(ismember(extractBefore(row.inputs + ":", ":"), made)), row.block + ": inputs exist");
                 testCase.verifyTrue(row.kind == "constant" || contains(row.scope, "/g" + digitsPattern(1)), row.block);
-                testCase.verifyEqual(row.condition == "", row.otherwise == "", row.block);
+                testCase.verifyEqual(row.condition == "", row.fallback == "", row.block);
             end
         end
 
