@@ -65,7 +65,7 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Test, TestTags = {'FF-05', 'FF-06'})
+    methods (Test, TestTags = {'FF-05', 'FF-06', 'FF-26'})
         function touchdown(testCase)
             m = testCase.Flight;
             testCase.verifyEqual(m.end_s, 45, "AbsTol", 1e-9, "scenario end");
