@@ -57,6 +57,7 @@ classdef poolTest < matlab.unittest.TestCase
             testCase.verifySubstring(out, "tests/dyingTest.m did not finish on its worker");
             testCase.verifySubstring(out, "of 6 selected tests gave a result");
             faults = regexp(out, "(?<=\n  - )[^\n]*", "match");
+            testCase.verifyNotEmpty(faults);
             testCase.verifyTrue(all(contains(faults, ["did not finish on its worker", "selected tests gave a result"])), out);
             testCase.verifyEmpty(gcp("nocreate"), "the pool is closed after a crash too");
         end

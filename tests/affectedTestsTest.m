@@ -126,6 +126,8 @@ classdef affectedTestsTest < matlab.unittest.TestCase
             testCase.plant("tests/directDirTest.m", "dir('config/*.m');");
             testCase.plant("tests/splitTest.m", ["dir(fullfile(root, ..."; "    'icd', '*.m'));"]);
             testCase.plant("tests/generatedTest.m", "dir(fullfile(out, ""*.c""));");
+            testCase.plant("tests/listTest.m", "names = [""navTest"", ""auditTest""];");
+            testCase.plant("tests/childTest.m", "classdef childTest < matlab.unittest.TestCase & navTest");
             testCase.plant("tests/storedTest.m", "load_system('model_data.sldd');");
             testCase.plant("tools/build_dictionary.m", "dir(fullfile(root, ""config"", ""**"", ""*.m""));");
             testCase.commit("more scans");
@@ -135,6 +137,9 @@ classdef affectedTestsTest < matlab.unittest.TestCase
             testCase.plant("tools/audit.m", "y = 5;");
             testCase.verifySelection("tests/" + ["auditTest"; "bareTest"; "directDirTest"; "quoteTest"; "upTest"; "wholeTest"] + ".m");
             delete(fullfile(testCase.Repo, "tools", "audit.m"));
+            testCase.git("checkout -q -- .");
+            testCase.plant("tests/navTest.m", "nav.route(); z = 0;");
+            testCase.verifySelection("tests/" + ["childTest"; "directDirTest"; "navTest"; "upTest"; "wholeTest"] + ".m");
             testCase.git("checkout -q -- .");
             testCase.plant("icd/old_buses.m", "y = 7;");
             testCase.verifySelection("tests/" + ["directDirTest"; "flatTest"; "splitTest"; "upTest"; "wholeTest"] + ".m");

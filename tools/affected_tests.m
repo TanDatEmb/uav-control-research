@@ -12,11 +12,12 @@ function selection = affected_tests(root, base)
 %     private function      the bare name in the folder above or in the private folder
 %     any other file        the bare name; for a .m file named by one plain word (check) only a use as a
 %                           call or value, a handle or the quoted name
-%     test class fooTest    only fooTest.name or fooTest(...), not its name in a list
+%     test class fooTest    fooTest.name, fooTest(...), @fooTest or a subclass, not its name in a list
 %     models/x.slx          depends on every tools/build_*.m script
 %     dir(fullfile(root, "folder", <a wildcard>))   depends on every file below that folder
 %     git ls-files, or any other dir with a wildcard   depends on the whole repo: runs on every change
-%   Too many matches only cost time. A name put together at run time is missed: the full check before the merge covers it.
+%   Too many matches only cost time. A name or folder put together at run time and a dir without a
+%   wildcard are missed: the full check before the merge covers it.
 %   Every test runs when the base is unknown, or when a changed file is not mapped by these rules: the gate itself, the
 %   project and startup files, a data file nobody names.
     if nargin < 2
@@ -78,7 +79,7 @@ end
 
 function files = gateFiles()
     % A change here runs every test. They work on the root they are given, a throwaway repo in the tests, so a test that
-    % calls check needs these files but not what they build, scan or run in this repo (buildPlanTest covers that).
+    % calls check needs these files but not the dictionary and model they build in this repo (buildPlanTest covers that).
     files = ["buildfile.m", "tools/check.m", "tools/run_tests.m", "tools/affected_tests.m", "tools/repo_build_plan.m", ...
         "tools/run_build_task.m", "tools/merge_test_results.m", "tools/test_workers.m", "tools/set_cache_folders.m"];
 end
@@ -101,7 +102,8 @@ function [needs, wholeRepo] = dependencies(root, files)
         end
     end
     scanner = ~ismember(files, gateFiles());
-    needs(~scanner, scanner) = false;
+    built = ["tools/build_dictionary.m", "tools/build_first_flight_model.m", "models/uav_first_flight.slx"];
+    needs(~scanner, ismember(files, built)) = false;
     wholeRepo = scanner & contains(text, "ls-files");
     needs(scanner & contains(text, "model_data"), files == "tools/build_dictionary.m") = true;   % generated, so not in files
     for i = find(scanner & contains(text, "dir("))'
@@ -141,7 +143,7 @@ function tf = names(text, folder, parent, name, isCode)
         tf = folder == parent || ~isempty(regexp(text, "(?<!\w)" + qualified + "(?!\w)", "once")) ...
             || ~isempty(regexp(text, "\<import\>[^\n]*\<" + packages(1) + "\.", "once"));
     elseif startsWith(parent, "tests") && endsWith(name, "Test")   % a list of test names does not use the tests
-        tf = ~isempty(regexp(text, "(?<!\w)" + name + "[.(]", "once"));
+        tf = ~isempty(regexp(text, "(?<!\w)" + name + "[.(]|@" + name + "(?!\w)|<[^\n]*\<" + name + "\>", "once"));
     elseif isCode && ~isempty(regexp(name, '^[a-z]+$', "once"))
         tf = ~isempty(regexp(text, "(?<![\w.])" + name + "\s*([;,()%\n]|$)|@" + name + "(?!\w)|[""']" + name ...
             + "[""']", "once"));
