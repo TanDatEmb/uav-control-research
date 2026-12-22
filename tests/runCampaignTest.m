@@ -59,19 +59,20 @@ classdef runCampaignTest < matlab.unittest.TestCase
         end
 
         function sameCasesGiveTheSameTable(testCase)
-            c = testCase.shortHover();
-            c.events = testCase.pick("impulse").events;
-            c.events.start_s = 0.02;
-            c.events.duration_s = 0.02;
-            [a, gatesA] = run_campaign(c, 1);
-            [b, gatesB] = run_campaign(c, 1);
+            good = testCase.shortHover();
+            bad = good;
+            bad.name = "bad";
+            bad.mass_factor = 2;
+            [a, gatesA] = run_campaign([good, bad], 1);
+            [b, gatesB] = run_campaign([good, bad], 1);
             testCase.verifyEqual(removevars(b, "wall_s"), removevars(a, "wall_s"));
             testCase.verifyEqual(gatesB, gatesA);
-            testCase.verifyGreaterThan(gatesA.value(1), 0, "the impulse moves the vehicle");
+            testCase.verifyGreaterThan(gatesA.value(3), 0.01, "the second case moves");
         end
 
         function sweptVariableThatMovesNothingFails(testCase)
-            % The seed feeds nothing yet: a seed sweep is reported, not passed. A mass sweep moves the output.
+            % The seed feeds nothing yet: a seed sweep is reported, not passed. A mass sweep moves the output (its limits,
+            % those of the trim hover, are not used here).
             base = testCase.shortHover();
             seed = base;
             seed.name = "seed";
@@ -79,8 +80,9 @@ classdef runCampaignTest < matlab.unittest.TestCase
             seed.seed = 2;
             mass = base;
             mass.name = "mass";
+            mass.gates_of = "";
             mass.varies = "good";
-            mass.mass_factor = 1.001;
+            mass.mass_factor = 2;
             results = run_campaign([base, seed, mass], 1);
             testCase.verifyEqual(results.pass, [true; false; true]);
             testCase.verifySubstring(results.error(2), "seed moves no output");

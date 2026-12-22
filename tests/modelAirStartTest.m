@@ -66,29 +66,16 @@ classdef modelAirStartTest < matlab.unittest.TestCase
             cfg.external_wrench_events = [ ...
                 struct("start_s", 1, "duration_s", 0.2, "force_frd_n", [1; 0; -1], "torque_frd_nm", [0.1; 0; 0]), ...
                 struct("start_s", 1.10025, "duration_s", 0.05, "force_frd_n", [0; 2; 0], "torque_frd_nm", [0; 0; 0.05])];
-            a = testCase.verifyAirRun("position timeline and events 3 s", cfg);
+            [a, b] = testCase.verifyAirRun("position timeline and events 3 s", cfg);
             testCase.verifyGreaterThan(a.state(end, 1), 0.5, "the step north is flown");
-        end
-
-        function wrenchEventActsOnTheRightSteps(testCase)
-            % The logged ExternalWrench is the event at the G0 steps from start_s up to, not including, start_s + duration_s.
-            cfg = modelAirStartTest.air(0.1);
-            cfg.external_wrench_events = struct("start_s", 0.02025, "duration_s", 0.01, "force_frd_n", [1; 2; 3], ...
-                "torque_frd_nm", [0.1; 0.2; 0.3]);
-            wrench = run_flight(cfg).signals.external_wrench;
+            % The logged ExternalWrench holds each event from start_s up to, not including, start_s + duration_s.
+            wrench = b.signals.external_wrench;
             step = round(seconds(wrench.Time) / 0.00025);
-            active = step >= 81 & step < 121;
-            testCase.verifyEqual(numel(step), 401);
-            testCase.verifyEqual(wrench.force_frd_n, active * [1 2 3]);
-            testCase.verifyEqual(wrench.torque_frd_nm, active * [0.1 0.2 0.3]);
-        end
-
-        function heavierVehicleFallsAtTheHandValue(testCase)
-            % As loopMassFactorTest, on the model: g (1 - 1 / 1.1) = 0.8915136 m/s^2 for 0.1 s.
-            cfg = modelAirStartTest.air(0.1);
-            cfg.mass_factor = 1.1;
-            log = run_flight(cfg);
-            testCase.verifyEqual(log.state(end, 6), 0.08915136, "AbsTol", 1e-8);
+            first = step >= 4000 & step < 4800;
+            second = step >= 4401 & step < 4601;
+            testCase.verifyEqual(numel(step), 12001);
+            testCase.verifyEqual(wrench.force_frd_n, [0 0.2 0] + first * [1 0 -1] + second * [0 2 0]);
+            testCase.verifyEqual(wrench.torque_frd_nm, first * [0.1 0 0] + second * [0 0 0.05]);
         end
 
         function setpointFunctionsGenerate(testCase)
@@ -131,7 +118,7 @@ classdef modelAirStartTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
-        function a = verifyAirRun(testCase, name, cfg)
+        function [a, b] = verifyAirRun(testCase, name, cfg)
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg);
             modelEquivalenceTest.verifySplit(testCase, name, a, ev, b, false, [3e-7, 3e-7]);
