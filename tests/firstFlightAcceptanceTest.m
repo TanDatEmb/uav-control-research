@@ -36,11 +36,11 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
             cfg = runLoopGoldenTest.firstFlight();
             contact = ground_contact_params().ground_contact_params;
             motor = motor_params().motor_params;
-            log = run_flight(cfg);
+            log = sharedFlight.model(cfg);
             testCase.RunTime = log.sim_time_s;
             detector = log.signals.vehicle_land_detected;
             testCase.Flight = eval.flightMetrics(cfg, log, seconds(detector.Time), detector.landed, contact, motor);
-            log = run_loop(cfg);
+            log = sharedFlight.loop(cfg);
             testCase.Oracle = eval.flightMetrics(cfg, log, log.time_s, log.landed, contact, motor);
         end
     end

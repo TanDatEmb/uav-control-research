@@ -11,6 +11,8 @@ function entries = rotor_params()
 %   Propeller L2 (bemt, #60) blade: radius from the gz mesh scale; solidity (2 blades, chord 20 mm at 0.75 R), lift slope
 %   and induced power factor are ASSUMED (docs/PLANT_ARCHITECTURE.md 7.2 L2); pitch and profile drag follow from k_F and
 %   k_Q, so hover at 1.225 kg/m^3 equals L0.
+%   Propeller advanceRatioTable (#155): C_T(J), C_P(J) computed from the same blade data, an ESTIMATE until measured tables
+%   replace it (#137). Rows from J = -0.08 (validity of bemt in descent: -0.085) to 0.30 (thrust 5 % of hover).
     rb = rigid_body_params().rigid_body_params;
     motor = motor_params().motor_params;
     n = size(rb.motor_pos_frd_m, 2);
@@ -28,6 +30,7 @@ function entries = rotor_params()
     solidity = 0.0911;           % -, assumed
     liftSlope = 5.7;             % 1/rad, assumed
     inducedPowerFactor = 1.15;   % -, assumed
+    blade = propulsion.bemtCalibration(kF, kQ, referenceDensity, radius, solidity, liftSlope, inducedPowerFactor);
     entries.p_propulsion = struct( ...
         "level", struct("propeller", propulsion.PropellerModel.gzHover, "motor", propulsion.MotorModel.gzLag, ...
             "esc", propulsion.EscModel.passThrough, "rotor_body", propulsion.RotorBodyModel.reactionOnly), ...
@@ -40,5 +43,6 @@ function entries = rotor_params()
         "rotor_moment_coeff_nm_s2", kQ, ...   % N m s^2/rad^2, k_Q
         "rotor_drag_coeff_n_s2_m", 8.06428e-5, ...                   % N s^2/m, lambda_1 (drag per rad/s and m/s)
         "rolling_moment_coeff_nm_s2_m", 1e-6, ...                    % N m s^2/m, mu_1 (moment per rad/s and m/s)
-        "blade", propulsion.bemtCalibration(kF, kQ, referenceDensity, radius, solidity, liftSlope, inducedPowerFactor));
+        "blade", blade, ...
+        "advance_ratio_table", propulsion.bemtCoefficientTable(blade, 0.02 * (-4:15)'));
 end

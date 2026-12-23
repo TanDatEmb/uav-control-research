@@ -6,5 +6,6 @@ classdef PropellerModel < Simulink.IntEnumType
         gzHover (0)   % L0 gz hover (T = k F w^2, Q = k Q w^2, no drag)
         gzFull (1)    % L1 gz full parity: L0 plus rotor drag and rolling moment (#59)
         bemt (2)      % L2 blade element momentum: thrust and torque from inflow and density, drag of gzFull (#60)
+        advanceRatioTable (3)   % C_T(J), C_P(J) from tables, drag and rolling moment as bemt (#155)
     end
 end

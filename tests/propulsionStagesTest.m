@@ -4,7 +4,7 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
     % the independent reference: every bit equal at every propeller level, with scaled and tilted rotors.
 
     properties (TestParameter)
-        level = {'gzHover', 'gzFull', 'bemt'};
+        level = {'gzHover', 'gzFull', 'bemt', 'advanceRatioTable'};
     end
 
     methods (TestClassSetup)

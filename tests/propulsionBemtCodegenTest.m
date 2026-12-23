@@ -2,6 +2,10 @@ classdef propulsionBemtCodegenTest < matlab.unittest.TestCase
     % Code generation of the bemt functions (issue #60): the MEX files match MATLAB within 1e-12, plus one hover value.
     % The blade data are a compile-time constant, as the propeller parameters in the model (ADR-0005 D31).
 
+    properties (TestParameter)
+        physical = {'bemt', 'advanceRatioTable'}
+    end
+
     methods (TestClassSetup)
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
@@ -35,13 +39,13 @@ classdef propulsionBemtCodegenTest < matlab.unittest.TestCase
             end
         end
 
-        function rotorGroupGeneratesAndMatchesMatlab(testCase)
+        function rotorGroupGeneratesAndMatchesMatlab(testCase, physical)
             fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(fixture.Folder));
             entries = rotor_params();
             pr = entries.p_rotor;
             pp = entries.p_propulsion;
-            pp.level.propeller = propulsion.PropellerModel.bemt;
+            pp.level.propeller = propulsion.PropellerModel.(physical);
             sM = propulsion.rotorArrayStepInit(pr, 700);
             sC = sM;
             air = struct("air_density_kg_m3", 1.1, "air_velocity_frd_m_s", [5; 0; 0], "body_rates_frd_rad_s", zeros(3, 1), ...
