@@ -3,8 +3,8 @@ function s = rotorStepInit(omega0_rad_s)
 %   s = propulsion.rotorStepInit(omega0_rad_s) with omega0_rad_s a finite real double scalar >= 0 (rad/s).
 %   Fields (sized for the highest planned level, so a new level fills fields and never adds any):
 %     omega_rad_s               rad/s, rotor speed (omega0_rad_s)
-%     motor_current_a           A, motor winding current (0; Motor L1)
-%     esc_integrator            -, ESC speed-governor integrator (0; ESC L1)
+%     motor_current_a           A, motor winding current (0; reserved for winding_inductance, dcMotor computes it)
+%     esc_integrator            -, ESC speed-governor integrator, in duty (0; ESC governor)
 %     rotor_angle_rad           rad, rotor angle (0; reserved, not integrated at L0)
 %     winding_temperature_degc  degC, winding temperature (25, the RotorTelemetry L0 value; held below Motor L2)
 %   Error id: propulsion:input.

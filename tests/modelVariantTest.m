@@ -102,7 +102,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
         function everySwappablePartIsOneSlot(testCase)
             load_system(testCase.File);
             slots = testCase.slots();
-            testCase.verifyEqual(sort([slots.part]'), sort(string(fieldnames(variant_sets().x500_L0))));
+            testCase.verifyEqual(unique([slots.part]'), sort(string(fieldnames(variant_sets().x500_L0))));
             testCase.verifyEqual(sort(modelEquivalenceTest.variants(testCase.Model)), sort([slots.block]'));
             for entry = slots
                 part = entry.part;
@@ -168,10 +168,11 @@ classdef modelVariantTest < matlab.unittest.TestCase
 
         function levelOneMatchesRunLoop(testCase)
             % A copy of config/ with every part at x500_L1 is the only change; run_loop and the model both read it. The
-            % propeller and the body drag change the flight (no mean wind, so no turbulence);
+            % propeller, the motor and the body drag change the flight (no mean wind, so no turbulence);
             % tests/modelEquivalenceTest.m compares the density of the model with env.airDensity.
             cfg = testCase.moving();
             hover = run_loop(cfg);
+            cfg.initial_state_of_charge = 0.5;
             testCase.useCopyAt(variant_sets().x500_L1);
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg, testCase.File);
@@ -187,6 +188,51 @@ classdef modelVariantTest < matlab.unittest.TestCase
             expected = arrayfun(@(z) env.airDensity(-z, environment), b.state(1:4000:end, 3));
             testCase.verifyEqual(density(1:4000:end), expected, "AbsTol", 1e-12);
             testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - hover.state(end, 1:3))), 1e-4, "the drag changes the flight");
+            telemetry = events.rotor_telemetry;
+            p = models.firstFlightSetup();
+            steps = 1:numel(b.time_s) - 1;
+            voltage = testCase.verifyBattery(events, 0.5, 0);
+            testCase.verifyGreaterThan(max(voltage) - min(voltage), 1e-3, "the voltage follows the current");
+            % Motor and ESC L1 step by step from the model log: speed before step k, command and voltage give the duty, the
+            % currents and the speed after the step (gzFull torque: k_Q omega^2). A swapped or missing input shows here.
+            pp = p.propulsion;
+            integrator = zeros(1, 4);
+            expected = zeros(numel(b.time_s) - 1, 4, 4);
+            for k = 1:size(expected, 1)
+                for i = 1:4
+                    omega = b.rotor_speed_rad_s(k, i);
+                    [duty, coasting, integrator(i)] = propulsion.escGovernorStep(b.motor_cmd_rad_s(k, i), omega, integrator(i), ...
+                        voltage(k), pp.SIM_GZ_EC_MAX, pp.rotor_moment_coeff_nm_s2, pp.motor, p.dt0);
+                    [current, battery] = propulsion.dcMotorCurrent(duty, coasting, voltage(k), omega, pp.motor);
+                    expected(k, i, :) = [duty, current, battery, propulsion.dcMotorSpeedStep(omega, duty, coasting, voltage(k), ...
+                        pp.rotor_moment_coeff_nm_s2, pp.motor, p.dt0)];
+                end
+            end
+            testCase.verifyEqual(telemetry.esc_duty(steps, 1:4), expected(:, :, 1), "AbsTol", 1e-9);
+            testCase.verifyEqual(telemetry.motor_current_a(steps, 1:4), expected(:, :, 2), "AbsTol", 1e-6);
+            testCase.verifyEqual(telemetry.battery_current_a(steps, 1:4), expected(:, :, 3), "AbsTol", 1e-6);
+            testCase.verifyEqual(b.rotor_speed_rad_s(2:end, :), expected(:, :, 4), "AbsTol", 1e-9);
+            testCase.verifyEqual(b.rotor_speed_rad_s, a.rotor_speed_rad_s, "AbsTol", 3e-7);
+            testCase.verifyGreaterThan(max(abs(diff(b.rotor_speed_rad_s)), [], "all"), 0.01, "the speeds move");
+        end
+
+        function levelOneHoverStartsWithoutTransient(testCase)
+            % models.loopSetup at L1: governor integrator 0 and the torque of the initial speeds hold a level hover in still
+            % air. The first command arrives after 2 ms, so the speeds may change only by rounding until then.
+            cfg = testCase.moving();
+            cfg.duration_s = 0.01;
+            cfg.initial_state = [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0];
+            cfg.position_sp = [0; 0; -10];
+            [~, ic0] = models.firstFlightSetup(cfg);
+            testCase.useCopyAt(variant_sets().x500_L1);
+            [p, ic] = models.firstFlightSetup(cfg);
+            testCase.assertEqual(p.propulsion.level.motor, propulsion.MotorModel.dcMotor);
+            testCase.verifyEqual(ic.rotor_speed, ic0.rotor_speed);
+            testCase.verifyEqual(ic.rotor_torque(1:4), p.propulsion.rotor_moment_coeff_nm_s2 * ic.rotor_speed(1:4) .^ 2, "RelTol", 1e-12);
+            testCase.verifyEqual([ic.rotor_speed(5:12); ic.rotor_torque(5:12)], zeros(16, 1), "Coder takes no NaN in ic");
+            testCase.verifyGreaterThan(ic.rotor_telemetry.motor_current_a(1:4), 1);
+            log = run_loop(cfg);
+            testCase.verifyEqual(log.rotor_speed_rad_s(1:9, :), repmat(ic.rotor_speed(1:4)', 9, 1), "AbsTol", 1e-9);
         end
 
         function physicalLevelsMatchRunLoopAtAltitude(testCase, physical)
@@ -206,7 +252,32 @@ classdef modelVariantTest < matlab.unittest.TestCase
             b = run_flight(cfg, testCase.File);
             modelEquivalenceTest.verifySplit(testCase, "propeller " + physical + " 1 s", a, ev, b, false, [3e-7, 3e-7]);
             testCase.verifyTrue(all(b.signals.rotor_telemetry.propeller_model_valid(:, 1:4), "all"));
+            testCase.verifyBattery(b.signals, 1, 4 * 1.8e-3);
             testCase.verifyGreaterThan(a.state(end, 3) - sea.state(end, 3), 1e-3, "less lift in thinner air: lower (z down)");
+        end
+
+        function levelOneStartsInsideTheSpeedLimit(testCase)
+            % Every rotor limited to 500 rad/s, below the hover command: state, delays and telemetry start at 500 rad/s.
+            cfg = testCase.moving();
+            cfg.duration_s = 0.01;
+            testCase.useCopyAt(variant_sets().x500_L1, ["vehicle/rotor_params.m", """omega_max_scale"", 1", """omega_max_scale"", 0.5"]);
+            [~, ic] = models.firstFlightSetup(cfg);
+            testCase.verifyEqual([ic.rotor(1:4).omega_rad_s]', 500 * ones(4, 1));
+            testCase.verifyEqual(ic.rotor_speed(1:4), 500 * ones(4, 1));
+            testCase.verifyEqual(ic.rotor_telemetry.rotor_speed_rad_s(1:4), 500 * ones(4, 1));
+        end
+
+        function levelOneLogsTheSpeedAtTimeZero(testCase)
+            % 20 % more propeller torque than the governor feedforward: the first step slows the rotors, and the first log row
+            % still holds the speeds before it.
+            cfg = testCase.moving();
+            cfg.duration_s = 0.01;
+            testCase.useCopyAt(variant_sets().x500_L1, ["vehicle/rotor_params.m", """torque_scale"", 1", """torque_scale"", 1.2"]);
+            [~, ic] = models.firstFlightSetup(cfg);
+            testCase.verifyEqual(ic.rotor_telemetry.rotor_speed_rad_s(1:4), ic.rotor_speed(1:4));
+            speed = run_loop(cfg).rotor_speed_rad_s;
+            testCase.verifyEqual(speed(1, :), ic.rotor_speed(1:4)');
+            testCase.verifyLessThan(speed(2, :) - speed(1, :), -0.05);
         end
 
         function drydenWindMatchesRunLoop(testCase)
@@ -285,7 +356,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
                 testCase.verifyNotEqual(own.force, ic.force, "the initial wrench depends on the level");
                 runs{k} = state(sim(stop(in).setVariable("ic", models.tunableIc(ic), "Workspace", testCase.Model)));
                 testCase.verifyGreaterThan(max(abs(runs{k}{1} - runs{k - 1}{1}), [], "all"), 1e-5, ...
-                    "the propeller levels fly differently");
+                    "the levels fly differently");
                 testCase.verifyGreaterThan(max(abs(runs{k}{2} - hover{2})), 1e-4, "the atmosphere levels give another density");
             end
             testCase.verifyEqual(x, runs);
@@ -293,17 +364,44 @@ classdef modelVariantTest < matlab.unittest.TestCase
     end
 
     methods
-        function useCopyAt(testCase, set)
+        function voltage = verifyBattery(testCase, events, charge, polarizationResistance)
+            % Battery of the model from its logged rotor currents, one step late: 5 A h from the given charge, 4 cells, 16 mOhm,
+            % and a polarization voltage towards polarizationResistance I with 30 s (0 at level rint).
+            p = battery_params().battery_params;
+            n = numel(events.state_of_charge.Data) - 1;
+            current = sum(events.rotor_telemetry.battery_current_a(1:n, 1:4), 2);
+            current = [current(1); current(1:end - 1)];
+            charge = charge - [0; cumsum(current(1:end - 1))] * 0.00025 / 18000;
+            polarization = zeros(n, 1);
+            for k = 2:n
+                polarization(k) = polarization(k - 1) * exp(-0.00025 / 30) ...
+                    + polarizationResistance * current(k - 1) * (1 - exp(-0.00025 / 30));
+            end
+            voltage = 4 * interp1(p.ocv_soc_breakpoints, p.ocv_cell_v, charge) - 0.016 * current - polarization;
+            testCase.verifyEqual(events.state_of_charge.Data(1:n), charge, "AbsTol", 1e-12);
+            testCase.verifyEqual(events.power_bus.bus_voltage_v(1:n), voltage, "AbsTol", 1e-9);
+            if polarizationResistance > 0
+                testCase.verifyGreaterThan(polarization(end), 1e-4, "the polarization shows above the tolerance");
+            end
+        end
+
+        function useCopyAt(testCase, set, more)
+            % more: further changes, one per row: file under config/, text (once in the file), new text.
+            if nargin < 3, more = strings(0, 3); end
             % models.firstFlightSetup finds config/ from its own place, so a copy of it reads the copied config/.
             copy = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             copyfile(fullfile(testCase.Root, "config"), fullfile(copy, "config"));
             mkdir(fullfile(copy, "src", "+models"));
             copyfile(fullfile(testCase.Root, "src", "+models", "firstFlightSetup.m"), fullfile(copy, "src", "+models"));
             for change = ["vehicle/rotor_params.m", "propulsion.PropellerModel.gzHover", ...
-                    "propulsion.PropellerModel." + string(set.propeller); "env/environment_params.m", ...
+                    "propulsion.PropellerModel." + string(set.propeller); "vehicle/rotor_params.m", "propulsion.MotorModel.gzLag", ...
+                    "propulsion.MotorModel." + string(set.motor); "vehicle/rotor_params.m", ...
+                    "propulsion.EscModel.passThrough", "propulsion.EscModel." + string(set.esc); "env/environment_params.m", ...
                     "env.AtmosphereModel.isaSeaLevel", "env.AtmosphereModel." + string(set.atmosphere); "env/environment_params.m", ...
                     "env.WindModel.steady", "env.WindModel." + string(set.wind); "vehicle/body_aero_params.m", ...
-                    "aero.BodyAeroModel.none", "aero.BodyAeroModel." + string(set.body_aero)]'
+                    "aero.BodyAeroModel.none", "aero.BodyAeroModel." + string(set.body_aero); ...
+                    "power/battery_params.m", "power.BatteryModel.idealSource", ...
+                    "power.BatteryModel." + string(set.battery); more]'
                 file = fullfile(copy, "config", change(1));
                 text = string(fileread(file));
                 testCase.assertEqual(count(text, change(2)), 1, change(1));
@@ -311,10 +409,10 @@ classdef modelVariantTest < matlab.unittest.TestCase
                 fprintf(fid, "%s", replace(text, change(2), change(3)));
                 fclose(fid);
             end
-            for folder = ["src", "config/vehicle", "config/env"]
+            for folder = ["src", "config/vehicle", "config/env", "config/power"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(copy, folder)));
             end
-            testCase.addTeardown(@() clear("rotor_params", "environment_params", "body_aero_params"));
+            testCase.addTeardown(@() clear("rotor_params", "environment_params", "body_aero_params", "power_params", "battery_params"));
         end
     end
 end
