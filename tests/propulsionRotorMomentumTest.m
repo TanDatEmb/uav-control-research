@@ -74,7 +74,7 @@ classdef propulsionRotorMomentumTest < matlab.unittest.TestCase
             pp.level.rotor_body = propulsion.RotorBodyModel.reactionOnly;
             slots = @(x) [x; NaN(8, 1)];
             zero = [zeros(3, 4), NaN(3, 8)];
-            wrench = propulsion.hubWrench(slots(5 * ones(4, 1)), slots(0.08 * ones(4, 1)), zero, zero, NaN(12, 1), NaN(12, 1), ...
+            wrench = propulsion.hubWrench(slots(5 * ones(4, 1)), slots(0.08 * ones(4, 1)), zero, zero, zero, NaN(12, 1), NaN(12, 1), ...
                 struct("body_rates_frd_rad_s", NaN(3, 1)), pr, pp, NaN);
             testCase.verifyEqual(wrench.moment_frd_nm(:, 1:4), [zeros(2, 4); 0.08 * [1 1 -1 -1]]);
         end
@@ -110,7 +110,7 @@ classdef propulsionRotorMomentumTest < matlab.unittest.TestCase
             % 3x4 moments of propulsion.hubWrench without thrust, torque and propeller side forces.
             zero = [zeros(4, 1); NaN(8, 1)];
             zero3 = [zeros(3, 4), NaN(3, 8)];
-            wrench = propulsion.hubWrench(zero, zero, zero3, zero3, [speed; NaN(8, 1)], [before; NaN(8, 1)], ...
+            wrench = propulsion.hubWrench(zero, zero, zero3, zero3, zero3, [speed; NaN(8, 1)], [before; NaN(8, 1)], ...
                 struct("body_rates_frd_rad_s", rates), pr, pp, dt);
             moment = wrench.moment_frd_nm(:, 1:4);
         end

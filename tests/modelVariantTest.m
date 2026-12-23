@@ -372,7 +372,19 @@ classdef modelVariantTest < matlab.unittest.TestCase
             % Issue #153: against run_loop with the switch on. The force on the body swings by up to 4 x 0.078 N.
             cfg = testCase.moving();
             still = run_loop(cfg);
-            testCase.useCopyAt(variant_sets().x500_L0, "imbalance");
+            [~, icStill] = models.firstFlightSetup(cfg);
+            testCase.useCopyAt(variant_sets().x500_L0, modelVariantTest.switchedOn("imbalance"));
+            % The initial wrench has the angle of the first step after the initial state, as every logged wrench.
+            [p, ic] = models.firstFlightSetup(cfg);
+            force = zeros(3, 1);
+            for i = 1:4
+                pr = p.rotor(i);
+                omega = ic.rotor(i).omega_rad_s;
+                force = force + propulsion.imbalanceForce(ic.rotor(i).rotor_angle_rad + pr.spin_dir * omega * p.dt0, omega, ...
+                    pr.axis_frd, pr.imbalance_mass_kg, pr.imbalance_radius_m, pr.imbalance_phase_rad);
+            end
+            testCase.verifyGreaterThan(norm(force), 1e-3);
+            testCase.verifyEqual(ic.force - icStill.force, force, "AbsTol", 1e-12);
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg, testCase.File);
             modelEquivalenceTest.verifySplit(testCase, "imbalance 1 s", a, ev, b, false, [3e-7, 3e-7]);
