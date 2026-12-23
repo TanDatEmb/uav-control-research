@@ -11,8 +11,8 @@ function force_frd_n = imbalanceForce(rotor_angle_rad, omega_rad_s, axis_frd, im
 %   F = m_u r_u omega^2 (cos(b) e1 + sin(b) e2), b = rotor_angle_rad + phase_rad. e1 is body x projected on the rotor plane
 %   (body y when the axis is close to body x) and e2 = axis x e1: upright, b = 0 is forward and b grows CCW from above.
 %   The force acts at the hub: add it to column i of RotorWrench and plant.wrenchSum adds the moment about the origin.
-%   A zero m_u r_u gives a zero force. When it is wired in, the switch p_propulsion.imbalance = false skips the call.
-%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep. Not wired in yet.
+%   A zero m_u r_u gives a zero force. The switch p_propulsion.imbalance = false skips the call.
+%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep.
     if abs(axis_frd(1)) < 0.9
         reference = [1; 0; 0];
     else

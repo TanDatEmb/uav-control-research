@@ -7,7 +7,7 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
         level = {'gzHover', 'gzFull', 'bemt', 'advanceRatioTable'};
         motor = {'gzLag', 'dcMotor'};   % with ESC passThrough and governor
         body = {'reactionOnly', 'momentum'};
-        switched = struct("allOff", strings(1, 0), "groundEffectAndVortexRing", ["ground_effect", "vortex_ring"]);
+        switched = struct("allOff", strings(1, 0), "allOn", ["ground_effect", "vortex_ring", "imbalance"]);
     end
 
     methods (TestClassSetup)
@@ -75,11 +75,7 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
 
         function unknownSwitchesError(testCase)
             [pr, pp] = propulsionStagesTest.parameters("gzHover");
-            air = propulsionStagesTest.environment(RandStream("mt19937ar", "Seed", 1));
             s = propulsion.rotorArrayStepInit(pr, 0);
-            bad = pp;
-            bad.imbalance = true;
-            testCase.verifyError(@() propulsion.propellerStep(zeros(12, 1), air, pr, bad), "propulsion:params");
             for name = ["winding_inductance", "winding_temperature"]
                 bad = pp;
                 bad.(name) = true;
@@ -215,11 +211,12 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
             [reference, duty, s] = propulsion.escStep(command, before, s, power, pr, pp, 0.00025);
             [reference, current, batteryCurrent, temperature] = propulsion.motorElectricalStep(reference, duty, before, s, ...
                 power, pr, pp);
-            [speed, s] = propulsion.motorMechanicalStep(reference, duty, torqueBefore, s, power, pr, pp, 0.00025);
+            [speed, angle, s] = propulsion.motorMechanicalStep(reference, duty, torqueBefore, s, power, pr, pp, 0.00025);
             [thrust, torque, drag, rolling, valid] = propulsion.propellerStep(speed, air, pr, pp);
             thrust = propulsion.groundEffectStep(thrust, air, pr, pp);
             valid = propulsion.vortexRingStep(speed, air, valid, pr, pp);
-            wrench = propulsion.hubWrench(thrust, torque, drag, rolling, speed, before, air, pr, pp, 0.00025);
+            imbalance = propulsion.imbalanceStep(speed, angle, pr, pp);
+            wrench = propulsion.hubWrench(thrust, torque, drag, rolling, imbalance, speed, before, air, pr, pp, 0.00025);
             telemetry = struct("rotor_speed_rad_s", speed, "rotor_thrust_n", thrust, "motor_current_a", current, ...
                 "battery_current_a", batteryCurrent, "esc_duty", duty, "winding_temperature_degc", temperature, ...
                 "propeller_model_valid", valid);

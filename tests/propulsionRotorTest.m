@@ -297,7 +297,7 @@ classdef propulsionRotorTest < matlab.unittest.TestCase
                 "propulsion:params");
             bad = pp; bad.level.propeller = 1;   % not a PropellerModel member
             testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, pr, bad, 0.00025), "propulsion:params");
-            for f = ["imbalance", "winding_inductance", "winding_temperature"]
+            for f = ["winding_inductance", "winding_temperature"]
                 bad = pp; bad.(f) = true;   % not implemented yet
                 testCase.verifyError(@() propulsion.rotorArrayStep(zeros(16, 1), s, e, pw, pr, bad, 0.00025), "propulsion:params", f);
             end

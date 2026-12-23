@@ -15,14 +15,20 @@ function entries = rotor_params()
 %   the governor gains follow from them, the hover speed and the gz time constant. Not read at L0.
 %   Propeller advanceRatioTable (#155): C_T(J), C_P(J) computed from the same blade data, an ESTIMATE until measured tables
 %   replace it (#137). Rows from J = -0.08 (validity of bemt in descent: -0.085) to 0.30 (thrust 5 % of hover).
+%   Imbalance (#153, switch imbalance): mass of the gz propeller, eccentricity of balance grade G 6.3 (ISO 21940-11, ASSUMED)
+%   at the hover speed; the phases are a golden angle apart (ASSUMED) so that the four forces do not cancel.
     rb = rigid_body_params().rigid_body_params;
     motor = motor_params().motor_params;
     n = size(rb.motor_pos_frd_m, 2);
     pRotor = repmat(struct("position_frd_m", zeros(3, 1), "spin_dir", 1, "axis_frd", [0; 0; -1], ...
-        "thrust_scale", 1, "torque_scale", 1, "time_constant_scale", 1, "omega_max_scale", 1), 1, n);
+        "thrust_scale", 1, "torque_scale", 1, "time_constant_scale", 1, "omega_max_scale", 1, ...
+        "imbalance_mass_kg", 0.016077, ...            % kg, PX4-gazebo-models x500 rotor link
+        "imbalance_radius_m", 6.3e-3 / 769.4, ...     % m, 6.3 mm/s over the hover speed 769.4 rad/s
+        "imbalance_phase_rad", 0), 1, n);
     for i = 1:n
         pRotor(i).position_frd_m = rb.motor_pos_frd_m(:, i);   % m, hub i from the body origin, FRD
         pRotor(i).spin_dir = rb.motor_spin_dir(i);             % +1 CCW, -1 CW seen from above
+        pRotor(i).imbalance_phase_rad = mod(2.4 * (i - 1), 2 * pi);   % rad
     end
     entries.p_rotor = pRotor;
     kF = rb.motor_thrust_coeff_n_s2;

@@ -34,11 +34,12 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %     Propeller advanceRatioTable  as bemt, but T and Q from C_T(J), C_P(J)
 %     Switch ground_effect  T times propulsion.groundEffectFactor at the hub, any propeller level
 %     Switch vortex_ring   propeller_model_valid also false in the vortex-ring range (propulsion.inVortexRing)
+%     Switch imbalance     F also propulsion.imbalanceForce at the rotor angle, which is integrated only then
 %     Body reactionOnly    F = T a + H, M = -s_i Q a + M_roll (a = axis_frd; L0 a = [0; 0; -1] gives M = [0; 0; s_i Q])
 %     Body momentum        M also -s_i J_r (domega/dt a + omega (body_rates x a)), domega/dt the mean over the step
 %   Scalar reference of the stages the loop and the model run (propulsion.rotorArrayStep): tests/propulsionStagesTest.m
 %   compares them bit for bit, so a new level goes into both. Inputs are not checked here. Any other level
-%   or the switch imbalance, winding_inductance or winding_temperature raises propulsion:params (not implemented yet).
+%   or the switch winding_inductance or winding_temperature raises propulsion:params (not implemented yet).
     if (p_propulsion.level.esc ~= propulsion.EscModel.passThrough && p_propulsion.level.esc ~= propulsion.EscModel.governor) ...
             || (p_propulsion.level.motor ~= propulsion.MotorModel.gzLag ...
             && p_propulsion.level.motor ~= propulsion.MotorModel.dcMotor) ...
@@ -50,8 +51,8 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
             && p_propulsion.level.rotor_body ~= propulsion.RotorBodyModel.momentum)
         error("propulsion:params", "This level is not implemented (ADR-0005 D38).");
     end
-    if p_propulsion.imbalance || p_propulsion.winding_inductance || p_propulsion.winding_temperature
-        error("propulsion:params", "imbalance, winding_inductance and winding_temperature are not implemented yet and must be false.");
+    if p_propulsion.winding_inductance || p_propulsion.winding_temperature
+        error("propulsion:params", "winding_inductance and winding_temperature are not implemented yet and must be false.");
     end
 
     checkMotorEscPair(p_propulsion.level);
@@ -124,6 +125,13 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
     if p_propulsion.level.rotor_body == propulsion.RotorBodyModel.momentum
         moment = moment - pr.spin_dir * p_propulsion.motor.rotor_inertia_kg_m2 ...
             * ((omega - startSpeed) / dt * pr.axis_frd + omega * cross(env.body_rates_frd_rad_s, pr.axis_frd));
+    end
+
+    % Propeller imbalance: a force that turns with the rotor
+    if p_propulsion.imbalance
+        s.rotor_angle_rad = propulsion.rotorAngleStep(s.rotor_angle_rad, omega, pr.spin_dir, dt);
+        force = force + propulsion.imbalanceForce(s.rotor_angle_rad, omega, pr.axis_frd, pr.imbalance_mass_kg, ...
+            pr.imbalance_radius_m, pr.imbalance_phase_rad);
     end
 
     y.force_frd_n = force;

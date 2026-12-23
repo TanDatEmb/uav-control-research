@@ -368,6 +368,17 @@ classdef modelVariantTest < matlab.unittest.TestCase
                 "RelTol", 1e-12, "no ground effect at 10 m");
         end
 
+        function imbalanceShakesTheBodyInTheModel(testCase)
+            % Issue #153: against run_loop with the switch on. The force on the body swings by up to 4 x 0.078 N.
+            cfg = testCase.moving();
+            still = run_loop(cfg);
+            testCase.useCopyAt(variant_sets().x500_L0, "imbalance");
+            [a, ev] = run_loop(cfg);
+            b = run_flight(cfg, testCase.File);
+            modelEquivalenceTest.verifySplit(testCase, "imbalance 1 s", a, ev, b, false, [3e-7, 3e-7]);
+            testCase.verifyGreaterThan(max(abs(a.state(:, 4:5) - still.state(:, 4:5)), [], "all"), 1e-6, "the body shakes");
+        end
+
         function fastDescentClearsTheFlagInTheModel(testCase, physical)
             % 8 m/s down is below V_c = -0.5 v_h at every rotor speed (3.8 m/s at 1000 rad/s) and outside the
             % table: the flag of propeller_aero

@@ -1,5 +1,5 @@
 classdef propulsionImbalanceTest < matlab.unittest.TestCase
-    % Propeller imbalance (issue #153, docs/PLANT_ARCHITECTURE.md 7.2 L3). Not wired into the rotor group yet.
+    % Propeller imbalance (issue #153, docs/PLANT_ARCHITECTURE.md 7.2 L3), alone and in the rotor group.
     %   F = m_u r_u omega^2 [cos(psi + phase) e1 + sin(psi + phase) e2], psi_dot = s omega, e1 x e2 = thrust axis.
     % Constants typed here: propeller mass 0.016077 kg, balance grade 6.3 mm/s, so r_u = 6.3e-3 / 769.4 m at hover speed.
 
@@ -13,7 +13,7 @@ classdef propulsionImbalanceTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
-            for folder = ["src", "config/vehicle"]
+            for folder = ["src", "tools", "config/vehicle"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
         end
@@ -132,6 +132,80 @@ classdef propulsionImbalanceTest < matlab.unittest.TestCase
             dx = plant.rigidBodyDerivative([zeros(6, 1); 1; zeros(6, 1)], force, torque, body);
             testCase.verifyEqual(dx(4:6), [F / body.mass_kg; 0; body.gravity_m_s2], "AbsTol", 1e-12);
             testCase.verifyEqual(dx(11:13), body.inertia_kg_m2 \ [0; -0.06 * F; -0.174 * F], "AbsTol", 1e-12);
+        end
+
+        function theGroupTurnsTheForceWithTheRotor(testCase)
+            % 1000 steps at a constant 769.4 rad/s against the same group without imbalance: 0.016077 kg * 6.3e-3 m/s *
+            % 769.4 rad/s = 0.0779 N on each hub, in the rotor plane, at the angle s omega k dt + phase of each rotor.
+            % CCW from above turns +x to -y.
+            [pr, pp] = propulsionImbalanceTest.params();
+            on = pp;
+            on.imbalance = true;
+            F = testCase.Mass * testCase.Radius * 769.4^2;
+            phase = 2.4 * (0:3);
+            s = propulsion.rotorArrayStepInit(pr, 769.4);
+            n = 1000;
+            force = zeros(3, 4, n);
+            [plain, ~, unchanged] = propulsionImbalanceTest.step(s, pr, pp);
+            testCase.verifyEqual([unchanged.rotor_angle_rad], zeros(1, 12), "switch off: the angle is not integrated");
+            for k = 1:n
+                [w, tel, s] = propulsionImbalanceTest.step(s, pr, on);
+                force(:, :, k) = w.force_frd_n(:, 1:4) - plain.force_frd_n(:, 1:4);
+                testCase.assertEqual(w.moment_frd_nm, plain.moment_frd_nm);
+            end
+            testCase.verifyEqual(tel.rotor_speed_rad_s(1:4), 769.4 * ones(4, 1), "AbsTol", 1e-9);
+            testCase.verifyEqual(force(3, :, :), zeros(1, 4, n));
+            testCase.verifyEqual(squeeze(sqrt(sum(force .^ 2, 1))), F * ones(4, n), "RelTol", 1e-9);
+            angle = [pr.spin_dir]' * (769.4 * testCase.Dt * (1:n)) + phase';
+            testCase.verifyEqual(squeeze(force(1, :, :)), F * cos(angle), "AbsTol", 1e-10);
+            testCase.verifyEqual(squeeze(force(2, :, :)), -F * sin(angle), "AbsTol", 1e-10);
+        end
+
+        function zeroMassEqualsSwitchOff(testCase)
+            [pr, pp] = propulsionImbalanceTest.params();
+            [off, offTel] = propulsionImbalanceTest.step(propulsion.rotorArrayStepInit(pr, 769.4), pr, pp);
+            pp.imbalance = true;
+            [pr.imbalance_mass_kg] = deal(0);
+            [on, onTel] = propulsionImbalanceTest.step(propulsion.rotorArrayStepInit(pr, 769.4), pr, pp);
+            testCase.verifyEqual({on, onTel}, {off, offTel});
+        end
+
+        function badParametersAreRejectedWhenSwitchedOn(testCase)
+            [pr, pp] = propulsionImbalanceTest.params();
+            step = @(pr, pp) propulsionImbalanceTest.step(propulsion.rotorArrayStepInit(pr, 100), pr, pp);
+            step(rmfield(pr, "imbalance_mass_kg"), pp);   % off: not read
+            pp.imbalance = true;
+            testCase.verifyError(@() step(rmfield(pr, "imbalance_mass_kg"), pp), "propulsion:params");
+            for change = {"imbalance_mass_kg", -1; "imbalance_radius_m", NaN; "imbalance_phase_rad", Inf; "axis_frd", [0; 0; -2]}'
+                bad = pr;
+                bad(3).(change{1}) = change{2};
+                testCase.verifyError(@() step(bad, pp), "propulsion:params", change{1});
+            end
+        end
+
+        function trimLeavesTheRotatingForceOut(testCase)
+            [~, pp] = propulsionImbalanceTest.params();
+            before = trim_hover(struct());
+            pp.imbalance = true;
+            after = trim_hover(struct("propulsion", pp));
+            testCase.verifyEqual(after.rotor_speed_rad_s, before.rotor_speed_rad_s);
+        end
+    end
+
+    methods (Static)
+        function [pr, pp] = params()
+            entries = rotor_params();
+            pr = entries.p_rotor;
+            pp = entries.p_propulsion;
+        end
+
+        function [wrench, telemetry, s] = step(s, pr, pp)
+            % Command equal to the speed: the speed stays.
+            air = struct("air_density_kg_m3", 1.225, "air_velocity_frd_m_s", zeros(3, 1), "body_rates_frd_rad_s", zeros(3, 1), ...
+                "height_agl_m", 10, "down_axis_frd", [0; 0; 1]);
+            command = zeros(16, 1);
+            command(1:4) = [s(1:4).omega_rad_s];
+            [wrench, telemetry, s] = propulsion.rotorArrayStep(command, s, air, struct("bus_voltage_v", 14.8), pr, pp, 0.00025);
         end
     end
 end

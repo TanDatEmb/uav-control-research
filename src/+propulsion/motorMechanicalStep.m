@@ -1,20 +1,22 @@
-function [rotor_speed_rad_s, s] = motorMechanicalStep(shaft_ref_rad_s, esc_duty, rotor_torque_nm, s, power, p_rotor, ...
+function [rotor_speed_rad_s, rotor_angle_rad, s] = motorMechanicalStep(shaft_ref_rad_s, esc_duty, rotor_torque_nm, s, power, p_rotor, ...
     p_propulsion, dt)
 %MOTORMECHANICALSTEP Shaft speed of every motor (model block motor_mechanical, ADR-0006 D76).
-%   [rotor_speed_rad_s, s] = propulsion.motorMechanicalStep(shaft_ref_rad_s, esc_duty, rotor_torque_nm, s, power, ...
+%   [rotor_speed_rad_s, rotor_angle_rad, s] = propulsion.motorMechanicalStep(shaft_ref_rad_s, esc_duty, rotor_torque_nm, s, power, ...
 %       p_rotor, p_propulsion, dt)
 %     shaft_ref_rad_s  12x1 from propulsion.motorElectricalStep
 %     esc_duty         12x1 from propulsion.escStep (dcMotor only)
 %     rotor_torque_nm  12x1, propeller torque at the start-of-step speed, propulsion.propellerStep (dcMotor only)
-%     s                1x12 state of propulsion.rotorArrayStepInit (omega_rad_s read and updated), slots after N unchanged
+%     s                1x12 state of propulsion.rotorArrayStepInit (omega_rad_s and rotor_angle_rad), slots after N unchanged
 %     power            PowerBus bus (dcMotor: bus_voltage_v);  dt  s, > 0
-%   rotor_speed_rad_s: 12x1, NaN after rotor N = numel(p_rotor).
+%   rotor_speed_rad_s, rotor_angle_rad: 12x1, NaN after rotor N = numel(p_rotor).
 %   gzLag: omega = ref + (omega - ref) exp(-dt/tau), tau = tau_up if ref > omega else tau_down, times
 %   time_constant_scale; then clamped to [0, SIM_GZ_EC_MAX * omega_max_scale] (the formula of propulsion.motorStep).
 %   dcMotor: propulsion.dcMotorSpeedStep with the load coefficient rotor_torque_nm / omega^2 (below 50 rad/s
 %   torque_scale k_Q: there one step can change the speed by several percent, and a held quotient of a torque that is not
 %   quadratic, or negative in a windmilling rotor, would be wrong; the drag is then below a tenth of the friction); reference 0 means a coasting ESC; no time constant and no
 %   clamp, the ESC limits the reference.
+%   The angle (propulsion.rotorAngleStep, at the new speed) is integrated only with p_propulsion.imbalance; it stays
+%   at its start value otherwise.
 %   Error ids: propulsion:input, propulsion:params.
     dcMotor = p_propulsion.level.motor == propulsion.MotorModel.dcMotor;
     if ~dcMotor && p_propulsion.level.motor ~= propulsion.MotorModel.gzLag
@@ -37,6 +39,7 @@ function [rotor_speed_rad_s, s] = motorMechanicalStep(shaft_ref_rad_s, esc_duty,
         checkDuty(esc_duty, numel(p_rotor));
     end
     rotor_speed_rad_s = NaN(12, 1);
+    rotor_angle_rad = NaN(12, 1);
     for i = 1:numel(p_rotor)
         ref = shaft_ref_rad_s(i);
         omega = s(i).omega_rad_s;
@@ -60,6 +63,10 @@ function [rotor_speed_rad_s, s] = motorMechanicalStep(shaft_ref_rad_s, esc_duty,
             omega = min(max(omega, 0), p_propulsion.SIM_GZ_EC_MAX * p_rotor(i).omega_max_scale);
         end
         s(i).omega_rad_s = omega;
+        if p_propulsion.imbalance
+            s(i).rotor_angle_rad = propulsion.rotorAngleStep(s(i).rotor_angle_rad, omega, p_rotor(i).spin_dir, dt);
+        end
+        rotor_angle_rad(i) = s(i).rotor_angle_rad;
         rotor_speed_rad_s(i) = omega;
     end
 end
