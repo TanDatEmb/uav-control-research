@@ -4,8 +4,7 @@ Design reference for the plant blocks and their fidelity levels. Decisions: ADR-
 live in the issue named in each section; this file holds the design (blocks, ladders, equations, parameters, order).
 Reference vehicle: PX4 gz x500 only (PX4 v1.18.0, PX4-gazebo-models bb0b9cf9). Repo state when written: main 913a4a3.
 Status: stage 1 (skeleton) and stage 2 (Rotor group) approved by the Owner 2026-12-20. Battery, wind and body drag (sections 10
-to 12) approved by the Owner 2026-12-23. On `main` (b953104): propeller levels up to `advanceRatioTable`, the motor and ESC L1 functions (#86, PR 187, not wired), the battery level functions
-(#61, PR 189), Dryden wind and body drag as functions and wired into `run_loop` and the model (#63, PR 188, 208); the wiring of Motor L1 (#86) and of the battery (#61) is open. Other environment parts, sensors, estimator and rigid-body levels carry names only
+to 12) approved by the Owner 2026-12-23. On `main` (9a44002 and f5b5c19): the propeller levels up to `advanceRatioTable`, Motor L1 and ESC L1 (#86, PR 187, 217), the battery levels (#61, PR 189, 218), Dryden wind and body drag (#63, PR 188, 208), all wired into `run_loop` and the model. Other environment parts, sensors, estimator and rigid-body levels carry names only
 until their stage is approved. Change this file only through a PR.
 
 **In brief.**

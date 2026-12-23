@@ -1,7 +1,7 @@
 # uav-control-research
 
 A MATLAB/Simulink multirotor simulator with a PX4-style autopilot, built for control research.
-Parts of the plant come in fidelity levels that you swap one at a time; four are wired in the model today (see the table below).
+Parts of the plant come in fidelity levels that you swap one at a time; seven are wired in the model today (see the table below).
 The autopilot follows PX4 v1.18 (rate, attitude and position loops, control allocation).
 It runs as MATLAB code, not as an embedded build.
 
@@ -56,11 +56,11 @@ A function that exists but is not wired is listed under "Not yet".
 | Area | On `main` | Not yet |
 |---|---|---|
 | Plant | 6-DOF rigid body, quaternion state, RK4 (4th-order Runge-Kutta) at 0.25 ms, ground contact | CG offset and full inertia ([design](docs/PLANT_ARCHITECTURE.md)) |
-| Rotors | five stages per rotor (ESC, motor electrical, motor mechanical, propeller, hub); propeller levels `gzHover`, `gzFull`, `bemt` and tables C_T(J), C_P(J) | motor and ESC speed governor: functions only |
+| Rotors | five stages per rotor (ESC, motor electrical, motor mechanical, propeller, hub); propeller levels `gzHover`, `gzFull`, `bemt` and tables C_T(J), C_P(J); motor `gzLag` or `dcMotor` (voltage, current, friction), ESC `passThrough` or `governor` (speed governor with current limits), which change together | rotor momentum on the body, ground effect, imbalance |
 | Environment | air density against altitude (ISA, the standard atmosphere); constant wind and Dryden turbulence from the scenario seed; quadratic body drag | sensors, terrain |
-| Power | none | battery levels (ideal, Rint, Thevenin equivalent circuits): functions only |
+| Power | battery levels `idealSource` (constant 14.8 V), `rint` and `thevenin` (equivalent circuits); `power_bus` comes from the battery block and the state of charge is logged; the battery sags only with the `dcMotor` level, at `gzLag` its current is 0 | `BatteryStatus` topic, temperature |
 | Autopilot | PX4-style rate, attitude and position loops, takeoff and land sequence, allocator with desaturation, an ideal estimator that copies the truth | real estimator, commander, failsafes |
-| Model | `models/uav_first_flight.slx`, built from one schedule table; propeller, air density, wind and body drag are Variant Subsystems chosen by an enum; a Dashboard under the top-level blocks with 9 sliders (controller gains, waypoint offsets, a forward force) and 5 lamps (flight states) | settings block and scopes (milestone Simulink v1) |
+| Model | `models/uav_first_flight.slx`, built from one schedule table; propeller, air density, wind, body drag, motor, ESC and battery are Variant Subsystems chosen by an enum (the sets `x500_L0`, `x500_L1`, `x500_L2` in `tools/variant_sets.m`; the default flight is L0); a Dashboard under the top-level blocks with 9 sliders (controller gains, waypoint offsets, a forward force) and 5 lamps (flight states) | settings block and scopes (milestone Simulink v1) |
 | Tools | `run_flight` (the model), `run_loop` (the same schedule in plain MATLAB, the reference), `run_campaign`, `trim_hover`, `linearize_hover`, `trace_report`; plot set and 3D replay in `src/+viz` | Monte Carlo, controller comparison |
 
 Each fidelity level is an enum member.
