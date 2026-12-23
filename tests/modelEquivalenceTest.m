@@ -95,6 +95,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                     "config/estimator", "config/profiles", "config/env", "config/power"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(testCase.Root, folder)));
             end
+            testCase.addTeardown(@() modelEquivalenceTest.close());
             modelEquivalenceTest.close();
             cfg = runLoopGoldenTest.firstFlight();
             [testCase.Loop, testCase.LoopEvents] = sharedFlight.loop(cfg);
@@ -104,7 +105,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             Simulink.fileGenControl("set", "CacheFolder", cache, "CodeGenFolder", cache);
             testCase.addTeardown(@() Simulink.fileGenControl("set", "CacheFolder", previous.CacheFolder, ...
                 "CodeGenFolder", previous.CodeGenFolder));
-            testCase.addTeardown(@() modelEquivalenceTest.close());
+            testCase.addTeardown(@() modelEquivalenceTest.close());   % before the folders change back
         end
     end
 

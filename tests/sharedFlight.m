@@ -53,6 +53,10 @@ classdef sharedFlight
         end
 
         function folder = cache()
+            if sharedFlight.hasUnsavedChanges()   % what this model compiles to is not kept
+                folder = sharedFlight.newFolder();
+                return
+            end
             key = {sharedFlight.modelCode()};
             [found, folder] = sharedFlight.recall("cache", key);
             if ~found
@@ -86,7 +90,7 @@ classdef sharedFlight
             folder = string(tempname);
             mkdir(folder);
             cleaners = getappdata(groot, "sharedFlightFolders");
-            cleaners{end + 1} = onCleanup(@() rmdir(folder, "s"));
+            cleaners{end + 1} = onCleanup(@() isfolder(folder) && rmdir(folder, "s"));
             setappdata(groot, "sharedFlightFolders", cleaners);
         end
 
@@ -95,7 +99,7 @@ classdef sharedFlight
         end
 
         function value = coldFlight(cfg, fly, folder)
-            wasLoaded = bdIsLoaded(sharedFlight.Model);
+            if ~bdIsLoaded(sharedFlight.Model), closeModel = onCleanup(@() sharedFlight.close()); end
             sharedFlight.close();
             before = Simulink.fileGenControl("getConfig");
             restore = onCleanup(@() Simulink.fileGenControl("set", "CacheFolder", before.CacheFolder, ...
@@ -104,7 +108,6 @@ classdef sharedFlight
             clock = tic;
             value.log = fly(cfg);
             value.wall_s = toc(clock);
-            if ~wasLoaded, sharedFlight.close(); end
         end
 
         function close()
@@ -112,7 +115,8 @@ classdef sharedFlight
         end
 
         function tf = hasUnsavedChanges()
-            % Also a model under Fast Restart or loaded from another file (run_flight rejects that one).
+            % Also a model under Fast Restart, a model loaded from another file (run_flight rejects that one) and an open
+            % dictionary that is not the one on the path: Simulink uses the open one.
             tf = false;
             if bdIsLoaded(sharedFlight.Model)
                 tf = string(get_param(sharedFlight.Model, "Dirty")) == "on" ...
@@ -120,7 +124,7 @@ classdef sharedFlight
                     || string(get_param(sharedFlight.Model, "FileName")) ~= sharedFlight.modelFile();
             end
             for file = reshape(string(Simulink.data.dictionary.getOpenDictionaryPaths("model_data.sldd")), 1, [])
-                tf = tf || Simulink.data.dictionary.open(file).HasUnsavedChanges;
+                tf = tf || file ~= string(which("model_data.sldd")) || Simulink.data.dictionary.open(file).HasUnsavedChanges;
             end
         end
 
@@ -149,12 +153,13 @@ classdef sharedFlight
             for part = parts(~[parts.isdir])'
                 text = text + part.name + newline + sharedFlight.content(fullfile(part.folder, part.name));
             end
-            text = regexprep(text, "<P Name=""(UUID|LastMod)""[^\n]*", "");
+            text = regexprep(text, "<P Name=""(UUID|LastMod)""[^>]*>[^<]*</P>", "");
         end
 
         function text = code()
             files = [dir(fullfile(sharedFlight.Root, "src", "**", "*.m")); dir(fullfile(sharedFlight.Root, "icd", "**", "*.m")); ...
                 dir(fullfile(sharedFlight.Root, "config", "**", "*.m")); dir(fullfile(sharedFlight.Root, "tools", "*.m"))];
+            files = files(~[files.isdir]);
             text = strings(2, numel(files));
             for k = 1:numel(files)
                 file = string(fullfile(files(k).folder, files(k).name));
@@ -172,6 +177,7 @@ classdef sharedFlight
 
         function text = content(file)
             id = fopen(file);
+            assert(id > 0, "sharedFlight:file", "cannot read %s", file);
             closer = onCleanup(@() fclose(id));
             text = string(fread(id, [1 Inf], "uint8=>char"));
         end

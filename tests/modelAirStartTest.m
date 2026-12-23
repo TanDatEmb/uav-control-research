@@ -115,6 +115,8 @@ classdef modelAirStartTest < matlab.unittest.TestCase
             [inLong, pLong] = flight_input(long);
             given = @(in) in.Variables(string({in.Variables.Name}) == "p").Value;
             testCase.verifyEqual(given(inShort), given(inLong));
+            [~, ~, nominal] = models.firstFlightSetup();
+            testCase.verifyEqual(given(inShort).n_steps, round(nominal.duration_s / pShort.dt0), "as in the model workspace");
             testCase.verifyEqual([pShort.n_steps, pLong.n_steps], [400 800], "the caller gets the real duration");
             testCase.verifyEqual(sim(inShort).logsout.get("x_k").Values.Time(end), 0.1, "AbsTol", 1e-9);
             testCase.verifyEqual(sim(inLong).logsout.get("x_k").Values.Time(end), 0.2, "AbsTol", 1e-9);

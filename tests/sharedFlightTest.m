@@ -16,6 +16,12 @@ classdef sharedFlightTest < matlab.unittest.TestCase
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(testCase.Root, folder)));
             end
         end
+
+        function keepTheRealResults(testCase)
+            % The stand-ins compile nothing: afterwards the other test files get their flights and compile folder back.
+            kept = getappdata(groot, "sharedFlight");
+            testCase.addTeardown(@() setappdata(groot, "sharedFlight", kept));
+        end
     end
 
     methods (TestMethodSetup)
@@ -160,6 +166,7 @@ classdef sharedFlightTest < matlab.unittest.TestCase
             file = fullfile(folder, "model_data.sldd");
             copyfile(which("model_data.sldd"), file);
             testCase.addTeardown(@() Simulink.data.dictionary.closeAll("model_data.sldd", "-discard"));
+            Simulink.data.dictionary.closeAll("model_data.sldd", "-discard");
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(folder));
             testCase.assertEqual(string(which("model_data.sldd")), file);
             testCase.verifyEqual(testCase.model(cfg), 1, "the same entries in another file");
@@ -169,6 +176,10 @@ classdef sharedFlightTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.model(cfg), 3, "and are not kept");
             saveChanges(dictionary);
             testCase.verifyEqual([testCase.model(cfg), testCase.model(cfg)], [4 4], "one entry more");
+            other = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+            copyfile(file, other);
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(other));
+            testCase.verifyEqual([testCase.model(cfg), testCase.model(cfg)], [5 6], "Simulink uses the open one, not that on the path");
         end
 
         function changedModelInMemoryFliesOnItsOwn(testCase)
