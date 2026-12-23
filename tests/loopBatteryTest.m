@@ -2,6 +2,10 @@ classdef loopBatteryTest < matlab.unittest.TestCase
     % Battery in tools/run_loop.m (issue #61, docs/PLANT_ARCHITECTURE.md 10.3 to 10.5). The functions: tests/powerBatteryTest.m;
     % the model: tests/modelVariantTest.m; level idealSource: tests/runLoopGoldenTest.m.
 
+    properties (TestParameter)
+        level = {'rint', 'thevenin'}
+    end
+
     methods (TestClassSetup)
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
@@ -81,12 +85,31 @@ classdef loopBatteryTest < matlab.unittest.TestCase
             testCase.verifyEqual(ic.rotor_telemetry.battery_current_a, telemetry.battery_current_a, "RelTol", 1e-11);
         end
 
-        function batteryReadsTheCurrentOfThePreviousStep(testCase)
-            % 0.1 s: V = 4 OCV(charge) - 16 mOhm I and charge at 3600 * 5 A s, with I the rotor current one step earlier.
+        function fullDutyStartFindsItsCurrent(testCase)
+            % 1 % charge and full thrust: the duty is at its limit, so I = 4 (V - K_e 1000) / R_m and V = V_oc - 16 mOhm I give
+            % V = (V_oc + 0.64 K_e 1000) / 1.64 = 11.27 V. A plain iteration needs more than 60 steps here.
             testCase.useLevels("dcMotor", "rint", "3.0e-3");
+            cfg = case_config(loopBatteryTest.scenarioCase("trim_hover"));
+            cfg.thrust_sp = [0; 0; -1];
+            cfg.initial_state_of_charge = 0.01;
+            [~, ic] = models.loopSetup(cfg);
+            testCase.assertEqual(ic.rotor_speed(1:4), 1000 * ones(4, 1), "RelTol", 1e-12);
+            testCase.assertEqual(ic.rotor_telemetry.esc_duty(1:4), ones(4, 1));
+            backEmf = 60 / (2 * pi * 920) * 1000;
+            openCircuit = 4 * (-1.031 * exp(-0.35) + 3.685 + 0.2156e-2 - 0.1178e-4 + 0.3201e-6);
+            voltage = (openCircuit + 0.64 * backEmf) / 1.64;
+            testCase.verifyEqual(ic.battery_current_total_a, 40 * (voltage - backEmf), "RelTol", 1e-10);
+        end
+
+        function batteryReadsTheCurrentOfThePreviousStep(testCase, level)
+            % 0.1 s, starting a climb: V = 4 OCV(charge) - 16 mOhm I - U_1 and charge at 3600 * 5 A s, with I the rotor current
+            % one step earlier. U_1 follows 7.2 mOhm I with 30 s (level thevenin), so it is 0.4 mV after 0.1 s.
+            testCase.useLevels("dcMotor", level, "3.0e-3");
             cfg = case_config(loopBatteryTest.scenarioCase("trim_hover"));
             cfg.duration_s = 0.1;
             cfg.initial_state_of_charge = 0.75;
+            cfg.position_control = true;
+            cfg.position_sp = cfg.initial_state(1:3) - [0; 0; 1];
             [p, ic] = models.loopSetup(cfg);
             schedule = models.firstFlightSchedule();
             for change = ["battery", "power.batteryStep", "loopBatteryTest.recordedStep"; ...
@@ -101,11 +124,18 @@ classdef loopBatteryTest < matlab.unittest.TestCase
             battery = vertcat(rows{1:2:end});
             total = vertcat(rows{2:2:end});
             testCase.verifyEqual(battery(:, 1), [ic.battery_current_total_a; total(1:end - 1)], "one step late");
-            testCase.verifyGreaterThan(min(total), 5, "the rotors draw current");
+            testCase.verifyGreaterThan(max(total) - min(total), 0.1, "the current changes");
             charge = 0.75 - [0; cumsum(battery(1:end - 1, 1))] * 0.00025 / 18000;
             testCase.verifyEqual(battery(:, 3), charge, "AbsTol", 1e-12);
             voltage = 4 * interp1(p.battery_params.ocv_soc_breakpoints, p.battery_params.ocv_cell_v, charge) - 0.016 * battery(:, 1);
-            testCase.verifyEqual(battery(:, 2), voltage, "AbsTol", 1e-9);
+            polarization = zeros(size(voltage));
+            if level == "thevenin"
+                for k = 2:numel(voltage)
+                    polarization(k) = polarization(k - 1) * exp(-0.00025 / 30) + 0.0072 * battery(k - 1, 1) * (1 - exp(-0.00025 / 30));
+                end
+                testCase.verifyGreaterThan(polarization(end), 1e-4, "it shows above the tolerance");
+            end
+            testCase.verifyEqual(battery(:, 2), voltage - polarization, "AbsTol", 1e-9);
         end
 
         function withoutMotorModelNoCurrentFlows(testCase)

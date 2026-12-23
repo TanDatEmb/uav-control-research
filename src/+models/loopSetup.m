@@ -137,10 +137,11 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     ic.rotor_torque(p.n_rotor + 1:end) = 0;
     if ~isequal(held.level, p.propulsion.level)
         % Duty and currents belong to the start of a step; speed and thrust stay those of t = 0. Also checks the levels.
+        gain = 0;
         if p.propulsion.level.motor == propulsion.MotorModel.dcMotor
-            power.checkFeedbackGain(p.battery_params, p.propulsion.motor.winding_resistance_ohm, 1, p.n_rotor);   % lossless ESC
+            gain = power.checkFeedbackGain(p.battery_params, p.propulsion.motor.winding_resistance_ohm, 1, p.n_rotor);   % lossless ESC
         end
-        [first, ic.battery_current_total_a] = initialCurrent(cmd, ic, air, p);
+        [first, ic.battery_current_total_a] = initialCurrent(cmd, ic, air, p, gain);
         for name = ["esc_duty", "motor_current_a", "battery_current_a"]
             ic.rotor_telemetry.(name) = first.(name);
         end
@@ -148,18 +149,19 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     [ic.force, ic.torque] = plant.wrenchSum(rotorWrench, p.rotor, aero.bodyDrag(air, p.body_aero_params), k.external_wrench);
 end
 
-function [telemetry, current] = initialCurrent(cmd, ic, air, p)
+function [telemetry, current] = initialCurrent(cmd, ic, air, p, gain)
     % Rotor telemetry of the first step and its battery current: the bus voltage depends on the current and the current on the
-    % voltage. The iteration contracts by about R_pack I / V_bus (0.02 at hover).
+    % voltage. At duty 1 the current answers a current error with -gain (power.checkFeedbackGain), below duty 1 with about
+    % +0.02; the step 1 / (1 + gain) at least halves the error in both cases.
     current = 0;
-    for n = 1:50
+    for n = 1:100
         powerBus = power.batteryStep(current, ic.battery, p.battery_params, p.dt0);
         [~, telemetry] = propulsion.rotorArrayStep(cmd, ic.rotor, air, powerBus, p.rotor, p.propulsion, p.dt0);
-        previous = current;
-        current = propulsion.batteryCurrentSum(telemetry.battery_current_a, p.rotor);
-        if abs(current - previous) <= 1e-12 * max(1, abs(current)), return, end
+        drawn = propulsion.batteryCurrentSum(telemetry.battery_current_a, p.rotor);
+        if abs(drawn - current) <= 1e-12 * max(1, abs(drawn)), return, end
+        current = current + (drawn - current) / (1 + gain);
     end
-    error("loop:config", "The battery cannot carry the initial rotor speeds: no steady bus voltage.");
+    error("loop:config", "No steady battery current for the initial rotor speeds.");
 end
 
 function eta = windNoise(cfg, ticks, minute)

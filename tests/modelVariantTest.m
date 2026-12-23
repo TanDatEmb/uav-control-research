@@ -188,16 +188,10 @@ classdef modelVariantTest < matlab.unittest.TestCase
             expected = arrayfun(@(z) env.airDensity(-z, environment), b.state(1:4000:end, 3));
             testCase.verifyEqual(density(1:4000:end), expected, "AbsTol", 1e-12);
             testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - hover.state(end, 1:3))), 1e-4, "the drag changes the flight");
-            % Battery L1 from the logged currents (one step late): charge at 3600 * 5 A s, 4 cells, 16 mOhm.
             telemetry = events.rotor_telemetry;
             p = models.firstFlightSetup();
             steps = 1:numel(b.time_s) - 1;
-            current = sum(telemetry.battery_current_a(steps, 1:4), 2);
-            current = [current(1); current(1:end - 1)];
-            charge = 0.5 - [0; cumsum(current(1:end - 1))] * p.dt0 / 18000;
-            voltage = 4 * interp1(p.battery_params.ocv_soc_breakpoints, p.battery_params.ocv_cell_v, charge) - 0.016 * current;
-            testCase.verifyEqual(events.state_of_charge.Data(steps), charge, "AbsTol", 1e-12);
-            testCase.verifyEqual(events.power_bus.bus_voltage_v(steps), voltage, "AbsTol", 1e-9);
+            voltage = testCase.verifyBattery(events, 0.5, 0);
             testCase.verifyGreaterThan(max(voltage) - min(voltage), 1e-3, "the voltage follows the current");
             % Motor and ESC L1 step by step from the model log: speed before step k, command and voltage give the duty, the
             % currents and the speed after the step (gzFull torque: k_Q omega^2). A swapped or missing input shows here.
@@ -258,6 +252,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             b = run_flight(cfg, testCase.File);
             modelEquivalenceTest.verifySplit(testCase, "propeller " + physical + " 1 s", a, ev, b, false, [3e-7, 3e-7]);
             testCase.verifyTrue(all(b.signals.rotor_telemetry.propeller_model_valid(:, 1:4), "all"));
+            testCase.verifyBattery(b.signals, 1, 4 * 1.8e-3);
             testCase.verifyGreaterThan(a.state(end, 3) - sea.state(end, 3), 1e-3, "less lift in thinner air: lower (z down)");
         end
 
@@ -369,7 +364,30 @@ classdef modelVariantTest < matlab.unittest.TestCase
     end
 
     methods
-        function useCopyAt(testCase, set)
+        function voltage = verifyBattery(testCase, events, charge, polarizationResistance)
+            % Battery of the model from its logged rotor currents, one step late: 5 A h from the given charge, 4 cells, 16 mOhm,
+            % and a polarization voltage towards polarizationResistance I with 30 s (0 at level rint).
+            p = battery_params().battery_params;
+            n = numel(events.state_of_charge.Data) - 1;
+            current = sum(events.rotor_telemetry.battery_current_a(1:n, 1:4), 2);
+            current = [current(1); current(1:end - 1)];
+            charge = charge - [0; cumsum(current(1:end - 1))] * 0.00025 / 18000;
+            polarization = zeros(n, 1);
+            for k = 2:n
+                polarization(k) = polarization(k - 1) * exp(-0.00025 / 30) ...
+                    + polarizationResistance * current(k - 1) * (1 - exp(-0.00025 / 30));
+            end
+            voltage = 4 * interp1(p.ocv_soc_breakpoints, p.ocv_cell_v, charge) - 0.016 * current - polarization;
+            testCase.verifyEqual(events.state_of_charge.Data(1:n), charge, "AbsTol", 1e-12);
+            testCase.verifyEqual(events.power_bus.bus_voltage_v(1:n), voltage, "AbsTol", 1e-9);
+            if polarizationResistance > 0
+                testCase.verifyGreaterThan(polarization(end), 1e-4, "the polarization shows above the tolerance");
+            end
+        end
+
+        function useCopyAt(testCase, set, more)
+            % more: further changes, one per row: file under config/, text (once in the file), new text.
+            if nargin < 3, more = strings(0, 3); end
             % models.firstFlightSetup finds config/ from its own place, so a copy of it reads the copied config/.
             copy = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             copyfile(fullfile(testCase.Root, "config"), fullfile(copy, "config"));
@@ -383,7 +401,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
                     "env.WindModel.steady", "env.WindModel." + string(set.wind); "vehicle/body_aero_params.m", ...
                     "aero.BodyAeroModel.none", "aero.BodyAeroModel." + string(set.body_aero); ...
                     "power/battery_params.m", "power.BatteryModel.idealSource", ...
-                    "power.BatteryModel." + string(set.battery)]'
+                    "power.BatteryModel." + string(set.battery); more]'
                 file = fullfile(copy, "config", change(1));
                 text = string(fileread(file));
                 testCase.assertEqual(count(text, change(2)), 1, change(1));
