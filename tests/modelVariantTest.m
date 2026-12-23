@@ -86,10 +86,6 @@ classdef modelVariantTest < matlab.unittest.TestCase
             load_system(testCase.File);
             set_param(testCase.Model, "SystemTargetFile", "grt.tlc");
             set_param(testCase.Model, "GenCodeOnly", "on", "GenerateReport", "off");
-            % Coder supports no NaN in a tunable struct: without ic.rotor_telemetry, whose unused slots are NaN. No block reads it.
-            workspace = get_param(testCase.Model, "ModelWorkspace");
-            ic = getVariable(workspace, "ic").Value;
-            assignin(workspace, "ic", models.tunable(rmfield(ic, "rotor_telemetry")));
             slbuild(testCase.Model);
             folder = fullfile(Simulink.fileGenControl("get", "CodeGenFolder"), testCase.Model + "_grt_rtw");
             source = string(fileread(fullfile(folder, testCase.Model + ".c")));
@@ -265,7 +261,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             % p goes to the model workspace once: set again under Fast Restart, it is ignored with a warning.
             workspace = get_param(testCase.Model, "ModelWorkspace");
             assignin(workspace, "p", p);
-            assignin(workspace, "ic", models.tunable(ic));
+            assignin(workspace, "ic", models.tunableIc(ic));
             assignin(workspace, "k", models.tunable(k0));
             in = stop(Simulink.SimulationInput(testCase.Model));
             sets = variant_sets();
@@ -304,7 +300,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
                 testCase.useCopyAt(order{k});
                 [in, ~, own] = flight_input(testCase.moving(), testCase.File);
                 testCase.verifyNotEqual(own.force, ic.force, "the initial wrench depends on the level");
-                runs{k} = state(sim(stop(in).setVariable("ic", models.tunable(ic), "Workspace", testCase.Model)));
+                runs{k} = state(sim(stop(in).setVariable("ic", models.tunableIc(ic), "Workspace", testCase.Model)));
                 testCase.verifyGreaterThan(max(abs(runs{k}{1} - runs{k - 1}{1}), [], "all"), 1e-5, ...
                     "the propeller levels fly differently");
                 testCase.verifyGreaterThan(max(abs(runs{k}{2} - hover{2})), 1e-4, "the atmosphere levels give another density");
