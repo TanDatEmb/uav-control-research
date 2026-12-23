@@ -5,6 +5,7 @@ classdef sharedFlightTest < matlab.unittest.TestCase
 
     properties
         Root
+        Kept     % what the other test files left in the store
         Calls    % containers.Map: count, and what the last flight saw
     end
 
@@ -21,6 +22,7 @@ classdef sharedFlightTest < matlab.unittest.TestCase
             % The stand-ins compile nothing: afterwards the other test files get their flights and compile folder back.
             kept = getappdata(groot, "sharedFlight");
             testCase.addTeardown(@() setappdata(groot, "sharedFlight", kept));
+            testCase.Kept = kept;
         end
     end
 
@@ -73,6 +75,21 @@ classdef sharedFlightTest < matlab.unittest.TestCase
             events = -log;
         end
 
+        function names = classesIn(value)
+            % The classes of all values inside value, timeseries and timetables opened as well.
+            names = string(class(value));
+            if isstruct(value), parts = struct2cell(value(:));
+            elseif iscell(value), parts = value;
+            elseif isa(value, "timeseries"), parts = {value.Data};
+            elseif istabular(value), parts = arrayfun(@(k) value.(k), 1:width(value), "UniformOutput", false);
+            else, parts = {};
+            end
+            for k = 1:numel(parts)
+                names = union(names, sharedFlightTest.classesIn(parts{k}));
+            end
+            names = reshape(names, 1, []);
+        end
+
         function [log, events] = fail() %#ok<STOUT>
             error("sharedFlightTest:bad", "no flight");
         end
@@ -102,6 +119,29 @@ classdef sharedFlightTest < matlab.unittest.TestCase
             testCase.verifyEqual([testCase.loop(cfg), testCase.model(cfg)], [1 2]);
             testCase.verifyEqual(sharedFlight.cache(), folder);
             testCase.verifyTrue(isfolder(folder));
+        end
+
+        function changedLevelFliesAgain(testCase)
+            % A level is an enum member, kept by class and member name.
+            cfg = testCase.cfg();
+            cfg.environment = environment_params().environment_params;
+            testCase.assertEqual([testCase.loop(cfg), testCase.model(cfg)], [1 2]);
+            cfg.environment.level.atmosphere = env.AtmosphereModel.isaAltitude;
+            testCase.verifyEqual([testCase.loop(cfg), testCase.model(cfg)], [3 4]);
+            testCase.verifyEqual([testCase.loop(cfg), testCase.model(cfg)], [3 4], "the same level");
+        end
+
+        function keptFlightKeepsNoClassOfSrc(testCase)
+            % A kept enum member would keep its class loaded with src/ off the path, and projectTest needs it gone. In the full
+            % check Kept holds the real flights of the model as well.
+            cfg = testCase.cfg();
+            cfg.duration_s = 0.1;
+            sharedFlight.loop(cfg, @(c) run_loop(c));
+            testCase.model(cfg);
+            classes = sharedFlightTest.classesIn({getappdata(groot, "sharedFlight"), testCase.Kept});
+            testCase.assertTrue(ismember("double", classes));
+            files = arrayfun(@(name) string(which(name)), classes);
+            testCase.verifyEmpty(classes(startsWith(files, testCase.Root + filesep) | files == "Not on MATLAB path"));
         end
 
         function changedConfigFliesAgain(testCase)
@@ -165,6 +205,8 @@ classdef sharedFlightTest < matlab.unittest.TestCase
             folder = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             file = fullfile(folder, "model_data.sldd");
             copyfile(which("model_data.sldd"), file);
+            % check starts in the root of the repo, and the file in the current folder comes before the path.
+            testCase.applyFixture(matlab.unittest.fixtures.WorkingFolderFixture);
             testCase.addTeardown(@() Simulink.data.dictionary.closeAll("model_data.sldd", "-discard"));
             Simulink.data.dictionary.closeAll("model_data.sldd", "-discard");
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(folder));

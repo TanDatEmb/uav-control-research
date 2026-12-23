@@ -139,6 +139,26 @@ classdef sharedFlight
         function out = setup(name, cfg)
             out = cell(1, nargout(name));
             [out{:}] = feval(name, cfg);
+            out = sharedFlight.plain(out);
+        end
+
+        function value = plain(value)
+            % Enum members (the model levels) by name. A kept object would keep its class loaded for the rest of the session, also
+            % with src/ off the path (tests/projectTest.m needs it gone).
+            if isenum(value)
+                value = struct("enum_class", class(value), "enum_member", {string(value)});
+            elseif isstruct(value)
+                for name = string(fieldnames(value))'
+                    for k = 1:numel(value)
+                        value(k).(name) = sharedFlight.plain(value(k).(name));
+                    end
+                end
+            elseif iscell(value)
+                value = cellfun(@sharedFlight.plain, value, "UniformOutput", false);
+            else
+                assert(~isobject(value) || ~startsWith(which(class(value)), sharedFlight.Root + filesep), ...
+                    "sharedFlight:object", "a %s cannot be part of a key", class(value));
+            end
         end
 
         function text = modelCode()
