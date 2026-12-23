@@ -8,7 +8,7 @@ function blade = bemtCalibration(motor_thrust_coeff_n_s2, rotor_moment_coeff_nm_
 %     C_T,h = k_F / (rho0 pi R^4),  C_Q,h = k_Q / (rho0 pi R^5),  lambda_h = sqrt(C_T,h / 2)
 %     theta_75 = 3 (2 C_T,h / (sigma a) + lambda_h / 2),  C_d0 = 8 (C_Q,h - kappa lambda_h C_T,h) / sigma
 %   blade holds the inputs and hover_inflow_ratio, pitch_75_rad, profile_drag_coeff. Compute it once, with the parameters.
-%   The caller checks the inputs. Not wired in yet.
+%   The caller checks the inputs.
     thrustCoeff = motor_thrust_coeff_n_s2 / (reference_density_kg_m3 * pi * radius_m^4);
     torqueCoeff = rotor_moment_coeff_nm_s2 / (reference_density_kg_m3 * pi * radius_m^5);
     hoverInflow = sqrt(thrustCoeff / 2);

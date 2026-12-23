@@ -5,7 +5,7 @@ function [thrust_coeff, torque_coeff] = bemtCoefficients(advance_ratio_inplane, 
 %   docs/PLANT_ARCHITECTURE.md 7.2 L2 (Leishman, ch. 2 and 3), rotor convention, pitch taken at 0.75 R:
 %     C_T = (sigma a / 2) (theta_75 / 3 (1 + 1.5 mu^2) - lambda / 2)
 %     C_Q = kappa lambda_i C_T + lambda_c C_T + (sigma C_d0 / 8)(1 + 4.65 mu^2),  lambda_i = lambda - lambda_c
-%   Not the propeller convention of propulsion.propellerCoefficients. Code generation compatible. Not wired in yet.
+%   Not the propeller convention of propulsion.propellerCoefficients. Code generation compatible.
     mu2 = advance_ratio_inplane^2;
     thrust_coeff = blade.solidity * blade.lift_slope_per_rad / 2 ...
         * (blade.pitch_75_rad / 3 * (1 + 1.5 * mu2) - inflow_ratio / 2);

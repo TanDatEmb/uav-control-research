@@ -5,4 +5,5 @@ function sets = variant_sets()
 %   config/.
     sets.x500_L0 = struct("propeller", propulsion.PropellerModel.gzHover, "atmosphere", env.AtmosphereModel.isaSeaLevel);
     sets.x500_L1 = struct("propeller", propulsion.PropellerModel.gzFull, "atmosphere", env.AtmosphereModel.isaAltitude);
+    sets.x500_L2 = struct("propeller", propulsion.PropellerModel.bemt, "atmosphere", env.AtmosphereModel.isaAltitude);
 end

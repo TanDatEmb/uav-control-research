@@ -11,7 +11,7 @@ function [thrust_n, torque_nm, model_valid] = bemtThrustTorque(omega_rad_s, axia
 %   Descent: below V_c = -0.5 v_h (v_h = lambda_h omega R, local) the climb ratio is held there and model_valid is false.
 %   Below 1 rad/s the solve is skipped: hover coefficients scaled with the density, model_valid true. Meant for mu <= 0.3.
 %   The drag force H is that of gzFull; the rolling moment is propulsion.rollingMoment.
-%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep. Not wired in yet.
+%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep.
     if omega_rad_s < 1
         densityRatio = air_density_kg_m3 / blade.reference_density_kg_m3;
         thrust_n = densityRatio * blade.motor_thrust_coeff_n_s2 * omega_rad_s^2;

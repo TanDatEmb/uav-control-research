@@ -1,5 +1,6 @@
 classdef propulsionBemtTest < matlab.unittest.TestCase
-    % Propeller level bemt, functions only (issue #60, docs/PLANT_ARCHITECTURE.md 7.2 L2). Not wired in yet.
+    % Propeller level bemt, its functions (issue #60, docs/PLANT_ARCHITECTURE.md 7.2 L2). The level in the rotor group:
+    % tests/propulsionPropellerL2Test.m.
     % Constants typed here: k_F 8.54858e-06 N s^2, k_Q = 0.016 k_F, R 0.1397 m, sigma 0.0911, a 5.7 1/rad, kappa 1.15.
     % Reference numbers: the table of 7.2 and a separate Python solution of the same equations.
 
