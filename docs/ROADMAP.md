@@ -7,7 +7,7 @@ Section names are the GitHub milestone titles; the full issue list of each miles
 Order follows the PX4 flight stack: vehicle and sensors, estimation, commander and modes, then experiments. When a
 milestone passes, the Owner approves a version tag; First flight gets `v0.1.0`. The tag message names the head SHA and the
 test count of the full `check` that ran on it.
-Old to new (2026-12-22): the tooling issues of First flight (ADR-0006 bundles P6, P7) are now Simulation platform, and P3, P4 and P8 are Simulink model;
+Old to new (2026-12-22): the tooling issues of First flight (ADR-0006 bundles P6, P7) are now Simulation platform, and P3, P4 and P8 are Simulink v1 (until 2026-12-23: Simulink model);
 M4 "Basic autopilot" and M5 "PX4-style structure" have new names; failure injection moved from M6 to M5. The numbers M2 to M6
 keep their meaning, so "M3", "M4", "M5" and "M6" in the ADRs, `icd/` and `config/` stay valid.
 Out of scope until M2 passes: Model Reference, Monte Carlo, failure injection, App Designer. Fidelity levels are enums, dispatched in code by `run_loop` and through Variant Subsystems in the model (ADR-0005 D31, ADR-0006 D77).
@@ -58,12 +58,14 @@ Accept: thrust and motor speed limited by command, voltage and rate limits; ener
 parameters trace to a datasheet or a thrust-stand/flight log (state which); a flight with voltage sag passes the gates set with the battery (#61).
 Needs: #97 for the battery (#61) only; the rotor levels do not wait (ADR-0006 D50).
 
-## Simulink model
+## Simulink v1
 Runs beside First flight and M2. M3 and the battery (#61) wait for #97 only, not for the whole milestone.
 One Simulink model that a researcher reads and tunes block by block. The core math is our own code in `src/` (ADR-0006 D75).
 In order: decisions (#151), one schedule table and the hierarchy of small blocks (#97), Variant Subsystems (#152), shortcut groups
 that load vehicle, environment, mission and controller sets (#102), one parameter source with Fast Restart and the Dashboard
 (#98), live scripts (#102).
+Then the file is frozen on `release/simulink-v1` (ADR-0006 D80, #199) and finished there by direct edits: layout, description
+and icons (#200), one settings block (#201), scopes (#202), one walkthrough "Getting started" (#102); acceptance and tag #203.
 Accept:
 - The top canvas shows `scenario`, `flight_stack`, `vehicle` and `logging`; no block combines two physical steps (D76).
 - Every line that crosses a subsystem is named and the display settings are as in ADR-0006 D78 (test on the built model).
@@ -73,7 +75,8 @@ Accept:
 - A tunable parameter `k` changed under Fast Restart is applied: bit for bit the result of a run without Fast Restart
   (ADR-0006 D52).
 - A Dashboard knob changes a tunable `k` during a run (D79).
-- Every walkthrough in `examples/` runs in `matlab -batch`.
+- The walkthrough "Getting started" in `examples/` runs in `matlab -batch`; the others come after v1.
+- From a fresh clone of the release branch: open the project, open the model, press Run, and the first flight takes off, lands and disarms (#203).
 - `check` passes on MATLAB and Simulink only.
 
 ## Simulation platform

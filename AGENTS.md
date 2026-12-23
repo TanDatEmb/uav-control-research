@@ -42,6 +42,9 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
    Algorithms live in `src/` as code (functions / System objects); models only wire them.
    A model built by a script (e.g. `tools/build_first_flight_model.m`) is changed only through that script and a
    rebuild; never edit its `.slx` by hand or as text.
+   Exception, on `release/simulink-v1` and its branches only (ADR-0006 D80): `models/uav_first_flight.slx` is edited in
+   the Simulink window or by MATLAB commands on the file, never as text, and never rebuilt. One open PR at a time may
+   change it, and its author is the only editor until it is merged or closed.
 7. Controllers, estimators, allocators consume only ICD sensor/estimate buses. The truth topics
    (`*_groundtruth`, `plant_state`) go to logger and metrics only, plus the one allow-listed
    `estimator.truthToEstimate` (ADR-0001 D10, ADR-0004).
