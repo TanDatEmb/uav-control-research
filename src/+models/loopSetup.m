@@ -131,12 +131,31 @@ function eta = windNoise(cfg, ticks, minute)
     % same minute or another level keeps its size (Fast Restart). Without a seed the table is
     % zero; only dryden reads it and then a seed is needed.
     count = ceil(ticks / minute) * minute + 1;
-    if isfield(cfg, "seed")
-        eta = env.windWhiteNoise(cfg.seed, count);
+    seed = windSeed(cfg);
+    if ~isempty(seed)
+        eta = env.windWhiteNoise(seed, count);
     elseif cfg.environment.level.wind == env.WindModel.dryden
         error("loop:config", "wind level dryden needs a seed (cfg.seed or the one of the flight sequence).");
     else
         eta = zeros(3, count);
+    end
+end
+
+function seed = windSeed(cfg)
+    % cfg.seed, else the seed of the flight sequence, else []. Not written into cfg: a copy there would hide a later change
+    % of flight_sequence.seed.
+    seed = [];
+    if isfield(cfg, "seed")
+        seed = cfg.seed;
+    elseif isfield(cfg, "flight_sequence") && isstruct(cfg.flight_sequence) && isscalar(cfg.flight_sequence) ...
+            && isfield(cfg.flight_sequence, "seed")
+        seed = cfg.flight_sequence.seed;
+    else
+        return
+    end
+    checkVector(seed, 1, "seed");
+    if seed < 0 || seed >= 2^32 || seed ~= floor(seed)
+        error("loop:config", "seed must be an integer in [0, 2^32).");
     end
 end
 
@@ -207,16 +226,6 @@ function cfg = checkConfig(cfg)
         "torque_frd_nm", cfg.external_wrench.torque_frd_nm);   % ICD field order
     if ~isfield(cfg, "external_wrench_events"), cfg.external_wrench_events = []; end
     checkEvents(cfg.external_wrench_events, cfg.duration_s);
-    if ~isfield(cfg, "seed") && isfield(cfg, "flight_sequence") && isstruct(cfg.flight_sequence) ...
-            && isscalar(cfg.flight_sequence) && isfield(cfg.flight_sequence, "seed")
-        cfg.seed = cfg.flight_sequence.seed;
-    end
-    if isfield(cfg, "seed")
-        checkVector(cfg.seed, 1, "seed");
-        if cfg.seed < 0 || cfg.seed >= 2^32 || cfg.seed ~= floor(cfg.seed)
-            error("loop:config", "seed must be an integer in [0, 2^32).");
-        end
-    end
     for name = ["mass_factor", "inertia_factor"]
         if ~isfield(cfg, name), cfg.(name) = 1; end
         checkVector(cfg.(name), 1, name);

@@ -68,9 +68,8 @@ classdef loopWindDragTest < matlab.unittest.TestCase
         end
 
         function seedOfTheFlightSequenceIsTheDefault(testCase)
-            % The scenario holds the seed; cfg.seed replaces it.
+            % The scenario holds the seed; cfg.seed replaces it. A cfg that went through loopSetup takes a new scenario seed.
             [~, ~, cfg] = models.firstFlightSetup();
-            cfg = rmfield(cfg, intersect(fieldnames(cfg), {'seed'}));
             cfg.flight_sequence.seed = 5;
             [~, ~, ~, k] = models.loopSetup(cfg);
             testCase.verifyEqual(k.wind_white_noise(:, 1:4), env.windWhiteNoise(5, 4));
@@ -103,8 +102,13 @@ classdef loopWindDragTest < matlab.unittest.TestCase
             air = environment_params().environment_params;
             air.wind_ned_m_s = [5; 0; 0];
             testCase.verifyError(@() trim_hover(struct("body_aero_params", drag, "environment", air)), "trim:noSolution");
-            drag.drag_area_m2 = [1 1 1];
-            testCase.verifyError(@() trim_hover(struct("body_aero_params", drag)), "trim:config");
+            bad = drag;
+            bad.level = repmat(drag.level, 1, 2);
+            testCase.verifyError(@() trim_hover(struct("body_aero_params", bad)), "trim:config");
+            for area = {[1 1 1], complex([1; 1; 1], 1), sparse([1; 1; 1])}
+                drag.drag_area_m2 = area{1};
+                testCase.verifyError(@() trim_hover(struct("body_aero_params", drag)), "trim:config");
+            end
         end
 
         function drydenWithoutMeanWindEqualsSteady(testCase)
