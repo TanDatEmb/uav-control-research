@@ -160,12 +160,13 @@ classdef modelVariantTest < matlab.unittest.TestCase
             stop = @(in) in.setModelParameter("StopTime", "0.2");
             state = @(out) {out.logsout.get("x_k").Values.Data, ...
                 squeeze(out.logsout.get("rotor_environment").Values.air_density_kg_m3.Data)};
-            [in, p, ic] = flight_input(testCase.moving(), testCase.File);
+            [in, p, ic, k0] = flight_input(testCase.moving(), testCase.File);
             hover = state(sim(stop(in)));
-            % p and ic go to the model workspace once: set again under Fast Restart, they are ignored with a warning.
+            % p goes to the model workspace once: set again under Fast Restart, it is ignored with a warning.
             workspace = get_param(testCase.Model, "ModelWorkspace");
             assignin(workspace, "p", p);
-            assignin(workspace, "ic", ic);
+            assignin(workspace, "ic", models.tunable(ic));
+            assignin(workspace, "k", models.tunable(k0));
             in = stop(Simulink.SimulationInput(testCase.Model));
             sets = variant_sets();
             order = ["x500_L0", "x500_L1", "x500_L0"];
@@ -189,7 +190,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.useCopyAtL1();
             [in, ~, icFull] = flight_input(testCase.moving(), testCase.File);
             testCase.verifyNotEqual(icFull.force, ic.force, "the initial wrench depends on the level");
-            full = state(sim(stop(in).setVariable("ic", ic, "Workspace", testCase.Model)));
+            full = state(sim(stop(in).setVariable("ic", models.tunable(ic), "Workspace", testCase.Model)));
             testCase.verifyEqual(x, {hover, full, hover});
             testCase.verifyGreaterThan(max(abs(full{1} - hover{1}), [], "all"), 1e-5, "the propeller levels fly differently");
             testCase.verifyGreaterThan(max(abs(full{2} - hover{2})), 1e-4, "the atmosphere levels give another density");

@@ -31,11 +31,11 @@ function file = build_first_flight_model(folder, schedule)
 %   ports and the Rate Transitions from the signal names, so a new block is one row and no hand-placed line.
 %   file = build_first_flight_model(folder, schedule) builds another schedule (tests).
 %   Without a flight sequence (p.sequence false) the same blocks start in the air, as run_loop: flight_sequencer gives the
-%   position timeline p.air and stays armed, takeoff reports flight, land_detector keeps its initial output, and with
+%   position timeline k.air and stays armed, takeoff reports flight, land_detector keeps its initial output, and with
 %   p.position_loop false position_control passes on the attitude timeline. p is constant, so only one branch is compiled.
 %   Rate crossings: fast to slow with data integrity and deterministic transfer (zero-order hold at the slow hit,
 %   no delay); slow to fast with neither (zero-order hold, no delay: in SingleTasking the slow block runs first at a
-%   shared hit). Automatic Rate Transition insertion is off. Parameters p and initial conditions ic live in the model
+%   shared hit). Automatic Rate Transition insertion is off. Parameters p (inlined), tunable values k and initial conditions ic (tunable) live in the model
 %   workspace, filled by models.firstFlightSetup when the model loads; no literal in a Constant block or a
 %   MATLAB Function body (ADR-0001 D7).
     root = fileparts(fileparts(mfilename("fullpath")));
@@ -115,7 +115,8 @@ function file = buildModel(root, folder, schedule)
         "ShowStorageClass", "off", "ShowDesignRanges", "off", "ShowAllPropagatedSignalLabels", "off");
     workspace = get_param(name, "ModelWorkspace");
     workspace.DataSource = "MATLAB Code";
-    workspace.MATLABCode = '[p, ic] = models.firstFlightSetup();   % parameters and initial conditions (issue #56)';
+    workspace.MATLABCode = char(join(["[p, ic, ~, k] = models.firstFlightSetup();   % p inlined, ic and k tunable (ADR-0006 D52)"; ...
+        "ic = models.tunable(ic);"; "k = models.tunable(k);"], newline));
     workspace.reload();
 
     % Blocks: one row per block with its place (top level, rate group, group), inputs and outputs by signal name.
@@ -433,8 +434,8 @@ function addSwappable(path, sampleTime, row, period)
 end
 
 function addFunction(path, sampleTime, row, preamble)
-    % MATLAB Function block: inputs inherit their type; outputs [name, type] ("" inherits); parameters p (and ic),
-    % non-tunable (constants in the generated code). preamble: code before the call.
+    % MATLAB Function block: inputs inherit their type; outputs [name, type] ("" inherits); parameters p (non-tunable: a
+    % constant in the generated code), k and ic (tunable, ADR-0006 D52). preamble: code before the call.
     if nargin < 4, preamble = strings(0, 1); end
     add_block("simulink/User-Defined Functions/MATLAB Function", path);
     chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(path));
@@ -453,6 +454,9 @@ function addFunction(path, sampleTime, row, preamble)
     if row.state ~= "" || contains(row.call + row.fallback, "ic.")
         parameters(end + 1) = "ic";
     end
+    if ~isempty(regexp(row.call + " " + row.fallback, "(?<![\w.])k(?!\w)", "once"))
+        parameters(end + 1) = "k";
+    end
     for name = parameters
         d = chart.find("-isa", "Stateflow.Data", "Name", char(name));
         if isempty(d)
@@ -460,7 +464,7 @@ function addFunction(path, sampleTime, row, preamble)
             d.Name = char(name);
         end
         d.Scope = "Parameter";
-        d.Tunable = false;
+        d.Tunable = name ~= "p";
     end
     assert(numel(chart.find("-isa", "Stateflow.Data", "Scope", "Input")) == numel(inputs), "inputs of " + path);
     ports = max(numel(inputs), size(outputs, 1));

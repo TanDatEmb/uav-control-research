@@ -35,6 +35,7 @@ function [log, events] = run_loop(cfg, schedule)
 %   config/vehicle (MassProperties bus, ADR-0006 D57); controllers, allocator and estimator keep the nominal values.
 %   environment (optional, default config/env/environment_params.m): a struct with the same fields, for another atmosphere
 %   level, wind or altitude of the NED origin.
+%   gains (optional struct): PX4 parameters by name (config/ctrl/px4_default_gains.m or MPC_THR_HOVER) with another value.
 %   flight_sequence (scenario struct, config/scenario_first_flight.m; needs position_control): the loop starts disarmed on
 %   the ground (initial_state from plant.groundRestState), the sequencer replaces position_sp and yaw_sp, the ground contact
 %   of config/vehicle acts on the plant and on the truth acceleration, a disarmed vehicle has stopped rotors and a zero rate
@@ -54,11 +55,11 @@ function [log, events] = run_loop(cfg, schedule)
     if nargin < 2
         schedule = models.firstFlightSchedule();
     end
-    [p, ic] = models.loopSetup(cfg);   % parameters, initial conditions and cfg defaults, shared with the model
+    [p, ic, ~, tunable] = models.loopSetup(cfg);   % parameters, initial conditions and cfg defaults, shared with the model
     nSteps = p.n_steps;
     dt0 = p.dt0;
     nRotor = p.n_rotor;
-    [run, v, at] = compile(schedule, p, ic);
+    [run, v, at] = compile(schedule, p, ic, tunable);
 
     log = struct("time_s", (0:nSteps)' * dt0, "state", zeros(nSteps + 1, 13), "rotor_speed_rad_s", zeros(nSteps + 1, 4), ...
         "motor_cmd_rad_s", zeros(nSteps + 1, 4), "rates_sp", zeros(nSteps + 1, 3), "torque_sp", zeros(nSteps + 1, 3), "control", zeros(nSteps + 1, 4), ...
@@ -163,7 +164,7 @@ function log = hold(log, everyStep, steps)
     end
 end
 
-function [run, v, at] = compile(schedule, p, ic)
+function [run, v, at] = compile(schedule, p, ic, tunable)
     % The table as index lists and function handles: v holds one value per signal, at.<signal> is its index.
     keep = true(1, numel(schedule));
     for r = 1:numel(schedule)
@@ -201,7 +202,7 @@ function [run, v, at] = compile(schedule, p, ic)
             call = regexprep(call, "(?<![\w.'])" + name + "(?![\w'])", "v{" + at.(name) + "}");
         end
         if kind(r) == "clock", continue, end
-        run.call{r} = rowFunction(call, run.hasState(r), p, ic);
+        run.call{r} = rowFunction(call, run.hasState(r), p, ic, tunable);
         run.one(r) = isscalar(run.out{r}) && ~run.hasState(r) && kind(r) == "function";
         if kind(r) == "constant" || kind(r) == "delay"   % a delay: its initial value
             v{run.out{r}} = run.call{r}(v);
@@ -262,8 +263,8 @@ function checkOrder(rows, run, at, order, isG0, nSignals)
     end
 end
 
-function f = rowFunction(call, hasState, p, ic) %#ok<INUSD> p and ic are captured by the function handle
-    % str2func cannot capture variables; passing p and ic at every call costs about a fifth of the overhead.
+function f = rowFunction(call, hasState, p, ic, k) %#ok<INUSD> p, ic and k are captured by the function handle
+    % str2func cannot capture variables; passing p, ic and k at every call costs about a fifth of the overhead.
     if hasState
         f = eval("@(v, s) " + call);
     else
