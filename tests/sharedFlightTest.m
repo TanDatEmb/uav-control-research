@@ -122,7 +122,7 @@ classdef sharedFlightTest < matlab.unittest.TestCase
         end
 
         function changedLevelFliesAgain(testCase)
-            % A level is an enum member, kept by class and number.
+            % A level is an enum member, kept by class and member name.
             cfg = testCase.cfg();
             cfg.environment = environment_params().environment_params;
             testCase.assertEqual([testCase.loop(cfg), testCase.model(cfg)], [1 2]);
