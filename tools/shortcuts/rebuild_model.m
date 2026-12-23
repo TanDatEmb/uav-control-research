@@ -1,10 +1,16 @@
 % Project shortcut "Rebuild model": rebuild models/uav_first_flight.slx if it no longer matches its build script.
-[build_failure, build_skipped] = run_build_task(currentProject().RootFolder, "model");
-if build_failure ~= ""
-    error("shortcuts:build", "%s", build_failure);
-elseif build_skipped
-    disp("The model is up to date.");
-else
-    disp("The model was compared with its build script. Open it again with ""Open model"".");
+rebuild()
+
+function rebuild()
+    for task = ["dictionary", "model"]
+        [failure, upToDate] = run_build_task(currentProject().RootFolder, task);
+        if failure ~= ""
+            error("shortcuts:build", "%s", failure);
+        end
+    end
+    if upToDate
+        disp("The model is up to date.");
+    else
+        disp("The model was compared with its build script. Open it again with ""Open model"".");
+    end
 end
-clear build_failure build_skipped

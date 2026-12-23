@@ -3,10 +3,13 @@ function flight = fly_case(name)
 %   flight = fly_case(name) returns a struct: name, log (tools/run_flight.m) and p_rotor (rotor geometry for viz.replay3d).
 %   flight = fly_case() asks for the case in a dialog; flight is [] when the dialog is cancelled.
 %   All parameter values come from config/ (ADR-0006 D51). Error id: fly_case:name.
+    arguments
+        name (1, 1) string = ""
+    end
     root = string(fileparts(fileparts(mfilename("fullpath"))));
     originalPath = path;
     restorePath = onCleanup(@() path(originalPath));
-    addpath(genpath(fullfile(root, "config")));
+    addpath(fullfile(root, "src"), genpath(fullfile(root, "config")));
     cases = first_flight_cases();
     names = [cases.name];
     if nargin < 1

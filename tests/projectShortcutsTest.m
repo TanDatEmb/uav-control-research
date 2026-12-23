@@ -27,6 +27,7 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
                 cd(before);   % the runner finds the next tests from its folder
                 testCase.addTeardown(@() close(project));
             end
+            testCase.assertEqual(matlab.project.rootProject().RootFolder, testCase.Root, "another project is open");
         end
     end
 
@@ -43,12 +44,38 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
 
     methods (Test)
         function theProjectHasExactlyTheseShortcuts(testCase)
-            shortcuts = matlab.project.rootProject().Shortcuts;
-            found = [string({shortcuts.Group})', string({shortcuts.Name})', ...
-                extractAfter(string({shortcuts.File})', testCase.Root + filesep)];
-
-            testCase.verifyEqual(sortrows(found), sortrows(testCase.Expected));
+            testCase.verifyEqual(testCase.shortcuts(testCase.Root), sortrows(testCase.Expected));
             testCase.verifyTrue(all(isfile(fullfile(testCase.Root, testCase.Expected(:, 3)))));
+        end
+
+        function theScriptRepairsTheShortcutsOfItsOwnProjectOnly(testCase)
+            before = pwd;
+            testCase.addTeardown(@() testCase.reopen(before));   % runs last
+            close(matlab.project.rootProject);
+            fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            root = string(fixture.Folder);
+            for file = [testCase.Expected(:, 3)', "extra.m"]
+                [~, ~] = mkdir(fileparts(fullfile(root, file)));
+                writelines("x = 1;", fullfile(root, file));
+            end
+            project = matlab.project.createProject(root);
+            testCase.addTeardown(@() close(project));
+            for file = ["extra.m", testCase.Expected(1, 3)]   % one too many, and one with the default name and group
+                addFile(project, fullfile(root, file));
+                addShortcut(project, fullfile(root, file));
+            end
+            original = fullfile(testCase.Root, "tools", "create_shortcuts.m");
+            cd(fileparts(original));
+            testCase.verifyError(@() create_shortcuts(), "create_shortcuts:project");
+            testCase.verifyNumElements(project.Shortcuts, 2, "nothing changed");
+            copyfile(original, fullfile(root, "tools"));
+            cd(fullfile(root, "tools"));
+            clear("create_shortcuts");
+
+            for run = 1:2   % the second run changes nothing
+                create_shortcuts();
+                testCase.verifyEqual(testCase.shortcuts(root), sortrows(testCase.Expected));
+            end
         end
 
         function plotAndReplayShowTheLastFlight(testCase)
@@ -66,12 +93,17 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             testCase.assertNumElements(drawn, 1);
             testCase.verifyNumElements(findall(drawn, "Type", "axes"), 9);
 
+            pattern = fullfile(testCase.Root, "results", "replay_projectShortcutsTest.*");
+            delete(pattern);   % of an interrupted run
+            testCase.addTeardown(@() delete(pattern));
+            variables = string(evalin("base", "who"));
+
             text = testCase.runShortcut("replay_last_flight");
 
-            video = dir(fullfile(testCase.Root, "results", "replay_projectShortcutsTest.*"));
+            testCase.verifyEmpty(setdiff(string(evalin("base", "who")), [variables; "ans"]), "no variable left behind");
+            video = dir(pattern);
             testCase.assertNumElements(video, 1);
             file = fullfile(video.folder, video.name);
-            testCase.addTeardown(@() delete(file));
             testCase.verifySubstring(text, file);
             testCase.verifyEqual(VideoReader(file).NumFrames, 4 * 30);
         end
@@ -84,10 +116,23 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
 
         function anUnknownCaseIsRejected(testCase)
             testCase.verifyError(@() fly_case("no_such_case"), "fly_case:name");
+            testCase.verifyError(@() fly_case(["roll_step", "no_such_case"]), "MATLAB:validation:IncompatibleSize");
         end
     end
 
     methods
+        function reopen(testCase, folder)
+            openProject(testCase.Root);
+            cd(folder);
+            clear("create_shortcuts");
+        end
+
+        function found = shortcuts(~, root)
+            all = matlab.project.rootProject().Shortcuts;
+            found = sortrows([string({all.Group})', string({all.Name})', ...
+                replace(extractAfter(string({all.File})', root + filesep), filesep, "/")]);
+        end
+
         function text = runShortcut(testCase, name)
             file = fullfile(testCase.Root, "tools", "shortcuts", name + ".m");
             text = evalc("evalin('base', ""run('"" + file + ""')"")");
