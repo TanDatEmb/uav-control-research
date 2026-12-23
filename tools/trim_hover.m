@@ -6,7 +6,8 @@ function trim = trim_hover(cfg)
 %     rotor       p_rotor of rotor_params (1xN struct array); N rotors are used
 %     propulsion  p_propulsion of rotor_params
 %     environment environment_params (config/env): atmosphere level, altitude of the NED origin, mean wind (without turbulence)
-%     body_aero_params  (config/vehicle): body drag level and drag areas
+%     body_aero_params  (config/vehicle): body drag level and drag areas. With drag a horizontal wind leaves no
+%                 level hover (trim:noSolution)
 %   trim fields:
 %     x                      13x1 [pos_ned_m; vel_ned_m_s; q_wb; rates_rad_s]: level, at rest, 10 m above the NED origin
 %                            (L0 does not depend on the height)
@@ -57,9 +58,10 @@ function dx = rigidBody(x, omega, p, environment, power)
     ref = NaN(16, 1);
     ref(1:numel(omega)) = omega;
     zeroWrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
-    wrench = propulsion.rotorArrayStep(ref, propulsion.rotorArrayStepInit(p.rotor, omega), environment(x), power, p.rotor, ...
+    air = environment(x);
+    wrench = propulsion.rotorArrayStep(ref, propulsion.rotorArrayStepInit(p.rotor, omega), air, power, p.rotor, ...
         p.propulsion, 0.00025);
-    [force, torque] = plant.wrenchSum(wrench, p.rotor, aero.bodyDrag(environment(x), p.body_aero_params), zeroWrench);
+    [force, torque] = plant.wrenchSum(wrench, p.rotor, aero.bodyDrag(air, p.body_aero_params), zeroWrench);
     dx = plant.rigidBodyDerivative(x, force, torque, p.vehicle);
 end
 
@@ -95,6 +97,13 @@ function [p, environment, power] = setup(cfg)
             || numel(maxScale) ~= numel(p.rotor) || ~all(isfinite(maxScale) & maxScale >= 0)
         error("trim:config", "vehicle and propulsion must be scalar structs (SIM_GZ_EC_MAX > 0), rotor a struct " + ...
             "array with finite omega_max_scale >= 0.");
+    end
+    drag = p.body_aero_params;
+    if ~isstruct(drag) || ~isscalar(drag) || ~isequal(sort(fieldnames(drag)), {'drag_area_m2'; 'level'}) ...
+            || ~isstruct(drag.level) || ~isfield(drag.level, "body_aero") || ~isa(drag.level.body_aero, "aero.BodyAeroModel") ...
+            || ~isscalar(drag.level.body_aero) || ~isa(drag.drag_area_m2, "double") || ~isequal(size(drag.drag_area_m2), [3 1]) ...
+            || ~all(isfinite(drag.drag_area_m2) & drag.drag_area_m2 >= 0)
+        error("trim:config", "body_aero_params must have the fields, types and sizes of config/vehicle, areas >= 0.");
     end
     groundZ = ground_contact_params().ground_contact_params.ground_z_ned_m;
     environment = @(x) plant.rotorEnvironment(x, air.wind_ned_m_s, plant.airDensity(x, air), groundZ);

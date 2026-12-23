@@ -24,13 +24,31 @@ classdef loopWindDragTest < matlab.unittest.TestCase
         end
     end
 
+    methods
+        function useWindLevels(testCase)
+            % A copy of config/vehicle with Propeller gzFull and body drag: at L0 no force depends on the wind.
+            copy = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+            root = fileparts(fileparts(mfilename("fullpath")));
+            copyfile(fullfile(root, "config", "vehicle"), copy);
+            for change = ["rotor_params.m", "propulsion.PropellerModel.gzHover", "propulsion.PropellerModel.gzFull"; ...
+                    "body_aero_params.m", "aero.BodyAeroModel.none", "aero.BodyAeroModel.quadraticDrag"]'
+                file = fullfile(copy, change(1));
+                text = string(fileread(file));
+                testCase.assertEqual(count(text, change(2)), 1, change(1));
+                writelines(replace(text, change(2), change(3)), file);
+            end
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(copy));
+            testCase.addTeardown(@() clear("rotor_params", "body_aero_params"));
+        end
+    end
+
     methods (Test)
         function drydenNeedsASeed(testCase)
             cfg = loopWindDragTest.cfg(env.WindModel.dryden, [5; 0; 0]);
             testCase.verifyError(@() models.loopSetup(cfg), "loop:config");
             for bad = {-1, 0.5, "1", [1 2], 2^32}
                 cfg.seed = bad{1};
-                testCase.verifyError(@() models.loopSetup(cfg), "env:input");
+                testCase.verifyError(@() models.loopSetup(cfg), "loop:config");
             end
         end
 
@@ -49,7 +67,48 @@ classdef loopWindDragTest < matlab.unittest.TestCase
             testCase.verifySize(k.wind_white_noise, [3 60001]);
         end
 
+        function seedOfTheFlightSequenceIsTheDefault(testCase)
+            % The scenario holds the seed; cfg.seed replaces it.
+            [~, ~, cfg] = models.firstFlightSetup();
+            cfg = rmfield(cfg, intersect(fieldnames(cfg), {'seed'}));
+            cfg.flight_sequence.seed = 5;
+            [~, ~, ~, k] = models.loopSetup(cfg);
+            testCase.verifyEqual(k.wind_white_noise(:, 1:4), env.windWhiteNoise(5, 4));
+            cfg.seed = 6;
+            [~, ~, ~, k] = models.loopSetup(cfg);
+            testCase.verifyEqual(k.wind_white_noise(:, 1:4), env.windWhiteNoise(6, 4));
+        end
+
+        function turbulenceFollowsTheSeed(testCase)
+            testCase.useWindLevels();
+            cfg = loopWindDragTest.cfg(env.WindModel.dryden, [5; 0; 0]);
+            cfg.seed = 1;
+            first = run_loop(cfg);
+            cfg.seed = 2;
+            other = run_loop(cfg);
+            cfg.seed = 1;
+            testCase.verifyEqual(run_loop(cfg), first, "same seed, bit for bit");
+            steady = run_loop(loopWindDragTest.cfg(env.WindModel.steady, [5; 0; 0]));
+            for log = [other, steady]
+                testCase.verifyGreaterThan(max(abs(log.state(end, 4:6) - first.state(end, 4:6))), 1e-6);
+            end
+        end
+
+        function trimWithBodyDrag(testCase)
+            % At rest in still air there is no drag; a horizontal wind needs a tilt, so no level hover exists.
+            drag = body_aero_params().body_aero_params;
+            drag.level.body_aero = aero.BodyAeroModel.quadraticDrag;
+            testCase.verifyEqual(trim_hover(struct("body_aero_params", drag)).rotor_speed_rad_s, ...
+                trim_hover(struct()).rotor_speed_rad_s);
+            air = environment_params().environment_params;
+            air.wind_ned_m_s = [5; 0; 0];
+            testCase.verifyError(@() trim_hover(struct("body_aero_params", drag, "environment", air)), "trim:noSolution");
+            drag.drag_area_m2 = [1 1 1];
+            testCase.verifyError(@() trim_hover(struct("body_aero_params", drag)), "trim:config");
+        end
+
         function drydenWithoutMeanWindEqualsSteady(testCase)
+            testCase.useWindLevels();
             steady = run_loop(loopWindDragTest.cfg(env.WindModel.steady, zeros(3, 1)));
             cfg = loopWindDragTest.cfg(env.WindModel.dryden, zeros(3, 1));
             cfg.seed = 1;
@@ -59,18 +118,7 @@ classdef loopWindDragTest < matlab.unittest.TestCase
         function hoverTiltsIntoTheWind(testCase)
             % Position hold in 5 m/s steady wind from the north, Propeller gzFull and body drag: 4.4 deg (11.2), within 5 %.
             % At rest the horizontal force balance is m g tan(tilt) = rotor drag + body drag.
-            copy = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
-            root = fileparts(fileparts(mfilename("fullpath")));
-            copyfile(fullfile(root, "config", "vehicle"), copy);
-            for change = ["rotor_params.m", "propulsion.PropellerModel.gzHover", "propulsion.PropellerModel.gzFull"; ...
-                    "body_aero_params.m", "aero.BodyAeroModel.none", "aero.BodyAeroModel.quadraticDrag"]'
-                file = fullfile(copy, change(1));
-                text = string(fileread(file));
-                testCase.assertEqual(count(text, change(2)), 1, change(1));
-                writelines(replace(text, change(2), change(3)), file);
-            end
-            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(copy));
-            testCase.addTeardown(@() clear("rotor_params", "body_aero_params"));
+            testCase.useWindLevels();
             cfg = loopWindDragTest.cfg(env.WindModel.steady, [-5; 0; 0]);
             cfg.duration_s = 15;
             cfg.attitude_control = true;
@@ -79,9 +127,10 @@ classdef loopWindDragTest < matlab.unittest.TestCase
             log = run_loop(cfg);
             last = log.state(log.time_s >= 14, :);
             testCase.assertLessThan(max(abs(last(:, 4:6)), [], "all"), 0.02, "settled");
-            bodyDown = 1 - 2 * (last(:, 8).^2 + last(:, 9).^2);   % cosine of the angle between body z and down
-            testCase.verifyEqual(mean(acosd(bodyDown)), 4.4, "RelTol", 0.05);
-            testCase.verifyLessThan(mean(last(:, 9)), 0, "nose down, thrust to the north");
+            thrust = zeros(3, height(last));   % direction, NED
+            for k = 1:height(last), thrust(:, k) = frames.rotateBodyToWorld(last(k, 7:10)', [0; 0; -1]); end
+            testCase.verifyEqual(mean(frames.radToDeg(acos(-thrust(3, :)))), 4.4, "RelTol", 0.05);
+            testCase.verifyGreaterThan(mean(thrust(1, :)), 0, "thrust to the north, into the wind");
         end
     end
 end

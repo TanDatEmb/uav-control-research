@@ -15,7 +15,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         (ExternalWrench), wrench_events (cfg.external_wrench_events in G0 steps, see plant.externalWrench; one event that
 %         never acts when there is none), wind_white_noise (3xN unit normal numbers from
 %         cfg.seed), flight_sequence (only with one) or air (without one: the setpoint timelines of cfg, position_sp the start position without position control). A new k needs its own ic: take both from one call.
-%     ic  initial conditions: x0, est (truthToEstimate state), rate, att, pos / seq / tko / land (when used),
+%     ic  initial conditions: x0, est (truthToEstimate state), wind (drydenStep state), rate, att, pos / seq / tko / land (when used),
 %         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, rates_sp, vel_sp,
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
 %         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, force and torque (wrench of the
@@ -54,7 +54,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.power = power_params().power_params;   % L0 PowerBus constant (not read by the rotor group at L0)
     p.body_aero_params = body_aero_params().body_aero_params;
     k.external_wrench = cfg.external_wrench;
-    k.wind_white_noise = windNoise(cfg, ceil(cfg.duration_s / 60) * round(60 / p.dt1) + 1);   % one column per G1 tick
+    k.wind_white_noise = windNoise(cfg, round(cfg.duration_s / p.dt1), round(60 / p.dt1));
     k.wrench_events = eventSteps(cfg.external_wrench_events, p.dt0);
     p.mass_properties = struct("mass_kg", cfg.mass_factor * p.vehicle.mass_kg, ...   % MassProperties (ADR-0006 D57)
         "inertia_kg_m2", cfg.inertia_factor * p.vehicle.inertia_kg_m2, "cg_frd_m", zeros(3, 1));
@@ -125,14 +125,16 @@ function [p, ic, cfg, k] = loopSetup(cfg)
         k.external_wrench);
 end
 
-function eta = windNoise(cfg, count)
+function eta = windNoise(cfg, ticks, minute)
+    % One column per G1 tick, the first at t = 0; ticks of the run and of one minute.
     % Seed of the scenario (AGENTS.md rule 9). The table covers whole minutes at every level, so another duration in the
     % same minute or another level keeps its size (Fast Restart). Without a seed the table is
     % zero; only dryden reads it and then a seed is needed.
+    count = ceil(ticks / minute) * minute + 1;
     if isfield(cfg, "seed")
         eta = env.windWhiteNoise(cfg.seed, count);
     elseif cfg.environment.level.wind == env.WindModel.dryden
-        error("loop:config", "wind level dryden needs cfg.seed.");
+        error("loop:config", "wind level dryden needs a seed (cfg.seed or the one of the flight sequence).");
     else
         eta = zeros(3, count);
     end
@@ -205,6 +207,16 @@ function cfg = checkConfig(cfg)
         "torque_frd_nm", cfg.external_wrench.torque_frd_nm);   % ICD field order
     if ~isfield(cfg, "external_wrench_events"), cfg.external_wrench_events = []; end
     checkEvents(cfg.external_wrench_events, cfg.duration_s);
+    if ~isfield(cfg, "seed") && isfield(cfg, "flight_sequence") && isstruct(cfg.flight_sequence) ...
+            && isscalar(cfg.flight_sequence) && isfield(cfg.flight_sequence, "seed")
+        cfg.seed = cfg.flight_sequence.seed;
+    end
+    if isfield(cfg, "seed")
+        checkVector(cfg.seed, 1, "seed");
+        if cfg.seed < 0 || cfg.seed >= 2^32 || cfg.seed ~= floor(cfg.seed)
+            error("loop:config", "seed must be an integer in [0, 2^32).");
+        end
+    end
     for name = ["mass_factor", "inertia_factor"]
         if ~isfield(cfg, name), cfg.(name) = 1; end
         checkVector(cfg.(name), 1, name);

@@ -35,7 +35,8 @@ function [log, events] = run_loop(cfg, schedule)
 %   config/vehicle (MassProperties bus, ADR-0006 D57); controllers, allocator and estimator keep the nominal values.
 %   environment (optional, default config/env/environment_params.m): a struct with the same fields, for another atmosphere
 %   level, wind or altitude of the NED origin.
-%   seed (optional, integer in [0, 2^32)): seed of the wind turbulence; needed at wind level dryden.
+%   seed (optional, integer in [0, 2^32)): seed of the wind turbulence, default the seed of
+%   flight_sequence; needed at wind level dryden.
 %   gains (optional struct): PX4 parameters by name (config/ctrl/px4_default_gains.m or MPC_THR_HOVER) with another value.
 %   flight_sequence (scenario struct, config/scenario_first_flight.m; needs position_control): the loop starts disarmed on
 %   the ground (initial_state from plant.groundRestState), the sequencer replaces position_sp and yaw_sp, the ground contact

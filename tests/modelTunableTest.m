@@ -91,9 +91,9 @@ classdef modelTunableTest < matlab.unittest.TestCase
         end
 
         function y = outputs(out)
-            % What the vehicle does and what the flight logic decides.
+            % What the vehicle does, the air it meets (no level of config/ reacts to wind) and what the flight logic decides.
             flags = out.logsout.get("vehicle_land_detected").Values;
-            y = {out.logsout.get("x_k").Values.Data, out.logsout.get("actuator_armed").Values.armed.Data, ...
+            y = {out.logsout.get("x_k").Values.Data, out.logsout.get("rotor_environment").Values.air_velocity_frd_m_s.Data, out.logsout.get("actuator_armed").Values.armed.Data, ...
                 flags.ground_contact.Data, flags.landed.Data, flags.vertical_movement.Data, ...
                 flags.horizontal_movement.Data, flags.rotational_movement.Data};
         end
