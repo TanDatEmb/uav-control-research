@@ -374,14 +374,15 @@ classdef modelVariantTest < matlab.unittest.TestCase
             still = run_loop(cfg);
             [~, icStill] = models.firstFlightSetup(cfg);
             testCase.useCopyAt(variant_sets().x500_L0, modelVariantTest.switchedOn("imbalance"));
-            % The initial wrench has the angle of the first step after the initial state, as every logged wrench.
+            % The initial wrench belongs to the angles the loop starts with: one step of turning from zero.
             [p, ic] = models.firstFlightSetup(cfg);
             force = zeros(3, 1);
             for i = 1:4
                 pr = p.rotor(i);
                 omega = ic.rotor(i).omega_rad_s;
-                force = force + propulsion.imbalanceForce(ic.rotor(i).rotor_angle_rad + pr.spin_dir * omega * p.dt0, omega, ...
-                    pr.axis_frd, pr.imbalance_mass_kg, pr.imbalance_radius_m, pr.imbalance_phase_rad);
+                testCase.verifyEqual(ic.rotor(i).rotor_angle_rad, mod(pr.spin_dir * omega * p.dt0, 2 * pi), "AbsTol", 1e-12);
+                force = force + propulsion.imbalanceForce(pr.spin_dir * omega * p.dt0, omega, pr.axis_frd, ...
+                    pr.imbalance_mass_kg, pr.imbalance_radius_m, pr.imbalance_phase_rad);
             end
             testCase.verifyGreaterThan(norm(force), 1e-3);
             testCase.verifyEqual(ic.force - icStill.force, force, "AbsTol", 1e-12);

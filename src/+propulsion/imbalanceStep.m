@@ -5,7 +5,7 @@ function imbalance_force_frd_n = imbalanceStep(rotor_speed_rad_s, rotor_angle_ra
 %   imbalance_force_frd_n: 3x12 FRD, propulsion.hubWrench adds column i at hub i; NaN after rotor N = numel(p_rotor).
 %   p_propulsion.imbalance false: -0, which leaves every bit of the hub force. True: propulsion.imbalanceForce with
 %   imbalance_mass_kg, imbalance_radius_m and imbalance_phase_rad of each rotor, at every propeller level.
-%   Error id: propulsion:params.
+%   Error ids: propulsion:input, propulsion:params.
     imbalance_force_frd_n = NaN(3, 12);
     for i = 1:numel(p_rotor)
         imbalance_force_frd_n(:, i) = -zeros(3, 1);
@@ -16,6 +16,8 @@ function imbalance_force_frd_n = imbalanceStep(rotor_speed_rad_s, rotor_angle_ra
     if ~isfield(p_rotor, "imbalance_mass_kg") || ~isfield(p_rotor, "imbalance_radius_m") || ~isfield(p_rotor, "imbalance_phase_rad")
         error("propulsion:params", "imbalance needs imbalance_mass_kg, imbalance_radius_m and imbalance_phase_rad in p_rotor.");
     end
+    checkRotorSlots(rotor_speed_rad_s, numel(p_rotor));
+    checkRotorSlots(rotor_angle_rad, numel(p_rotor));
     for i = 1:numel(p_rotor)
         pr = p_rotor(i);
         if ~(finiteScalar(pr.imbalance_mass_kg) && pr.imbalance_mass_kg >= 0 && finiteScalar(pr.imbalance_radius_m) ...
