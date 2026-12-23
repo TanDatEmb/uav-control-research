@@ -26,6 +26,7 @@ function file = build_first_flight_model(folder, schedule)
 %                   actuator_outputs (the command delay), the saturation flags and the thrust setpoint.
 %                   g2 4 ms: mc_att_control. g3 20 ms: flight_sequencer, takeoff, mc_pos_control, land_detector;
 %                   land_delay (every reader sees vehicle_land_detected one 20 ms tick late).
+%     dashboard     sliders on k and lamps at the top level, without lines (tools/dashboard_panel.m, D79).
 %     logging       ends every logged signal; the logging itself is set at the port that produces the signal
 %                   (the motor command as the rotors see it: at its Rate Transition in vehicle/g0).
 %   The blocks come from models.firstFlightSchedule, which tools/run_loop.m executes; route draws the lines, the boundary
@@ -117,7 +118,7 @@ function file = buildModel(root, folder, schedule)
     workspace = get_param(name, "ModelWorkspace");
     workspace.DataSource = "MATLAB Code";
     workspace.MATLABCode = char(join(["[p, ic, ~, k] = models.firstFlightSetup();   % p inlined, ic and k tunable (ADR-0006 D52)"; ...
-        "ic = models.tunable(ic);"; "k = models.tunable(k);"], newline));
+        "ic = models.tunableIc(ic);"; "k = models.tunable(k);"], newline));
     workspace.reload();
 
     % Blocks: one row per block with its place (top level, rate group, group), inputs and outputs by signal name.
@@ -189,6 +190,7 @@ function file = buildModel(root, folder, schedule)
         Simulink.BlockDiagram.arrangeSystem(scope);
     end
     addAreas(name, periods);
+    dashboard_panel(name);
     save_system(name, file);
 end
 

@@ -623,7 +623,9 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             model = modelEquivalenceTest.Model;
             load_system(testCase.file());
             top = string(find_system(model, "MatchFilter", @Simulink.match.allVariants, "SearchDepth", 1, "Type", "Block"));
-            testCase.verifyEqual(sort(extractAfter(top, model + "/")), ["flight_stack"; "logging"; "scenario"; "vehicle"]);
+            panel = dashboard_panel();   % no lines, not part of the loop (ADR-0006 D79)
+            testCase.verifyEqual(sort(extractAfter(top, model + "/")), sort(["flight_stack"; "logging"; "scenario"; ...
+                "vehicle"; panel.sliders(:, 1); panel.lamps(:, 1)]));
             subsystems = modelEquivalenceTest.subsystems(model);
             testCase.verifyEqual(sort(subsystems), sort(["scenario"; "scenario/g0"; "scenario/g1"; "vehicle"; "vehicle/g0"; ...
                 "vehicle/g0/rotor_group"; "vehicle/g1"; "flight_stack"; "flight_stack/g1"; "flight_stack/g2"; ...
