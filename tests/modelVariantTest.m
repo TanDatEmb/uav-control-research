@@ -76,6 +76,33 @@ classdef modelVariantTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function grtCodeIsGeneratedForEveryChoice(testCase)
+            % Code only, for the whole model (#183: isa of an enum class stopped Coder). The code holds the condition of every
+            % choice, and the tunable values k are a field of the parameter struct (#98).
+            testCase.assumeTrue(license("test", "MATLAB_Coder") == 1, "MATLAB Coder needed");
+            testCase.assumeTrue(license("test", "Real-Time_Workshop") == 1 && license("checkout", "Real-Time_Workshop"), "Simulink Coder needed");
+            modelEquivalenceTest.close();
+            testCase.addTeardown(@() modelEquivalenceTest.close());   % without the changed target
+            load_system(testCase.File);
+            set_param(testCase.Model, "SystemTargetFile", "grt.tlc");
+            set_param(testCase.Model, "GenCodeOnly", "on", "GenerateReport", "off");
+            % Coder supports no NaN in a tunable struct: without ic.rotor_telemetry, whose unused slots are NaN. No block reads it.
+            workspace = get_param(testCase.Model, "ModelWorkspace");
+            ic = getVariable(workspace, "ic").Value;
+            assignin(workspace, "ic", models.tunable(rmfield(ic, "rotor_telemetry")));
+            slbuild(testCase.Model);
+            folder = fullfile(Simulink.fileGenControl("get", "CodeGenFolder"), testCase.Model + "_grt_rtw");
+            source = string(fileread(fullfile(folder, testCase.Model + ".c")));
+            for slot = testCase.slots()
+                for member = enumeration(variant_sets().x500_L0.(slot.part))'
+                    testCase.verifySubstring(source, "if (variant_" + slot.part + "_" + string(member) + "()) {", "choice in the generated code");
+                end
+            end
+            header = fileread(fullfile(folder, testCase.Model + ".h"));
+            parameters = regexp(header, "struct P_" + testCase.Model + "_T_ \{.*?\n\};", "match", "once");
+            testCase.verifyNotEmpty(regexp(parameters, "\sk;", "once"), "k in the parameter struct");
+        end
+
         function everySwappablePartIsOneSlot(testCase)
             load_system(testCase.File);
             slots = testCase.slots();
@@ -157,7 +184,9 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.verifyFalse(any([a.landed; a.ground_contact; ev.rate_landed; events.vehicle_land_detected.landed; ...
                 events.vehicle_land_detected.ground_contact; events.rate_landed.Data; events.in_contact.Data]), "in flight");
             density = events.rotor_environment.air_density_kg_m3;
-            expected = arrayfun(@(z) env.airDensity(-z, models.firstFlightSetup().environment), b.state(1:4000:end, 3));
+            environment = environment_params().environment_params;
+            environment.level.atmosphere = variant_sets().x500_L1.atmosphere;
+            expected = arrayfun(@(z) env.airDensity(-z, environment), b.state(1:4000:end, 3));
             testCase.verifyEqual(density(1:4000:end), expected, "AbsTol", 1e-12);
             testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - hover.state(end, 1:3))), 1e-4, "the drag changes the flight");
         end
