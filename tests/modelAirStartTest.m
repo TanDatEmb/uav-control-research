@@ -107,6 +107,22 @@ classdef modelAirStartTest < matlab.unittest.TestCase
             end
         end
 
+        function anotherDurationKeepsTheCompiledParameters(testCase)
+            % p is inlined, so a p that differs only in the duration would compile the model again (issue #197).
+            short = modelAirStartTest.air(0.1);
+            long = modelAirStartTest.air(0.2);
+            [inShort, pShort] = flight_input(short);
+            [inLong, pLong] = flight_input(long);
+            given = @(in) in.Variables(string({in.Variables.Name}) == "p").Value;
+            testCase.verifyEqual(given(inShort), given(inLong));
+            testCase.verifyEqual([pShort.n_steps, pLong.n_steps], [400 800], "the caller gets the real duration");
+            testCase.verifyEqual(sim(inShort).logsout.get("x_k").Values.Time(end), 0.1, "AbsTol", 1e-9);
+            testCase.verifyEqual(sim(inLong).logsout.get("x_k").Values.Time(end), 0.2, "AbsTol", 1e-9);
+            heavier = short;
+            heavier.mass_factor = 1.1;
+            testCase.verifyNotEqual(given(flight_input(heavier)), given(inShort), "every other value still reaches the model");
+        end
+
         function configsTheModelCannotRunAreRejected(testCase)
             cfg = modelAirStartTest.air(0.1);
             cfg.attitude_sp_times_s = [0 0.05];   % between two 50 Hz ticks: the model would step late
