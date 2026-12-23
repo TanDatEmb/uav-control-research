@@ -25,7 +25,7 @@ function lines = model_dump(model)
         "RateTransition", ["Integrity", "Deterministic", "X0", "OutPortSampleTime"], ...
         "Constant", ["Value", "OutDataTypeStr", "SampleTime"], "DigitalClock", "SampleTime", ...
         "Terminator", strings(1, 0), "SubSystem", "TreatAsAtomicUnit", "Inport", ["Port", "IsBusElementPort"], ...
-        "Outport", ["Port", "IsBusElementPort"]);
+        "Outport", ["Port", "IsBusElementPort"], "SliderBlock", strings(1, 0), "LampBlock", strings(1, 0));
     blocks = string(find_system(model, "LookUnderMasks", "none", "MatchFilter", @Simulink.match.allVariants, ...
         "Type", "Block"));
     charts = blocks(arrayfun(@(b) string(get_param(b, "BlockType")) == "SubSystem" ...
@@ -41,6 +41,9 @@ function lines = model_dump(model)
         text = "block " + rel + " : " + type;
         for key = keys.(type)
             text = text + " | " + key + " = " + string(get_param(block, key));
+        end
+        if type == "SliderBlock" || type == "LampBlock"
+            text = text + dashboard(block, type);
         end
         if (type == "Inport" || type == "Outport") && string(get_param(block, "IsBusElementPort")) == "on"
             text = text + " | PortName = " + string(get_param(block, "PortName")) + " | Element = " ...
@@ -106,4 +109,17 @@ function lines = model_dump(model)
         lines(end + 1) = "area " + extractAfter(string(get_param(area, "Parent")), model + "/") + " : " + string(get_param(area, "Name")); %#ok<AGROW>
     end
     lines = sort(lines(:));
+end
+
+function text = dashboard(block, type)
+    % Binding and range or colours of a Dashboard block.
+    binding = get_param(block, "Binding");
+    path = extractAfter(string(binding.BlockPath.getBlock(1)), "/");
+    if type == "SliderBlock"
+        text = " | " + binding.VarName + " " + binding.Label + " via " + path + " | Limits = " ...
+            + mat2str(get_param(block, "Limits"));
+    else
+        text = " | " + path + "/" + binding.OutputPortIndex + " | StateColors = " ...
+            + jsonencode(get_param(block, "StateColors"));
+    end
 end
