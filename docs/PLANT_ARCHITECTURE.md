@@ -234,7 +234,7 @@ i_ff = k_Q omega_ref^2 / K_t + i_0,   d_ff = (K_e omega_ref + R_m i_ff) / V_bus
 e = omega_ref - omega,   d = sat(d_ff + K_p e + K_i int(e), 0, 1)
 integrator frozen while saturated: duty at 0 or 1, or a current limit active (including i_m held at 0 with braking off)
 current limit: i_m <= i_max (d reduced to (K_e omega + R_m i_max) / V_bus)
-braking on: i_m >= -i_brake (d raised to (K_e omega - R_m i_brake) / V_bus);  off: i_m = max(0, (d V_bus - K_e omega) / R_m)
+braking on: i_m >= -i_brake (d raised to (K_e omega - R_m i_brake) / V_bus, at most 1);  off: i_m = max(0, (d V_bus - K_e omega) / R_m)
 battery_current_a = d i_m   (lossless at L1)
 K_p = (J_r / tau_up - 2 k_Q omega_h - K_t K_e / R_m) R_m / (K_t V_nom)   -> small-signal tau at hover = gz tau_up
 K_i = K_p / (5 tau_up)

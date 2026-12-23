@@ -150,6 +150,16 @@ classdef propulsionMotorEscL1Test < matlab.unittest.TestCase
             testCase.verifyEqual(omega(end), 769, "AbsTol", 0.5);
         end
 
+        function dutyStaysInRangeAtOverspeed(testCase)
+            % 1200 rad/s at 10 V: K_e omega - R_m 20 = 10.46 V is above the bus voltage, so the duty stops at 1.
+            m = testCase.motor();
+            [duty, ~, integrator] = propulsion.escGovernorStep(500, 1200, 0, 10, 1000, testCase.KQ, m, testCase.DT);
+            testCase.verifyEqual([duty, integrator], [1, 0]);
+            % 50 rad/s at 14.8 V: K_e omega - R_m 20 is negative, so the duty stops at 0 for a large negative integrator.
+            duty = propulsion.escGovernorStep(150, 50, -1, 14.8, 1000, testCase.KQ, m, testCase.DT);
+            testCase.verifyEqual(duty, 0);
+        end
+
         function noWindUpOverLargeSteps(testCase)
             m = testCase.motor();
             [up, ~, integrator] = testCase.fly(150, 1000, 0.5, m);
