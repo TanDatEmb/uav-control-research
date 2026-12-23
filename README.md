@@ -44,12 +44,16 @@ A function that exists but is not wired is listed under "Not yet".
 | Environment | air density against altitude (ISA, the standard atmosphere); constant wind and Dryden turbulence from the scenario seed; quadratic body drag | sensors, terrain |
 | Power | none | battery levels (ideal, Rint, Thevenin equivalent circuits): functions only |
 | Autopilot | PX4-style rate, attitude and position loops, takeoff and land sequence, allocator with desaturation, an ideal estimator that copies the truth | real estimator, commander, failsafes |
-| Model | `models/uav_first_flight.slx`, built from one schedule table; propeller, air density, wind and body drag are Variant Subsystems chosen by an enum | Dashboard sliders |
+| Model | `models/uav_first_flight.slx`, built from one schedule table; propeller, air density, wind and body drag are Variant Subsystems chosen by an enum; a Dashboard under the top-level blocks with 9 sliders (controller gains, waypoint offsets, a forward force) and 5 lamps (flight states) | settings block and scopes (milestone Simulink v1) |
 | Tools | `run_flight` (the model), `run_loop` (the same schedule in plain MATLAB, the reference), `run_campaign`, `trim_hover`, `linearize_hover`, `trace_report`; plot set and 3D replay in `src/+viz` | Monte Carlo, controller comparison |
 
 Each fidelity level is an enum member.
 [ADR-0006](docs/adr/0006-simulation-architecture.md) D77 requires that the level 0 choice of a swappable part gives the output from before the part existed, bit for bit.
 [`tests/modelVariantTest.m`](tests/modelVariantTest.m) tests the model with its variants.
+
+The Dashboard sliders act on the tunable parameters `k` of the open model, also under Fast Restart.
+After loading the model, update the diagram once (Ctrl+D) or run it once; then every slider move acts.
+Such a run is exploratory: `tools/run_flight.m` always takes `k` from `models.firstFlightSetup`, and the model is never saved with a moved slider.
 
 ## How it is built
 
