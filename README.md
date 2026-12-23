@@ -7,7 +7,7 @@ Fly a quadcopter through take off, hold, move and land, on a Simulink model with
 
 The pictures show the Simulink model on the branch [`release/simulink-v1`](https://github.com/TanDatEmb/uav-control-research/tree/release/simulink-v1), with its gauges and sliders.
 Clone that branch to open it: `git clone -b release/simulink-v1 https://github.com/TanDatEmb/uav-control-research` ([guide there](https://github.com/TanDatEmb/uav-control-research/blob/release/simulink-v1/docs/SIMULINK_GUIDE.md)).
-`main` holds the same code and the script that builds the model, so its model has no such pages.
+`main` holds the same `src/` code and the script that builds the model, so its model has no such pages.
 
 ![The top page of that model: flight software, simulated world and what you look at](docs/assets/simulink_top_readme.png)
 
