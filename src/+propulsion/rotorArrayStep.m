@@ -1,5 +1,5 @@
 function [rotor_wrench, rotor_telemetry, s] = rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)
-%ROTORARRAYSTEP One step of the rotor group: the five stages of ADR-0006 D76 for rotors 1..N, in 12-slot buses.
+%ROTORARRAYSTEP One step of the rotor group: the stages of ADR-0006 D76 for rotors 1..N, in 12-slot buses.
 %   [rotor_wrench, rotor_telemetry, s] = propulsion.rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)
 %     omega_ref_rad_s  16x1 double, actuator_outputs.output in rad/s; the first N = numel(p_rotor) are used
 %     s                1x12 state from propulsion.rotorArrayStepInit; slots after N are carried unchanged
@@ -11,7 +11,7 @@ function [rotor_wrench, rotor_telemetry, s] = rotorArrayStep(omega_ref_rad_s, s,
 %   rotor_wrench: RotorWrench bus (force_frd_n, moment_frd_nm, 3x12; column i acts at hub i, plant.wrenchSum sums it).
 %   rotor_telemetry: RotorTelemetry bus (12x1 fields). Slots after N are NaN in numeric fields and false in
 %   propeller_model_valid (ADR-0005 D35). Stages: escStep, motorElectricalStep, motorMechanicalStep, propellerStep,
-%   hubWrench; the model has one block per stage and calls the same functions (ADR-0005 D33 as amended by #151).
+%   groundEffectStep, vortexRingStep, hubWrench; the model has one block per stage and calls the same functions (ADR-0005 D33 as amended by #151).
 %   Motor dcMotor and ESC governor (always together) read the speed and the propeller torque at the start of the step.
 %   Here that torque comes from this step's env; the model and run_loop delay the torque of the previous step, so there
 %   its env is one step (0.25 ms) older. Rotor_body momentum reads the speed at the start of the step too.
@@ -38,6 +38,8 @@ function [rotor_wrench, rotor_telemetry, s] = rotorArrayStep(omega_ref_rad_s, s,
         startSpeed, s, power, p_rotor, p_propulsion);
     [speed, s] = propulsion.motorMechanicalStep(shaftReference, duty, startTorque, s, power, p_rotor, p_propulsion, dt);
     [thrust, torque, drag, rolling, valid] = propulsion.propellerStep(speed, env, p_rotor, p_propulsion);
+    thrust = propulsion.groundEffectStep(thrust, env, p_rotor, p_propulsion);
+    valid = propulsion.vortexRingStep(speed, env, valid, p_rotor, p_propulsion);
     rotor_wrench = propulsion.hubWrench(thrust, torque, drag, rolling, speed, startSpeed, env, p_rotor, p_propulsion, dt);
     rotor_telemetry = struct("rotor_speed_rad_s", speed, "rotor_thrust_n", thrust, "motor_current_a", motorCurrent, ...
         "battery_current_a", batteryCurrent, "esc_duty", duty, "winding_temperature_degc", temperature, ...

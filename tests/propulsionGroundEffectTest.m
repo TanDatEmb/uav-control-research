@@ -1,5 +1,5 @@
 classdef propulsionGroundEffectTest < matlab.unittest.TestCase
-    % Ground effect and vortex-ring flag (issue #154, docs/PLANT_ARCHITECTURE.md 7.2 L3). Not wired into the rotor group yet.
+    % Ground effect and vortex-ring flag (issue #154, docs/PLANT_ARCHITECTURE.md 7.2 L3), alone and in the rotor group.
     %   Cheeseman-Bennett: T_IGE / T = 1 / (1 - (R / (4 z_h))^2), z_h / R held at 0.5 below that height; the gain fades to
     %   exactly 1 between z_h = 4 R and 8 R. Vortex ring: -2 v_h < V_c < -0.5 v_h, v_h = sqrt(T / (2 rho pi R^2)).
     % Constants typed here, not read from config: R 0.1397 m, k_F 8.54858e-06 N s^2, hub 0.06 m above the origin.
@@ -9,6 +9,10 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
         KF = 8.54858e-6;
         Hub = [0.174; 0.174; -0.06];
         Down = [0; 0; 1];
+    end
+
+    properties (TestParameter)
+        level = {'gzHover', 'gzFull', 'bemt', 'advanceRatioTable'};
     end
 
     methods (TestClassSetup)
@@ -114,6 +118,103 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
             testCase.verifyFalse(propulsion.inVortexRing(-1.5, fast));
             testCase.verifyTrue(propulsion.inVortexRing(-1.5, slow));
             testCase.verifyFalse(propulsion.inVortexRing(-1.5, 0), "a stopped rotor has no vortex ring");
+        end
+
+        function groundEffectActsOnTheThrustOfTheGroup(testCase, level)
+            % Hub at z_h = R, 2 R, 3 R: 16/15, 64/63, 144/143 on the thrust, nothing on the torque and the in-plane drag.
+            [pr, pp] = propulsionGroundEffectTest.params(level);
+            on = pp;
+            on.ground_effect = true;
+            expected = [16/15, 64/63, 144/143];
+            for k = 1:3
+                air = propulsionGroundEffectTest.air([4; 0; -1], k * testCase.R - 0.06);
+                [far, farTel] = propulsionGroundEffectTest.group(700, air, pr, pp);
+                [near, nearTel] = propulsionGroundEffectTest.group(700, air, pr, on);
+                testCase.verifyEqual(nearTel.rotor_thrust_n(1:4), expected(k) * farTel.rotor_thrust_n(1:4), "RelTol", 1e-12);
+                testCase.verifyEqual(near.force_frd_n(3, 1:4), expected(k) * far.force_frd_n(3, 1:4), "RelTol", 1e-12);
+                testCase.verifyEqual(near.force_frd_n(1:2, :), far.force_frd_n(1:2, :));
+                testCase.verifyEqual(near.moment_frd_nm, far.moment_frd_nm);
+            end
+            high = propulsionGroundEffectTest.air([4; 0; -1], 8 * testCase.R - 0.06);
+            testCase.verifyEqual(propulsionGroundEffectTest.group(700, high, pr, on), ...
+                propulsionGroundEffectTest.group(700, high, pr, pp), "every bit from z_h = 8 R");
+        end
+
+        function rollMakesTheLowRotorsStronger(testCase)
+            % Roll right 30 deg: hubs at y > 0 are lower.
+            [pr, pp] = propulsionGroundEffectTest.params("gzHover");
+            pp.ground_effect = true;
+            air = propulsionGroundEffectTest.air(zeros(3, 1), 0.3);
+            air.down_axis_frd = [0; 0.5; sqrt(3) / 2];
+            [~, telemetry] = propulsionGroundEffectTest.group(700, air, pr, pp);
+            position = [pr.position_frd_m];
+            low = position(2, :) > 0;
+            testCase.verifyGreaterThan(min(telemetry.rotor_thrust_n(low)), 1.005 * max(telemetry.rotor_thrust_n(~low)));
+        end
+
+        function vortexRingOnlyClearsTheFlag(testCase, level)
+            % 700 rad/s: T = 4.18880 N at 1.225 kg/m^3, v_h = 5.2805 m/s at any density. Flag false for a descent from
+            % 2.640 to 10.561 m/s; the propeller level may clear it elsewhere too, the switch never sets it.
+            [pr, pp] = propulsionGroundEffectTest.params(level);
+            on = pp;
+            on.vortex_ring = true;
+            vh = 5.2805;
+            for density = [1.225, 0.9]
+                for ratio = [-2.01, -1.99, -1, -0.51, -0.49, 0, 1]
+                    air = propulsionGroundEffectTest.air([0; 0; -ratio * vh], 10);
+                    air.air_density_kg_m3 = density;
+                    [plain, own] = propulsionGroundEffectTest.group(700, air, pr, pp);
+                    [ringed, tel] = propulsionGroundEffectTest.group(700, air, pr, on);
+                    inside = ratio > -2 && ratio < -0.5;
+                    testCase.verifyEqual(tel.propeller_model_valid(1:4), own.propeller_model_valid(1:4) & ~inside);
+                    testCase.verifyEqual(ringed, plain, "a flag only");
+                end
+            end
+            [~, tel] = propulsionGroundEffectTest.group(0.5, propulsionGroundEffectTest.air([0; 0; 0.005], 10), pr, on);
+            testCase.verifyTrue(all(tel.propeller_model_valid(1:4)), "below 1 rad/s the flag stays");
+            testCase.verifyFalse(any(tel.propeller_model_valid(5:12)));
+        end
+
+        function badInputsAreRejectedWhenSwitchedOn(testCase)
+            [pr, pp] = propulsionGroundEffectTest.params("gzHover");
+            air = propulsionGroundEffectTest.air(zeros(3, 1), 1);
+            for name = ["ground_effect", "vortex_ring"]
+                on = pp;
+                on.(name) = true;
+                testCase.verifyError(@() propulsionGroundEffectTest.group(700, air, pr, rmfield(on, "blade")), "propulsion:params");
+                on.blade.radius_m = 0;
+                testCase.verifyError(@() propulsionGroundEffectTest.group(700, air, pr, on), "propulsion:params");
+            end
+            on = pp;
+            on.ground_effect = true;
+            bad = air;
+            bad.height_agl_m = NaN;
+            testCase.verifyError(@() propulsionGroundEffectTest.group(700, bad, pr, on), "propulsion:input");
+            on = pp;
+            on.vortex_ring = true;
+            bad = air;
+            bad.air_density_kg_m3 = 0;
+            testCase.verifyError(@() propulsionGroundEffectTest.group(700, bad, pr, on), "propulsion:input");
+        end
+    end
+
+    methods (Static)
+        function [pr, pp] = params(level)
+            entries = rotor_params();
+            pr = entries.p_rotor;
+            pp = entries.p_propulsion;
+            pp.level.propeller = propulsion.PropellerModel.(level);
+        end
+
+        function air = air(velocity, height)
+            air = struct("air_density_kg_m3", 1.225, "air_velocity_frd_m_s", velocity, "body_rates_frd_rad_s", zeros(3, 1), ...
+                "height_agl_m", height, "down_axis_frd", [0; 0; 1]);
+        end
+
+        function [wrench, telemetry] = group(omega, air, pr, pp)
+            % Command equal to the speed: the speed stays.
+            [wrench, telemetry] = propulsion.rotorArrayStep([omega * ones(4, 1); zeros(12, 1)], ...
+                propulsion.rotorArrayStepInit(pr, omega), air, struct("bus_voltage_v", 14.8), pr, pp, 0.00025);
         end
     end
 end
