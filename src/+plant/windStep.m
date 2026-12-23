@@ -9,7 +9,7 @@ function [wind_ned_m_s, s] = windStep(x, wind_white_noise, s, p_env, ground_z_ne
 %     dt                s, step of the wind block
 %   Levels: steady returns the mean wind, dryden adds the turbulence of env.drydenStep at the height ground_z_ned_m - x(3)
 %   and the airspeed |x(4:6) - mean wind|.
-%   +plant is an allow-listed truth reader (ADR-0001 D10); +env gets plain numbers. Not wired in yet.
+%   +plant is an allow-listed truth reader (ADR-0001 D10); +env gets plain numbers.
 %   Error ids: plant:size, plant:params.
     if ~isa(x, "double") || ~isreal(x) || ~isequal(size(x), [13 1]) || ~all(isfinite(x)) ...
             || ~isa(wind_white_noise, "double") || ~isreal(wind_white_noise) || ~isequal(size(wind_white_noise), [3 1])

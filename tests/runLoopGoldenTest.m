@@ -26,7 +26,7 @@ classdef runLoopGoldenTest < matlab.unittest.TestCase
     methods (Test)
         function firstFlightIsBitIdentical(testCase)
             golden = runLoopGoldenTest.load();
-            testCase.verifyEqual(runLoopGoldenTest.digests(run_loop(runLoopGoldenTest.firstFlight())), golden.first_flight);
+            testCase.verifyEqual(runLoopGoldenTest.digests(sharedFlight.loop(runLoopGoldenTest.firstFlight())), golden.first_flight);
         end
 
         function externalWrenchIsBitIdentical(testCase)
