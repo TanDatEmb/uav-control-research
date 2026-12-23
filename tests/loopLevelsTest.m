@@ -3,7 +3,7 @@ classdef loopLevelsTest < matlab.unittest.TestCase
     % config/ with the levels written into the parameter files.
 
     properties (Constant)
-        % part, file under config/, enum class; the default level is read from tools/variant_sets.m
+        % part, file under config/; the default level is read from tools/variant_sets.m
         Parts = [ ...
             "propeller", "vehicle/rotor_params.m"; "motor", "vehicle/rotor_params.m"; "esc", "vehicle/rotor_params.m"; ...
             "rotor_body", "vehicle/rotor_params.m"; "atmosphere", "env/environment_params.m"; ...
@@ -96,6 +96,7 @@ classdef loopLevelsTest < matlab.unittest.TestCase
 
         function onePartChangesOnlyItsLevel(testCase, part)
             level = variant_sets().x500_L1.(part);
+            testCase.assertNotEqual(level, variant_sets().x500_L0.(part), "another level");
             cfg = loopLevelsTest.cfg();
             cfg.levels = struct(part, level);
             p = loopLevelsTest.setup(cfg).p;
