@@ -213,6 +213,16 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function groundEffectAndVortexRingLeaveTheHoverModel(testCase)
+            % The trim is 10 m above the ground: the ground effect is exactly 1 from 1.1 m up, the vortex ring is only a flag.
+            [~, ~, pp] = trimLinearizeTest.params();
+            [A, B, trim] = linearize_hover(struct("propulsion", pp));
+            pp.ground_effect = true;
+            pp.vortex_ring = true;
+            [A1, B1, trim1] = linearize_hover(struct("propulsion", pp));
+            testCase.verifyEqual({A1, B1, trim1.rotor_speed_rad_s}, {A, B, trim.rotor_speed_rad_s});
+        end
+
         function rotorMomentumAddsTheAccelerationTorque(testCase)
             % rotor_body momentum (#87): dr/dt gains spin_dir J_r / I_zz times d(speed)/dt, in A and in B; the rest stays.
             [vehicle, rotor, pp] = trimLinearizeTest.params();

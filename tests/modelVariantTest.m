@@ -346,8 +346,18 @@ classdef modelVariantTest < matlab.unittest.TestCase
             cfg = testCase.moving();
             cfg.duration_s = 0.1;
             cfg.initial_state(4:6) = [0; 0; 4];
-            telemetry = run_flight(cfg, testCase.File).signals.rotor_telemetry;
+            [a, ev] = run_loop(cfg);
+            b = run_flight(cfg, testCase.File);
+            modelEquivalenceTest.verifySplit(testCase, "vortex ring, descent 0.1 s", a, ev, b, false, [3e-7, 3e-7]);
+            telemetry = b.signals.rotor_telemetry;
             testCase.verifyFalse(telemetry.propeller_model_valid(1, 1), "gzHover clears its flag only with vortex_ring");
+            % Every step: descent over v_h (v_h = 5.2807 m/s at 700 rad/s, proportional to the speed), 5 % off the bound.
+            steps = 1:min(height(telemetry), size(b.state, 1));
+            ratio = b.state(steps, 6) ./ (5.2807 / 700 * telemetry.rotor_speed_rad_s(steps, 1:4));
+            valid = telemetry.propeller_model_valid(steps, 1:4);
+            testCase.verifyGreaterThan(nnz(ratio(2:end, :) > 0.525), 20);
+            testCase.verifyFalse(any(valid(ratio > 0.525)), "inside the vortex-ring range");
+            testCase.verifyTrue(all(valid(ratio < 0.475)), "outside");
             testCase.verifyEqual(telemetry.rotor_thrust_n(1, 1), 8.54858e-6 * telemetry.rotor_speed_rad_s(1, 1)^2, ...
                 "RelTol", 1e-12, "no ground effect at 10 m");
         end

@@ -177,6 +177,20 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
             testCase.verifyFalse(any(tel.propeller_model_valid(5:12)));
         end
 
+        function rollRatePutsOnlyTheFallingSideInTheVortexRing(testCase)
+            % Descent at the bound 0.5 v_h with a roll rate of 1 rad/s to the right: the hubs at y > 0 fall 0.174 m/s faster
+            % and are inside, those at y < 0 are outside. Without the rate all are outside.
+            [pr, pp] = propulsionGroundEffectTest.params("gzHover");
+            pp.vortex_ring = true;
+            air = propulsionGroundEffectTest.air([0; 0; 0.499 * 5.2807], 10);
+            [~, straight] = propulsionGroundEffectTest.group(700, air, pr, pp);
+            air.body_rates_frd_rad_s = [1; 0; 0];
+            [~, rolling] = propulsionGroundEffectTest.group(700, air, pr, pp);
+            position = [pr.position_frd_m];
+            testCase.verifyTrue(all(straight.propeller_model_valid(1:4)));
+            testCase.verifyEqual(rolling.propeller_model_valid(1:4)', position(2, :) < 0);
+        end
+
         function badInputsAreRejectedWhenSwitchedOn(testCase)
             [pr, pp] = propulsionGroundEffectTest.params("gzHover");
             air = propulsionGroundEffectTest.air(zeros(3, 1), 1);
@@ -197,6 +211,11 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
             bad = air;
             bad.air_density_kg_m3 = 0;
             testCase.verifyError(@() propulsionGroundEffectTest.group(700, bad, pr, on), "propulsion:input");
+            speed = [700; NaN; 700; 700; NaN(8, 1)];   % rotor 2; the slots after rotor 4 may hold NaN
+            valid = [true(4, 1); false(8, 1)];
+            testCase.verifyError(@() propulsion.vortexRingStep(speed, air, valid, pr, on), "propulsion:input");
+            speed(2) = 700;
+            testCase.verifyEqual(propulsion.vortexRingStep(speed, air, valid, pr, on), valid);
         end
     end
 

@@ -5,13 +5,14 @@ function propeller_model_valid = vortexRingStep(rotor_speed_rad_s, env, propelle
 %     env                    RotorEnvironment bus; density, air velocity and body rates are read when the switch is on
 %     propeller_level_valid  12x1 logical from propulsion.propellerStep, false after rotor N = numel(p_rotor)
 %   p_propulsion.vortex_ring false: the input, unchanged. True: also false where propulsion.inVortexRing holds, with v_h
-%   of the hover thrust k_F omega^2 rho / rho0 at the present speed. It only clears the flag; below 1 rad/s it leaves it.
+%   of the hover thrust k_F omega^2 rho / rho0 at the present speed (nominal k_F, without thrust_scale). It only clears the flag; below 1 rad/s it leaves it.
 %   A flag only: thrust and torque do not change (docs/PLANT_ARCHITECTURE.md 7.2, L3).
 %   Error ids: propulsion:input, propulsion:params.
     propeller_model_valid = propeller_level_valid;
     if ~p_propulsion.vortex_ring
         return
     end
+    checkRotorSlots(rotor_speed_rad_s, numel(p_rotor));
     checkInputs(env, p_rotor, p_propulsion);
     densityRatio = env.air_density_kg_m3 / p_propulsion.blade.reference_density_kg_m3;
     for i = 1:numel(p_rotor)
