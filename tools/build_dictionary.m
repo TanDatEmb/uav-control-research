@@ -48,7 +48,8 @@ function build_dictionary(root)
                 addEntry(section, char(entry), signals.(entry));   % errors on a name that config/ or icd/ already uses
             end
         end
-        if all(isfile(fullfile(root, "src", ["+propulsion/PropellerModel.m", "+env/AtmosphereModel.m"])))   % enums of the sets
+        if all(isfile(fullfile(root, "src", ["+propulsion/PropellerModel.m", "+propulsion/MotorModel.m", ...
+                "+propulsion/EscModel.m", "+env/AtmosphereModel.m"])))   % enums of the sets
             defaults = variant_sets().x500_L0;
             for part = reshape(string(fieldnames(defaults)), 1, [])
                 variant_selector(section, part, defaults.(part));

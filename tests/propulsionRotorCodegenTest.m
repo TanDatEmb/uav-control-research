@@ -23,6 +23,37 @@ classdef propulsionRotorCodegenTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function motorAndEscLevelOneMatchMatlab(testCase)
+            % Governor and dcMotor (#86): full speed steps with the current limits, coasting and a tick of every branch.
+            [pr, pp] = propulsionRotorCodegenTest.params();
+            pp.level.motor = propulsion.MotorModel.dcMotor;
+            pp.level.esc = propulsion.EscModel.governor;
+            env = propulsionRotorCodegenTest.env();
+            power = struct("bus_voltage_v", 14.8);
+            sM = propulsion.rotorArrayStepInit(pr, [150; 1000; 500; 0]);
+            sC = sM;
+            codegen("-config:mex", "propulsion.rotorArrayStep", "-args", {zeros(16, 1), sM, env, power, pr, pp, 0.00025}, ...
+                "-o", "rotorArrayStepL1Mex");
+            testCase.addTeardown(@() clear("rotorArrayStepL1Mex"));
+            commands = [1000 150 0 700; 150 1000 700 0; 700 700 700 700]';
+            current = zeros(4, 1200);
+            for k = 1:1200
+                ref = [commands(:, ceil(k / 400)); zeros(12, 1)];
+                [wM, tM, sM] = propulsion.rotorArrayStep(ref, sM, env, power, pr, pp, 0.00025);
+                [wC, tC, sC] = rotorArrayStepL1Mex(ref, sC, env, power, pr, pp, 0.00025);
+                testCase.verifyEqual(wC.force_frd_n(:, 1:4), wM.force_frd_n(:, 1:4), "AbsTol", 1e-10);
+                testCase.verifyEqual(tC.rotor_speed_rad_s(1:4), tM.rotor_speed_rad_s(1:4), "AbsTol", 1e-9);
+                testCase.verifyEqual(tC.esc_duty(1:4), tM.esc_duty(1:4), "AbsTol", 1e-10);
+                testCase.verifyEqual(tC.motor_current_a(1:4), tM.motor_current_a(1:4), "AbsTol", 1e-8);
+                testCase.verifyEqual(tC.battery_current_a(1:4), tM.battery_current_a(1:4), "AbsTol", 1e-8);
+                testCase.verifyEqual(wC.moment_frd_nm(:, 1:4), wM.moment_frd_nm(:, 1:4), "AbsTol", 1e-10);
+                testCase.verifyEqual([sC.esc_integrator], [sM.esc_integrator], "AbsTol", 1e-10);
+                current(:, k) = tC.motor_current_a(1:4);
+            end
+            testCase.verifyEqual([max(current(1, :)), min(current(2, :))], [20, -20], "AbsTol", 1e-6, "both current limits in the mex");
+            testCase.verifyEqual(current(3, 1:400), zeros(1, 400), "coasting");
+        end
+
         function rotorArrayStepGeneratesAndMatchesMatlab(testCase)
             [pr, pp] = propulsionRotorCodegenTest.params();
             pr(3).thrust_scale = 0.8;   % per-rotor knobs reach the generated code

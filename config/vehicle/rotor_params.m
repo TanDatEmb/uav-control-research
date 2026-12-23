@@ -11,6 +11,8 @@ function entries = rotor_params()
 %   Propeller L2 (bemt, #60) blade: radius from the gz mesh scale; solidity (2 blades, chord 20 mm at 0.75 R), lift slope
 %   and induced power factor are ASSUMED (docs/PLANT_ARCHITECTURE.md 7.2 L2); pitch and profile drag follow from k_F and
 %   k_Q, so hover at 1.225 kg/m^3 equals L0.
+%   Motor L1 and ESC L1 (#86) motor: assumed values of the Holybro 2216 KV920 class (docs/PLANT_ARCHITECTURE.md 7.3, 7.4);
+%   the governor gains follow from them, the hover speed and the gz time constant. Not read at L0.
 %   Propeller advanceRatioTable (#155): C_T(J), C_P(J) computed from the same blade data, an ESTIMATE until measured tables
 %   replace it (#137). Rows from J = -0.08 (validity of bemt in descent: -0.085) to 0.30 (thrust 5 % of hover).
     rb = rigid_body_params().rigid_body_params;
@@ -30,6 +32,17 @@ function entries = rotor_params()
     solidity = 0.0911;           % -, assumed
     liftSlope = 5.7;             % 1/rad, assumed
     inducedPowerFactor = 1.15;   % -, assumed
+    hoverSpeed = sqrt(rb.mass_kg * rb.gravity_m_s2 / (n * kF));   % rad/s
+    nominalVoltage = 14.8;       % V, voltage of the gain design (4S, as config/power/power_params.m)
+    bellInertia = 0.030 * 0.0135^2;   % kg m^2, 30 g motor bell as a thin shell of 13.5 mm radius, assumed
+    motorData = struct( ...
+        "motor_kv_rpm_v", 920, ...                   % rpm/V, assumed
+        "winding_resistance_ohm", 0.10, ...          % ohm, assumed
+        "no_load_current_a", 0.4, ...                % A, assumed
+        "rotor_inertia_kg_m2", 2.649858234714004e-05 + bellInertia, ...   % kg m^2, gz rotor Izz (rigid_body_params) + bell
+        "esc_current_max_a", 20, ...                 % A, assumed
+        "esc_brake_current_max_a", 20, ...           % A, assumed
+        "esc_braking", true);                        % assumed
     blade = propulsion.bemtCalibration(kF, kQ, referenceDensity, radius, solidity, liftSlope, inducedPowerFactor);
     entries.p_propulsion = struct( ...
         "level", struct("propeller", propulsion.PropellerModel.gzHover, "motor", propulsion.MotorModel.gzLag, ...
@@ -44,5 +57,6 @@ function entries = rotor_params()
         "rotor_drag_coeff_n_s2_m", 8.06428e-5, ...                   % N s^2/m, lambda_1 (drag per rad/s and m/s)
         "rolling_moment_coeff_nm_s2_m", 1e-6, ...                    % N m s^2/m, mu_1 (moment per rad/s and m/s)
         "blade", blade, ...
-        "advance_ratio_table", propulsion.bemtCoefficientTable(blade, 0.02 * (-4:15)'));
+        "advance_ratio_table", propulsion.bemtCoefficientTable(blade, 0.02 * (-4:15)'), ...
+        "motor", propulsion.escMotorCalibration(motorData, kQ, hoverSpeed, motor.time_constant_up_s, nominalVoltage));
 end
