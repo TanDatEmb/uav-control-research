@@ -15,7 +15,7 @@ classdef traceReportTest < matlab.unittest.TestCase
     methods (Test)
         function everyFirstFlightRequirementHasATest(testCase)
             [report, text] = trace_report();
-            testCase.verifyEqual(report.id', compose("FF-%02d", 1:31), "the IDs run without a gap or a repeat");
+            testCase.verifyEqual(report.id', compose("FF-%02d", [1:9, 11:31]), "no gap or repeat but FF-10 (dropped, #207)");
             testCase.verifyEmpty(report.id(~report.tested), "every requirement has a tagged test");
             for id = report.id'
                 testCase.verifySubstring(text, id);
