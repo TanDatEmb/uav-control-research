@@ -229,6 +229,10 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(startsWith(found, fault{2})), strjoin(["found:"; found], newline));
         end
 
+        function theScriptCannotReplaceTheFile(testCase)
+            testCase.verifyError(@() build_first_flight_model(), "build_first_flight_model:frozen");
+        end
+
         function layoutIsFree(testCase)
             block = testCase.Model + "/vehicle/g0/wrench_sum";
             set_param(block, "Position", get_param(block, "Position") + [40 60 140 120]);

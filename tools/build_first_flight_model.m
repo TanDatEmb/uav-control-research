@@ -44,6 +44,9 @@ function file = build_first_flight_model(folder, schedule)
 %   MATLAB Function body (ADR-0001 D7).
     root = fileparts(fileparts(mfilename("fullpath")));
     name = "uav_first_flight";
+    if nargin < 1   % this branch only (issue #199): the default target is the frozen file
+        error("build_first_flight_model:frozen", "models/uav_first_flight.slx is edited directly on this branch: give a folder.");
+    end
     if nargin < 2
         schedule = models.firstFlightSchedule();
     end

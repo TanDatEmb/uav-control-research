@@ -2,11 +2,6 @@ function plan = repo_build_plan(plan)
 %REPO_BUILD_PLAN Add the build tasks of the repo to an empty buildplan at its root, used by buildfile.m and by check (issue #100, ADR-0006 D40, D67).
 %   dictionary  model_data.sldd from icd/ and config/ (tools/build_dictionary.m). Skipped when nothing changed.
 %               Project startup writes the file anew, so the first run after opening the project builds it once more.
-%   model       models/uav_first_flight.slx against its build script. Skipped when the script, the ICD, config/, the .slx,
-%               +models (the schedule), the variant tools, the Dashboard panel and the level enumerations are unchanged; a
-%               change elsewhere in src/ does not rebuild the model, which only calls those functions.
-%               The committed file is replaced only when the canonical dumps differ (tools/model_dump.m).
-%               check runs it with Write=false: the gate reports an outdated model and never writes a tracked file.
 %   test        the full test suite; buildtool test(Mode="affected") runs only the affected tests. Never skipped.
 %   pool        developer job: the tests in two worker processes (tools/dev/poolTest.m, Parallel Computing Toolbox).
 %               Run it after a change in run_tests, test_workers, merge_test_results or build_dictionary.
@@ -17,13 +12,6 @@ function plan = repo_build_plan(plan)
         "Actions", @dictionaryAction, ...
         "Inputs", ["icd/**/*.m", "config/**/*.m", "src/**/*.m", "tools/build_dictionary.m"], ...
         "Outputs", "model_data.sldd");
-    plan("model") = matlab.buildtool.Task( ...
-        "Description", "Rebuild models/uav_first_flight.slx if it no longer matches its build script", ...
-        "Dependencies", "dictionary", ...
-        "Actions", @modelAction, ...
-        "Inputs", ["icd/**/*.m", "config/**/*.m", "src/+models/**/*.m", "src/**/*Model.m", "tools/variant_*.m", ...
-        "tools/build_first_flight_model.m", "tools/dashboard_panel.m", "tools/model_dump.m"], ...
-        "Outputs", "models/uav_first_flight.slx");
     plan("test") = matlab.buildtool.Task( ...
         "Description", "Run the tests (Mode=""full"" or ""affected"")", ...
         "Dependencies", "dictionary", ...
@@ -40,7 +28,7 @@ function plan = repo_build_plan(plan)
         "Description", "Developer job: Model Advisor MAB report into results/model_advisor", ...
         "Dependencies", "dictionary", ...
         "Actions", @advisorAction);
-    plan.DefaultTasks = ["dictionary", "model"];
+    plan.DefaultTasks = "dictionary";
 end
 
 function dictionaryAction(context)
@@ -49,37 +37,6 @@ function dictionaryAction(context)
     if string(lastwarn) ~= ""
         error("repo_build_plan:dictionaryWarned", "build_dictionary warned: %s", lastwarn);
     end
-end
-
-function modelAction(context, options)
-    arguments
-        context
-        options.Write (1,1) logical = true
-    end
-    file = fullfile(context.Plan.RootFolder, "models", "uav_first_flight.slx");
-    if bdIsLoaded("uav_first_flight") && get_param("uav_first_flight", "Dirty") == "on"
-        error("repo_build_plan:modelOpen", "uav_first_flight is open with unsaved changes: close it first.");
-    end
-    folder = string(tempname);
-    mkdir(folder);
-    cleaner = onCleanup(@() rmdir(folder, "s"));
-    built = build_first_flight_model(folder);
-    if isfile(file) && isequal(dumpFile(file), dumpFile(built))
-        return
-    end
-    if ~options.Write
-        error("repo_build_plan:modelOutdated", ...
-            "models/uav_first_flight.slx does not match tools/build_first_flight_model.m: run ""buildtool model"" and commit it");
-    end
-    copyfile(built, file);
-    fprintf("Rebuilt %s\n", file);
-end
-
-function lines = dumpFile(file)
-    [~, name] = fileparts(file);
-    load_system(file);
-    closer = onCleanup(@() close_system(name, 0));
-    lines = model_dump(name);
 end
 
 function testAction(context, options)
