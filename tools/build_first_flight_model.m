@@ -19,9 +19,9 @@ function file = build_first_flight_model(folder, schedule)
 %     vehicle       g0 0.25 ms: x_delay (state x_k), air_density, rotor_environment_step, battery (reads
 %                   battery_current_total_a of the previous step from battery_current_delay), battery_current_sum, body_aero,
 %                   rotor_group (esc,
-%                   motor_electrical, motor_mechanical, propeller_aero, hub_wrench, telemetry: the five stages of
+%                   motor_electrical, motor_mechanical, propeller_aero, ground_effect, vortex_ring, imbalance, hub_wrench, telemetry: the stages of
 %                   propulsion.rotorArrayStep plus its telemetry bus; rotor_speed_delay and
-%                   rotor_torque_delay give motor and ESC L1 the values of the previous step), wrench_sum, rigid_body (plant.rk4Step with
+%                   rotor_torque_delay give motor and ESC L1 and hub_wrench L1 the values of the previous step), wrench_sum, rigid_body (plant.rk4Step with
 %                   contact), and the wrench of the previous step (force_delay, torque_delay).
 %                   g1 2 ms: truth_publisher (plant.truthBuses), wind (plant.windStep, held for the g0 steps).
 %     flight_stack  g1 2 ms: estimator, mc_rate_control, control_allocator, output_stage; Unit Delays on

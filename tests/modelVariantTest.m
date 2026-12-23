@@ -50,6 +50,11 @@ classdef modelVariantTest < matlab.unittest.TestCase
             set.propeller = propulsion.PropellerModel.(level);
         end
 
+        function more = switchedOn(names)
+            % Rows for useCopyAt that turn on feature switches of p_propulsion (ADR-0005 D38).
+            more = ["vehicle/rotor_params.m" + strings(numel(names), 1), """" + names(:) + """, false", """" + names(:) + """, true"];
+        end
+
         function slots = slots()
             % One struct per swappable row of the schedule: part, level (field of p), owner (its first name), block, rate field.
             rows = models.firstFlightSchedule();
@@ -214,6 +219,14 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.verifyEqual(b.rotor_speed_rad_s(2:end, :), expected(:, :, 4), "AbsTol", 1e-9);
             testCase.verifyEqual(b.rotor_speed_rad_s, a.rotor_speed_rad_s, "AbsTol", 3e-7);
             testCase.verifyGreaterThan(max(abs(diff(b.rotor_speed_rad_s)), [], "all"), 0.01, "the speeds move");
+            % Rotor body L1 from the same speeds: about the vertical axis k_Q omega^2 + J_r domega/dt with the spin sign, no
+            % gyroscopic or rolling part. Swapped speeds would turn the sign of the second term.
+            spin = [p.rotor.spin_dir];
+            change = spin .* (pp.motor.rotor_inertia_kg_m2 * diff(b.rotor_speed_rad_s) / p.dt0);
+            moment = events.rotor_wrench.moment_frd_nm(steps, 3:3:12);   % 3x12 as 36 columns
+            testCase.verifyEqual(moment, spin .* (pp.rotor_moment_coeff_nm_s2 * b.rotor_speed_rad_s(2:end, :) .^ 2) + change, ...
+                "AbsTol", 1e-9);
+            testCase.verifyGreaterThan(max(abs(change), [], "all"), 1e-3, "the rotor acceleration acts");
         end
 
         function levelOneHoverStartsWithoutTransient(testCase)
@@ -267,6 +280,21 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.verifyEqual(ic.rotor_telemetry.rotor_speed_rad_s(1:4), 500 * ones(4, 1));
         end
 
+        function speedLimitGivesNoInitialMomentum(testCase)
+            % Rotor 1 alone limited to 500 rad/s, level at rest: the initial yaw torque is the propeller torque of the four
+            % speeds. The jump to the limit is no acceleration (J_r times the jump over one step would be tens of N m).
+            cfg = testCase.moving();
+            cfg.initial_state = [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0];
+            testCase.useCopyAt(variant_sets().x500_L1, ["vehicle/rotor_params.m", "rb.motor_spin_dir(i);", ...
+                "rb.motor_spin_dir(i); pRotor(i).omega_max_scale = 1 - 0.5 * (i == 1);"]);
+            [p, ic] = models.firstFlightSetup(cfg);
+            speed = ic.rotor_speed(1:4);
+            testCase.verifyEqual(speed(1), 500);
+            testCase.verifyGreaterThan(min(speed(2:4)), 600);
+            testCase.verifyEqual(ic.torque(3), p.propulsion.rotor_moment_coeff_nm_s2 * [p.rotor.spin_dir] * speed .^ 2, ...
+                "AbsTol", 1e-12);
+        end
+
         function levelOneLogsTheSpeedAtTimeZero(testCase)
             % 20 % more propeller torque than the governor feedforward: the first step slows the rotors, and the first log row
             % still holds the speeds before it.
@@ -297,6 +325,71 @@ classdef modelVariantTest < matlab.unittest.TestCase
             for changed = {run_loop(steady), run_loop(other)}
                 testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - changed{1}.state(end, 1:3))), 1e-5);
             end
+        end
+
+        function groundEffectAndVortexRingInTheModel(testCase)
+            % Issue #154: take-off from the ground with both switches on, against run_loop; more lift than without them.
+            % The take-off ramp runs from 1.5 s to 4.5 s, so the vehicle leaves the ground in the second half of it.
+            cfg = runLoopGoldenTest.firstFlight();
+            cfg.duration_s = 4.5;
+            rest = cfg.initial_state;
+            off = run_loop(cfg);
+            testCase.useCopyAt(variant_sets().x500_L0, modelVariantTest.switchedOn(["ground_effect", "vortex_ring"]));
+            [a, ev] = run_loop(cfg);
+            b = run_flight(cfg, testCase.File);
+            modelEquivalenceTest.verifySplit(testCase, "ground effect and vortex ring, take-off 4.5 s", a, ev, b, false, [3e-7, 3e-7]);
+            testCase.verifyGreaterThan(max(off.state(:, 3) - a.state(:, 3)), 1e-3, "higher (z down) with ground effect");
+            % Thrust over k_F omega^2 at rest on the feet of ground_contact_params, 0.10 m below the origin (the x500 skids:
+            % 0.227 m): z_h = 0.10 - 0.000253 (foot depth) + 0.06 = 0.159747 m = 1.1435 R, factor 1 / (1 - 1 / 4.574^2) = 1.0502.
+            % The height comes from the initial state, so the value follows the feet.
+            hubHeight = 0.06 - rest(3);
+            expected = 1 / (1 - (0.1397 / (4 * hubHeight))^2);
+            telemetry = b.signals.rotor_telemetry;
+            ratio = telemetry.rotor_thrust_n(:, 1) ./ (8.54858e-6 * telemetry.rotor_speed_rad_s(:, 1) .^ 2);
+            testCase.verifyEqual(max(ratio), expected, "AbsTol", 1e-3, "at rest on the feet");
+            testCase.verifyTrue(all(telemetry.propeller_model_valid(end, 1:4)), "climbing at the end");
+            % Descent at 4 m/s from 10 m: inside -2 v_h to -0.5 v_h at hover speed, outside above 1061 rad/s.
+            cfg = testCase.moving();
+            cfg.duration_s = 0.1;
+            cfg.initial_state(4:6) = [0; 0; 4];
+            [a, ev] = run_loop(cfg);
+            b = run_flight(cfg, testCase.File);
+            modelEquivalenceTest.verifySplit(testCase, "vortex ring, descent 0.1 s", a, ev, b, false, [3e-7, 3e-7]);
+            telemetry = b.signals.rotor_telemetry;
+            testCase.verifyFalse(telemetry.propeller_model_valid(1, 1), "gzHover clears its flag only with vortex_ring");
+            % Every step: descent over v_h (v_h = 5.2807 m/s at 700 rad/s, proportional to the speed), 5 % off the bound.
+            steps = 1:min(height(telemetry), size(b.state, 1));
+            ratio = b.state(steps, 6) ./ (5.2807 / 700 * telemetry.rotor_speed_rad_s(steps, 1:4));
+            valid = telemetry.propeller_model_valid(steps, 1:4);
+            testCase.verifyGreaterThan(nnz(ratio(2:end, :) > 0.525), 20);
+            testCase.verifyFalse(any(valid(ratio > 0.525)), "inside the vortex-ring range");
+            testCase.verifyTrue(all(valid(ratio < 0.475)), "outside");
+            testCase.verifyEqual(telemetry.rotor_thrust_n(1, 1), 8.54858e-6 * telemetry.rotor_speed_rad_s(1, 1)^2, ...
+                "RelTol", 1e-12, "no ground effect at 10 m");
+        end
+
+        function imbalanceShakesTheBodyInTheModel(testCase)
+            % Issue #153: against run_loop with the switch on. The force on the body swings by up to 4 x 0.078 N.
+            cfg = testCase.moving();
+            still = run_loop(cfg);
+            [~, icStill] = models.firstFlightSetup(cfg);
+            testCase.useCopyAt(variant_sets().x500_L0, modelVariantTest.switchedOn("imbalance"));
+            % The initial wrench belongs to the angles the loop starts with: one step of turning from zero.
+            [p, ic] = models.firstFlightSetup(cfg);
+            force = zeros(3, 1);
+            for i = 1:4
+                pr = p.rotor(i);
+                omega = ic.rotor(i).omega_rad_s;
+                testCase.verifyEqual(ic.rotor(i).rotor_angle_rad, mod(pr.spin_dir * omega * p.dt0, 2 * pi), "AbsTol", 1e-12);
+                force = force + propulsion.imbalanceForce(pr.spin_dir * omega * p.dt0, omega, pr.axis_frd, ...
+                    pr.imbalance_mass_kg, pr.imbalance_radius_m, pr.imbalance_phase_rad);
+            end
+            testCase.verifyGreaterThan(norm(force), 1e-3);
+            testCase.verifyEqual(ic.force - icStill.force, force, "AbsTol", 1e-12);
+            [a, ev] = run_loop(cfg);
+            b = run_flight(cfg, testCase.File);
+            modelEquivalenceTest.verifySplit(testCase, "imbalance 1 s", a, ev, b, false, [3e-7, 3e-7]);
+            testCase.verifyGreaterThan(max(abs(a.state(:, 4:5) - still.state(:, 4:5)), [], "all"), 1e-5, "the body shakes");
         end
 
         function fastDescentClearsTheFlagInTheModel(testCase, physical)
@@ -396,7 +489,8 @@ classdef modelVariantTest < matlab.unittest.TestCase
             for change = ["vehicle/rotor_params.m", "propulsion.PropellerModel.gzHover", ...
                     "propulsion.PropellerModel." + string(set.propeller); "vehicle/rotor_params.m", "propulsion.MotorModel.gzLag", ...
                     "propulsion.MotorModel." + string(set.motor); "vehicle/rotor_params.m", ...
-                    "propulsion.EscModel.passThrough", "propulsion.EscModel." + string(set.esc); "env/environment_params.m", ...
+                    "propulsion.EscModel.passThrough", "propulsion.EscModel." + string(set.esc); "vehicle/rotor_params.m", ...
+                    "propulsion.RotorBodyModel.reactionOnly", "propulsion.RotorBodyModel." + string(set.rotor_body); "env/environment_params.m", ...
                     "env.AtmosphereModel.isaSeaLevel", "env.AtmosphereModel." + string(set.atmosphere); "env/environment_params.m", ...
                     "env.WindModel.steady", "env.WindModel." + string(set.wind); "vehicle/body_aero_params.m", ...
                     "aero.BodyAeroModel.none", "aero.BodyAeroModel." + string(set.body_aero); ...

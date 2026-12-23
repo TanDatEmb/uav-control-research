@@ -1,11 +1,13 @@
 classdef propulsionStagesTest < matlab.unittest.TestCase
     % The small rotor blocks of the model (ADR-0006 D76): propulsion.escStep, motorElectricalStep, motorMechanicalStep,
     % propellerStep and hubWrench, chained as the model wires them, against the scalar propulsion.rotorStep, which stays
-    % the independent reference: every bit equal at every propeller and motor level, with scaled and tilted rotors.
+    % the independent reference: every bit equal at every propeller, motor and rotor_body level, with scaled and tilted rotors.
 
     properties (TestParameter)
         level = {'gzHover', 'gzFull', 'bemt', 'advanceRatioTable'};
         motor = {'gzLag', 'dcMotor'};   % with ESC passThrough and governor
+        body = {'reactionOnly', 'momentum'};
+        switched = struct("allOff", strings(1, 0), "allOn", ["ground_effect", "vortex_ring", "imbalance"]);
     end
 
     methods (TestClassSetup)
@@ -18,8 +20,12 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function chainEqualsRotorStepBitForBit(testCase, level, motor)
+        function chainEqualsRotorStepBitForBit(testCase, level, motor, body, switched)
             [pr, pp, power] = propulsionStagesTest.parameters(level, motor);
+            pp.level.rotor_body = propulsion.RotorBodyModel.(body);
+            for name = switched
+                pp.(name) = true;
+            end
             stream = RandStream("mt19937ar", "Seed", 97);
             n = numel(pr);
             pr(4).omega_max_scale = 0;   % a stopped rotor
@@ -69,13 +75,7 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
 
         function unknownSwitchesError(testCase)
             [pr, pp] = propulsionStagesTest.parameters("gzHover");
-            air = propulsionStagesTest.environment(RandStream("mt19937ar", "Seed", 1));
             s = propulsion.rotorArrayStepInit(pr, 0);
-            for name = ["ground_effect", "vortex_ring", "imbalance"]
-                bad = pp;
-                bad.(name) = true;
-                testCase.verifyError(@() propulsion.propellerStep(zeros(12, 1), air, pr, bad), "propulsion:params");
-            end
             for name = ["winding_inductance", "winding_temperature"]
                 bad = pp;
                 bad.(name) = true;
@@ -211,9 +211,12 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
             [reference, duty, s] = propulsion.escStep(command, before, s, power, pr, pp, 0.00025);
             [reference, current, batteryCurrent, temperature] = propulsion.motorElectricalStep(reference, duty, before, s, ...
                 power, pr, pp);
-            [speed, s] = propulsion.motorMechanicalStep(reference, duty, torqueBefore, s, power, pr, pp, 0.00025);
+            [speed, angle, s] = propulsion.motorMechanicalStep(reference, duty, torqueBefore, s, power, pr, pp, 0.00025);
             [thrust, torque, drag, rolling, valid] = propulsion.propellerStep(speed, air, pr, pp);
-            wrench = propulsion.hubWrench(thrust, torque, drag, rolling, pr, pp);
+            thrust = propulsion.groundEffectStep(thrust, air, pr, pp);
+            valid = propulsion.vortexRingStep(speed, air, valid, pr, pp);
+            imbalance = propulsion.imbalanceStep(speed, angle, pr, pp);
+            wrench = propulsion.hubWrench(thrust, torque, drag, rolling, imbalance, speed, before, air, pr, pp, 0.00025);
             telemetry = struct("rotor_speed_rad_s", speed, "rotor_thrust_n", thrust, "motor_current_a", current, ...
                 "battery_current_a", batteryCurrent, "esc_duty", duty, "winding_temperature_degc", temperature, ...
                 "propeller_model_valid", valid);
@@ -242,7 +245,8 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
 
         function air = environment(stream)
             air = struct("air_density_kg_m3", 1 + 0.3 * rand(stream), "air_velocity_frd_m_s", 10 * randn(stream, 3, 1), ...
-                "body_rates_frd_rad_s", 3 * randn(stream, 3, 1), "height_agl_m", 5, "down_axis_frd", [0; 0; 1]);
+                "body_rates_frd_rad_s", 3 * randn(stream, 3, 1), "height_agl_m", 1.5 * rand(stream), ...   % both sides of 8 R = 1.12 m
+                "down_axis_frd", [0; 0.6; 0.8]);
         end
     end
 end
