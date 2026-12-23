@@ -4,8 +4,8 @@ Design reference for the plant blocks and their fidelity levels. Decisions: ADR-
 live in the issue named in each section; this file holds the design (blocks, ladders, equations, parameters, order).
 Reference vehicle: PX4 gz x500 only (PX4 v1.18.0, PX4-gazebo-models bb0b9cf9). Repo state when written: main 913a4a3.
 Status: stage 1 (skeleton) and stage 2 (Rotor group) approved by the Owner 2026-12-20. Battery, wind and body drag (sections 10
-to 12) approved by the Owner 2026-12-23. On `main`: the battery level functions (#61, PR 189), Dryden wind and body drag as functions and wired into
-`run_loop` and the model (#63, PR 188, 208); the battery wiring waits for Motor L1 (#86). Other environment parts, sensors, estimator and rigid-body levels carry names only
+to 12) approved by the Owner 2026-12-23. On `main` (b953104): propeller levels up to `advanceRatioTable`, the motor and ESC L1 functions (#86, PR 187, not wired), the battery level functions
+(#61, PR 189), Dryden wind and body drag as functions and wired into `run_loop` and the model (#63, PR 188, 208); the wiring of Motor L1 (#86) and of the battery (#61) is open. Other environment parts, sensors, estimator and rigid-body levels carry names only
 until their stage is approved. Change this file only through a PR.
 
 ## 1. Principles
@@ -50,7 +50,7 @@ All plant-side inputs use the start-of-step state x_k (Unit Delay), in the order
 Buses `MassProperties`, `RotorEnvironment`, `PowerBus`, `RotorWrench`, `RotorTelemetry`, `ExternalWrench`: ADR-0005 D35
 (fields, sizes, units, L0 values), implemented in `icd/icd_buses.m` by #84.
 
-## 4. Level ladders (names here; equations in sections 7, 10 and 11, other rows carry names only)
+## 4. Level ladders (names here; equations in sections 7, 10 and 11; other rows carry names only)
 
 | Block | L0 (today, = gz hover) | L1 | L2 | L3 | Existing issue it absorbs |
 |---|---|---|---|---|---|

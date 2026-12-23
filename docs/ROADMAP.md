@@ -69,7 +69,7 @@ Accept:
 - Every line that crosses a subsystem is named and the display settings are as in ADR-0006 D78 (test on the built model).
 - Every swappable part is a Variant Subsystem whose choice a shortcut sets (a vehicle profile that differs only in values is a config set); with the L0 choices the output is bit for bit the
   output before the change (D77).
-- The model matches `tools/run_loop.m` within the #56 split 1a-1d tolerances (ADR-0006 D60). #94 shrank the gap (motor command 1.09e-10 to 7.26e-7 rad/s) but did not close it, so the tolerances stay.
+- The model matches `tools/run_loop.m` within the #56 split 1a-1d tolerances (ADR-0006 D60). #94 is merged, but model and `run_loop` are not bit for bit (`tests/modelEquivalenceTest.m`), so the D60 tolerances apply.
 - A tunable parameter `k` changed under Fast Restart is applied: bit for bit the result of a run without Fast Restart
   (ADR-0006 D52).
 - A Dashboard knob changes a tunable `k` during a run (D79).

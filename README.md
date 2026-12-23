@@ -3,7 +3,7 @@
 MATLAB/Simulink UAV simulation and autopilot research platform: configurable multirotor plant with
 realistic propulsion, power, sensors and disturbances, then a PX4-style autopilot (no embedded build).
 
-Status: first flight is done (plant, rotor group, PX4-style cascade, one top-level model built from a schedule table). On top of it: propeller levels, motor and ESC speed-governor functions, battery functions, atmosphere, Dryden wind and body drag, with fidelity levels switched by Variant Subsystems, and tunable `k` parameters. Plan and acceptance criteria: [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Status: first flight is done (plant, rotor group, PX4-style cascade, one top-level model built from a schedule table). On top of it, wired in the model with levels switched by Variant Subsystems: propeller, atmosphere, Dryden wind and body drag, and tunable `k` parameters. Only as functions, not yet wired: motor and ESC speed governor, battery. Plan and acceptance criteria: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 Standard: **MATLAB R2025b** (everyone, exact release).
 
 ## Start
