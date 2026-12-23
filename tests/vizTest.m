@@ -219,7 +219,7 @@ classdef vizTest < matlab.unittest.TestCase
         end
 
         function plotSetOnARunFlightLog(testCase)
-            log = run_flight(runLoopGoldenTest.firstFlight());
+            log = sharedFlight.model(runLoopGoldenTest.firstFlight());
             result = viz.plotSet(log);
             testCase.addTeardown(@() vizTest.closeFigures(result));
             testCase.verifyEqual(numel(result.axes), 9);

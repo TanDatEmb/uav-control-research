@@ -21,7 +21,7 @@ classdef compareBaselineTest < matlab.unittest.TestCase
             [~, ~, cfg] = models.firstFlightSetup();
             testCase.addTeardown(@() modelEquivalenceTest.close());
             file = fullfile(fileparts(mfilename("fullpath")), "baselines", "first_flight.mat");
-            [ok, report] = compare_baseline(first_flight_signals(run_flight(cfg)), file);
+            [ok, report] = compare_baseline(first_flight_signals(sharedFlight.model(cfg)), file);
             testCase.log(1, formattedDisplayText(report));
             testCase.verifyTrue(ok);
         end
