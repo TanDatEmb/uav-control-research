@@ -47,7 +47,7 @@ function panel = dashboard_panel(name)
         source.VarName = 'k';
         source.WksType = 'model';
         source.Element = char(row(2));
-        source.Label = char(row(1));
+        source.Label = char(row(2));   % hidden on the canvas; tools/model_dump.m shows it, Element reads back empty
         set_param(name + "/" + row(1), "Binding", source);
     end
     top = top + 110 * ceil(size(panel.sliders, 1) / 3);

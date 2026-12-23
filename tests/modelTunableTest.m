@@ -191,7 +191,7 @@ classdef modelTunableTest < matlab.unittest.TestCase
                 if keepIc(i)
                     in = in.setVariable("ic", models.tunableIc(ic0), "Workspace", testCase.Model);
                 end
-                out = testCase.verifyWarningFree(@() sim(in));
+                out = testCase.verifyWarningFree(@() sim_flight(in));
                 testCase.assertEmpty(out.ErrorMessage);
                 testCase.verifyEqual(string(get_param(testCase.Model, "SimulationStatus")), "compiled", "still compiled");
                 y{i} = testCase.outputs(out);

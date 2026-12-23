@@ -17,7 +17,7 @@ function log = run_flight(cfg, model)
         [in, p, ic] = flight_input(cfg, model);
     end
     clock = tic;
-    out = sim(in);
+    out = sim_flight(in);
     elapsed = toc(clock);
     log = flight_log(out, p, ic);
     log.sim_time_s = elapsed;
