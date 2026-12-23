@@ -3,7 +3,7 @@ function [rotor_wrench, rotor_telemetry, s] = rotorArrayStep(omega_ref_rad_s, s,
 %   [rotor_wrench, rotor_telemetry, s] = propulsion.rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)
 %     omega_ref_rad_s  16x1 double, actuator_outputs.output in rad/s; the first N = numel(p_rotor) are used
 %     s                1x12 state from propulsion.rotorArrayStepInit; slots after N are carried unchanged
-%     env, power       RotorEnvironment and PowerBus buses (env is read by propeller gzFull and bemt, power by no level yet)
+%     env, power       RotorEnvironment and PowerBus buses (env is read by every propeller level above gzHover, power by no level yet)
 %     p_rotor          1xN struct array (config/vehicle/rotor_params.m), N = CA_ROTOR_COUNT <= 12
 %     p_propulsion     non-tunable levels, switches and shared constants (see propulsion.rotorStep, the scalar reference)
 %     dt               s, > 0 (0.25 ms in the plant rate group)
