@@ -23,9 +23,9 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             testCase.Root = string(fileparts(fileparts(mfilename("fullpath"))));
             if isempty(matlab.project.rootProject)
                 before = pwd;
-                project = openProject(testCase.Root);
+                openProject(testCase.Root);
                 cd(before);   % the runner finds the next tests from its folder
-                testCase.addTeardown(@() close(project));
+                testCase.addTeardown(@() close(matlab.project.rootProject));   % a test opens it again: another handle
             end
             testCase.assertEqual(matlab.project.rootProject().RootFolder, testCase.Root, "another project is open");
         end
@@ -54,6 +54,7 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             close(matlab.project.rootProject);
             fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             root = string(fixture.Folder);
+            testCase.addTeardown(@cd, before);   % out of the folder before it is deleted
             for file = [testCase.Expected(:, 3)', "extra.m"]
                 [~, ~] = mkdir(fileparts(fullfile(root, file)));
                 writelines("x = 1;", fullfile(root, file));
@@ -71,6 +72,11 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             copyfile(original, fullfile(root, "tools"));
             cd(fullfile(root, "tools"));
             clear("create_shortcuts");
+            missing = fullfile(root, testCase.Expected(2, 3));
+            movefile(missing, missing + ".away");
+            testCase.verifyError(@() create_shortcuts(), "create_shortcuts:file");
+            testCase.verifyNumElements(project.Shortcuts, 2, "nothing changed");
+            movefile(missing + ".away", missing);
 
             for run = 1:2   % the second run changes nothing
                 create_shortcuts();
@@ -78,20 +84,26 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             end
         end
 
-        function plotAndReplayShowTheLastFlight(testCase)
-            flight = fly_case("roll_step");
-            testCase.assertEqual(flight.name, "roll_step");
-            testCase.assertEqual(flight.log.time_s(end), 4, "AbsTol", 1e-9);
-            flight.name = "projectShortcutsTest";   % its own video file
-            assignin("base", "last_flight", flight);
+        function flyPlotAndReplayACase(testCase)
             open = findall(groot, "Type", "figure");
             testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), open)));
+            drawn = @() setdiff(findall(groot, "Type", "figure"), open);
+
+            testCase.answerDialog("OK", "roll_step");
+            testCase.runShortcut("fly_chosen_case");
+
+            flight = evalin("base", "last_flight");
+            testCase.assertEqual(flight.name, "roll_step");
+            testCase.assertEqual(flight.log.time_s(end), 4, "AbsTol", 1e-9);
+            testCase.assertNumElements(drawn(), 1);
+            close(drawn());
+            flight.name = "projectShortcutsTest";   % its own video file
+            assignin("base", "last_flight", flight);
 
             testCase.runShortcut("plot_last_flight");
 
-            drawn = setdiff(findall(groot, "Type", "figure"), open);
-            testCase.assertNumElements(drawn, 1);
-            testCase.verifyNumElements(findall(drawn, "Type", "axes"), 9);
+            testCase.assertNumElements(drawn(), 1);
+            testCase.verifyNumElements(findall(drawn(), "Type", "axes"), 9);
 
             pattern = fullfile(testCase.Root, "results", "replay_projectShortcutsTest.*");
             delete(pattern);   % of an interrupted run
@@ -108,9 +120,21 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             testCase.verifyEqual(VideoReader(file).NumFrames, 4 * 30);
         end
 
+        function aCancelledDialogKeepsTheLastFlight(testCase)
+            assignin("base", "last_flight", "kept");
+            variables = string(evalin("base", "who"));
+            testCase.answerDialog("Cancel", "");
+            testCase.runShortcut("fly_chosen_case");
+            testCase.verifyEqual(evalin("base", "last_flight"), "kept");
+            testCase.verifyEmpty(setdiff(string(evalin("base", "who")), [variables; "ans"]), "no variable left behind");
+        end
+
         function plotAndReplayNeedAFlight(testCase)
             for name = ["plot_last_flight", "replay_last_flight"]
                 testCase.verifyError(@() testCase.runShortcut(name), "shortcuts:noFlight");
+                assignin("base", "last_flight", []);
+                testCase.verifyError(@() testCase.runShortcut(name), "shortcuts:noFlight");
+                evalin("base", "clear last_flight");
             end
         end
 
@@ -133,9 +157,31 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
                 replace(extractAfter(string({all.File})', root + filesep), filesep, "/")]);
         end
 
+        function answerDialog(testCase, button, choice)
+            % Press a button of the case dialog once it is open. The dialog blocks, so a timer does it.
+            clicker = timer("ExecutionMode", "fixedSpacing", "Period", 0.5, "TasksToExecute", 240, ...
+                "TimerFcn", @(source, ~) projectShortcutsTest.press(source, button, choice));
+            testCase.addTeardown(@() delete(clicker));
+            testCase.addTeardown(@() stop(clicker));
+            start(clicker);
+        end
+
         function text = runShortcut(testCase, name)
             file = fullfile(testCase.Root, "tools", "shortcuts", name + ".m");
             text = evalc("evalin('base', ""run('"" + file + ""')"")");
+        end
+    end
+
+    methods (Static)
+        function press(clicker, button, choice)
+            dialog = findall(groot, "Type", "figure", "Name", "Fly a case");
+            if isempty(dialog), return, end
+            closeAnyway = onCleanup(@() delete(dialog(isvalid(dialog))));   % a dialog that stays open would block the run
+            stop(clicker);
+            list = findall(dialog, "Style", "listbox");
+            if choice ~= "", list.Value = find(string(list.String) == choice); end
+            pressed = findall(dialog, "Style", "pushbutton", "String", button);
+            feval(pressed.Callback{1}, pressed, [], pressed.Callback{2:end});   % listdlg: {function, listbox}
         end
     end
 end
