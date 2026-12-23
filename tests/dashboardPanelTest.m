@@ -156,13 +156,16 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                     testCase.move("MC_ROLL_P", value);
                     testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, value, "still bound after a run tool");
                 end
-                testCase.move("force_forward_n", 0);
-                testCase.verifyEqual(testCase.k().external_wrench.force_frd_n, zeros(3, 1), "still bound after a run tool");
+                for value = [1, 0]
+                    testCase.move("force_forward_n", value);
+                    testCase.verifyEqual(testCase.k().external_wrench.force_frd_n, [value; 0; 0], "still bound after a run tool");
+                end
+                testCase.verifyEqual(testCase.state(sim(testCase.Model)), base, "moved back, Fast Restart " + fastRestart);
             end
         end
 
         function lostBindingWarningComesBack(testCase)
-            % Off only while a run tool replaces k, also when the run fails.
+            % Off only while a run tool runs, also when the run fails.
             id = "SimulinkHMI:errors:NonExistantBoundVariable";
             before = warning("query", id).state;
             testCase.addTeardown(@() warning(before, id));
@@ -181,25 +184,40 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
         end
 
         function runToolLeavesTheModelAsItWas(testCase)
-            % k, its storage class and the changed mark are back after a run and after a failed one.
-            in = flight_input(modelTunableTest.air(), testCase.File);
-            workspace = get_param(testCase.Model, "ModelWorkspace");
-            before = getVariable(workspace, "k");
-            testCase.assertNotEqual(before.Value, in.Variables(string({in.Variables.Name}) == "k").Value.Value);
-            for dirty = ["off", "on"]
-                for stop = [string(in.ModelParameters(string({in.ModelParameters.Name}) == "StopTime").Value), "-1"]
-                    set_param(testCase.Model, "Dirty", dirty);
-                    failed = false;
-                    try
-                        sim_flight(in.setModelParameter("StopTime", stop));
-                    catch
-                        failed = true;
+            % After a run and after a failed one: k, its storage class and the changed mark are back, and the sliders act.
+            cfg = modelTunableTest.air();
+            testCase.useSetup(cfg);
+            sim(testCase.Model);
+            testCase.move("MC_ROLL_P", 9);
+            testCase.addTeardown(@() set_param(testCase.Model, "FastRestart", "off"));
+            for fastRestart = ["off", "on"]
+                set_param(testCase.Model, "FastRestart", fastRestart);
+                in = flight_input(cfg, testCase.File);
+                before = testCase.k();
+                testCase.assertEqual(before.gains.MC_ROLL_P, 9);
+                testCase.assertNotEqual(before, in.Variables(string({in.Variables.Name}) == "k").Value.Value);
+                for dirty = ["off", "on"]
+                    for fails = [false, true]
+                        run = in;
+                        if fails, run = in.setModelParameter("StopTime", "-1"); end   % before the start
+                        label = "Fast Restart " + fastRestart + ", dirty " + dirty + ", fails " + fails;
+                        set_param(testCase.Model, "Dirty", dirty);
+                        failed = false;
+                        try
+                            sim_flight(run);
+                        catch
+                            failed = true;
+                        end
+                        testCase.assertEqual(failed, fails, label);
+                        after = getVariable(get_param(testCase.Model, "ModelWorkspace"), "k");
+                        testCase.verifyEqual(after.Value, before, label);
+                        testCase.verifyEqual(after.CoderInfo.StorageClass, models.tunable(0).CoderInfo.StorageClass, label);
+                        testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), dirty, label);
+                        for value = [7, 9]
+                            testCase.move("MC_ROLL_P", value);
+                            testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, value, label);
+                        end
                     end
-                    testCase.assertEqual(failed, stop == "-1", "only a stop time before the start is an error");
-                    after = getVariable(workspace, "k");
-                    testCase.verifyEqual(after.Value, before.Value);
-                    testCase.verifyEqual(string(after.CoderInfo.StorageClass), "SimulinkGlobal");
-                    testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), dirty);
                 end
             end
         end

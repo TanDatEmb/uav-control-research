@@ -3,18 +3,22 @@ function out = sim_flight(in)
 %   k of the input goes into the model workspace for the run, not through setVariable: with Fast Restart off, setVariable cuts
 %   the Dashboard sliders off k, and they move without effect until the next compile (measured in R2025b). After the run, also
 %   after a failed one, the workspace has its own k again, moved sliders included, and the model is not marked as changed by it.
+%   A cfg without waypoints has no element for the two offset sliders; the warning about that is off during the run only.
     name = in.ModelName;
     workspace = get_param(name, "ModelWorkspace");
     k = models.tunable(getVariable(workspace, "k").Value);   % made anew: a copy of a parameter may lose its storage class
     dirty = get_param(name, "Dirty");
-    back = onCleanup(@() restore(name, workspace, k, dirty));
     at = string({in.Variables.Name}) == "k";
-    assignin(workspace, "k", in.Variables(at).Value);
+    during = models.tunable(in.Variables(at).Value.Value);   % not the object of in, which a slider could change
     in.Variables(at) = [];
+    previous = warning("off", "SimulinkHMI:errors:NonExistantBoundVariable");
+    back = onCleanup(@() restore(name, workspace, k, dirty, previous));
+    assignin(workspace, "k", during);
     out = sim(in);
 end
 
-function restore(name, workspace, k, dirty)
+function restore(name, workspace, k, dirty, previous)
     assignin(workspace, "k", k);
     set_param(name, "Dirty", dirty);
+    warning(previous);
 end
