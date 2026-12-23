@@ -48,10 +48,11 @@ classdef propulsionPropellerL2Test < matlab.unittest.TestCase
             omega = propulsionPropellerL2Test.Hover;
             hover = propulsionPropellerL2Test.oneStep(omega, zeros(3, 1), 1.225, pr, l2);
             for climb = -2.5:0.7:9.5
-                a = propulsionPropellerL2Test.oneStep(omega, [0; 0; -climb], 1.1, pr, pp);
+                [a, telemetry] = propulsionPropellerL2Test.oneStep(omega, [0; 0; -climb], 1.1, pr, pp);
+                testCase.verifyTrue(all(telemetry.propeller_model_valid(1:4)));
                 b = propulsionPropellerL2Test.oneStep(omega, [0; 0; -climb], 1.1, pr, l2);
-                testCase.verifyEqual(a.force_frd_n(3, 1:4), b.force_frd_n(3, 1:4), "AbsTol", -2e-3 * hover.force_frd_n(3, 1));
-                testCase.verifyEqual(a.moment_frd_nm(3, 1:4), b.moment_frd_nm(3, 1:4), "AbsTol", 2e-3 * hover.moment_frd_nm(3, 1));
+                testCase.verifyEqual(a.force_frd_n(3, 1:4), b.force_frd_n(3, 1:4), "AbsTol", 2e-3 * abs(hover.force_frd_n(3, 1)));
+                testCase.verifyEqual(a.moment_frd_nm(3, 1:4), b.moment_frd_nm(3, 1:4), "AbsTol", 2e-3 * abs(hover.moment_frd_nm(3, 1)));
             end
         end
 
@@ -62,21 +63,59 @@ classdef propulsionPropellerL2Test < matlab.unittest.TestCase
             pp.advance_ratio_table = struct("advance_ratio", [0; 0.2; 0.5], "thrust_coeff", [0.10; 0.09; 0.06], ...
                 "power_coeff", [0.040; 0.042; 0.036], "diameter_m", 0.25);
             [wrench, telemetry] = propulsionPropellerL2Test.oneStep(200 * pi, [0; 0; -2.5], 1.2, pr, pp);
-            testCase.verifyEqual(wrench.force_frd_n(3, 1:4), -4.453125 * ones(1, 4), "RelTol", 1e-9);
-            testCase.verifyEqual(wrench.moment_frd_nm(3, 1:4), 0.041 * 1.2 * 1e4 * 0.25^5 / (2 * pi) * [pr.spin_dir], "RelTol", 1e-9);
+            testCase.verifyEqual(wrench.force_frd_n(3, 1:4), -4.453125 * ones(1, 4), "RelTol", 1e-12);
+            testCase.verifyEqual(wrench.moment_frd_nm(3, 1:4), 0.041 * 1.2 * 1e4 * 0.25^5 / (2 * pi) * [pr.spin_dir], "RelTol", 1e-12);
             testCase.verifyTrue(all(telemetry.propeller_model_valid(1:4)));
-            [~, telemetry] = propulsionPropellerL2Test.oneStep(200 * pi, [0; 0; 0.1], 1.2, pr, pp);
-            testCase.verifyFalse(any(telemetry.propeller_model_valid(1:4)), "J < 0 is outside this table");
+            inWind = propulsionPropellerL2Test.oneStep(200 * pi, [5; -3; -2.5], 1.2, pr, pp);
+            testCase.verifyEqual(inWind.force_frd_n(3, 1:4), wrench.force_frd_n(3, 1:4), "RelTol", 1e-12, "no in-plane effect");
+            testCase.verifyEqual(inWind.moment_frd_nm(3, 1:4), wrench.moment_frd_nm(3, 1:4), "RelTol", 1e-12);
+            for outside = [0.1, -15; 0.10, 0.06]   % velocity down (J -0.004 and 0.6), C_T of the row that is held
+                [held, telemetry] = propulsionPropellerL2Test.oneStep(200 * pi, [0; 0; outside(1)], 1.2, pr, pp);
+                testCase.verifyFalse(any(telemetry.propeller_model_valid(1:4)), "outside this table");
+                testCase.verifyEqual(held.force_frd_n(3, 1:4), -outside(2) * 46.875 * ones(1, 4), "RelTol", 1e-12);
+            end
+        end
+
+        function constantTableEqualsL0AtHover(testCase)
+            % Acceptance of #155: C_T and C_P from k_F and k_Q in every row.
+            [pr, pp] = propulsionPropellerL2Test.params("advanceRatioTable");
+            [~, l0] = propulsionPropellerL2Test.params("gzHover");
+            pp.advance_ratio_table = struct("advance_ratio", [-1; 0; 1], ...
+                "thrust_coeff", 8.54858e-6 * (2 * pi)^2 / (1.225 * 0.25^4) * ones(3, 1), ...
+                "power_coeff", 0.016 * 8.54858e-6 * (2 * pi)^3 / (1.225 * 0.25^5) * ones(3, 1), "diameter_m", 0.25);
+            for omega = [0, 0.5, 150, propulsionPropellerL2Test.Hover, 1000]
+                a = propulsionPropellerL2Test.oneStep(omega, zeros(3, 1), 1.225, pr, pp);
+                b = propulsionPropellerL2Test.oneStep(omega, zeros(3, 1), 1.225, pr, l0);
+                testCase.verifyEqual(a.force_frd_n(:, 1:4), b.force_frd_n(:, 1:4), "AbsTol", 1e-12);
+                testCase.verifyEqual(a.moment_frd_nm(:, 1:4), b.moment_frd_nm(:, 1:4), "AbsTol", 1e-12);
+            end
+        end
+
+        function trimReadsTheTable(testCase)
+            % 1.2 x C_T: hover speed / sqrt(1.2).
+            [~, pp] = propulsionPropellerL2Test.params("advanceRatioTable");
+            before = trim_hover(struct("propulsion", pp));
+            pp.advance_ratio_table.thrust_coeff = 1.2 * pp.advance_ratio_table.thrust_coeff;
+            after = trim_hover(struct("propulsion", pp));
+            testCase.verifyEqual(after.rotor_speed_rad_s, before.rotor_speed_rad_s / sqrt(1.2), "RelTol", 1e-9);
+        end
+
+        function tableOutsideTheValidityOfBemtIsRejected(testCase)
+            [~, pp] = propulsionPropellerL2Test.params("bemt");
+            testCase.verifyError(@() propulsion.bemtCoefficientTable(pp.blade, [-0.1; 0]), "propulsion:params");
         end
 
         function badTablesAreRejected(testCase)
             [pr, pp] = propulsionPropellerL2Test.params("advanceRatioTable");
             step = @(density, pp) propulsionPropellerL2Test.oneStep(500, zeros(3, 1), density, pr, pp);
             good = pp.advance_ratio_table;
-            bad = {rmfield(pp, "advance_ratio_table")};
+            bad = {rmfield(pp, "advance_ratio_table"), pp, pp};
+            bad{2}.advance_ratio_table = [good, good];
+            bad{3}.advance_ratio_table = rmfield(good, "diameter_m");
             for change = {"advance_ratio", flipud(good.advance_ratio); "advance_ratio", 0 * good.advance_ratio; ...
-                    "advance_ratio", good.advance_ratio'; "advance_ratio", 0; "thrust_coeff", good.thrust_coeff(1:end - 1); ...
-                    "power_coeff", NaN * good.power_coeff; "power_coeff", single(good.power_coeff); "diameter_m", 0}'
+                    "advance_ratio", good.advance_ratio'; "thrust_coeff", [good.thrust_coeff, good.thrust_coeff]; ...
+                    "advance_ratio", 0; "thrust_coeff", good.thrust_coeff(1:end - 1); ...
+                    "power_coeff", NaN * good.power_coeff; "power_coeff", single(good.power_coeff); "diameter_m", 0; "diameter_m", -1}'
                 bad{end + 1} = pp; %#ok<AGROW>
                 bad{end}.advance_ratio_table.(change{1}) = change{2};
             end
