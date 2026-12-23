@@ -1,0 +1,94 @@
+# Simulink guide
+
+How to open the model, fly it, read the result and change what it flies.
+This page is for `release/simulink-v1`, where `models/uav_first_flight.slx` is edited directly and never rebuilt ([ADR-0006](adr/0006-simulation-architecture.md) D80).
+The model is a quadcopter with PX4-structured flight software and its own rigid-body, rotor and air models.
+Where the numbers come from is in [PLANT_ARCHITECTURE.md](PLANT_ARCHITECTURE.md).
+
+## Open it
+
+1. Open the project `uav-control-research.prj` in MATLAB R2025b (Simulink required).
+2. In the Project Shortcuts tab press "Open model", or run `open_system('models/uav_first_flight')`.
+
+The top page looks like this:
+
+![Top page of the model: flight software, simulated world, observe](assets/simulink_top.png)
+
+| Block | What it is |
+|---|---|
+| `flight_stack` (blue) | The flight software: ideal estimator, sequencer, controllers, allocator. Reads estimate topics only. |
+| `scenario` (green) | The experiment: mission and wind. |
+| `vehicle` (white, in the orange area) | The physics: rotors, battery, air, rigid body, ground contact. |
+| `monitor` and `flight_analysis` (grey) | What you look at: live gauges and sliders, and the charts during and after the flight. |
+
+Colour means the role of a block and nothing else.
+The list "Start here" on the canvas links to the actions below (its links change with [#201](https://github.com/TanDatEmb/uav-control-research/issues/201)).
+
+## Fly
+
+Both ways fly the same mission, `config/scenario_first_flight.m`: arm, take off to 2.5 m, move 2 m north, rise 0.5 m, land (45 s).
+
+- **Fly in real time with the 3D view.** Link "Fly in real time" on the top page, or "Fly live in 3D" on the monitor.
+  The run is paced to the clock and a 3D window follows the vehicle.
+- **Fly at full speed.** Link "fly at full speed" on the top page, or press Run in Simulink.
+  A 45 s flight takes a few seconds once the model is compiled; the first compile takes 1 to 2 minutes (92 to 110 s measured, [issue #197](https://github.com/TanDatEmb/uav-control-research/issues/197)).
+
+Both leave the model unchanged: pacing and the 3D view last for one run and are never saved.
+
+## Read the result
+
+- **During the flight:** open the monitor page (button "Open the monitor").
+
+  ![Flight monitor 15 s into the flight: attitude, height, motor speeds, position, power, sliders](assets/simulink_monitor.png)
+
+  Press Ctrl+D once after opening, then the sliders work, also in flight.
+  The red band on the motor gauges starts at the maximum motor speed.
+- **Charts:** button "Open the charts" shows the charts page, which also fills during the flight.
+
+  ![Flight log charts: position, velocity, attitude, rates, commands, motor speeds and battery](assets/simulink_charts.png)
+
+- **After the flight:** link "analyse the log" opens all charts and numbers of the last flight in one window.
+  It reads the variable `out` that the Run button or the links leave in the workspace, so a flight from a project shortcut does not count.
+- **Outside Simulink:** the "Plot last flight" and "3D replay" shortcuts show the last flight flown from a shortcut; they do not see a run made with the Run button or the canvas links.
+
+## Change the flight
+
+Sliders on the monitor change the run, not the file:
+
+| Section | Sliders |
+|---|---|
+| Change the flight | target height, fly north, push forward (a force in N) |
+| Tune the controller | roll, pitch and yaw rate gain; roll, pitch and yaw angle gain |
+
+A moved slider changes `k` in the open model, and later runs keep that value until you move the slider back or load the model again.
+The file stays unchanged: close the model without saving to drop the moved values.
+
+For a change that stays, edit the file in `config/`.
+The links "the mission", "the vehicle" and "the gains" on the top page open them:
+
+| Link | File |
+|---|---|
+| the mission | `config/scenario_first_flight.m` |
+| the vehicle | `config/vehicle/rigid_body_params.m` |
+| the gains | `config/ctrl/px4_default_gains.m` |
+
+Parameter values live only in `config/`; no number is typed on the canvas.
+A changed file in `config/` reaches the model only when the model is loaded again: close it without saving and open it, or run `get_param('uav_first_flight','ModelWorkspace').reload`.
+Run does not read `config/` again; it only refreshes the texts and scales on the canvas.
+
+## Settings block
+
+The plan is to choose the scenario and the level of each swappable part (propeller, air density, wind, body drag, motor, ESC, battery, rotor body) in one dialog.
+This block is not on this branch yet ([#201](https://github.com/TanDatEmb/uav-control-research/issues/201)); this section is written when it is.
+
+## Look inside
+
+- "the physics" opens `vehicle/physics`, one level below `vehicle`; "the flight software" opens `flight_stack`.
+- Every MATLAB Function block calls one function in `src/`; the model only wires them.
+- Every line that crosses a block boundary has a name, with a unit in its signal object.
+
+## Check and edit
+
+- `check('Mode','affected')` runs the tests of the files you changed; plain `check` runs all of them (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
+- On this branch the `.slx` is edited in the Simulink window or by MATLAB commands on the file, never as text and never rebuilt.
+  One PR at a time may change it ([AGENTS.md](../AGENTS.md) rule 6).
