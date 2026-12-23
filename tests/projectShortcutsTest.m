@@ -89,7 +89,7 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), open)));
             drawn = @() setdiff(findall(groot, "Type", "figure"), open);
 
-            testCase.answerDialog("OK", "roll_step");
+            testCase.answerDialog("roll_step");
             testCase.runShortcut("fly_chosen_case");
 
             flight = evalin("base", "last_flight");
@@ -123,7 +123,7 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
         function aCancelledDialogKeepsTheLastFlight(testCase)
             assignin("base", "last_flight", "kept");
             variables = string(evalin("base", "who"));
-            testCase.answerDialog("Cancel", "");
+            testCase.answerDialog("");
             testCase.runShortcut("fly_chosen_case");
             testCase.verifyEqual(evalin("base", "last_flight"), "kept");
             testCase.verifyEmpty(setdiff(string(evalin("base", "who")), [variables; "ans"]), "no variable left behind");
@@ -157,31 +157,18 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
                 replace(extractAfter(string({all.File})', root + filesep), filesep, "/")]);
         end
 
-        function answerDialog(testCase, button, choice)
-            % Press a button of the case dialog once it is open. The dialog blocks, so a timer does it.
-            clicker = timer("ExecutionMode", "fixedSpacing", "Period", 0.5, "TasksToExecute", 240, ...
-                "TimerFcn", @(source, ~) projectShortcutsTest.press(source, button, choice));
-            testCase.addTeardown(@() delete(clicker));
-            testCase.addTeardown(@() stop(clicker));
-            start(clicker);
+        function answerDialog(testCase, choice)
+            % A listdlg of the test that picks the case choice, or none for "": the real one is an error in -batch.
+            stub = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            writelines(["function chosen = listdlg(~, names, varargin)"; "chosen = find(names == """ + choice + """);"; "end"], ...
+                fullfile(stub, "listdlg.m"));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(stub));
+            testCase.assertEqual(string(which("listdlg")), string(fullfile(stub, "listdlg.m")));
         end
 
         function text = runShortcut(testCase, name)
             file = fullfile(testCase.Root, "tools", "shortcuts", name + ".m");
             text = evalc("evalin('base', ""run('"" + file + ""')"")");
-        end
-    end
-
-    methods (Static)
-        function press(clicker, button, choice)
-            dialog = findall(groot, "Type", "figure", "Name", "Fly a case");
-            if isempty(dialog), return, end
-            closeAnyway = onCleanup(@() delete(dialog(isvalid(dialog))));   % a dialog that stays open would block the run
-            stop(clicker);
-            list = findall(dialog, "Style", "listbox");
-            if choice ~= "", list.Value = find(string(list.String) == choice); end
-            pressed = findall(dialog, "Style", "pushbutton", "String", button);
-            feval(pressed.Callback{1}, pressed, [], pressed.Callback{2:end});   % listdlg: {function, listbox}
         end
     end
 end
