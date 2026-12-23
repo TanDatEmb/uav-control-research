@@ -239,7 +239,7 @@ classdef sharedFlightTest < matlab.unittest.TestCase
         end
 
         function modelFlightStartsCold(testCase)
-            % The two-minute test of modelEquivalenceTest counts the compile, whoever asked for the flight first.
+            % The wall time that modelEquivalenceTest logs counts the compile, whoever asked for the flight first.
             before = Simulink.fileGenControl("getConfig");
             sharedFlight.cache();
             load_system(fullfile(testCase.Root, "models", "uav_first_flight.slx"));
