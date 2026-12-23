@@ -28,7 +28,6 @@ function rows = firstFlightSchedule()
 
     % scenario and constants
     constant("scenario", "mass_properties_l0", ["mass_properties", "Bus: MassProperties"], "p.mass_properties");
-    constant("vehicle/g0", "battery", ["power_bus", "Bus: PowerBus"], "p.power");
 
     % delays: input, output, type, initial value
     delay("vehicle/g0", "x_delay", "x_next", "x_k", "", "ic.x0");
@@ -36,6 +35,8 @@ function rows = firstFlightSchedule()
     delay("vehicle/g0", "torque_delay", "torque_frd_nm", "torque_frd_nm_prev", "", "ic.torque");
     delay("vehicle/g0/rotor_group", "rotor_speed_delay", "rotor_speed_rad_s", "rotor_speed_rad_s_prev", "", "ic.rotor_speed");
     delay("vehicle/g0/rotor_group", "rotor_torque_delay", "rotor_torque_nm", "rotor_torque_nm_prev", "", "ic.rotor_torque");
+    delay("vehicle/g0", "battery_current_delay", "battery_current_total_a", "battery_current_total_a_prev", "", ...
+        "ic.battery_current_total_a");
     delay("flight_stack/g1", "cmd_delay", "actuator_outputs", "actuator_outputs_prev", "Bus: ActuatorOutputs", ...
         "ic.actuator_outputs");
     delay("flight_stack/g1", "sat_pos_delay", "sat_pos", "sat_pos_prev", "", "ic.sat_pos");
@@ -129,6 +130,11 @@ function rows = firstFlightSchedule()
     fn("vehicle/g0", "body_aero", "rotor_environment", ["body_aero", "Bus: ExternalWrench"], ...
         "aero.bodyDrag(rotor_environment, p.body_aero_params)", "Drag of the airframe\nwithout rotors");
     rows(end).level = "body_aero_params.level.body_aero";
+    % The battery reads the current of the previous step (ADR-0005 D34): no algebraic loop.
+    fn("vehicle/g0", "battery", "battery_current_total_a_prev", ["power_bus", "Bus: PowerBus"; "state_of_charge", ""], ...
+        "power.batteryStep(battery_current_total_a_prev, s, p.battery_params, p.dt0)", ...
+        "Battery: bus voltage\nand state of charge", "battery");
+    rows(end).level = "battery_params.level.battery";
     rotor = "vehicle/g0/rotor_group";
     % Motor and ESC L1 read the speed and the propeller torque of the previous step (the two delays above): no algebraic loop.
     % Each block with a state keeps its own copy of ic.rotor and changes only its own field.
@@ -159,6 +165,8 @@ function rows = firstFlightSchedule()
         "winding_temperature_degc", "propeller_model_valid"], ["rotor_telemetry", "Bus: RotorTelemetry"], ...
         "propulsion.rotorTelemetry(rotor_speed_rad_s, propeller_thrust_n, motor_current_a, battery_current_a, esc_duty, " + ...
         "winding_temperature_degc, propeller_model_valid)", "Rotor telemetry bus");
+    fn("vehicle/g0", "battery_current_sum", "battery_current_a", ["battery_current_total_a", ""], ...
+        "propulsion.batteryCurrentSum(battery_current_a, p.rotor)", "Current of all rotors");
     fn("vehicle/g0", "wrench_sum", ["rotor_wrench", "body_aero", "external_wrench"], ...
         ["force_frd_n", ""; "torque_frd_nm", ""], "plant.wrenchSum(rotor_wrench, p.rotor, body_aero, external_wrench)", ...
         "Sum of forces and moments");

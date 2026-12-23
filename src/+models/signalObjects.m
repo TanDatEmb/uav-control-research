@@ -17,6 +17,8 @@ function signals = signalObjects()
         "shaft_ref_rad_s", "rad/s", "Speed reference that drives the shaft"
         "motor_current_a", "A", "Motor current at the start of the step, 0 at level gzLag"
         "battery_current_a", "A", "Battery current of each motor, 0 at level gzLag"
+        "battery_current_total_a", "A", "Battery current of all rotors, discharge positive"
+        "state_of_charge", "1", "State of charge of the battery at the start of the step, not limited to 0 to 1"
         "winding_temperature_degc", "degC", "Motor winding temperature, held at levels gzLag and dcMotor"
         "rotor_speed_rad_s", "rad/s", "Rotor speed, 12 slots, NaN after the last rotor"
         "propeller_thrust_n", "N", "Thrust of the propeller along the rotor axis"

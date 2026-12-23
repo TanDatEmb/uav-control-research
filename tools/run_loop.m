@@ -37,6 +37,8 @@ function [log, events] = run_loop(cfg, schedule)
 %   level, wind or altitude of the NED origin.
 %   seed (optional, integer in [0, 2^32)): seed of the wind turbulence, default the seed of
 %   flight_sequence; needed at wind level dryden.
+%   initial_state_of_charge (optional, 0 to 1, default config/power/battery_params.m): state of charge at t = 0; it changes
+%   the bus voltage from battery level rint on and is held at idealSource.
 %   gains (optional struct): PX4 parameters by name (config/ctrl/px4_default_gains.m or MPC_THR_HOVER) with another value.
 %   flight_sequence (scenario struct, config/scenario_first_flight.m; needs position_control): the loop starts disarmed on
 %   the ground (initial_state from plant.groundRestState), the sequencer replaces position_sp and yaw_sp, the ground contact
