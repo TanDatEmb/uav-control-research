@@ -18,12 +18,7 @@ function out = sim_flight(in)
         out = sim(in);
     catch cause
         clear back   % the model has its k again
-        if string(get_param(name, "FastRestart")) == "off"
-            try   % a run that failed before it compiled binds the sliders for one move only; a broken model stays as it is
-                set_param(name, "SimulationCommand", "update");
-            catch
-            end
-        end
+        bindAgain(name, dirty);
         rethrow(cause);
     end
 end
@@ -32,4 +27,17 @@ function restore(name, workspace, k, dirty, previous)
     back = onCleanup(@() warning(previous));   % last, also when a line below fails
     assignin(workspace, "k", k);
     set_param(name, "Dirty", dirty);
+end
+
+function bindAgain(name, dirty)
+    % A run that failed before it compiled leaves each slider with one working move. A model that cannot compile stays as it is.
+    previous = warning("off", "SimulinkHMI:errors:NonExistantBoundVariable");
+    back = onCleanup(@() warning(previous));
+    try
+        if string(get_param(name, "FastRestart")) == "off"
+            set_param(name, "SimulationCommand", "update");
+            set_param(name, "Dirty", dirty);
+        end
+    catch
+    end
 end

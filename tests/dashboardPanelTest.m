@@ -61,6 +61,15 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             y = out.logsout.get("x_k").Values.Data;
         end
 
+        function yes = fails(in)
+            yes = false;
+            try
+                sim_flight(in);
+            catch
+                yes = true;
+            end
+        end
+
         function yes = ended(run)
             yes = ismember(string(run.Status), ["inactive", "stopped"]);
         end
@@ -171,15 +180,11 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             before = warning("query", id).state;
             testCase.addTeardown(@() warning(before, id));
             warning("on", id);
+            testCase.useSetup(modelTunableTest.air());   % no waypoints: nothing to bind the two offset sliders to
             in = flight_input(modelTunableTest.air(), testCase.File);
             testCase.verifyWarningFree(@() sim_flight(in));
             testCase.verifyEqual(string(warning("query", id).state), "on");
-            failed = false;
-            try
-                sim_flight(in.setModelParameter("StopTime", "-1"));
-            catch
-                failed = true;
-            end
+            failed = testCase.verifyWarningFree(@() testCase.fails(in.setModelParameter("StopTime", "-1")));
             testCase.assertTrue(failed, "a stop time before the start is an error");
             testCase.verifyEqual(string(warning("query", id).state), "on", "after a failed run");
         end
@@ -203,13 +208,7 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                         if fails, run = in.setModelParameter("StopTime", "-1"); end   % before the start
                         label = "Fast Restart " + fastRestart + ", dirty " + dirty + ", fails " + fails;
                         set_param(testCase.Model, "Dirty", dirty);
-                        failed = false;
-                        try
-                            sim_flight(run);
-                        catch
-                            failed = true;
-                        end
-                        testCase.assertEqual(failed, fails, label);
+                        testCase.assertEqual(testCase.fails(run), fails, label);
                         after = getVariable(get_param(testCase.Model, "ModelWorkspace"), "k");
                         testCase.verifyEqual(after.Value, before, label);
                         testCase.verifyEqual(after.CoderInfo.StorageClass, models.tunable(0).CoderInfo.StorageClass, label);
