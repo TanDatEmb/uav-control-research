@@ -1,124 +1,104 @@
 # uav-control-research
 
-A MATLAB/Simulink multirotor simulator with a PX4-style autopilot, built for control research.
-Parts of the plant come in fidelity levels that you swap between runs (motor and ESC change together); eight are wired in the model today (see the table below).
-The autopilot follows PX4 v1.18 (rate, attitude and position loops, control allocation).
-It runs as MATLAB code, not as an embedded build.
+A multirotor flight simulator in MATLAB and Simulink with a PX4-style autopilot, built for control research.
+Open the model, click "Fly in real time" and watch a quadcopter take off, hold, move and land, with live gauges and a 3D view.
 
-[Try it](#try-it) · [What works today](#what-works-today) · [How it is built](#how-it-is-built) · [Docs](#documentation) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+![The flight monitor: attitude, height, motor speeds, position, power and sliders for the controller](docs/assets/simulink_monitor_flight.png)
+
+[Fly it](#fly-it) · [Guide](docs/SIMULINK_GUIDE.md) · [What it models](#what-it-models) · [How it is built](#how-it-is-built) · [Docs](#documentation) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
 Needs MATLAB and Simulink **R2025b** (that exact release). Reference vehicle: the PX4 gz x500.
 
-## Try it
+## Fly it
 
 ```bash
-git clone https://github.com/TanDatEmb/uav-control-research && cd uav-control-research
+git clone -b release/simulink-v1 https://github.com/TanDatEmb/uav-control-research && cd uav-control-research
 git config core.hooksPath .githooks
 ```
 
-**In the MATLAB desktop.**
-Start MATLAB in the repository folder; it opens the project.
-Seven shortcuts in three groups cover flying, plotting and checking:
-- *Fly*: "Fly first flight" flies the full flight on the model and plots it, "Fly a case..." lets you pick a case, "Run campaign" flies all ten.
-- *Last flight*: "Plot last flight" and "3D replay" show the flight that you flew last in this session.
-- *Model*: "Open model" and "Full check".
+1. Start MATLAB in the repository folder. It opens the project.
+2. In the Project Shortcuts tab press "Open model".
+3. On the top page click "Fly in real time". A 3D window follows the quadcopter.
+4. Click "Open the monitor" to see the gauges and sliders while it flies.
 
-The same without the desktop, for the full flight. It prints the wall-clock seconds the run took (16 s on 2026-12-23 on the Owner's laptop; the model compile before it took 92 to 110 s, issue #197):
+The [Simulink guide](docs/SIMULINK_GUIDE.md) shows the pages, the sliders and how to change the flight.
+
+![The top page of the model: flight software, simulated world and what you look at](docs/assets/simulink_top_readme.png)
+
+The top page has four coloured areas.
+Blue is the flight software (the autopilot), orange the simulated world (the vehicle and its air), green the experiment (the mission and the wind) and grey what you look at: the monitor during the flight, the charts during and after it.
+
+The monitor (the picture at the top) shows the flight as it happens.
+After the flight the charts page shows every signal of the run on one time axis:
+
+![The charts page: position, velocity, attitude, rates, commands, motor speeds and battery over the 45 s flight](docs/assets/simulink_charts.png)
+
+Without the desktop, the same flight and the ten acceptance cases:
 
 ```bash
 matlab -batch "addpath('tools'); flight = fly_case('first_flight'); disp(flight.log.sim_time_s)"
-```
-
-The shortcuts are listed in [`tools/create_shortcuts.m`](tools/create_shortcuts.m) and covered by `tests/projectShortcutsTest.m`.
-
-**All ten first-flight cases** (all pass on the default set; 832 s on 2026-12-23 on the Owner's laptop with another MATLAB running).
-Fly them on the Simulink model and see which cases pass their acceptance limits (this is the "Run campaign" shortcut):
-
-```bash
 matlab -batch "addpath('tools'); results = run_campaign(); disp(results(:, {'name','pass','wall_s'}))"
 ```
 
-The first flight compiles the model, which took 92 to 110 s; a flight on an already compiled model took 4 to 6 s (issue #197, 2026-12-23, reference laptop, other MATLAB jobs running).
+The first command prints the wall-clock seconds the run took, not the simulated time.
 The cases are in [`config/scenario/first_flight_cases.m`](config/scenario/first_flight_cases.m), their limits in [`docs/requirements.csv`](docs/requirements.csv).
 
 Run the quality gate before you open a PR (there is no CI, see [AGENTS.md](AGENTS.md)):
 
 ```bash
 matlab -batch "addpath('tools'); check('Mode','affected')"   # only the tests that your branch affects
-matlab -batch "addpath('tools'); check"                      # everything: 1162 tests, 104 min on 2026-12-23 (15bd49e, reference laptop, another MATLAB running)
+matlab -batch "addpath('tools'); check"                      # everything; takes over an hour
 ```
 
-## What works today
+## What it models
 
-"On `main`" means wired into `run_loop` and the model.
-A function that exists but is not wired is listed under "Not yet".
-The three rotor switches (`ground_effect`, `vortex_ring`, `imbalance` in `p_propulsion` of `config/vehicle/rotor_params.m`) are on `main` but belong to no variant set: you turn one on by editing that config value.
+Parts of the plant come in fidelity levels.
+Level 0 is the default flight; the sets `x500_L0`, `x500_L1` and `x500_L2` in [`tools/variant_sets.m`](tools/variant_sets.m) choose a level for every part at once.
 
-| Area | On `main` | Not yet |
-|---|---|---|
-| Plant | 6-DOF rigid body, quaternion state, RK4 (4th-order Runge-Kutta) at 0.25 ms, ground contact | CG offset and full inertia ([design](docs/PLANT_ARCHITECTURE.md)) |
-| Rotors | five stage blocks over the rotors (ESC, motor electrical, motor mechanical, propeller, hub wrench) and three optional switch blocks (ground effect, vortex ring, imbalance); propeller levels `gzHover`, `gzFull`, `bemt` and tables C_T(J), C_P(J); motor `gzLag` or `dcMotor` (voltage, current, friction) with ESC `passThrough` or `governor` (speed governor with current limits), which change together; rotor body `reactionOnly` or `momentum` (speed change and gyroscopic moment); ground effect, vortex-ring flag and imbalance force are switches, all off by default | ESC duty map (level 2) |
-| Environment | air density against altitude (ISA, the standard atmosphere); constant wind and Dryden turbulence from the scenario seed; quadratic body drag | sensors, terrain |
-| Power | battery levels `idealSource` (constant 14.8 V), `rint` and `thevenin` (equivalent circuits); `power_bus` comes from the battery block and the state of charge is logged; the battery sags only with the `dcMotor` level, at `gzLag` its current is 0 | `BatteryStatus` topic, temperature |
-| Autopilot | PX4-style rate, attitude and position loops, takeoff and land sequence, allocator with desaturation, an ideal estimator that copies the truth | real estimator, commander, failsafes |
-| Model | `models/uav_first_flight.slx`, built from one schedule table; propeller, air density, wind, body drag, motor, ESC, battery and rotor body are Variant Subsystems chosen by an enum (the sets `x500_L0`, `x500_L1`, `x500_L2` in `tools/variant_sets.m`; the default flight is L0; `x500_L1` and `x500_L2` also switch on rotor `momentum`); a Dashboard under the top-level blocks with 9 sliders (controller gains, waypoint offsets, a forward force) and 5 lamps (flight states) | settings block and scopes (milestone Simulink v1) |
-| Tools | `run_flight` (the model), `run_loop` (the same schedule in plain MATLAB, the reference), `run_campaign`, `trim_hover`, `linearize_hover`, `trace_report`; plot set and 3D replay in `src/+viz` | Monte Carlo, controller comparison |
+| Part | L0 | L1 | L2 |
+|---|---|---|---|
+| Propeller | simple thrust and torque | full force and moment | blade element |
+| Air density | sea level | by altitude | by altitude |
+| Wind | constant | turbulence | turbulence |
+| Body drag | none | quadratic | quadratic |
+| Motor and ESC | first-order lag | DC motor with speed governor | DC motor with speed governor |
+| Battery | ideal source | resistance | equivalent circuit |
+| Rotor body | reaction torque only | speed change and gyroscopic moment | speed change and gyroscopic moment |
 
-The complete set `x500_L1` does not pass all ten campaign cases yet (measured 2026-12-23 on 5b37af4, not flown in wind).
-Three step cases fail: the steady roll and pitch error is 0.334 deg against a limit of 0.1 (FF-14) and the yaw rise time is 0.623 s against 0.6 (FF-16).
-The roll and pitch error comes from the propeller level `gzFull` alone (0.025 deg with it at L0).
-The yaw rise time needs `gzFull` and rotor `momentum` together (0.583 s and 0.493 s with one of them at L0); body drag is not a cause.
-No case goes unstable. Issue [#227](https://github.com/TanDatEmb/uav-control-research/issues/227) tracks the fix; the default `x500_L0` is not affected.
-`x500_L1` has not been flown in wind, because the mean wind in `config/` is 0.
+The rigid body, the ground contact and the PX4-style controllers (rate, attitude, position, takeoff and landing, control allocation) have one level.
+Not yet: sensors, a real estimator, commander and failsafes, terrain.
+Names, switches and equations are in [`docs/PLANT_ARCHITECTURE.md`](docs/PLANT_ARCHITECTURE.md).
 
-Each fidelity level is an enum member.
-[ADR-0006](docs/adr/0006-simulation-architecture.md) D77 requires that the level 0 choice of a swappable part gives the output from before the part existed, bit for bit.
-[`tests/modelVariantTest.m`](tests/modelVariantTest.m) tests the model with its variants.
-
-The Dashboard sliders act on the tunable parameters `k` of the open model, also under Fast Restart.
-After loading the model, update the diagram once (Ctrl+D) or run it once; then every slider move acts.
-Such a run is exploratory: `tools/run_flight.m` always takes `k` from `models.firstFlightSetup`, and the model is never saved with a moved slider.
+The L0 flight passes all ten acceptance cases. `x500_L1` passes seven: three step cases miss their limits because of the propeller model and the rotor momentum, and none goes unstable.
+Details and the fix: issue [#227](https://github.com/TanDatEmb/uav-control-research/issues/227).
 
 ## How it is built
 
 Algorithms are functions and classes in `src/`; the model only wires them.
-Every MATLAB Function block calls one `src/` function.
-`run_loop` calls the same functions in the same order, so the two can be compared run for run.
-
-```mermaid
-flowchart LR
-    S["scenario<br/>time, mass properties,<br/>wind noise, external wrench"] --> V["vehicle<br/>rotors, battery, air density, wind,<br/>drag, rigid body, ground contact"]
-    V -- truth topics --> F["flight_stack<br/>ideal estimator, sequencer,<br/>controllers, allocator"]
-    F -- actuator_outputs --> V
-    V --> L[logging]
-    F --> L
-    S --> L
-```
-
-Rate groups: plant and rotors 0.25 ms; estimator, rate loop and allocator 2 ms; attitude loop 4 ms; position loop and sequencer 20 ms.
-Frames, units and quaternion order are fixed in [ADR-0001](docs/adr/0001-foundation-decisions.md).
-Topic names follow PX4 ([ADR-0004](docs/adr/0004-px4-naming-units.md)).
+Every MATLAB Function block calls one `src/` function, and `run_loop` calls the same functions in the same order, so the two can be compared run for run.
+Frames, units and quaternion order are fixed in [ADR-0001](docs/adr/0001-foundation-decisions.md), topic names follow PX4 ([ADR-0004](docs/adr/0004-px4-naming-units.md)).
 The controllers read estimate topics only.
-Of the autopilot, only the ideal estimator reads the truth topics; the logger and the metrics read them too.
+
+On this branch `models/uav_first_flight.slx` is the source: it is edited in the Simulink window and never rebuilt ([ADR-0006](docs/adr/0006-simulation-architecture.md) D80).
+`main` still builds it from a script.
 
 ## Layout
 
 | Path | Content |
 |---|---|
 | `icd/` | The interface contract: every signal that crosses a module boundary |
-| `src/` | Algorithms as MATLAB packages (`+plant`, `+propulsion`, `+power`, `+env`, `+aero`, `+ctrl`, `+alloc`, `+estimator`, `+eval`, `+viz`, `+frames`, `+models`, `+util`) |
+| `src/` | Algorithms as MATLAB packages |
 | `models/` | The Simulink model, one owner per file |
 | `config/` | Vehicle, environment and scenario data as code |
 | `tests/` | Unit, regression and model tests |
-| `tools/` | `check`, model and dictionary builders, run tools, build tasks (`buildtool -tasks`); `tools/dev/` holds oracles and developer jobs that `check` does not need |
+| `tools/` | `check`, run tools, build tasks (`buildtool -tasks`); `tools/dev/` holds oracles and developer jobs that `check` does not need |
 | `docs/` | The documents below |
-
-Folders appear when their first content lands; do not create empty ones.
 
 ## Documentation
 
 | If you want to | Read |
 |---|---|
+| fly the model and read its pages | [`docs/SIMULINK_GUIDE.md`](docs/SIMULINK_GUIDE.md) |
 | see what is planned and when a milestone counts as done | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 | understand the plant blocks, levels and equations | [`docs/PLANT_ARCHITECTURE.md`](docs/PLANT_ARCHITECTURE.md) |
 | find out why something is built this way | [`docs/adr/`](docs/adr/): decisions, each with its reason and the cost of reversing it |
@@ -128,9 +108,8 @@ Folders appear when their first content lands; do not create empty ones.
 
 ## Status
 
-Milestones follow the PX4 flight stack: first flight (done), propulsion and power, environment and sensors, estimation,
-commander and failsafes, experiment framework. The Simulink model is being finished first, as milestone "Simulink v1".
-Acceptance lines: [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Milestones follow the PX4 flight stack: first flight (done), propulsion and power, environment and sensors, estimation, commander and failsafes, experiment framework.
+The Simulink model is being finished first, as milestone "Simulink v1" ([`docs/ROADMAP.md`](docs/ROADMAP.md)).
 
 ## License
 
