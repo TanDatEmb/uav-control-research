@@ -8,6 +8,8 @@ function trim = trim_hover(cfg)
 %     environment environment_params (config/env): atmosphere level, altitude of the NED origin, mean wind (without turbulence)
 %     body_aero_params  (config/vehicle): body drag level and drag areas. With drag a horizontal wind leaves no
 %                 level hover (trim:noSolution)
+%   Motor and ESC are always taken at L0 (gzLag, passThrough), whatever the levels in propulsion: a speed governor holds the
+%   same hover speeds, and the governor state is not a state of linearize_hover.
 %   trim fields:
 %     x                      13x1 [pos_ned_m; vel_ned_m_s; q_wb; rates_rad_s]: level, at rest, 10 m above the NED origin
 %                            (L0 does not depend on the height)
@@ -87,6 +89,10 @@ function [p, environment, power] = setup(cfg)
     end
     for name = string(fieldnames(cfg))'
         p.(name) = cfg.(name);
+    end
+    if isstruct(p.propulsion) && isfield(p.propulsion, "level")
+        p.propulsion.level.motor = propulsion.MotorModel.gzLag;
+        p.propulsion.level.esc = propulsion.EscModel.passThrough;
     end
     maxScale = [];
     if isstruct(p.rotor) && isfield(p.rotor, "omega_max_scale")

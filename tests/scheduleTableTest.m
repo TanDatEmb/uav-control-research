@@ -62,7 +62,9 @@ classdef scheduleTableTest < matlab.unittest.TestCase
             end
             levels = [rows([rows.level] ~= "").level];
             parts = regexp(levels, "\w+$", "match", "once");
-            testCase.verifyEqual(sort(parts'), sort(string(fieldnames(variant_sets().x500_L0))), "one row per swappable part");
+            testCase.verifyEqual(unique(parts'), sort(string(fieldnames(variant_sets().x500_L0))), "every swappable part has a row");
+            testCase.verifyEqual([rows(endsWith([rows.level], ".motor")).block], ["motor_electrical", "motor_mechanical"], ...
+                "the only part with two rows");
             p = models.firstFlightSetup();
             for name = levels
                 at = cellstr(split(name, "."));

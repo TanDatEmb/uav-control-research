@@ -15,6 +15,8 @@ function [A, B, trim] = linearize_hover(cfg)
 %   The lag has two time constants (up and down) and the trim sits on the switch: the slope is 1/time_constant_up_s
 %   for a rising and 1/time_constant_down_s for a falling command. The central difference returns their mean
 %   (60 1/s for 80 and 40 1/s). A design that must hold for both should also check the two one-sided values.
+%   Motor dcMotor with ESC governor is not linearized: trim_hover sets both to L0. Its small-signal time constant at hover
+%   is time_constant_up_s in both directions, plus the slow integrator.
 %   A rotor held off (omega_max_scale 0) has zero rows and columns.
 %   Error ids: trim:config, trim:noSolution.
     trim = trim_hover(cfg);
