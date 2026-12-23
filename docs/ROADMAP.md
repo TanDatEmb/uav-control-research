@@ -52,7 +52,7 @@ Accept (#57: gates from the predictions of D-3, B-3 and #57, never from measured
 - Hover with +10 % mass: enabled by #33 option A (mass factor 1.1 on the `MassProperties` bus, controllers keep the nominal mass, ADR-0006 D57); position hold from the nominal trim, 20 s: largest deviation <= 0.21 m, within 0.01 m from 10.3 s on (1.3 x the prediction of #99: 0.160 m, 7.85 s).
 
 ## M2 Propulsion and power
-- Rotor group levels L1 and L2: propeller gz full parity (#59) and BEMT (#60), DC motor and ESC governor (#86), rotor momentum on the body (#87), ESC duty map (#88); battery levels (#61). Design: `docs/PLANT_ARCHITECTURE.md`.
+- Rotor group levels L1 and L2: propeller gz full parity (#59), BEMT (#60) and tables C_T(J), C_P(J) (#155), DC motor and ESC governor (#86), rotor momentum on the body (#87), ESC duty map (#88); battery levels (#61). Design: `docs/PLANT_ARCHITECTURE.md`.
 - Each level is an enum member or logical switch in code with a test that L0 output is unchanged (ADR-0005 D31, D34).
 Accept: thrust and motor speed limited by command, voltage and rate limits; energy and power computed;
 parameters trace to a datasheet or a thrust-stand/flight log (state which); a flight with voltage sag passes the gates set with the battery (#61).
@@ -69,7 +69,7 @@ Accept:
 - Every line that crosses a subsystem is named and the display settings are as in ADR-0006 D78 (test on the built model).
 - Every swappable part is a Variant Subsystem whose choice a shortcut sets (a vehicle profile that differs only in values is a config set); with the L0 choices the output is bit for bit the
   output before the change (D77).
-- The model matches `tools/run_loop.m` bit-identical after #94; otherwise the #56 split 1a-1d tolerances apply (ADR-0006 D60).
+- The model matches `tools/run_loop.m` within the #56 split 1a-1d tolerances (ADR-0006 D60). #94 shrank the gap (motor command 1.09e-10 to 7.26e-7 rad/s) but did not close it, so the tolerances stay.
 - A tunable parameter `k` changed under Fast Restart is applied: bit for bit the result of a run without Fast Restart
   (ADR-0006 D52).
 - A Dashboard knob changes a tunable `k` during a run (D79).
@@ -82,7 +82,7 @@ Accept:
 - `check` passes in a fresh MATLAB session (#109) and on a machine without a Coder licence (#111).
 
 ## M3 Environment and sensors
-Wind/turbulence, quadratic body drag (linear rotor drag is propeller L1 in M2), IMU/GNSS/baro/mag with own sample times, noise, bias, delay, dropout.
+Wind/turbulence and quadratic body drag (Dryden and `quadraticDrag` are on `main`, #63; linear rotor drag is propeller L1 in M2), IMU/GNSS/baro/mag with own sample times, noise, bias, delay, dropout.
 Accept: each sensor passes its statistics test; sensors read truth, autopilot never does (the first-flight ideal estimator is the one allow-listed exception); with the other levels unchanged, zero wind gives bit for bit the result of the wind level off.
 Needs: #97.
 

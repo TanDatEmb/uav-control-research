@@ -18,7 +18,7 @@ Applies to people and AI agents equally. Hard rules for agents and the advisor p
 ## Commits
 `type(scope): summary`, <= 72 chars, imperative.
 Types: `feat fix docs refactor test chore perf`.
-Scopes: `plant propulsion power env sensors estimator ctrl alloc nav commander logger icd models eval frames util tools docs`.
+Scopes: `plant propulsion power env aero sensors estimator ctrl alloc nav commander logger icd models eval viz frames util tools docs`.
 
 ## Estimates
 Labels, milestone and document sync: `AGENTS.md`.
