@@ -1,5 +1,19 @@
 # Roadmap
 
+State on 2026-12-23.
+Acceptance lines are below; the full issue list of each milestone is on GitHub.
+
+| Milestone | State | What it adds |
+|---|---|---|
+| M0 Foundation, M1 Plant skeleton, First flight | done | repo and gate, rigid body with ground contact, a PX4-style cascade that takes off, holds and lands |
+| Simulation platform | in progress | faster `check`, plots and replay, shared flights between tests |
+| Simulink v1 | in progress, first priority | one Simulink file that opens and runs like a MathWorks example |
+| M2 Propulsion and power | in progress | propeller, motor, ESC, rotor and battery levels |
+| M3 Environment and sensors | in progress | atmosphere, wind, drag, then sensors |
+| M4 Estimation and sensor-based flight | not started | estimator on sensor data |
+| M5 Commander, flight modes and failsafe | not started | mode logic, failsafes, failure injection, SITL comparison |
+| M6 Experiment framework | not started | batch runs, Monte Carlo, controller comparison |
+
 Rule: a milestone is done only when every acceptance line passes. Numeric targets are **initial**:
 calibrate them in the first issue of the milestone, then freeze them. Every acceptance line is checked by
 at least one test; parameter sources and explained differences are checked in the PR review.
@@ -7,7 +21,7 @@ Section names are the GitHub milestone titles; the full issue list of each miles
 Order follows the PX4 flight stack: vehicle and sensors, estimation, commander and modes, then experiments. When a
 milestone passes, the Owner approves a version tag; First flight gets `v0.1.0`. The tag message names the head SHA and the
 test count of the full `check` that ran on it.
-Old to new (2026-12-22): the tooling issues of First flight (ADR-0006 bundles P6, P7) are now Simulation platform, and P3, P4 and P8 are Simulink model;
+Old to new (2026-12-22): the tooling issues of First flight (ADR-0006 bundles P6, P7) are now Simulation platform, and P3, P4 and P8 are Simulink v1 (until 2026-12-23: Simulink model);
 M4 "Basic autopilot" and M5 "PX4-style structure" have new names; failure injection moved from M6 to M5. The numbers M2 to M6
 keep their meaning, so "M3", "M4", "M5" and "M6" in the ADRs, `icd/` and `config/` stay valid.
 Out of scope until M2 passes: Model Reference, Monte Carlo, failure injection, App Designer. Fidelity levels are enums, dispatched in code by `run_loop` and through Variant Subsystems in the model (ADR-0005 D31, ADR-0006 D77).
@@ -52,28 +66,31 @@ Accept (#57: gates from the predictions of D-3, B-3 and #57, never from measured
 - Hover with +10 % mass: enabled by #33 option A (mass factor 1.1 on the `MassProperties` bus, controllers keep the nominal mass, ADR-0006 D57); position hold from the nominal trim, 20 s: largest deviation <= 0.21 m, within 0.01 m from 10.3 s on (1.3 x the prediction of #99: 0.160 m, 7.85 s).
 
 ## M2 Propulsion and power
-- Rotor group levels L1 and L2: propeller gz full parity (#59) and BEMT (#60), DC motor and ESC governor (#86), rotor momentum on the body (#87), ESC duty map (#88); battery levels (#61). Design: `docs/PLANT_ARCHITECTURE.md`.
+- Rotor group levels L1 to L3: propeller gz full parity (#59), BEMT (#60) and tables C_T(J), C_P(J) (#155), DC motor and ESC governor (#86), rotor momentum on the body (#87), ESC duty map (#88); battery levels (#61). Design: `docs/PLANT_ARCHITECTURE.md`.
 - Each level is an enum member or logical switch in code with a test that L0 output is unchanged (ADR-0005 D31, D34).
 Accept: thrust and motor speed limited by command, voltage and rate limits; energy and power computed;
 parameters trace to a datasheet or a thrust-stand/flight log (state which); a flight with voltage sag passes the gates set with the battery (#61).
 Needs: #97 for the battery (#61) only; the rotor levels do not wait (ADR-0006 D50).
 
-## Simulink model
+## Simulink v1
 Runs beside First flight and M2. M3 and the battery (#61) wait for #97 only, not for the whole milestone.
 One Simulink model that a researcher reads and tunes block by block. The core math is our own code in `src/` (ADR-0006 D75).
 In order: decisions (#151), one schedule table and the hierarchy of small blocks (#97), Variant Subsystems (#152), shortcut groups
 that load vehicle, environment, mission and controller sets (#102), one parameter source with Fast Restart and the Dashboard
 (#98), live scripts (#102).
+Then the file is frozen on `release/simulink-v1` (ADR-0006 D80, #199) and finished there by direct edits: layout, description
+and icons (#200), one settings block (#201), scopes (#202), one walkthrough "Getting started" (#102); acceptance and tag #203.
 Accept:
-- The top canvas shows `scenario`, `flight_stack`, `vehicle` and `logging`; no block combines two physical steps (D76).
-- Every line that crosses a subsystem is named and the display settings are as in ADR-0006 D78 (test on the built model).
+- The top canvas shows `scenario`, `flight_stack`, `vehicle` and `logging` on `main` (five blocks on the release branch, ADR-0006 D43); no block combines two physical steps (D76).
+- Every line that crosses a subsystem is named and the display settings are as in ADR-0006 D78 (test on the built model on `main`; on the release branch the tests of D80 rule 2).
 - Every swappable part is a Variant Subsystem whose choice a shortcut sets (a vehicle profile that differs only in values is a config set); with the L0 choices the output is bit for bit the
   output before the change (D77).
-- The model matches `tools/run_loop.m` bit-identical after #94; otherwise the #56 split 1a-1d tolerances apply (ADR-0006 D60).
+- The model matches `tools/run_loop.m` within the #56 split 1a-1d tolerances (ADR-0006 D60). #94 is merged, but model and `run_loop` are not bit for bit (`tests/modelEquivalenceTest.m`), so the D60 tolerances apply.
 - A tunable parameter `k` changed under Fast Restart is applied: bit for bit the result of a run without Fast Restart
   (ADR-0006 D52).
 - A Dashboard knob changes a tunable `k` during a run (D79).
-- Every walkthrough in `examples/` runs in `matlab -batch`.
+- The walkthrough "Getting started" in `examples/` runs in `matlab -batch`; the others come after v1.
+- From a fresh clone of the release branch: open the project, open the model, press Run, and the first flight takes off, lands and disarms (#203).
 - `check` passes on MATLAB and Simulink only.
 
 ## Simulation platform
@@ -82,7 +99,7 @@ Accept:
 - `check` passes in a fresh MATLAB session (#109) and on a machine without a Coder licence (#111).
 
 ## M3 Environment and sensors
-Wind/turbulence, quadratic body drag (linear rotor drag is propeller L1 in M2), IMU/GNSS/baro/mag with own sample times, noise, bias, delay, dropout.
+Atmosphere density (ISO 2533, #119), wind/turbulence and quadratic body drag (Dryden and `quadraticDrag` are on `main`, #63; linear rotor drag is propeller L1 in M2), IMU/GNSS/baro/mag with own sample times, noise, bias, delay, dropout.
 Accept: each sensor passes its statistics test; sensors read truth, autopilot never does (the first-flight ideal estimator is the one allow-listed exception); with the other levels unchanged, zero wind gives bit for bit the result of the wind level off.
 Needs: #97.
 
@@ -97,7 +114,7 @@ Needs: M3.
 Commander/modes (code transition table and a generated state diagram, ADR-0006 D42), navigator, failsafe, failure injection, parameters, logger with PX4 ULog topic names (#139).
 Accept: every mode change and every failsafe has a passing scenario test; log comparison against PX4 SITL on one shared
 scenario (#68, after #139), differences explained.
-Needs: M4, #59 (SITL comparison), #61 (battery failsafe). Failure injection also waits for all of M2 (scope rule above).
+Needs: M4, #59 (SITL comparison), #61 (battery failsafe; the battery levels are on `main`). Failure injection also waits for all of M2 (scope rule above).
 
 ## M6 Experiment framework
 Batch runs (`parsim`), Monte Carlo, controller comparison, regression baselines.

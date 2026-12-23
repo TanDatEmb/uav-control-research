@@ -4,8 +4,24 @@ Design reference for the plant blocks and their fidelity levels. Decisions: ADR-
 live in the issue named in each section; this file holds the design (blocks, ladders, equations, parameters, order).
 Reference vehicle: PX4 gz x500 only (PX4 v1.18.0, PX4-gazebo-models bb0b9cf9). Repo state when written: main 913a4a3.
 Status: stage 1 (skeleton) and stage 2 (Rotor group) approved by the Owner 2026-12-20. Battery, wind and body drag (sections 10
-to 12) approved by the Owner 2026-12-23, not coded yet. Other environment parts, sensors, estimator and rigid-body levels carry names only
+to 12) approved by the Owner 2026-12-23. On `main` (5b37af4), wired into `run_loop` and the model: the propeller levels up to `advanceRatioTable`, Motor L1 and ESC L1 (#86), the battery levels (#61), rotor momentum on the body (#87), ground effect, vortex-ring flag and imbalance as switches (#154, #153), air density (#119), Dryden wind and body drag (#63). Other environment parts, sensors, estimator and rigid-body levels carry names only
 until their stage is approved. Change this file only through a PR.
+
+**In brief.**
+The plant is a chain of small blocks: mass properties, rotor group (ESC, motor, propeller, hub), wrench sum, rigid body with ground contact, environment.
+Each block has a ladder of fidelity levels.
+L0 is the simplest model, equal to the PX4 gz model where one exists.
+A level is an enum member; a new level fills fields and adds no port, so the controllers never change.
+Start with the ladder table in section 4.
+
+| Want to know | Section |
+|---|---|
+| how the blocks connect and which signals cross | 2, 3 |
+| which levels exist for each block | 4 |
+| how code and model stay identical | 5 |
+| equations and parameters of the rotor group | 7 |
+| battery, wind and body drag | 10, 11 |
+| what the Owner decided about them | 12 |
 
 ## 1. Principles
 
@@ -49,7 +65,7 @@ All plant-side inputs use the start-of-step state x_k (Unit Delay), in the order
 Buses `MassProperties`, `RotorEnvironment`, `PowerBus`, `RotorWrench`, `RotorTelemetry`, `ExternalWrench`: ADR-0005 D35
 (fields, sizes, units, L0 values), implemented in `icd/icd_buses.m` by #84.
 
-## 4. Level ladders (names only; content in later stages)
+## 4. Level ladders (names here; equations in sections 7, 10 and 11; other rows carry names only)
 
 | Block | L0 (today, = gz hover) | L1 | L2 | L3 | Existing issue it absorbs |
 |---|---|---|---|---|---|
@@ -410,8 +426,8 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 | OCV: breakpoints exact, table rises, SOC outside [0, 1] gives the end values; negative current raises SOC and V_bus | exact |
 | Parameters with \|g\| >= 1 at d = 1 are rejected; at 0.64, with d = 1, SOC held at 1 and the speed held at 1400 rad/s (motor current 11.5 A, so the 20 A limit is not active), a voltage error shrinks by 0.64 per step | error id; 1e-9 |
 | Energy at L1: integral of (V_bus I + R_pack I^2) dt = 3600 N_p Q_n N_s x the exact integral of the OCV table from SOC(T) to SOC(0) (fails for a wrong sign or capacity) | 1e-6 relative |
-| Speed limit at d = 1, L1, SOC held: 1153 rad/s at SOC 0.2 and 948 rad/s at SOC 0.01 (predictions; needs #86) | 1 % |
-| Flight with sag, SOC(0) = 0.3, Motor and ESC L1: the First flight gates, unchanged (needs #86) | FF-xx gates |
+| Speed limit at d = 1, L1, SOC held: 1153 rad/s at SOC 0.2 and 948 rad/s at SOC 0.01 (predictions) | 1 % |
+| Flight with sag, SOC(0) = 0.3, Motor and ESC L1: the First flight gates, unchanged | FF-xx gates |
 | Model against `run_loop` at each level; compiled against interpreted | ADR-0006 D60 classes; 1e-12 |
 
 ## 11. Body drag and wind (#63, design approved by the Owner 2026-12-23)
@@ -457,8 +473,8 @@ v, w:  n = eta sqrt(T / dt)
 block uses one pole for all three axes; ours keeps the zero and the double pole of the v and w spectra.
 
 Seed: `cfg.seed` of the scenario. `models.loopSetup` draws the 3 x (ticks + 1) numbers eta once from `RandStream("mt19937ar", "Seed", seed)`; model and `run_loop` read the same table.
-It belongs to the tunable `k` (ADR-0006 D52, #98; in `p` until that lands) and has the same size at every level, so a new seed or level needs no recompile. Another flight duration changes the size and does (cases of
-one duration form a Fast Restart group). Size: 0.54 MB for 45 s, 9 MB for 12.6 min. States start at zero, so the wind at t = 0 is the mean wind and the initial wrench stays right.
+It belongs to the tunable `k` (ADR-0006 D52, #98; `k.wind_white_noise`) and has the same size at every level, so a new seed or level needs no recompile. The table covers whole minutes (`models.loopSetup`), so another duration in the same minute keeps its size; a duration in a longer minute changes the size (cases of
+one minute count form a Fast Restart group). Size: 0.72 MB up to 60 s, 9.4 MB for 13 min. States start at zero, so the wind at t = 0 is the mean wind and the initial wrench stays right.
 
 ### 11.2 Body drag, `aero.BodyAeroModel`
 
