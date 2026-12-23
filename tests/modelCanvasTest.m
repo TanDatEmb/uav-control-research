@@ -4,7 +4,7 @@ classdef modelCanvasTest < matlab.unittest.TestCase
 
     properties (Constant)
         Model = "uav_first_flight"
-        Unit = "\d\s*(ms|m|s|kg|V|A|N|Hz|rpm|deg|%)(?![A-Za-z])"
+        Unit = "\d\s*(ms|m|s|kg|V|A|N|Hz|k?rpm|deg|degC|mAh|rad/s|%)(?![A-Za-z])"
     end
 
     properties (TestParameter)
@@ -12,6 +12,8 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             "typedInText", {{@(m) Simulink.Annotation(char(m + "/vehicle"), 'Mass 2.06 kg'), "Mass 2.06 kg"}}, ...
             "typedInHeading", {{@(m) Simulink.Annotation(char(m), 'Position loop, every 20 ms'), "every 20 ms"}}, ...
             "typedOnBlock", {{@(m) set_param(m + "/vehicle", "MaskDisplay", "text(0.5, 0.5, '14.8 V')" + newline + "% look"), "/vehicle"}}, ...
+            "typedInTemplate", {{@(m) modelCanvasTest.template(m, "Mass {mass} kg, 14.8 V"), "typed in a template: Mass {mass} kg, 14.8 V"}}, ...
+            "typedOnOtherMask", {{@(m) set_param(m + "/vehicle", "MaskDisplay", "text(0.5, 0.5, ""12 mAh"")"), "/vehicle"}}, ...
             "unknownName", {{@(m) modelCanvasTest.template(m, "Mass {weight} kg"), "not filled: Mass {weight} kg"}}, ...
             "nameWithUnit", {{@(m) Simulink.Annotation(char(m + "/monitor"), 'Roll, deg'), "name and unit in one text: Roll, deg"}})
     end
@@ -60,6 +62,10 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             for h = modelCanvasTest.annotations(m)
                 text = modelCanvasTest.plain(h);
                 if ~contains(string(get_param(h, "Tag")), "{") && ~isempty(regexp(text, modelCanvasTest.Unit, "once")), bad(end + 1, 1) = text; end %#ok<AGROW>
+                rest = regexprep(regexprep(string(get_param(h, "Tag")), "<style.*?</style>|<[^>]*>", ""), "\{\w+\}", "");
+                if ~isempty(regexp(rest, modelCanvasTest.Unit, "once"))
+                    bad(end + 1, 1) = "typed in a template: " + string(get_param(h, "Tag")); %#ok<AGROW>
+                end
                 if ~isempty(regexp(text, "\{\w+\}", "once")), bad(end + 1, 1) = "not filled: " + text; end %#ok<AGROW>
                 if ~isempty(regexp(text, "^\s*[^,.]+, (m|m/s|deg|deg/s|rpm|V|A|N|%|s)\s*$", "once"))
                     bad(end + 1, 1) = "name and unit in one text: " + text; %#ok<AGROW>
@@ -67,7 +73,8 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             end
             for b = reshape(string(find_system(m, "LookUnderMasks", "all", "MatchFilter", @Simulink.match.allVariants, "Mask", "on")), 1, [])
                 text = string(get_param(b, "MaskDisplay"));
-                if contains(text, "% look") && ~isempty(regexp(join(["", extractBetween(text, "'", "'")']), modelCanvasTest.Unit, "once")), bad(end + 1, 1) = b; end %#ok<AGROW>
+                typed = [reshape(extractBetween(text, "'", "'"), 1, []), reshape(extractBetween(text, """", """"), 1, [])];
+                if ~isempty(regexp(join(["", typed]), modelCanvasTest.Unit, "once")), bad(end + 1, 1) = b; end %#ok<AGROW>
             end
             for f = dir(fullfile(fileparts(which("rigid_body.svg")), "*.svg"))'
                 text = join(["", extractBetween(string(fileread(fullfile(f.folder, f.name))), "<text", "</text>")']);
@@ -163,6 +170,26 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(get_param(testCase.Model, "StartFcn")), "canvas_action('listen', '" + testCase.Model + "')");
             evalin("base", "clear out");
             testCase.verifyError(@() canvas_action("analyze", testCase.Model), "canvas_action:noFlight");
+        end
+
+        function theLiveViewFollowsOneRun(testCase)
+            % The listener reads the view output of flight_readout, and the settings of the live run end with the run.
+            canvas_action("view", testCase.Model);
+            testCase.addTeardown(@() canvas_action("done", testCase.Model));
+            fig = findall(groot, "Type", "figure", "Name", "Flight view");
+            testCase.addTeardown(@() delete(findall(groot, "Type", "figure", "Name", "Flight view")));
+            set_param(testCase.Model, "EnablePacing", "on", "PacingRate", 1, "Dirty", "off");
+            stop = get_param(testCase.Model, "StopTime");
+            testCase.addTeardown(@() set_param(testCase.Model, "StopTime", stop, "Dirty", "off"));
+            set_param(testCase.Model, "StopTime", "0.5", "Dirty", "off");
+            sim(testCase.Model, "ReturnWorkspaceOutputs", "on");
+            title = findall(fig, "Type", "textboxshape");
+            testCase.verifyTrue(any(arrayfun(@(a) contains(strjoin(string(a.String)), "t = 0.5 s"), title)), "the last sample is drawn");
+            for name = ["StartFcn", "StopFcn"]
+                testCase.verifyEqual(string(get_param(testCase.Model, name)), "", name);
+            end
+            testCase.verifyEqual(string(get_param(testCase.Model, "EnablePacing")), "off");
+            testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), "off");
         end
 
         function everyButtonAndLinkHasAnAction(testCase)

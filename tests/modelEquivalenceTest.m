@@ -184,12 +184,18 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 if type == "RateTransition"
                     next = get_param(block, "PortHandles").Outport;
                 elseif type == "Goto"   % a named tag in place of a long line back
+                    assert(string(get_param(block, "TagVisibility")) == "local", "modelEquivalenceTest:tag", "%s is not local.", block);
                     from = find_system(get_param(block, "Parent"), "SearchDepth", 1, "LookUnderMasks", "graphical", ...
                         "MatchFilter", @Simulink.match.allVariants, "BlockType", "From", "GotoTag", get_param(block, "GotoTag"));
                     next = cellfun(@(b) get_param(b, "PortHandles").Outport, reshape(from, 1, []));
                 elseif type == "Outport"
                     parent = string(get_param(block, "Parent"));
                     if string(get_param(block, "IsBusElementPort")) == "on" && endsWith(string(get_param(block, "PortName")), "_data")
+                        ports = get_param(parent, "PortHandles");   % its only destinations are the pages that observe
+                        to = get_param(get_param(ports.Outport(str2double(get_param(block, "Port"))), "Line"), "DstPortHandle");
+                        to = string(get_param(to, "Parent"));
+                        assert(all(ismember(to, model + ["/monitor", "/flight_analysis"])), "modelEquivalenceTest:data", ...
+                            "%s goes to %s.", block, strjoin(to));
                         continue   % an element of a <top level>_data bus to the page monitor: observation only
                     end
                     ports = get_param(parent, "PortHandles");
@@ -217,8 +223,11 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             % Output ports of the In Bus Element blocks that take one element of the bus at port, in the subsystems it leads to.
             next = [];
             for dst = reshape(get_param(get_param(port, "Line"), "DstPortHandle"), 1, [])
-                in = find_system(get_param(dst, "Parent"), "MatchFilter", @Simulink.match.allVariants, "SearchDepth", 1, ...
-                    "BlockType", "Inport", "Port", string(get_param(dst, "PortNumber")), "Element", element);
+                into = string(get_param(dst, "Parent"));
+                in = find_system(into, "MatchFilter", @Simulink.match.allVariants, "SearchDepth", 1, ...
+                    "BlockType", "Inport", "Port", string(get_param(dst, "PortNumber")));
+                assert(~isempty(in) && all(string(get_param(in, "Element")) ~= ""), "modelEquivalenceTest:bus", "%s reads the whole bus.", into);
+                in = in(string(get_param(in, "Element")) == element);
                 next = [next, cellfun(@(b) get_param(b, "PortHandles").Outport, reshape(in, 1, []))]; %#ok<AGROW>
             end
         end
@@ -676,6 +685,9 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 testCase.verifyNotEmpty(readers);
                 testCase.verifyTrue(all(startsWith(readers, models.pagePath("flight_stack/g1/estimator/"))), strjoin(readers));
             end
+            shown = find_system(model + "/vehicle", "SearchDepth", 1, "BlockType", "Outport", "PortName", "vehicle_data");
+            testCase.verifyEqual(sort(string(get_param(shown, "Element"))), ["power_bus"; "rotor_telemetry"; "state_of_charge"], ...
+                "what the pages that observe get from the vehicle: no truth topic");
         end
 
         function everyCrossingLineIsNamed(testCase)

@@ -1,6 +1,6 @@
 function fig = liveView(action, view, hubs, spin, max_rpm)
 %LIVEVIEW Window with the vehicle in 3D, the artificial horizon, height and motors while the model runs.
-%   viz.liveView("open", [], hubs, spin) opens or resets it (hubs 3xN in FRD, m); viz.liveView("draw", view) shows one
+%   viz.liveView("open", [], hubs, spin, max_rpm) opens or resets it (hubs 3xN in FRD, m); viz.liveView("draw", view) shows one
 %   sample of viz.flightReadout. MATLAB graphics only, no toolbox. Without a window "draw" does nothing.
     persistent h
     fig = [];
@@ -79,7 +79,7 @@ function h = build(hubs, spin, max_rpm)
     h.targetLine = plot(h.strip, NaN, NaN, "--", "Color", [0.95 0.6 0.3], "LineWidth", 1.5);
     h.heightLine = plot(h.strip, NaN, NaN, "-", "Color", [0.18 0.45 0.75], "LineWidth", 2);
     am = axes(h.fig, "Position", [0.70 0.06 0.27 0.15], "Color", panel, "XColor", white, "YColor", white);
-    h.motors = barh(am, 1:4, zeros(1, 4), 0.6, "FaceColor", [0.18 0.45 0.75], "EdgeColor", "none");
+    h.motors = barh(am, 1:size(hubs, 2), zeros(1, size(hubs, 2)), 0.6, "FaceColor", [0.18 0.45 0.75], "EdgeColor", "none");
     set(am, "YDir", "reverse", "Color", panel, "XColor", white, "YColor", white); xlim(am, [0 1000 * ceil(1.03 * max_rpm / 1000)]); xline(am, max_rpm, "Color", [0.84 0.38 0.33], "LineWidth", 2); xlabel(am, "rpm"); title(am, "Motor speed, red line: maximum", "Color", white, "FontWeight", "normal");
 end
 
@@ -89,6 +89,12 @@ function draw(h, view)
     if all(isfinite(q)), R = frames.quatToDcm(q); end
     h.body.Matrix = [R, p; 0 0 0 1];
     set(h.target, "XData", target(1), "YData", target(2), "ZData", target(3));
+    axis_ = ancestor(h.path, "axes"); far = 0.4;   % the scene grows when a slider moves the target out of it
+    for i = 1:3
+        name = "XYZ"; name = extractBetween(name, i, i) + "Lim"; old = axis_.(name);
+        new = [min([old(1); p(i) - far; target(i) - far]), max([old(2); p(i) + far * (i < 3); target(i) + far * (i < 3)])];
+        if ~isequal(new, old) && all(isfinite(new)), axis_.(name) = new; end
+    end
     t = linspace(0, 2 * pi, 30); size_m = 0.28;
     set(h.shadow, "XData", p(1) + size_m * cos(t), "YData", p(2) + size_m * sin(t), "ZData", 0.09 * ones(size(t)));
     for i = 1:numel(h.blade)
@@ -97,11 +103,11 @@ function draw(h, view)
         d = 0.135 * [cos(angle); sin(angle)]; c = h.hubs(:, i);
         set(h.blade(i), "XData", c(1) + [-d(1) d(1)], "YData", c(2) + [-d(2) d(2)], "ZData", c(3) * [1 1]);
     end
-    % horizon: nose up moves it down, right roll turns it left
-    roll = -frames.degToRad(view(19)); pitch = view(20) / 45;
+    % horizon: nose up moves it down, right roll turns it counterclockwise (its right end goes up)
+    roll = frames.degToRad(view(19)); pitch = view(20) / 45;
     pitch = max(-0.95, min(0.95, pitch));
     a = linspace(pi - asin(-pitch), 2 * pi + asin(-pitch), 40);
-    turn = [cos(-roll) -sin(-roll); sin(-roll) cos(-roll)]';
+    turn = [cos(roll) -sin(roll); sin(roll) cos(roll)];
     e = turn * [cos(a); sin(a)];
     set(h.earth, "XData", e(1, :), "YData", e(2, :));
     lines = [];
@@ -111,7 +117,7 @@ function draw(h, view)
         if abs(y) < 0.9, lines = [lines, turn * [-w w; y y], [NaN; NaN]]; end %#ok<AGROW>
     end
     if ~isempty(lines), set(h.ladder, "XData", lines(1, :), "YData", lines(2, :)); end
-    set(h.motors, "YData", frames.radPerSecToRpm(speed));
+    set(h.motors, "YData", frames.radPerSecToRpm(speed(1:numel(h.blade))));
     names = ["Uninitialized", "Disarmed", "Spool-up", "Ready for takeoff", "Ramp-up", "In flight"];
     h.title.String = sprintf("%s      t = %.1f s", names(min(max(view(16), 0), 5) + 1), view(1));
     h.numbers.String = sprintf("Height %5.2f m\nClimb  %+5.2f m/s\n\nRoll  %+6.1f°\nPitch %+6.1f°\nYaw   %+6.1f°\n\nBus   %5.1f V", ...

@@ -63,6 +63,34 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             testCase.verifyEqual([c.torque_roll, c.torque_pitch, c.torque_yaw, c.thrust, c.accel_z_m_s2, c.saturated], [0.1 0.2 0.3 0.6 -9.8 1]);
         end
 
+        function anInactiveAttitudeSetpointStaysEmpty(testCase)
+            in = vizReadoutTest.sample();
+            c = viz.chartReadout(in.position, in.setpoint, in.attitude, struct("q_d", nan(4, 1)), struct("xyz", zeros(3, 1)), ...
+                zeros(3, 1), zeros(3, 1), zeros(3, 1), zeros(3, 1), true, struct("xyz", zeros(3, 1)), in.telemetry);
+            testCase.verifyEqual([c.roll_sp_deg, c.pitch_sp_deg, c.yaw_sp_deg], nan(1, 3));
+            testCase.verifyEqual(c.roll_deg, 30, "AbsTol", 1e-9);
+        end
+
+        function theHorizonTurnsLikeTheRealOne(testCase)
+            % Right roll: the right end of the horizon goes up. Nose up: the horizon goes down.
+            fig = viz.liveView("open", [], [0.1 -0.1 0.1 -0.1; 0.1 -0.1 -0.1 0.1; 0 0 0 0], [1 1 -1 -1], 10000);
+            testCase.addTeardown(@() delete(fig));
+            [~, view] = vizReadoutTest.readout(vizReadoutTest.sample());   % 30 deg of right roll
+            viz.liveView("draw", view);
+            earth = findall(fig, "Type", "patch", "FaceColor", [0.80 0.72 0.62]);
+            ends = reshape([earth.XData([1 end]), earth.YData([1 end])], 1, []);   % the ground is drawn from the left end of the horizon to the right end
+            testCase.verifyEqual(ends, [-cosd(30), cosd(30), -sind(30), sind(30)], "AbsTol", 1e-6);
+            in = vizReadoutTest.sample();
+            in.attitude.q = [cosd(5); 0; sind(5); 0];   % 10 deg nose up
+            in.setpoint.position = [8; 0; -6];
+            [~, view] = vizReadoutTest.readout(in);
+            viz.liveView("draw", view);
+            testCase.verifyEqual(reshape(earth.YData([1 end]), 1, []), [-10 -10] / 45, "AbsTol", 1e-6);
+            scene = ancestor(findall(fig, "Type", "hgtransform"), "axes");
+            testCase.verifyGreaterThan(scene.XLim(2), 8, "a far target stays in the picture");
+            testCase.verifyLessThan(scene.ZLim(1), -6);
+        end
+
         function analysisOfAFlight(testCase)
             cfg = runLoopGoldenTest.firstFlight();
             log = sharedFlight.model(cfg);

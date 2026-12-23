@@ -142,6 +142,11 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             end
             inputs = row.inputs(contains(row.inputs, ":"));
             typed = [row.outputs; extractBefore(inputs(:), ":"), extractAfter(inputs(:), ":")];   % "" = inherited, not compared
+            code = modelScheduleTest.code(block, row);
+            for name = intersect(split(extractBetween(code(1), "f(", ")"), ", ")', ["p", "ic", "k"])
+                data = chart.find("-isa", "Stateflow.Data", "Name", char(name));
+                if isempty(data) || string(data.Scope) ~= "Parameter", found(end + 1, 1) = "scope: " + block + " " + name; end %#ok<AGROW>
+            end
             for k = find(typed(:, 2) ~= "")'
                 data = chart.find("-isa", "Stateflow.Data", "Name", char(typed(k, 1)));
                 if isempty(data) || string(data.DataType) ~= typed(k, 2)

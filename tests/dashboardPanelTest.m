@@ -116,6 +116,17 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             end
         end
 
+        function theArmedLampReadsTheReadout(testCase)
+            % armed is a value of the monitor, not a logged flag: viz.flightReadout is tested in tests/vizReadoutTest.m.
+            b = testCase.Model + "/monitor/armed";
+            source = get_param(b, "Binding");
+            testCase.verifyEqual(string(source.BlockPath.getBlock(1)), testCase.Model + "/monitor/signals/flight_readout");
+            testCase.verifyEqual(double(source.OutputPortIndex), 19, "place of armed in the readout");
+            colours = get_param(b, "StateColors");
+            testCase.verifyEqual(sort([colours.Value]), [0 1]);
+            testCase.verifyNotEqual(colours(1).Color, colours(2).Color);
+        end
+
         function lampsShowLoggedFlags(testCase)
             testCase.assertEqual(sort(testCase.Panel.lamps(:, 1)), "in_contact");
             out = sim(flight_input(modelTunableTest.air(), testCase.File));
