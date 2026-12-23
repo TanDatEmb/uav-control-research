@@ -6,16 +6,16 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         (G2 4 ms), dt3 (G3 20 ms), the counts steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
 %         contact, alloc (profile without MPC_THR_HOVER + allocation + motor parameters), M, gyro_filter_on,
 %         rotor (p_rotor), propulsion (p_propulsion), n_rotor,
-%         environment (cfg.environment), power (PowerBus), body_aero (ExternalWrench), mass_properties
+%         environment (cfg.environment), power (PowerBus), body_aero_params, mass_properties
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
 %         acceleration read it, vehicle keeps the nominal values), sequence and position_loop (logical), attitude_loop and
 %         attitude_timeline (logical, the rows tools/run_loop.m runs).
 %     k   tunable values, one copy each: a change needs no recompile, also under Fast Restart, while p and the field sizes
 %         stay the same. gains (px4_default_gains, MPC_THR_HOVER of the profile, then cfg.gains), external_wrench
 %         (ExternalWrench), wrench_events (cfg.external_wrench_events in G0 steps, see plant.externalWrench; one event that
-%         never acts when there is none), flight_sequence (only with one) or air (without one: the setpoint timelines of
-%         cfg, position_sp the start position without position control). A new k needs its own ic: take both from one call.
-%     ic  initial conditions: x0, est (truthToEstimate state), rate, att, pos / seq / tko / land (when used),
+%         never acts when there is none), wind_white_noise (3xN unit normal numbers from
+%         cfg.seed), flight_sequence (only with one) or air (without one: the setpoint timelines of cfg, position_sp the start position without position control). A new k needs its own ic: take both from one call.
+%     ic  initial conditions: x0, est (truthToEstimate state), wind (drydenStep state), rate, att, pos / seq / tko / land (when used),
 %         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, rates_sp, vel_sp,
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
 %         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, force and torque (wrench of the
@@ -50,10 +50,11 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.rotor = rotor.p_rotor;
     p.propulsion = rotor.p_propulsion;
     p.n_rotor = numel(p.rotor);
-    p.environment = cfg.environment;   % read by plant.airDensity
+    p.environment = cfg.environment;   % read by plant.airDensity and plant.windStep
     p.power = power_params().power_params;   % L0 PowerBus constant (not read by the rotor group at L0)
-    p.body_aero = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));   % ExternalWrench, zero at L0
+    p.body_aero_params = body_aero_params().body_aero_params;
     k.external_wrench = cfg.external_wrench;
+    k.wind_white_noise = windNoise(cfg, round(cfg.duration_s / p.dt1), round(60 / p.dt1));
     k.wrench_events = eventSteps(cfg.external_wrench_events, p.dt0);
     p.mass_properties = struct("mass_kg", cfg.mass_factor * p.vehicle.mass_kg, ...   % MassProperties (ADR-0006 D57)
         "inertia_kg_m2", cfg.inertia_factor * p.vehicle.inertia_kg_m2, "cg_frd_m", zeros(3, 1));
@@ -82,6 +83,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     ic = struct();
     ic.x0 = cfg.initial_state;
     ic.est = estimator.truthToEstimateInit(models.estimatorParams(p, k));
+    ic.wind = env.drydenStepInit();
     ic.rate = ctrl.rateControlInit(k.gains);
     ic.att = ctrl.attitudeControlInit(k.gains);
     ic.rates_sp = cfg.rates_sp_rad_s;
@@ -115,10 +117,46 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     % Wrench of the initial speeds: a step with the command equal to the speed leaves the speed unchanged. L0 only:
     % a level with an ESC integrator or rotor momentum (#86, #87) needs its own initial wrench here.
     airDensity = plant.airDensity(ic.x0, p.environment);
-    [rotorWrench, ic.rotor_telemetry] = propulsion.rotorArrayStep(cmd, ic.rotor, ...
-        plant.rotorEnvironment(ic.x0, p.environment.wind_ned_m_s, airDensity, p.contact.ground_z_ned_m), p.power, p.rotor, ...
+    % The turbulence states start at zero, so the wind at t = 0 is the mean wind at both levels.
+    rotorEnvironment = plant.rotorEnvironment(ic.x0, p.environment.wind_ned_m_s, airDensity, p.contact.ground_z_ned_m);
+    [rotorWrench, ic.rotor_telemetry] = propulsion.rotorArrayStep(cmd, ic.rotor, rotorEnvironment, p.power, p.rotor, ...
         p.propulsion, p.dt0);
-    [ic.force, ic.torque] = plant.wrenchSum(rotorWrench, p.rotor, p.body_aero, k.external_wrench);
+    [ic.force, ic.torque] = plant.wrenchSum(rotorWrench, p.rotor, aero.bodyDrag(rotorEnvironment, p.body_aero_params), ...
+        k.external_wrench);
+end
+
+function eta = windNoise(cfg, ticks, minute)
+    % One column per G1 tick, the first at t = 0; ticks of the run and of one minute.
+    % Seed of the scenario (AGENTS.md rule 9). The table covers whole minutes at every level, so another duration in the
+    % same minute or another level keeps its size (Fast Restart). Without a seed the table is
+    % zero; only dryden reads it and then a seed is needed.
+    count = ceil(ticks / minute) * minute + 1;
+    seed = windSeed(cfg);
+    if ~isempty(seed)
+        eta = env.windWhiteNoise(seed, count);
+    elseif cfg.environment.level.wind == env.WindModel.dryden
+        error("loop:config", "wind level dryden needs a seed (cfg.seed or the one of the flight sequence).");
+    else
+        eta = zeros(3, count);
+    end
+end
+
+function seed = windSeed(cfg)
+    % cfg.seed, else the seed of the flight sequence, else []. Not written into cfg: a copy there would hide a later change
+    % of flight_sequence.seed.
+    seed = [];
+    if isfield(cfg, "seed")
+        seed = cfg.seed;
+    elseif isfield(cfg, "flight_sequence") && isstruct(cfg.flight_sequence) && isscalar(cfg.flight_sequence) ...
+            && isfield(cfg.flight_sequence, "seed")
+        seed = cfg.flight_sequence.seed;
+    else
+        return
+    end
+    checkVector(seed, 1, "seed");
+    if seed < 0 || seed >= 2^32 || seed ~= floor(seed)
+        error("loop:config", "seed must be an integer in [0, 2^32).");
+    end
 end
 
 function gains = applyGains(gains, changes)

@@ -9,13 +9,14 @@ function [wind_ned_m_s, s] = windStep(x, wind_white_noise, s, p_env, ground_z_ne
 %     dt                s, step of the wind block
 %   Levels: steady returns the mean wind, dryden adds the turbulence of env.drydenStep at the height ground_z_ned_m - x(3)
 %   and the airspeed |x(4:6) - mean wind|.
-%   +plant is an allow-listed truth reader (ADR-0001 D10); +env gets plain numbers. Not wired in yet.
+%   +plant is an allow-listed truth reader (ADR-0001 D10); +env gets plain numbers.
 %   Error ids: plant:size, plant:params.
     if ~isa(x, "double") || ~isreal(x) || ~isequal(size(x), [13 1]) || ~all(isfinite(x)) ...
             || ~isa(wind_white_noise, "double") || ~isreal(wind_white_noise) || ~isequal(size(wind_white_noise), [3 1])
         error("plant:size", "x must be a finite real 13x1 double and wind_white_noise a real 3x1 double.");
     end
-    if ~isa(p_env.level.wind, "env.WindModel") || ~isscalar(p_env.level.wind) || ~isa(p_env.wind_ned_m_s, "double") ...
+    % class() and not isa(): isa of an enum class stops the grt build of the model in R2025b (#183).
+    if ~strcmp(class(p_env.level.wind), "env.WindModel") || ~isscalar(p_env.level.wind) || ~isa(p_env.wind_ned_m_s, "double") ...
             || ~isreal(p_env.wind_ned_m_s) || ~isequal(size(p_env.wind_ned_m_s), [3 1]) || ~all(isfinite(p_env.wind_ned_m_s))
         error("plant:params", "p_env needs level.wind (env.WindModel) and a finite 3x1 wind_ned_m_s.");
     end

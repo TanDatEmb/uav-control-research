@@ -4,7 +4,7 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %     omega_ref_rad_s  rad/s, speed command of this rotor (one actuator_outputs.output slot; 0 disarmed)
 %     s                state from propulsion.rotorStepInit, returned updated
 %     env              RotorEnvironment bus (plant.rotorEnvironment); propeller gzFull reads the air velocity
-%                      and the body rates, bemt also the density, L0 reads nothing
+%                      and the body rates, bemt and advanceRatioTable also the density, L0 reads nothing
 %     power            PowerBus bus; not read at L0
 %     pr               one element of p_rotor (config/vehicle/rotor_params.m): position_frd_m, spin_dir (+1 CCW seen
 %                      from above), axis_frd (unit thrust axis, FRD), thrust_scale, torque_scale, time_constant_scale,
@@ -13,7 +13,7 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %                      D38 (false at L0), time_constant_up_s, time_constant_down_s, SIM_GZ_EC_MAX (rad/s),
 %                      motor_thrust_coeff_n_s2 (k_F, N s^2/rad^2), rotor_moment_coeff_nm_s2 (k_Q, N m s^2/rad^2),
 %                      rotor_drag_coeff_n_s2_m (lambda_1, N s^2/m), rolling_moment_coeff_nm_s2_m (mu_1, N m s^2/m),
-%                      blade (propulsion.bemtCalibration)
+%                      blade (propulsion.bemtCalibration), advance_ratio_table (config/vehicle/rotor_params.m)
 %     dt               s, > 0
 %   y: force_frd_n and moment_frd_nm (3x1, column i of RotorWrench, acting at hub i), rotor_speed_rad_s,
 %   rotor_thrust_n, motor_current_a, battery_current_a, esc_duty, winding_temperature_degc, propeller_model_valid.
@@ -26,6 +26,7 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %     Propeller gzFull     T and Q as gzHover, H = -lambda_1 omega v_perp, M_roll = -mu_1 omega v_perp (gz: no spin sign);
 %                          v_perp = v - (v . a) a, v = air_velocity + body_rates x r_i; the scales do not act on H, M_roll
 %     Propeller bemt       T and Q from propulsion.bemtThrustTorque times the scales, H as gzFull, M_roll with the spin sign
+%     Propeller advanceRatioTable  as bemt, but T and Q from C_T(J), C_P(J)
 %     Body reactionOnly    F = T a + H, M = -s_i Q a + M_roll (a = axis_frd; L0 a = [0; 0; -1] gives M = [0; 0; s_i Q])
 %   Scalar reference of the stages the loop and the model run (propulsion.rotorArrayStep): tests/propulsionStagesTest.m
 %   compares them bit for bit, so a new level goes into both. Inputs are not checked here. Any other level
@@ -33,9 +34,10 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
     if p_propulsion.level.esc ~= propulsion.EscModel.passThrough || p_propulsion.level.motor ~= propulsion.MotorModel.gzLag ...
             || (p_propulsion.level.propeller ~= propulsion.PropellerModel.gzHover ...
             && p_propulsion.level.propeller ~= propulsion.PropellerModel.gzFull ...
-            && p_propulsion.level.propeller ~= propulsion.PropellerModel.bemt) ...
+            && p_propulsion.level.propeller ~= propulsion.PropellerModel.bemt ...
+            && p_propulsion.level.propeller ~= propulsion.PropellerModel.advanceRatioTable) ...
             || p_propulsion.level.rotor_body ~= propulsion.RotorBodyModel.reactionOnly
-        error("propulsion:params", "Only the L0 levels and propeller gzFull and bemt exist (ADR-0005 D38).");
+        error("propulsion:params", "Only the L0 levels and the other propeller levels exist (ADR-0005 D38).");
     end
     if p_propulsion.ground_effect || p_propulsion.vortex_ring || p_propulsion.imbalance ...
             || p_propulsion.winding_inductance || p_propulsion.winding_temperature
@@ -72,17 +74,28 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
         torque = pr.torque_scale * torque;
     end
 
+    % Propeller advanceRatioTable: thrust and torque from the climb speed and the density, in rev/s and the diameter
+    if p_propulsion.level.propeller == propulsion.PropellerModel.advanceRatioTable
+        t = p_propulsion.advance_ratio_table;
+        v = env.air_velocity_frd_m_s + cross(env.body_rates_frd_rad_s, pr.position_frd_m);
+        [cT, cP, valid] = propulsion.propellerCoefficients(propulsion.advanceRatio(v' * pr.axis_frd, omega, t.diameter_m), ...
+            t.advance_ratio, t.thrust_coeff, t.power_coeff);
+        [thrust, torque] = propulsion.propellerThrustTorque(cT, cP, env.air_density_kg_m3, omega, t.diameter_m);
+        thrust = pr.thrust_scale * thrust;
+        torque = pr.torque_scale * torque;
+    end
+
     % Rotor on body reactionOnly
     force = thrust * pr.axis_frd;
     moment = -pr.spin_dir * torque * pr.axis_frd;
 
-    % Propeller gzFull and bemt: rotor drag and rolling moment against the in-plane air velocity at the hub
+    % Every propeller level above gzHover: rotor drag and rolling moment against the in-plane air velocity at the hub
     if p_propulsion.level.propeller ~= propulsion.PropellerModel.gzHover
         hubVelocity = env.air_velocity_frd_m_s + cross(env.body_rates_frd_rad_s, pr.position_frd_m);
         inPlaneVelocity = hubVelocity - (hubVelocity' * pr.axis_frd) * pr.axis_frd;
         force = force - p_propulsion.rotor_drag_coeff_n_s2_m * omega * inPlaneVelocity;
         rolling = p_propulsion.rolling_moment_coeff_nm_s2_m * omega * inPlaneVelocity;
-        if p_propulsion.level.propeller == propulsion.PropellerModel.bemt
+        if p_propulsion.level.propeller ~= propulsion.PropellerModel.gzFull
             rolling = pr.spin_dir * rolling;
         end
         moment = moment - rolling;

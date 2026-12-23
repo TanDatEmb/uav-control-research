@@ -4,7 +4,7 @@ function cfg = case_config(c)
 %   takes the same cfg. Profile x500_corrected. Needs src, config/vehicle and config/profiles on the path.
 %   Error id: run_campaign:cases (an event type or combination that cannot run).
     cfg = struct("duration_s", c.duration_s, "profile", "x500_corrected", "attitude_control", true, ...
-        "mass_factor", c.mass_factor, "inertia_factor", c.inertia_factor);
+        "mass_factor", c.mass_factor, "inertia_factor", c.inertia_factor, "seed", c.seed);
     vehicle = rigid_body_params().rigid_body_params;
     types = string([c.events.type]);   % 0x0 string without events
     if ~all(ismember(types, ["attitude", "position", "wrench"]))
