@@ -16,7 +16,23 @@ git clone https://github.com/TanDatEmb/uav-control-research && cd uav-control-re
 git config core.hooksPath .githooks
 ```
 
-Fly the ten first-flight cases on the Simulink model and see which cases pass their acceptance limits:
+**In the MATLAB desktop.**
+Start MATLAB in the repository folder; it opens the project.
+The Project Shortcuts tab has eight shortcuts in three groups:
+- *Fly*: "Fly first flight" flies the full flight on the model and plots it, "Fly a case..." lets you pick a case, "Run campaign" flies all ten.
+- *Last flight*: "Plot last flight" and "3D replay" show the flight that you flew last in this session.
+- *Model*: "Open model" and "Full check".
+
+The same without the desktop, for the full flight:
+
+```bash
+matlab -batch "addpath('tools'); flight = fly_case('first_flight'); disp(flight.log.sim_time_s)"
+```
+
+The shortcuts are listed in [`tools/create_shortcuts.m`](tools/create_shortcuts.m) and covered by `tests/projectShortcutsTest.m`.
+
+**All ten first-flight cases.**
+Fly them on the Simulink model and see which cases pass their acceptance limits (this is the "Run campaign" shortcut):
 
 ```bash
 matlab -batch "addpath('tools'); results = run_campaign(); disp(results(:, {'name','pass','wall_s'}))"
