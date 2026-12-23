@@ -1,0 +1,133 @@
+function f = flightAnalysis(log, p, options)
+%FLIGHTANALYSIS Every chart of a flight on four tabs, and its main numbers.
+%   f = viz.flightAnalysis(log, p, Visible = true) reads a run_flight log. The charts are those of PX4 Flight Review that this
+%   model has signals for. Solid lines are estimates or measurements, dashed lines are setpoints. The grey band is the time
+%   in flight. All time axes are linked: zoom in one chart moves all. Spectra use the time in flight.
+%   It reads estimate, setpoint and actuator topics only, never a groundtruth topic (AGENTS.md rule 7).
+    arguments
+        log (1, 1) struct
+        p (1, 1) struct
+        options.Visible (1, 1) logical = false
+    end
+    s = log.signals; d = viz.plotData(log);
+    ink = [0.24 0.29 0.35]; color = [0.13 0.44 0.71; 0.90 0.49 0.13; 0.23 0.60 0.33; 0.58 0.40 0.70];
+    f = figure("Name", "Flight analysis", "Color", [0.97 0.97 0.98], "Position", [40 40 1800 1000], "Visible", options.Visible, "NumberTitle", "off"); theme(f, "light");
+    tabs = uitabgroup(f); grid4 = []; timed = gobjects(1, 0);
+    phase = s.takeoff_status; t = seconds(phase.Time); flying = double(phase.takeoff_state) >= 5;
+    span = [NaN NaN]; if any(flying), span = [t(find(flying, 1)), t(find(flying, 1, "last"))]; end
+    pos = d(3).series; vel = d(4).series; att = d(1).series; rate = d(2).series;
+    rotor = s.rotor_telemetry; time = seconds(rotor.Time); n = numel(p.rotor); motors = "motor " + (1:n);
+    rpm = frames.radPerSecToRpm(rotor.rotor_speed_rad_s(:, 1:n)); limit = frames.radPerSecToRpm(p.propulsion.SIM_GZ_EC_MAX * max([p.rotor.omega_max_scale]));
+    current = sum(rotor.battery_current_a(:, 1:n), 2); in = time >= span(1) & time <= span(2);
+
+    page("Position");
+    path = nexttile(grid4); hold(path, "on");
+    plot(path, pos(4).y, pos(2).y, "--", "Color", ink); plot(path, pos(3).y, pos(1).y, "Color", color(1, :), "LineWidth", 1.3);
+    title(path, "Path seen from above", "Color", ink); xlabel(path, "east (m)"); ylabel(path, "north (m)"); grid(path, "on"); axis(path, "equal"); dress(path);
+    chart("North", "m", pos(1:2)); chart("East", "m", pos(3:4)); chart("Height", "m", flip_(pos(5:6)));
+    a = chart("Flight phase", "", d(8).series); ylim(a, [-0.2 5.4]); yticks(a, 0:5); yticklabels(a, ["uninit" "disarmed" "spoolup" "ready" "rampup" "flight"]); chart("Velocity north", "m/s", vel(1:2)); chart("Velocity east", "m/s", vel(3:4)); chart("Velocity up", "m/s", flip_(vel(5:6)));
+
+    page("Attitude and control");
+    chart("Roll", "deg", att(1:2)); chart("Pitch", "deg", att(3:4)); chart("Yaw", "deg", att(5:6)); chart("Thrust command", "1", solid(flip_(d(5).series(3))));
+    chart("Roll rate", "deg/s", rate(1:2)); chart("Pitch rate", "deg/s", rate(3:4)); chart("Yaw rate", "deg/s", rate(5:6));
+    chart("Torque commands", "1", solid(d(6).series), ["roll", "pitch", "yaw"]);
+
+    page("Motors and power");
+    a = chart("Motor speeds", "rpm", lines(rotor, rpm), motors);
+    yline(a, limit, "--", "maximum " + round(limit), "LabelHorizontalAlignment", "left", "LabelVerticalAlignment", "bottom", "Color", [0.8 0.3 0.25], "HandleVisibility", "off");
+    chart("Motor commands", "1", lines(s.actuator_motors, s.actuator_motors.control(:, 1:n)), motors);
+    chart("Rotor thrust", "N", lines(rotor, rotor.rotor_thrust_n(:, 1:n)), motors);
+    chart("Torque setpoint not reached", "", d(9).series);
+    chart("Bus voltage", "V", lines(s.power_bus, s.power_bus.bus_voltage_v));
+    drive = p.propulsion.level.motor ~= propulsion.MotorModel.gzLag;   % at the simplest level current and temperature are constants
+    note(chart("Battery current", "A", lines(rotor, current)), drive);
+    note(chart("Discharged", "mAh", lines(rotor, cumtrapz(time, current) / 3.6)), drive);
+    note(chart("Winding temperature", "degC", lines(rotor, rotor.winding_temperature_degc(:, 1:n)), motors), max(rotor.winding_temperature_degc(:, 1)) > min(rotor.winding_temperature_degc(:, 1)));
+
+    page("Vibration and spectra");
+    accel = s.vehicle_acceleration; gyro = s.vehicle_angular_velocity; torque = s.torque_sp;
+    chart("Acceleration", "m/s^2", lines(accel, accel.xyz), ["x", "y", "z"]);
+    step = seconds(median(diff(accel.Time))); fast = accel.xyz - movmean(accel.xyz, max(3, round(0.1 / step)));
+    chart("Vibration, fast part of the acceleration", "m/s^2 RMS", lines(accel, sqrt(movmean(sum(fast.^2, 2), max(3, round(0.5 / step))))));
+    chart("Landed", "", lines(s.vehicle_land_detected, double(s.vehicle_land_detected.landed)));
+    chart("Armed", "", lines(s.actuator_armed, double(s.actuator_armed.armed)));
+    spectrum("Spectrum of the acceleration", "m/s^2", accel, accel.xyz, ["x", "y", "z"]);
+    spectrum("Spectrum of the body rates", "deg/s", gyro, frames.radToDeg(gyro.xyz), ["roll", "pitch", "yaw"]);
+    spectrum("Spectrum of the torque commands", "1", torque, torque.(torque.Properties.VariableNames{1}), ["roll", "pitch", "yaw"]);
+    linkaxes(timed, "x"); xlim(timed(1), [0 t(end)]);
+
+    if ~drive, current(:) = NaN; end
+    position = s.vehicle_local_position; target = s.trajectory_setpoint; clock = seconds(position.Time);
+    want = interp1(seconds(target.Time), -target.position(:, 3), clock, "previous"); ok = isfinite(want) & clock >= span(1) & clock <= span(2);
+    numbers = [ ...
+        "Time in flight", sprintf("%.1f s", diff(span)); ...
+        "Greatest height", sprintf("%.2f m", max(-position.z)); ...
+        "Height error, RMS in flight", sprintf("%.3f m", rms(-position.z(ok) - want(ok))); ...
+        "Greatest roll and pitch", sprintf("%.1f and %.1f deg", max(abs(att(1).y)), max(abs(att(3).y))); ...
+        "Fastest motor", sprintf("%.0f rpm, %.0f %% of maximum", max(rpm, [], "all"), 100 * max(rpm, [], "all") / limit); ...
+        "Mean and peak current in flight", join(replace(string(compose("%.1f", [mean(current(in)), max(current(in))])), "NaN", "-"), " and ") + " A"; ...
+        "Torque setpoint not reached", sprintf("%.2f %% of the time", 100 * mean(~s.torque_setpoint_achieved.Data))];
+    box = axes(uipanel(tabs.Children(1), "Units", "normalized", "Position", [0 0 1 0.12], "BorderType", "none", "BackgroundColor", f.Color), "Position", [0.02 0 0.97 1]);
+    axis(box, "off"); xlim(box, [0 size(numbers, 1)]); ylim(box, [0 1]);
+    for k = 1:size(numbers, 1)
+        text(box, k - 1, 0.70, numbers(k, 1), "Color", ink, "FontSize", 9);
+        text(box, k - 1, 0.36, numbers(k, 2), "Color", [0.12 0.23 0.37], "FontSize", 12, "FontWeight", "bold");
+    end
+
+    function page(name)
+        tab = uitab(tabs, "Title", name, "BackgroundColor", f.Color); low = 0; if name == "Position", low = 0.12; end
+        grid4 = tiledlayout(uipanel(tab, "Units", "normalized", "Position", [0 low 1 1 - low], "BorderType", "none", "BackgroundColor", f.Color), 2, 4, "TileSpacing", "compact", "Padding", "compact");
+        title(grid4, name, "FontSize", 16, "FontWeight", "bold", "Color", [0.12 0.23 0.37]);
+        subtitle(grid4, "solid: estimate or measurement, dashed: setpoint, grey band: in flight", "Color", ink);
+    end
+    function a = chart(name, unit, list, names)
+        a = nexttile(grid4); hold(a, "on"); m = 0; timed(end + 1) = a;
+        if all(isfinite(span)), xregion(a, span(1), span(2), "FaceColor", [0.5 0.55 0.6], "FaceAlpha", 0.08, "HandleVisibility", "off"); end
+        for q = list
+            if q.kind == "setpoint", plot(a, q.t_s, q.y, "--", "Color", ink, "LineWidth", 1, "HandleVisibility", "off");
+            else, m = m + 1; plot(a, q.t_s, q.y, "Color", color(mod(m - 1, 4) + 1, :), "LineWidth", 1.3); end
+        end
+        title(a, name, "Color", ink); xlabel(a, "s"); ylabel(a, unit); grid(a, "on"); dress(a);
+        y = vertcat(list.y); y = y(isfinite(y)); least = 0.5;   % no zoom into rounding noise
+        if contains(unit, "deg"), least = 5; elseif unit == "1" || unit == "", least = 0.1; end
+        if ~isempty(y) && max(y) - min(y) < least, ylim(a, mean([min(y) max(y)]) + least * [-0.5 0.5]); end
+        if nargin > 3, names_(a, names); end
+        if isempty(y), text(a, 0.5, 0.5, "not modelled at this level", "Units", "normalized", "Color", ink, "HorizontalAlignment", "center"); end
+    end
+    function spectrum(name, unit, tt, y, names)
+        % Mean of windowed amplitude spectra (Hann, half overlap) over the time in flight.
+        a = nexttile(grid4); hold(a, "on"); clock_ = seconds(tt.Time); y = y(clock_ >= span(1) & clock_ <= span(2), :);
+        h = seconds(median(diff(tt.Time))); size_ = min(size(y, 1), 2048);
+        if size_ >= 256
+            w = 0.5 - 0.5 * cos(2 * pi * (0:size_ - 1).' / size_); sum_ = 0; count = 0;
+            for from = 1:floor(size_ / 2):size(y, 1) - size_ + 1
+                piece = y(from:from + size_ - 1, :); sum_ = sum_ + abs(fft((piece - mean(piece)) .* w)) * 2 / sum(w); count = count + 1;
+            end
+            pick = 2:floor(size_ / 2);
+            for i = 1:size(y, 2), plot(a, (pick - 1) / (size_ * h), sum_(pick, i) / count, "Color", color(i, :), "LineWidth", 1.1); end
+            high = max(sum_(pick, :), [], "all") / count; set(a, "YScale", "log"); xlim(a, [0, 0.5 / h]);
+            if high > 0, ylim(a, high * [1e-6 2]); end   % below that is rounding noise
+        end
+        title(a, name, "Color", ink); xlabel(a, "Hz"); ylabel(a, unit); grid(a, "on"); dress(a); names_(a, names);
+    end
+    function note(a, modelled)
+        if ~modelled, text(a, 0.5, 0.6, "not modelled at this level", "Units", "normalized", "Color", ink, "HorizontalAlignment", "center"); end
+    end
+    function names_(a, names)
+        v = ylim(a); if a.YScale == "log", v(2) = v(2) * 5; else, v(2) = v(2) + 0.18 * diff(v); end, ylim(a, v);   % room for the legend
+        g = legend(a, names, "Location", "northeast", "Box", "off", "NumColumns", 4, "FontSize", 8, "TextColor", ink); g.ItemTokenSize = [12 8];
+    end
+    function dress(a)
+        set(a, "Color", "w", "XColor", ink, "YColor", ink, "GridColor", ink, "GridAlpha", 0.12, "FontSize", 9, "Box", "off");
+    end
+    function list = lines(tt, y)
+        clock_ = seconds(tt.Time); pick = 1:max(1, ceil(numel(clock_) / 4000)):numel(clock_); list = struct("name", {}, "kind", {}, "t_s", {}, "y", {});
+        for i = 1:size(y, 2), list(i) = struct("name", "", "kind", "estimate", "t_s", clock_(pick), "y", y(pick, i)); end
+    end
+    function q = flip_(q)
+        for i = 1:numel(q), q(i).y = -q(i).y; end
+    end
+    function q = solid(q)
+        [q.kind] = deal("estimate");
+    end
+end
