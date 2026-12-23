@@ -114,7 +114,7 @@ Needs: M3.
 Commander/modes (code transition table and a generated state diagram, ADR-0006 D42), navigator, failsafe, failure injection, parameters, logger with PX4 ULog topic names (#139).
 Accept: every mode change and every failsafe has a passing scenario test; log comparison against PX4 SITL on one shared
 scenario (#68, after #139), differences explained.
-Needs: M4, #59 (SITL comparison), #61 (battery failsafe). Failure injection also waits for all of M2 (scope rule above).
+Needs: M4, #59 (SITL comparison), #61 (battery failsafe; the battery levels are on `main`). Failure injection also waits for all of M2 (scope rule above).
 
 ## M6 Experiment framework
 Batch runs (`parsim`), Monte Carlo, controller comparison, regression baselines.

@@ -4,7 +4,7 @@ Design reference for the plant blocks and their fidelity levels. Decisions: ADR-
 live in the issue named in each section; this file holds the design (blocks, ladders, equations, parameters, order).
 Reference vehicle: PX4 gz x500 only (PX4 v1.18.0, PX4-gazebo-models bb0b9cf9). Repo state when written: main 913a4a3.
 Status: stage 1 (skeleton) and stage 2 (Rotor group) approved by the Owner 2026-12-20. Battery, wind and body drag (sections 10
-to 12) approved by the Owner 2026-12-23. On `main` (9a44002 and f5b5c19): the propeller levels up to `advanceRatioTable`, Motor L1 and ESC L1 (#86, PR 187, 217), the battery levels (#61, PR 189, 218), Dryden wind and body drag (#63, PR 188, 208), all wired into `run_loop` and the model. Other environment parts, sensors, estimator and rigid-body levels carry names only
+to 12) approved by the Owner 2026-12-23. On `main` (5b37af4), wired into `run_loop` and the model: the propeller levels up to `advanceRatioTable`, Motor L1 and ESC L1 (#86), the battery levels (#61), rotor momentum on the body (#87), ground effect, vortex-ring flag and imbalance as switches (#154, #153), Dryden wind and body drag (#63). Other environment parts, sensors, estimator and rigid-body levels carry names only
 until their stage is approved. Change this file only through a PR.
 
 **In brief.**
@@ -426,8 +426,8 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 | OCV: breakpoints exact, table rises, SOC outside [0, 1] gives the end values; negative current raises SOC and V_bus | exact |
 | Parameters with \|g\| >= 1 at d = 1 are rejected; at 0.64, with d = 1, SOC held at 1 and the speed held at 1400 rad/s (motor current 11.5 A, so the 20 A limit is not active), a voltage error shrinks by 0.64 per step | error id; 1e-9 |
 | Energy at L1: integral of (V_bus I + R_pack I^2) dt = 3600 N_p Q_n N_s x the exact integral of the OCV table from SOC(T) to SOC(0) (fails for a wrong sign or capacity) | 1e-6 relative |
-| Speed limit at d = 1, L1, SOC held: 1153 rad/s at SOC 0.2 and 948 rad/s at SOC 0.01 (predictions; needs #86) | 1 % |
-| Flight with sag, SOC(0) = 0.3, Motor and ESC L1: the First flight gates, unchanged (needs #86) | FF-xx gates |
+| Speed limit at d = 1, L1, SOC held: 1153 rad/s at SOC 0.2 and 948 rad/s at SOC 0.01 (predictions) | 1 % |
+| Flight with sag, SOC(0) = 0.3, Motor and ESC L1: the First flight gates, unchanged | FF-xx gates |
 | Model against `run_loop` at each level; compiled against interpreted | ADR-0006 D60 classes; 1e-12 |
 
 ## 11. Body drag and wind (#63, design approved by the Owner 2026-12-23)
