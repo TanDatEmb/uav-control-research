@@ -177,7 +177,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function signalObjectsAreComplete(testCase)
             % No unit only for flags and for the state vectors, which list their units in the description.
-            unitless = ["x_k", "x_next", "propeller_model_valid", "in_contact", "rate_landed", "torque_setpoint_achieved", ...
+            unitless = ["x_k", "x_next", "propeller_level_valid", "propeller_model_valid", "in_contact", "rate_landed", "torque_setpoint_achieved", ...
                 "sat_pos", "sat_neg", "sequence_taken_off", "sequence_disarmed"];
             objects = models.signalObjects();
             for name = string(fieldnames(objects))'

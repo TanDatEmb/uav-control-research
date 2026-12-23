@@ -11,7 +11,7 @@ function factor = groundEffectFactor(height_agl_m, down_axis_frd, position_frd_m
 %   Fade: the formula reaches 1 only at infinity. From z_h = 4 R (gain 0.4 %) to 8 R the gain is blended smoothly to 0,
 %   so the factor is exactly 1 above 8 R and flight away from the ground does not change.
 %   Multiplies the thrust only, at a given rotor speed; meant for a rotor whose thrust axis is close to vertical.
-%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep. Not wired in yet.
+%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep.
     heldRatio = 0.5;        % z_h / R, lowest height used in the formula
     fadeStartRatio = 4;     % z_h / R, full formula up to here
     fadeEndRatio = 8;       % z_h / R, no ground effect from here

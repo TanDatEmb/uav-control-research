@@ -9,7 +9,7 @@ function in_ring = inVortexRing(axial_velocity_m_s, hover_induced_velocity_m_s)
 %   make it true. Below -2 v_h is the windmill brake state, not a vortex ring, but no propeller level models it, so its
 %   level clears the flag there itself (7.2, L2: false for every V_c < -0.5 v_h). The flag stays true below 1 rad/s (7.2).
 %   The in-plane speed is not used, so a fast forward descent is flagged too (conservative; 7.2 means low mu).
-%   Code generation compatible. The caller checks the inputs. Not wired in yet.
+%   Code generation compatible. The caller checks the inputs.
     in_ring = axial_velocity_m_s < -0.5 * hover_induced_velocity_m_s ...
         && axial_velocity_m_s > -2 * hover_induced_velocity_m_s;
 end

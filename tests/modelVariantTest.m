@@ -50,6 +50,11 @@ classdef modelVariantTest < matlab.unittest.TestCase
             set.propeller = propulsion.PropellerModel.(level);
         end
 
+        function more = switchedOn(names)
+            % Rows for useCopyAt that turn on feature switches of p_propulsion (ADR-0005 D38).
+            more = ["vehicle/rotor_params.m" + strings(numel(names), 1), """" + names(:) + """, false", """" + names(:) + """, true"];
+        end
+
         function slots = slots()
             % One struct per swappable row of the schedule: part, level (field of p), owner (its first name), block, rate field.
             rows = models.firstFlightSchedule();
@@ -320,6 +325,47 @@ classdef modelVariantTest < matlab.unittest.TestCase
             for changed = {run_loop(steady), run_loop(other)}
                 testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - changed{1}.state(end, 1:3))), 1e-5);
             end
+        end
+
+        function groundEffectAndVortexRingInTheModel(testCase)
+            % Issue #154: take-off from the ground with both switches on, against run_loop; more lift than without them.
+            % The take-off ramp runs from 1.5 s to 4.5 s, so the vehicle leaves the ground in the second half of it.
+            cfg = runLoopGoldenTest.firstFlight();
+            cfg.duration_s = 4.5;
+            rest = cfg.initial_state;
+            off = run_loop(cfg);
+            testCase.useCopyAt(variant_sets().x500_L0, modelVariantTest.switchedOn(["ground_effect", "vortex_ring"]));
+            [a, ev] = run_loop(cfg);
+            b = run_flight(cfg, testCase.File);
+            modelEquivalenceTest.verifySplit(testCase, "ground effect and vortex ring, take-off 4.5 s", a, ev, b, false, [3e-7, 3e-7]);
+            testCase.verifyGreaterThan(max(off.state(:, 3) - a.state(:, 3)), 1e-3, "higher (z down) with ground effect");
+            % Thrust over k_F omega^2 at rest on the feet of ground_contact_params, 0.10 m below the origin (the x500 skids:
+            % 0.227 m): z_h = 0.10 - 0.000253 (foot depth) + 0.06 = 0.159747 m = 1.1435 R, factor 1 / (1 - 1 / 4.574^2) = 1.0502.
+            % The height comes from the initial state, so the value follows the feet.
+            hubHeight = 0.06 - rest(3);
+            expected = 1 / (1 - (0.1397 / (4 * hubHeight))^2);
+            telemetry = b.signals.rotor_telemetry;
+            ratio = telemetry.rotor_thrust_n(:, 1) ./ (8.54858e-6 * telemetry.rotor_speed_rad_s(:, 1) .^ 2);
+            testCase.verifyEqual(max(ratio), expected, "AbsTol", 1e-3, "at rest on the feet");
+            testCase.verifyTrue(all(telemetry.propeller_model_valid(end, 1:4)), "climbing at the end");
+            % Descent at 4 m/s from 10 m: inside -2 v_h to -0.5 v_h at hover speed, outside above 1061 rad/s.
+            cfg = testCase.moving();
+            cfg.duration_s = 0.1;
+            cfg.initial_state(4:6) = [0; 0; 4];
+            [a, ev] = run_loop(cfg);
+            b = run_flight(cfg, testCase.File);
+            modelEquivalenceTest.verifySplit(testCase, "vortex ring, descent 0.1 s", a, ev, b, false, [3e-7, 3e-7]);
+            telemetry = b.signals.rotor_telemetry;
+            testCase.verifyFalse(telemetry.propeller_model_valid(1, 1), "gzHover clears its flag only with vortex_ring");
+            % Every step: descent over v_h (v_h = 5.2807 m/s at 700 rad/s, proportional to the speed), 5 % off the bound.
+            steps = 1:min(height(telemetry), size(b.state, 1));
+            ratio = b.state(steps, 6) ./ (5.2807 / 700 * telemetry.rotor_speed_rad_s(steps, 1:4));
+            valid = telemetry.propeller_model_valid(steps, 1:4);
+            testCase.verifyGreaterThan(nnz(ratio(2:end, :) > 0.525), 20);
+            testCase.verifyFalse(any(valid(ratio > 0.525)), "inside the vortex-ring range");
+            testCase.verifyTrue(all(valid(ratio < 0.475)), "outside");
+            testCase.verifyEqual(telemetry.rotor_thrust_n(1, 1), 8.54858e-6 * telemetry.rotor_speed_rad_s(1, 1)^2, ...
+                "RelTol", 1e-12, "no ground effect at 10 m");
         end
 
         function fastDescentClearsTheFlagInTheModel(testCase, physical)
