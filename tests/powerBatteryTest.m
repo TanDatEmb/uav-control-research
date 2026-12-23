@@ -124,6 +124,19 @@ classdef powerBatteryTest < matlab.unittest.TestCase
             testCase.verifyLessThan(s.polarization_voltage_v, 0);
         end
 
+        function brakingCurrentOnAFullPackKeepsTheTableEnd(testCase)
+            % Braking rotors return current (negative battery_current_a). The charge counts on above 1 (design 10.1: the state
+            % is not limited, so the same charge drawn later brings it back), the open-circuit voltage stays at full charge.
+            p = powerBatteryTest.level("rint");
+            current = propulsion.batteryCurrentSum([-6; 2; -3; 1; nan(8, 1)], rotor_params().p_rotor);
+            testCase.verifyEqual(current, -6);
+            [~, ~, s] = power.batteryStep(current, power.batteryStepInit(p), p, 1);
+            testCase.verifyEqual(s.state_of_charge, 1 + 6 / 18000, "RelTol", 1e-12);
+            [bus, ~, s] = power.batteryStep(-current, s, p, 1);
+            testCase.verifyEqual(bus.bus_voltage_v, 4 * 4.1029 - 0.016 * 6, "RelTol", 1e-12);
+            testCase.verifyEqual(s.state_of_charge, 1, "RelTol", 1e-12);
+        end
+
         function anEmptyPackKeepsCounting(testCase)
             p = powerBatteryTest.level("rint");
             p.initial_state_of_charge = 0;
