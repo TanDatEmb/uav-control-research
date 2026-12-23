@@ -67,7 +67,7 @@ classdef sharedFlight
             % recall(name, key) looks up, recall(name, key, value) replaces the one result kept under name.
             persistent kept
             if isempty(kept), kept = struct("name", {}, "key", {}, "value", {}); end
-            at = [kept.name] == name;
+            at = string({kept.name}) == name;
             if nargin > 2
                 kept(at) = [];
                 kept(end + 1) = struct("name", name, "key", {key}, "value", {value});

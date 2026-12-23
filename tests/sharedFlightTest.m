@@ -23,10 +23,10 @@ classdef sharedFlightTest < matlab.unittest.TestCase
             % A flight of another cfg takes the place of what the test before left.
             other = testCase.cfg();
             other.duration_s = 1;
-            testCase.Calls = containers.Map({'count'}, {0});
+            testCase.Calls = sharedFlightTest.counter();
             testCase.loop(other);
             testCase.model(other);
-            testCase.Calls = containers.Map({'count'}, {0});
+            testCase.Calls = sharedFlightTest.counter();
         end
     end
 
@@ -52,6 +52,11 @@ classdef sharedFlightTest < matlab.unittest.TestCase
     end
 
     methods (Static)
+        function calls = counter()
+            calls = containers.Map("KeyType", "char", "ValueType", "any");
+            calls('count') = 0;
+        end
+
         function [log, events] = fly(calls, cfg) %#ok<INUSD>
             calls('count') = calls('count') + 1;
             calls('loaded') = bdIsLoaded("uav_first_flight");

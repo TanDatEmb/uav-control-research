@@ -12,9 +12,9 @@ classdef modelAirStartTest < matlab.unittest.TestCase
                     "config/estimator", "config/profiles", "config/env", "config/power"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
-            cache = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            cache = sharedFlight.cache();
             previous = Simulink.fileGenControl("getConfig");
-            Simulink.fileGenControl("set", "CacheFolder", cache.Folder, "CodeGenFolder", cache.Folder);
+            Simulink.fileGenControl("set", "CacheFolder", cache, "CodeGenFolder", cache);
             testCase.addTeardown(@() Simulink.fileGenControl("set", "CacheFolder", previous.CacheFolder, ...
                 "CodeGenFolder", previous.CodeGenFolder));
             testCase.addTeardown(@() modelEquivalenceTest.close());
