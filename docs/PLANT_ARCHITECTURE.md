@@ -547,7 +547,7 @@ Estimates by hand and with a reduced pitch model in Python (rigid pitch axis, mo
 What can be used instead today: `cfg.mass_factor`, `cfg.inertia_factor`, and a constant torque in `cfg.external_wrench`. Near hover a lateral offset c acts
 as the constant torque c x W in the body frame, with W = [0; 0; m g] (10 mm forward: -0.20 N m about y). That covers the controller question "does the integrator
 remove a CG error". Its limits: the real moment is -c x F, so it scales with thrust and is zero in free fall, while the substitute stays constant; a vertical offset gives nothing;
-the run starts out of trim (`trim_hover` does not know the wrench); and the acceleration at a sensor is that of the CG. Wrench events still work, because they add to the constant wrench.
+the run starts out of trim (`trim_hover` does not know the wrench); and the origin gets the acceleration of the CG, so a sensor misses the lever arm -c. Wrench events still work, because they add to the constant wrench.
 
 The offset becomes necessary with its first user: a payload, or a real airframe with a measured CG. An IMU away from the origin (#64) does not need it as long as c = 0.
 CG dispersions in campaigns (#129) can start with the constant torque for small lateral offsets near hover; if #129 needs more than that, build the offset instead of a larger workaround.
@@ -576,7 +576,7 @@ alpha comes first, so no 6x6 system is solved. Checked in Python: over 1 s with 
 | `groundRestState` | today needs the feet centroid under the CG. See decision 4 |
 | `wrenchSum`, hub velocities, contact | no change: forces already act at points measured from the origin. Only comments that say "about the centre of mass" become "about the body origin" |
 | Rotor moments | no change: they are free moments |
-| Truth topics | no change: position, velocity and acceleration of the origin, as gz. The acceleration must come from dv_O/dt of `rigidBodyDerivative`, never from F / m: the two are equal only while c = 0 (`truthPublisher` already does this). An accelerometer at r adds its lever arm from the origin in the sensor model (#64) |
+| Truth topics | no change: position, velocity and acceleration of the origin, as gz. The acceleration must come from dv_O/dt of `rigidBodyDerivative`, never from g e3 + R F / m: the two are equal only while c = 0 (`truthPublisher` already does this). An accelerometer at r adds its lever arm from the origin in the sensor model (#64) |
 | ICD | no change: `cg_frd_m` exists |
 
 Values: x500 default c = 0 and the diagonal SDF inertia, so no result changes. Other vehicles set c and I_G in `config/vehicle/`.
@@ -588,7 +588,7 @@ Values: x500 default c = 0 and the diagonal SDF inertia, so no result changes. O
 3. Free fall with spin, a full tensor and all three components of c non-zero: the CG follows a parabola and the angular momentum in NED stays constant.
 4. A run in this form equals a run in the CG form written in the test, with non-zero c, rates, F and M_O, a tilted start and a full tensor. The truth acceleration equals the numerical derivative of the truth velocity.
 5. Hover trim: the thrust centroid lies under the CG; rotor speeds as in 13.1.
-6. Rest on the ground with an offset: it settles, and rate x step stays below 0.5; code generation; `modelMatchesRunLoop` with an offset.
+6. Rest on the ground with a lateral offset and with one of 5 mm up (the unfavourable direction): it settles, and rate x step stays below 0.5; code generation; `modelMatchesRunLoop` with an offset.
 7. Errors: `cg_frd_m` not finite or of the wrong size, CG outside the feet at a ground start, no hover inside the rotor limits.
 
 ### 13.5 Decisions for the Owner
