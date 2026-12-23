@@ -99,15 +99,19 @@ classdef sharedFlight
         end
 
         function value = coldFlight(cfg, fly, folder)
-            if ~bdIsLoaded(sharedFlight.Model), closeModel = onCleanup(@() sharedFlight.close()); end
+            wasLoaded = bdIsLoaded(sharedFlight.Model);
             sharedFlight.close();
             before = Simulink.fileGenControl("getConfig");
-            restore = onCleanup(@() Simulink.fileGenControl("set", "CacheFolder", before.CacheFolder, ...
-                "CodeGenFolder", before.CodeGenFolder));
+            restore = onCleanup(@() sharedFlight.putBack(before, wasLoaded));
             Simulink.fileGenControl("set", "CacheFolder", folder, "CodeGenFolder", folder);
             clock = tic;
             value.log = fly(cfg);
             value.wall_s = toc(clock);
+        end
+
+        function putBack(before, wasLoaded)
+            if ~wasLoaded, sharedFlight.close(); end   % before the folders change
+            Simulink.fileGenControl("set", "CacheFolder", before.CacheFolder, "CodeGenFolder", before.CodeGenFolder);
         end
 
         function close()
