@@ -172,11 +172,16 @@ classdef modelVariantTest < matlab.unittest.TestCase
 
         function levelOneMatchesRunLoop(testCase)
             % A copy of config/ with every part at x500_L1 is the only change; run_loop and the model both read it. The
-            % propeller and the body drag change the flight (no mean wind, so no turbulence);
-            % tests/modelEquivalenceTest.m compares the density of the model with env.airDensity.
+            % propeller and the body drag change the flight (no mean wind, so no turbulence). The rotor environment carries
+            % the density at the altitude of the start-of-step state above sea level, 20 K above ISA (#119).
             cfg = testCase.moving();
+            cfg.initial_state(6) = -5;   % m/s, climbing, so the altitude changes by metres
             hover = run_loop(cfg);
             testCase.useCopyAt(variant_sets().x500_L1);
+            cfg.environment = environment_params().environment_params;
+            testCase.assertEqual(cfg.environment.level.atmosphere, env.AtmosphereModel.isaAltitude);
+            cfg.environment.origin_altitude_amsl_m = 488;
+            cfg.environment.temperature_offset_k = 20;
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg, testCase.File);
             modelEquivalenceTest.verifySplit(testCase, "x500_L1 1 s", a, ev, b, false, [3e-7, 3e-7]);
@@ -186,10 +191,10 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.verifyFalse(any([a.landed; a.ground_contact; ev.rate_landed; events.vehicle_land_detected.landed; ...
                 events.vehicle_land_detected.ground_contact; events.rate_landed.Data; events.in_contact.Data]), "in flight");
             density = events.rotor_environment.air_density_kg_m3;
-            environment = environment_params().environment_params;
-            environment.level.atmosphere = variant_sets().x500_L1.atmosphere;
-            expected = arrayfun(@(z) env.airDensity(-z, environment), b.state(1:4000:end, 3));
-            testCase.verifyEqual(density(1:4000:end), expected, "AbsTol", 1e-12);
+            testCase.assertEqual(numel(density), size(b.state, 1));
+            expected = arrayfun(@(z) env.airDensity(488 - z, cfg.environment), b.state(:, 3));
+            testCase.verifyEqual(density, expected, "AbsTol", 1e-12);
+            testCase.verifyGreaterThan(max(b.state(:, 3)) - min(b.state(:, 3)), 1, "the altitude changes");
             testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - hover.state(end, 1:3))), 1e-4, "the drag changes the flight");
         end
 
