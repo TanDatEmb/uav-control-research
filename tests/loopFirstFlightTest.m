@@ -17,7 +17,7 @@ classdef loopFirstFlightTest < matlab.unittest.TestCase
     methods (Test)
         function firstFlightTakesOffLandsAndDisarms(testCase)
             cfg = loopFirstFlightTest.config();
-            log = run_loop(cfg);
+            log = sharedFlight.loop(cfg);
             t = log.time_s;
             state = double(log.takeoff_state);
             z = log.state(:, 3);

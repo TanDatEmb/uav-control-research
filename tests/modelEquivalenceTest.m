@@ -102,7 +102,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
         Loop        % run_loop log, first flight 45 s
         LoopEvents  % its discrete events (second output of run_loop)
         Flight      % run_flight log, same cfg
-        WallTime    % s, run_flight of the 45 s run, compile included
+        WallTime    % s, run_flight of the 45 s run, model load and compile from an empty cache folder included
     end
 
     methods (TestClassSetup)
@@ -112,18 +112,17 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                     "config/estimator", "config/profiles", "config/env", "config/power"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(testCase.Root, folder)));
             end
-            cache = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
-            previous = Simulink.fileGenControl("getConfig");
-            Simulink.fileGenControl("set", "CacheFolder", cache.Folder, "CodeGenFolder", cache.Folder);
-            testCase.addTeardown(@() Simulink.fileGenControl("set", "CacheFolder", previous.CacheFolder, ...
-                "CodeGenFolder", previous.CodeGenFolder));
             testCase.addTeardown(@() modelEquivalenceTest.close());
             modelEquivalenceTest.close();
             cfg = runLoopGoldenTest.firstFlight();
-            [testCase.Loop, testCase.LoopEvents] = run_loop(cfg);
-            clock = tic;
-            testCase.Flight = run_flight(cfg);
-            testCase.WallTime = toc(clock);
+            [testCase.Loop, testCase.LoopEvents] = sharedFlight.loop(cfg);
+            [testCase.Flight, testCase.WallTime] = sharedFlight.model(cfg);
+            cache = sharedFlight.cache();
+            previous = Simulink.fileGenControl("getConfig");
+            Simulink.fileGenControl("set", "CacheFolder", cache, "CodeGenFolder", cache);
+            testCase.addTeardown(@() Simulink.fileGenControl("set", "CacheFolder", previous.CacheFolder, ...
+                "CodeGenFolder", previous.CodeGenFolder));
+            testCase.addTeardown(@() modelEquivalenceTest.close());   % before the folders change back
         end
     end
 
