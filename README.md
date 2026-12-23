@@ -1,7 +1,7 @@
 # uav-control-research
 
 A MATLAB/Simulink multirotor simulator with a PX4-style autopilot, built for control research.
-Parts of the plant come in fidelity levels that you swap one at a time; eight are wired in the model today (see the table below).
+Parts of the plant come in fidelity levels that you swap between runs (motor and ESC change together); eight are wired in the model today (see the table below).
 The autopilot follows PX4 v1.18 (rate, attitude and position loops, control allocation).
 It runs as MATLAB code, not as an embedded build.
 
@@ -18,7 +18,7 @@ git config core.hooksPath .githooks
 
 **In the MATLAB desktop.**
 Start MATLAB in the repository folder; it opens the project.
-The Project Shortcuts tab has eight shortcuts in three groups:
+The Project Shortcuts tab has seven shortcuts in three groups:
 - *Fly*: "Fly first flight" flies the full flight on the model and plots it, "Fly a case..." lets you pick a case, "Run campaign" flies all ten.
 - *Last flight*: "Plot last flight" and "3D replay" show the flight that you flew last in this session.
 - *Model*: "Open model" and "Full check".
@@ -57,15 +57,18 @@ The three rotor switches (`ground_effect`, `vortex_ring`, `imbalance` in `p_prop
 | Area | On `main` | Not yet |
 |---|---|---|
 | Plant | 6-DOF rigid body, quaternion state, RK4 (4th-order Runge-Kutta) at 0.25 ms, ground contact | CG offset and full inertia ([design](docs/PLANT_ARCHITECTURE.md)) |
-| Rotors | eight stages per rotor (ESC, motor electrical, motor mechanical, propeller, ground effect, vortex ring, imbalance, hub); propeller levels `gzHover`, `gzFull`, `bemt` and tables C_T(J), C_P(J); motor `gzLag` or `dcMotor` (voltage, current, friction) with ESC `passThrough` or `governor` (speed governor with current limits), which change together; rotor body `reactionOnly` or `momentum` (speed change and gyroscopic moment); ground effect, vortex-ring flag and imbalance force are switches, all off by default | ESC duty map (level 2) |
+| Rotors | five stage blocks per rotor (ESC, motor electrical, motor mechanical, propeller, hub wrench) and three optional ones (ground effect, vortex ring, imbalance); propeller levels `gzHover`, `gzFull`, `bemt` and tables C_T(J), C_P(J); motor `gzLag` or `dcMotor` (voltage, current, friction) with ESC `passThrough` or `governor` (speed governor with current limits), which change together; rotor body `reactionOnly` or `momentum` (speed change and gyroscopic moment); ground effect, vortex-ring flag and imbalance force are switches, all off by default | ESC duty map (level 2) |
 | Environment | air density against altitude (ISA, the standard atmosphere); constant wind and Dryden turbulence from the scenario seed; quadratic body drag | sensors, terrain |
 | Power | battery levels `idealSource` (constant 14.8 V), `rint` and `thevenin` (equivalent circuits); `power_bus` comes from the battery block and the state of charge is logged; the battery sags only with the `dcMotor` level, at `gzLag` its current is 0 | `BatteryStatus` topic, temperature |
 | Autopilot | PX4-style rate, attitude and position loops, takeoff and land sequence, allocator with desaturation, an ideal estimator that copies the truth | real estimator, commander, failsafes |
 | Model | `models/uav_first_flight.slx`, built from one schedule table; propeller, air density, wind, body drag, motor, ESC, battery and rotor body are Variant Subsystems chosen by an enum (the sets `x500_L0`, `x500_L1`, `x500_L2` in `tools/variant_sets.m`; the default flight is L0; `x500_L1` and `x500_L2` also switch on rotor `momentum`); a Dashboard under the top-level blocks with 9 sliders (controller gains, waypoint offsets, a forward force) and 5 lamps (flight states) | settings block and scopes (milestone Simulink v1) |
 | Tools | `run_flight` (the model), `run_loop` (the same schedule in plain MATLAB, the reference), `run_campaign`, `trim_hover`, `linearize_hover`, `trace_report`; plot set and 3D replay in `src/+viz` | Monte Carlo, controller comparison |
 
-The complete set `x500_L1` does not pass all ten campaign cases yet.
-On 5b37af4 it passes 7: the steady roll and pitch error is 0.334 deg against a limit of 0.1 (FF-14) and the yaw rise time is 0.623 s against 0.6 (FF-16).
+The complete set `x500_L1` does not pass all ten campaign cases yet (measured 2026-12-23 on 5b37af4, not flown in wind).
+Three step cases fail: the steady roll and pitch error is 0.334 deg against a limit of 0.1 (FF-14) and the yaw rise time is 0.623 s against 0.6 (FF-16).
+The roll and pitch error comes from the propeller level `gzFull` alone (0.025 deg with it at L0).
+The yaw rise time needs `gzFull` and rotor `momentum` together (0.583 s and 0.493 s with one of them at L0); body drag is not a cause.
+No case goes unstable. Issue [#227](https://github.com/TanDatEmb/uav-control-research/issues/227) tracks the fix; the default `x500_L0` is not affected.
 It has not been flown in wind, because the mean wind in `config/` is 0.
 The default `x500_L0` is not affected.
 
@@ -85,7 +88,7 @@ Every block calls one `src/` function.
 
 ```mermaid
 flowchart LR
-    S["scenario<br/>time, mass properties,<br/>wind noise, external wrench"] --> V["vehicle<br/>rotors, air density, wind, drag,<br/>rigid body, ground contact"]
+    S["scenario<br/>time, mass properties,<br/>wind noise, external wrench"] --> V["vehicle<br/>rotors, battery, air density, wind,<br/>drag, rigid body, ground contact"]
     V -- truth topics --> F["flight_stack<br/>ideal estimator, sequencer,<br/>controllers, allocator"]
     F -- actuator_outputs --> V
     V --> L[logging]

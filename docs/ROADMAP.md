@@ -81,7 +81,7 @@ that load vehicle, environment, mission and controller sets (#102), one paramete
 Then the file is frozen on `release/simulink-v1` (ADR-0006 D80, #199) and finished there by direct edits: layout, description
 and icons (#200), one settings block (#201), scopes (#202), one walkthrough "Getting started" (#102); acceptance and tag #203.
 Accept:
-- The top canvas shows `scenario`, `flight_stack`, `vehicle` and `logging`; no block combines two physical steps (D76).
+- The top canvas shows `scenario`, `flight_stack`, `vehicle` and `logging` on `main` (five blocks on the release branch, ADR-0006 D43); no block combines two physical steps (D76).
 - Every line that crosses a subsystem is named and the display settings are as in ADR-0006 D78 (test on the built model).
 - Every swappable part is a Variant Subsystem whose choice a shortcut sets (a vehicle profile that differs only in values is a config set); with the L0 choices the output is bit for bit the
   output before the change (D77).
@@ -99,7 +99,7 @@ Accept:
 - `check` passes in a fresh MATLAB session (#109) and on a machine without a Coder licence (#111).
 
 ## M3 Environment and sensors
-Wind/turbulence and quadratic body drag (Dryden and `quadraticDrag` are on `main`, #63; linear rotor drag is propeller L1 in M2), IMU/GNSS/baro/mag with own sample times, noise, bias, delay, dropout.
+Atmosphere density (ISO 2533, #119), wind/turbulence and quadratic body drag (Dryden and `quadraticDrag` are on `main`, #63; linear rotor drag is propeller L1 in M2), IMU/GNSS/baro/mag with own sample times, noise, bias, delay, dropout.
 Accept: each sensor passes its statistics test; sensors read truth, autopilot never does (the first-flight ideal estimator is the one allow-listed exception); with the other levels unchanged, zero wind gives bit for bit the result of the wind level off.
 Needs: #97.
 
