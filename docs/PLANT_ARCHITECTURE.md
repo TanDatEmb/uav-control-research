@@ -211,6 +211,12 @@ Integration: one RK4 step per G0, d and V_bus held (ZOH), Q from the selected pr
 
 Checks against gz: hover needs i_m 8.20 A, d 0.595, 72.2 W electrical per rotor, 289 W and 19.5 A from 14.8 V (lossless ESC). 1000 rad/s needs 11.74 V (2.93 V/cell), so below that bus voltage the motor can no longer reach gz's maximum speed. Full duty at 14.8 V gives 1230 rad/s without the current limit (it needs 20.3 A; at 20 A about 1220 rad/s) (23 % headroom; ESC caps the reference at 1000). Open-loop small-signal tau at hover J_r / (2 k_Q omega_h + K_t K_e / R_m) = 24.8 ms (gz tau_down 25 ms; not used).
 J_r: gz value (ADR-0005 D37); a full-length rod would give 1.046e-4, a real blade lies between.
+Not in L1 (Owner 2026-12-23):
+- Lowest stable speed, loss of synchronisation and start-up from rest: left out. 150 rad/s (SIM_GZ_EC_MIN) is about 10 % of the no-load speed (1426 rad/s at 14.8 V), near the
+  usual limit of back-EMF sensing, but it matters mainly while arming on the ground, where PX4 waits COM_SPOOLUP_TIME (1 s).
+- Friction that grows with speed: L2, i_0(omega) = i_00 + i_01 omega + i_02 omega^2 (Drela 2006, eq. 5). The friction is 4.4 % of the electrical hover power; if half of i_0 were proportional
+  to omega, hover power would change by about 0.5 %.
+
 Acceptance tests, preconditions and estimate: #86.
 
 **L2** (on need, two switches): winding_inductance: L di/dt = d V_bus - R_m i - K_e omega, L = 30 uH (assumed), tau_e = 0.3 ms = 1.2 G0, so an exact exponential update per step with omega frozen; no effect visible at the 500 Hz control rate, default off. winding_temperature: R_m(T) = R_20 (1 + 0.00393 (T - 20)), C_th T_dot = i^2 R_m - (T - T_amb) / R_th, C_th and R_th assumed (to set from a bench test); matters for endurance and hot hover only.
@@ -232,6 +238,7 @@ braking on: i_m >= -i_brake (d raised to (K_e omega - R_m i_brake) / V_bus);  of
 battery_current_a = d i_m   (lossless at L1)
 K_p = (J_r / tau_up - 2 k_Q omega_h - K_t K_e / R_m) R_m / (K_t V_nom)   -> small-signal tau at hover = gz tau_up
 K_i = K_p / (5 tau_up)
+K_p >= 0: for J_r < 1.61e-5 kg m^2 the open loop is already faster than tau_up, the formula turns negative (unstable integrator) and both gains are 0
 ```
 
 | Param | Value | Source |
@@ -244,6 +251,8 @@ K_i = K_p / (5 tau_up)
 
 Derived values (gains, C_d0, K_e) are computed from unrounded inputs, e.g. J_r = 3.1966e-5.
 gz asymmetry: gz has tau_down = 2 tau_up. A governor is symmetric in small signal; up/down differ only at large steps (d = 1 vs braking limit). Accepted: L1 matches gz tau_up, documents the down difference.
+Small steps overshoot by about 7 % (PI governor with exact feedforward) and the slow pole (about 0.13 s) leaves 9e-4 rad/s after 1 s and 1e-7 rad/s after 2 s of a 50 rad/s step; the steady error is
+therefore judged at 2 s (Owner 2026-12-23). ESC efficiency stays at L2 (#88).
 Acceptance tests, preconditions and estimate: #86.
 
 **L2 dutyMap** (BLHeli/AM32 default, no governor):
@@ -307,7 +316,7 @@ Total before "later": 24 h.
 
 repo main fde4033 and 913a4a3 (`src/+plant`, `src/+propulsion`, `config/vehicle`, `icd/icd_buses.m`, ADR-0001/0002/0004, ROADMAP); first-flight spec (Owner-approved 2026-12-18; decisions in #19 and ADR-0004); PX4-gazebo-models bb0b9cf9 `models/x500/model.sdf`, `models/x500_base/model.sdf`; gz-sim `src/systems/multicopter_motor_model/MulticopterMotorModel.cc` (gz-sim8 and gz-sim9 branches, identical in the force code); MathWorks For Each Subsystem reference and "Repeat an Algorithm Using a For Each Subsystem" (limitations).
 
-gz-sim `FirstOrderFilter` (same file); Leishman, Principles of Helicopter Aerodynamics, 2nd ed., ch. 2-3 and 5 (BEMT, Glauert inflow, ground effect); Holybro 2216 KV920 product listing (KV, 10x4.5 prop); ISO 21940-11 balance grades.
+gz-sim `FirstOrderFilter` (same file); Leishman, Principles of Helicopter Aerodynamics, 2nd ed., ch. 2-3 and 5 (BEMT, Glauert inflow, ground effect); Holybro 2216 KV920 product listing (KV, 10x4.5 prop); ISO 21940-11 balance grades; Drela, Second-Order DC Electric Motor Model, MIT, March 2006 (speed-dependent no-load current).
 
 ## 10. Battery (#61, design approved by the Owner 2026-12-23)
 
