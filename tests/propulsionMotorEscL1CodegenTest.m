@@ -2,6 +2,10 @@ classdef propulsionMotorEscL1CodegenTest < matlab.unittest.TestCase
     % Code generation of the DC motor and ESC governor functions (issue #86): each MEX matches MATLAB within 1e-12.
     % The motor parameters are a compile-time constant, as in the model (non-tunable, ADR-0005 D31).
 
+    properties (TestParameter)
+        braking = struct("on", true, "off", false);   % a constant parameter: the other branch is not in the MEX
+    end
+
     methods (TestClassSetup)
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
@@ -11,14 +15,14 @@ classdef propulsionMotorEscL1CodegenTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function functionsGenerateAndMatchMatlab(testCase)
+        function functionsGenerateAndMatchMatlab(testCase, braking)
             fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(fixture.Folder));
             kQ = 0.016 * 8.54858e-6;
             dt = 0.00025;
             data = struct("motor_kv_rpm_v", 920, "winding_resistance_ohm", 0.1, "no_load_current_a", 0.4, ...
                 "rotor_inertia_kg_m2", 3.196615e-5, "esc_current_max_a", 20, "esc_brake_current_max_a", 20, ...
-                "esc_braking", true);
+                "esc_braking", braking);
             m = propulsion.escMotorCalibration(data, kQ, 769.43, 0.0125, 14.8);
             p = coder.Constant(m);
             codegen("-config:mex", "propulsion.escGovernorStep", "-args", {0, 0, 0, 0, 0, 0, p, 0}, "-o", "escMex");

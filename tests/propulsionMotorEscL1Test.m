@@ -121,11 +121,18 @@ classdef propulsionMotorEscL1Test < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.time63(omega, 700, 750), 0.0125, "RelTol", 0.1);
             % The slow pole of the PI governor (about 0.13 s) sets the last digits: 9e-4 rad/s after 1 s, 1e-7 after 2 s.
             testCase.verifyEqual(omega(end), 750, "AbsTol", 1e-6);
-            % Same target with another inertia; 5 rad/s, so that no current limit acts.
-            for scale = [0.5, 3]
+            testCase.verifyLessThan((max(omega) - 750) / 50, 0.1);   % about 7 % by design (Owner 2026-12-23)
+        end
+
+        function gainsReproduceTheTimeConstantForOtherInertias(testCase)
+            % K_p sets tau_up at hover, so this runs without the integrator (its overshoot shortens the 63 % time);
+            % 5 rad/s, so that no current limit acts. At 0.5 K_p is 0 and the open loop has 12.4 ms.
+            for scale = [0.5, 0.75, 1, 3]
                 m = testCase.motor("rotor_inertia_kg_m2", scale * 3.196615e-5);
-                [omega, im] = testCase.fly(765, 770, 0.5, m);
-                testCase.verifyEqual(testCase.time63(omega, 765, 770), 0.0125, "RelTol", 0.12);
+                testCase.verifyEqual(m.governor_kp > 0, scale > 0.5);
+                m.governor_ki = 0;
+                [omega, im] = testCase.fly(767, 772, 0.2, m);
+                testCase.verifyEqual(testCase.time63(omega, 767, 772), 0.0125, "RelTol", 0.02);
                 testCase.verifyLessThan(max(im), 19);
             end
         end
@@ -140,21 +147,24 @@ classdef propulsionMotorEscL1Test < matlab.unittest.TestCase
             [omega, im] = testCase.fly(1000, 769, 0.5, m);
             testCase.verifyGreaterThanOrEqual(min(im), 0);
             testCase.verifyLessThan((769 - min(omega)) / 231, 0.05, "integrator held while the current is held at 0");
+            testCase.verifyEqual(omega(end), 769, "AbsTol", 0.5);
         end
 
         function noWindUpOverLargeSteps(testCase)
             m = testCase.motor();
             [up, ~, integrator] = testCase.fly(150, 1000, 0.5, m);
             testCase.verifyLessThan((max(up) - 1000) / 850, 0.05);
+            testCase.verifyEqual(up(end), 1000, "AbsTol", 0.5);
             down = testCase.fly(up(end), 769, 0.5, m, testCase.V, integrator);
             testCase.verifyLessThan((769 - min(down)) / 231, 0.05);
+            testCase.verifyEqual(down(end), 769, "AbsTol", 0.5);
         end
 
         function lowBusVoltageLimitsTheSpeed(testCase)
             % 11 V, full duty: (-K_e + sqrt(K_e^2 + 4 (R_m k_Q / K_t)(11 - 0.04))) / (2 R_m k_Q / K_t) = 943.01 rad/s.
             [omega, ~, integrator] = testCase.fly(900, 1000, 0.6, testCase.motor(), 11);
             testCase.verifyEqual(omega(end), 943.01, "AbsTol", 0.01);
-            testCase.verifyLessThan(abs(integrator), 0.05, "held while the duty is at 1");
+            testCase.verifyEqual(integrator, 0, "held while the duty is at 1");
         end
 
         function commandIsLimitedAndZeroCoasts(testCase)
@@ -166,7 +176,8 @@ classdef propulsionMotorEscL1Test < matlab.unittest.TestCase
                 [duty, coasting, integrator] = propulsion.escGovernorStep(command, 800, args{:});
                 testCase.verifyEqual([duty, integrator], [0, 0]);
                 testCase.verifyTrue(coasting);
-                testCase.verifyEqual(propulsion.dcMotorCurrent(duty, coasting, 14.8, 800, m), 0, "esc_braking is on");
+                [im, ib] = propulsion.dcMotorCurrent(duty, coasting, 14.8, 800, m);
+                testCase.verifyEqual([im, ib], [0, 0], "esc_braking is on");
             end
             [~, coasting] = propulsion.escGovernorStep(150, 800, args{:});
             testCase.verifyFalse(coasting);
