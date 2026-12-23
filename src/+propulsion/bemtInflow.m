@@ -5,7 +5,7 @@ function [inflow_ratio, converged] = bemtInflow(advance_ratio_inplane, climb_rat
 %     climb_ratio            lambda_c = V_c / (omega R), held by the caller at or above -0.5 lambda_h
 %     blade                  from propulsion.bemtCalibration
 %   Solves lambda = lambda_c + C_T(lambda) / (2 sqrt(mu^2 + lambda^2)) by Newton from lambda_h, at most 10 iterations, to a
-%   last step <= 1e-12 (relative above 1). Code generation compatible, bounded run time. Not wired in yet.
+%   last step <= 1e-12 (relative above 1). Code generation compatible, bounded run time.
     maxIterations = 10;
     tolerance = 1e-12;
     slope = -blade.solidity * blade.lift_slope_per_rad / 4;   % d C_T / d lambda

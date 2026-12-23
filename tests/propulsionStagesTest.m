@@ -1,10 +1,10 @@
 classdef propulsionStagesTest < matlab.unittest.TestCase
     % The small rotor blocks of the model (ADR-0006 D76): propulsion.escStep, motorElectricalStep, motorMechanicalStep,
     % propellerStep and hubWrench, chained as the model wires them, against the scalar propulsion.rotorStep, which stays
-    % the independent reference: every bit equal at both propeller levels, with scaled and tilted rotors.
+    % the independent reference: every bit equal at every propeller level, with scaled and tilted rotors.
 
     properties (TestParameter)
-        level = {'gzHover', 'gzFull'};
+        level = {'gzHover', 'gzFull', 'bemt'};
     end
 
     methods (TestClassSetup)
@@ -106,7 +106,7 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
         end
 
         function air = environment(stream)
-            air = struct("air_density_kg_m3", 1.225, "air_velocity_frd_m_s", 10 * randn(stream, 3, 1), ...
+            air = struct("air_density_kg_m3", 1 + 0.3 * rand(stream), "air_velocity_frd_m_s", 10 * randn(stream, 3, 1), ...
                 "body_rates_frd_rad_s", 3 * randn(stream, 3, 1), "height_agl_m", 5, "down_axis_frd", [0; 0; 1]);
         end
     end
