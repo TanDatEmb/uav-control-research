@@ -655,14 +655,17 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             load_system(testCase.file());
             top = string(find_system(model, "MatchFilter", @Simulink.match.allVariants, "SearchDepth", 1, "Type", "Block"));
             testCase.verifyEqual(sort(extractAfter(top, model + "/")), sort(["flight_stack"; "scenario"; "vehicle"; ...
-                "monitor"; "flight_analysis"; "open_monitor"; "open_charts"]));   % two pages that observe, two buttons
+                "monitor"; "flight_analysis"; "open_monitor"; "open_charts"; "settings"]));   % two pages that observe, two buttons, the dialog (#201)
             for page = ["monitor", "flight_analysis"]   % nothing in the loop can read them
                 testCase.verifyEmpty(get_param(model + "/" + page, "PortHandles").Outport, page);
             end
+            ports = get_param(model + "/settings", "PortHandles");   % a dialog only: no signal in or out, nothing inside
+            testCase.verifyEmpty([ports.Inport, ports.Outport]);
+            testCase.verifyNumElements(find_system(model + "/settings", "LookUnderMasks", "all"), 1);
             subsystems = modelEquivalenceTest.subsystems(model);
             testCase.verifyEqual(sort(subsystems), sort(models.pagePath(["scenario"; "scenario/g0"; "scenario/g1"; "vehicle"; "vehicle/g0"; ...
                 "vehicle/g0/rotor_group"; "vehicle/g1"; "flight_stack"; "flight_stack/g1"; "flight_stack/g2"; ...
-                "flight_stack/g3"; "monitor"; "monitor/signals"; "flight_analysis"])));
+                "flight_stack/g3"; "monitor"; "monitor/signals"; "flight_analysis"; "settings"])));
             for block = subsystems'
                 testCase.verifyEqual(string(get_param(model + "/" + block, "TreatAsAtomicUnit")), "off", block + " is virtual");
             end

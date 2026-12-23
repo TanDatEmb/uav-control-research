@@ -1,10 +1,11 @@
-function c = chartReadout(position, setpoint, attitude, attitudeSp, rates, ratesSp, velocitySp, thrustSp, torqueSp, achieved, acceleration, telemetry)
+function c = chartReadout(position, setpoint, attitude, attitudeSp, rates, ratesSp, velocitySp, thrustSp, torqueSp, achieved, acceleration, telemetry, outputs)
 %CHARTREADOUT Values of the charts page: estimate and setpoint of every control loop as real scalars.
 %   Height and climb are positive up, angles and rates in degrees. A setpoint that is not active (NaN) stays NaN.
 %   A pure observer: nothing in the loop reads it.
     angles = frames.radToDeg(frames.quatToEuler(attitude.q));
     target = frames.radToDeg(frames.quatToEuler(attitudeSp.q_d));
     krpm = frames.radPerSecToRpm(telemetry.rotor_speed_rad_s(1:4)) / 1000;   % the chart writes ten thousand as 1.0e+4
+    target_krpm = frames.radPerSecToRpm(outputs.output(1:4)) / 1000;   % speed command of the output stage
     r = frames.radToDeg(rates.xyz);
     c = struct( ...
         "north_m", position.x, "north_sp_m", setpoint.position(1), "east_m", position.y, "east_sp_m", setpoint.position(2), ...
@@ -18,5 +19,6 @@ function c = chartReadout(position, setpoint, attitude, attitudeSp, rates, rates
         "torque_roll", torqueSp(1), "torque_pitch", torqueSp(2), "torque_yaw", torqueSp(3), "thrust", -thrustSp(3), ...
         "accel_x_m_s2", acceleration.xyz(1), "accel_y_m_s2", acceleration.xyz(2), "accel_z_m_s2", acceleration.xyz(3), ...
         "saturated", double(~achieved), ...
-        "motor_1_krpm", krpm(1), "motor_2_krpm", krpm(2), "motor_3_krpm", krpm(3), "motor_4_krpm", krpm(4));
+        "motor_1_krpm", krpm(1), "motor_2_krpm", krpm(2), "motor_3_krpm", krpm(3), "motor_4_krpm", krpm(4), ...
+        "motor_1_sp_krpm", target_krpm(1), "motor_2_sp_krpm", target_krpm(2), "motor_3_sp_krpm", target_krpm(3), "motor_4_sp_krpm", target_krpm(4));
 end

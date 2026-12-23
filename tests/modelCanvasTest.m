@@ -170,6 +170,7 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(get_param(testCase.Model, "StartFcn")), "canvas_action('listen', '" + testCase.Model + "')");
             evalin("base", "clear out");
             testCase.verifyError(@() canvas_action("analyze", testCase.Model), "canvas_action:noFlight");
+            testCase.verifyError(@() canvas_action("replay", testCase.Model), "canvas_action:noFlight");
         end
 
         function theLiveViewFollowsOneRun(testCase)
@@ -190,6 +191,34 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             end
             testCase.verifyEqual(string(get_param(testCase.Model, "EnablePacing")), "off");
             testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), "off");
+        end
+
+        function everyReadoutInputGetsItsSignal(testCase)
+            % The input of a readout has the name of the bus element that feeds it, through one Rate Transition.
+            scope = testCase.Model + "/monitor/signals";
+            for block = scope + ["/flight_readout", "/chart_readout"]
+                chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
+                inputs = string({chart.find("-isa", "Stateflow.Data", "Scope", "Input").Name});
+                ports = get_param(block, "PortHandles").Inport;
+                testCase.assertEqual(numel(inputs), numel(ports));
+                for k = 1:numel(ports)
+                    from = get_param(get_param(ports(k), "Line"), "SrcBlockHandle");
+                    testCase.assertEqual(string(get_param(from, "BlockType")), "RateTransition");
+                    from = get_param(get_param(get_param(from, "PortHandles").Inport, "Line"), "SrcBlockHandle");
+                    testCase.verifyEqual(string(get_param(from, "Element")), inputs(k), block);
+                end
+            end
+        end
+
+        function aMotorChartShowsSpeedAndCommand(testCase)
+            block = testCase.Model + "/monitor/signals/chart_readout";
+            chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
+            outputs = string({chart.find("-isa", "Stateflow.Data", "Scope", "Output").Name});
+            for k = 1:4
+                binding = get_param(testCase.Model + "/flight_analysis/chart_motor_" + k + "_krpm", "Binding");
+                at = cellfun(@(s) double(s.OutputPortIndex), binding);
+                testCase.verifyEqual(outputs(at), "motor_" + k + ["_krpm", "_sp_krpm"]);
+            end
         end
 
         function aFlightStoppedEarlyCanBeAnalysed(testCase)

@@ -17,7 +17,9 @@ function canvas_values(m)
     heights(m + "/monitor/down_offset_m");
     range = @(x) [min([0, x]) - 1, max([0, x]) + 1];
     page = m + "/flight_analysis/chart_";
-    for c = {"motor_1_krpm", [0 full / 1000]; "voltage_v", volts; "up_m", [-0.5 height]; "north_m", range(offset(1, :)); "east_m", range(offset(2, :))}'
+    motors = [compose("motor_%d_krpm", (1:4)'); "motor_krpm"];
+    for motor = motors', set_param(page + motor, "YLimits", [0 full / 1000]); end
+    for c = {"voltage_v", volts; "up_m", [-0.5 height]; "north_m", range(offset(1, :)); "east_m", range(offset(2, :))}'
         set_param(page + c{1}, "YLimits", c{2});
     end
     for b = reshape(string(find_system(m, "SearchDepth", 2, "BlockType", "DashboardScope")), 1, []), set_param(b, "TimeSpan", string(p.n_steps * p.dt0)); end
@@ -36,6 +38,11 @@ function canvas_values(m)
         if a.Interpreter == "rich", text = "<html><head></head><body>" + text + "</body></html>"; end
         a.Text = char(text);
     end
+    [levels, flight] = settings_now(m);
+    display = "text(0.5, 0.72, '" + flight + "', 'horizontalAlignment', 'center');" + newline + ...
+        "text(0.5, 0.45, 'model " + settings_name(levels) + "', 'horizontalAlignment', 'center');" + newline + ...
+        "color('blue'); text(0.5, 0.17, 'double-click to change', 'horizontalAlignment', 'center');";
+    if string(get_param(m + "/settings", "MaskDisplay")) ~= display, set_param(m + "/settings", "MaskDisplay", display); end
 end
 
 function scale(b, range, step, bands)

@@ -1,7 +1,8 @@
 function canvas_action(what, m)
 %CANVAS_ACTION Buttons and links on the canvas of the model: monitor, charts, home (pages, fitted to the window), watch (real time
-%   with the 3D view, for one run: "done" at its end gives the model its own speed back), fast (full speed), mission, vehicle, gains (open the
-%   file with these values), analyze (all charts and numbers of the last flight in one window).
+%   with the 3D view, for one run: "done" at its end gives the model its own speed back), fast (full speed), settings (its dialog), guide, mission, vehicle, gains (open the
+%   file with these values), analyze (all charts and numbers of the last flight in one window), replay (the last
+%   flight in 3D, also written as a video to results/).
     persistent listener %#ok<PUSE> % kept alive for the run
     if nargin < 2, m = bdroot; end
     m = string(m);
@@ -24,7 +25,13 @@ function canvas_action(what, m)
             set_param(m, "SimulationCommand", "start");
         case "mission", edit(fullfile(root, "config", "scenario_first_flight.m"));
         case "vehicle", edit(fullfile(root, "config", "vehicle", "rigid_body_params.m"));
+        case "settings", settings_dialog(m);
         case "gains", edit(fullfile(root, "config", "ctrl", "px4_default_gains.m"));
+        case "guide", open(fullfile(root, "docs", "SIMULINK_GUIDE.md"));
+        case "replay"
+            [log, p] = lastFlight(m);
+            [~, file] = viz.replay3d(log, p.rotor, fullfile(root, "results", "replay_last_run.mp4"), Visible = true);
+            fprintf("Video: %s\n", file);
         case "analyze"
             [log, p] = lastFlight(m);
             viz.flightAnalysis(log, p, Visible = true);

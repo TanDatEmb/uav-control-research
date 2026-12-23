@@ -55,18 +55,19 @@ classdef vizReadoutTest < matlab.unittest.TestCase
         function chartValues(testCase)
             in = vizReadoutTest.sample();
             c = viz.chartReadout(in.position, in.setpoint, in.attitude, struct("q_d", [cosd(5); 0; sind(5); 0]), struct("xyz", [pi; 0; -pi / 2]), ...
-                [pi / 2; 0; NaN], [1; 2; -3], [0; 0; -0.6], [0.1; 0.2; 0.3], false, struct("xyz", [1; 2; -9.8]), in.telemetry);
+                [pi / 2; 0; NaN], [1; 2; -3], [0; 0; -0.6], [0.1; 0.2; 0.3], false, struct("xyz", [1; 2; -9.8]), in.telemetry, struct("output", [200 * pi; 0; 20 * pi; 40 * pi; zeros(12, 1)]));
             testCase.verifyEqual([c.up_m, c.up_sp_m, c.v_up_m_s, c.v_up_sp_m_s], [2 3 0.5 3], "up is positive");
             testCase.verifyEqual([c.roll_deg, c.pitch_sp_deg], [30 10], "AbsTol", 1e-9);
             testCase.verifyEqual([c.p_deg_s, c.p_sp_deg_s, c.r_deg_s, c.r_sp_deg_s], [180 90 -90 NaN], "AbsTol", 1e-9);
             testCase.verifyEqual([c.motor_1_krpm, c.motor_2_krpm, c.motor_3_krpm, c.motor_4_krpm], [3 0 0.3 0.6], "AbsTol", 1e-12);
+            testCase.verifyEqual([c.motor_1_sp_krpm, c.motor_2_sp_krpm, c.motor_3_sp_krpm, c.motor_4_sp_krpm], [6 0 0.6 1.2], "AbsTol", 1e-12);
             testCase.verifyEqual([c.torque_roll, c.torque_pitch, c.torque_yaw, c.thrust, c.accel_z_m_s2, c.saturated], [0.1 0.2 0.3 0.6 -9.8 1]);
         end
 
         function anInactiveAttitudeSetpointStaysEmpty(testCase)
             in = vizReadoutTest.sample();
             c = viz.chartReadout(in.position, in.setpoint, in.attitude, struct("q_d", nan(4, 1)), struct("xyz", zeros(3, 1)), ...
-                zeros(3, 1), zeros(3, 1), zeros(3, 1), zeros(3, 1), true, struct("xyz", zeros(3, 1)), in.telemetry);
+                zeros(3, 1), zeros(3, 1), zeros(3, 1), zeros(3, 1), true, struct("xyz", zeros(3, 1)), in.telemetry, struct("output", [200 * pi; 0; 20 * pi; 40 * pi; zeros(12, 1)]));
             testCase.verifyEqual([c.roll_sp_deg, c.pitch_sp_deg, c.yaw_sp_deg], nan(1, 3));
             testCase.verifyEqual(c.roll_deg, 30, "AbsTol", 1e-9);
         end
