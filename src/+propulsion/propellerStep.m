@@ -4,7 +4,8 @@ function [thrust_n, torque_nm, drag_frd_n, rolling_frd_nm, valid] = propellerSte
 %   [thrust_n, torque_nm, drag_frd_n, rolling_frd_nm, valid] = propulsion.propellerStep(rotor_speed_rad_s, env, ...
 %       p_rotor, p_propulsion)
 %     rotor_speed_rad_s  12x1 from propulsion.motorMechanicalStep
-%     env                RotorEnvironment bus; gzFull reads the air velocity and the body rates, bemt also the density,
+%     env                RotorEnvironment bus; gzFull reads the air velocity and the body rates, bemt and advanceRatioTable also
+%                        the density,
 %                        gzHover nothing
 %   thrust_n and torque_nm (12x1): magnitudes along and about the thrust axis. drag_frd_n and rolling_frd_nm (3x12,
 %   FRD): in-plane force and moment of the propeller on the hub. All NaN after rotor N = numel(p_rotor). valid: 12x1
@@ -14,10 +15,13 @@ function [thrust_n, torque_nm, drag_frd_n, rolling_frd_nm, valid] = propellerSte
 %              v_perp = v - (v . a) a, v = air_velocity + body_rates x r_i; the scales do not act on them
 %     bemt     T and Q (then times the scales) from propulsion.bemtThrustTorque with V_c = v . a and |v_perp|, drag as
 %              gzFull, rolling = propulsion.rollingMoment (with the spin sign); valid false in fast descent
+%     advanceRatioTable  as bemt, but T and Q from C_T(J), C_P(J) (propulsion.propellerCoefficients); valid false outside
+%              the table
 %   Error ids: propulsion:input, propulsion:params.
     hover = p_propulsion.level.propeller == propulsion.PropellerModel.gzHover;
     bemt = ~hover && p_propulsion.level.propeller == propulsion.PropellerModel.bemt;
-    if ~hover && ~bemt && p_propulsion.level.propeller ~= propulsion.PropellerModel.gzFull
+    byTable = ~hover && ~bemt && p_propulsion.level.propeller == propulsion.PropellerModel.advanceRatioTable;
+    if ~hover && ~bemt && ~byTable && p_propulsion.level.propeller ~= propulsion.PropellerModel.gzFull
         error("propulsion:params", "This propeller level is not implemented.");
     end
     if p_propulsion.ground_effect || p_propulsion.vortex_ring || p_propulsion.imbalance
@@ -27,7 +31,13 @@ function [thrust_n, torque_nm, drag_frd_n, rolling_frd_nm, valid] = propellerSte
         checkAirInputs(env, p_rotor, p_propulsion, numel(p_rotor));
     end
     if bemt
-        checkBemtInputs(env, p_rotor, p_propulsion, numel(p_rotor));
+        checkBlade(p_propulsion);
+    end
+    if byTable
+        checkTable(p_propulsion);
+    end
+    if bemt || byTable
+        checkDensityAndSpin(env, p_rotor, numel(p_rotor));
     end
     thrust_n = NaN(12, 1);
     torque_nm = NaN(12, 1);
@@ -46,9 +56,18 @@ function [thrust_n, torque_nm, drag_frd_n, rolling_frd_nm, valid] = propellerSte
             hubVelocity = env.air_velocity_frd_m_s + cross(env.body_rates_frd_rad_s, p_rotor(i).position_frd_m);
             inPlaneVelocity = hubVelocity - (hubVelocity' * axis_frd) * axis_frd;
             drag_frd_n(:, i) = -(p_propulsion.rotor_drag_coeff_n_s2_m * omega * inPlaneVelocity);
-            if bemt
-                [thrust, torque, valid(i)] = propulsion.bemtThrustTorque(omega, hubVelocity' * axis_frd, ...
-                    sqrt(sum(inPlaneVelocity .^ 2)), env.air_density_kg_m3, p_propulsion.blade);
+            if bemt || byTable
+                if bemt
+                    [thrust, torque, valid(i)] = propulsion.bemtThrustTorque(omega, hubVelocity' * axis_frd, ...
+                        sqrt(sum(inPlaneVelocity .^ 2)), env.air_density_kg_m3, p_propulsion.blade);
+                else
+                    t = p_propulsion.advance_ratio_table;
+                    ratio = propulsion.advanceRatio(hubVelocity' * axis_frd, omega, t.diameter_m);
+                    [thrustCoeff, powerCoeff, valid(i)] = propulsion.propellerCoefficients(ratio, t.advance_ratio, ...
+                        t.thrust_coeff, t.power_coeff);
+                    [thrust, torque] = propulsion.propellerThrustTorque(thrustCoeff, powerCoeff, env.air_density_kg_m3, ...
+                        omega, t.diameter_m);
+                end
                 thrust_n(i) = p_rotor(i).thrust_scale * thrust;
                 torque_nm(i) = p_rotor(i).torque_scale * torque;
                 rolling_frd_nm(:, i) = propulsion.rollingMoment(omega, inPlaneVelocity, p_rotor(i).spin_dir, ...
@@ -61,10 +80,10 @@ function [thrust_n, torque_nm, drag_frd_n, rolling_frd_nm, valid] = propellerSte
 end
 
 function checkAirInputs(env, p_rotor, pp, n)
-    % What gzFull and bemt read: the two coefficients, the air data, the hub positions, and a unit axis for the
+    % What every level above gzHover reads: the two coefficients, the air data, the hub positions, and a unit axis for the
     % in-plane projection.
     if ~isfield(pp, "rotor_drag_coeff_n_s2_m") || ~isfield(pp, "rolling_moment_coeff_nm_s2_m")
-        error("propulsion:params", "Propeller gzFull and bemt need rotor_drag_coeff_n_s2_m and rolling_moment_coeff_nm_s2_m.");
+        error("propulsion:params", "Propeller levels above gzHover need rotor_drag_coeff_n_s2_m and rolling_moment_coeff_nm_s2_m.");
     end
     if ~(finiteScalar(pp.rotor_drag_coeff_n_s2_m) && pp.rotor_drag_coeff_n_s2_m >= 0 ...
             && finiteScalar(pp.rolling_moment_coeff_nm_s2_m) && pp.rolling_moment_coeff_nm_s2_m >= 0)
@@ -81,8 +100,8 @@ function checkAirInputs(env, p_rotor, pp, n)
     end
 end
 
-function checkBemtInputs(env, p_rotor, pp, n)
-    % What only bemt reads: the blade data of propulsion.bemtCalibration, the density and the spin direction.
+function checkBlade(pp)
+    % The blade data of propulsion.bemtCalibration.
     if ~isfield(pp, "blade") || ~isstruct(pp.blade) || ~isscalar(pp.blade) ...
             || ~(isfield(pp.blade, "motor_thrust_coeff_n_s2") ...
             && isfield(pp.blade, "rotor_moment_coeff_nm_s2") ...
@@ -100,6 +119,27 @@ function checkBemtInputs(env, p_rotor, pp, n)
             && positiveScalar(b.pitch_75_rad) && positiveScalar(b.profile_drag_coeff))
         error("propulsion:params", "The blade data must be finite positive real double scalars.");
     end
+end
+
+function checkTable(pp)
+    % The table of level advanceRatioTable: columns of equal length, at least two rows, J strictly increasing.
+    if ~isfield(pp, "advance_ratio_table") || ~isstruct(pp.advance_ratio_table) || ~isscalar(pp.advance_ratio_table) ...
+            || ~(isfield(pp.advance_ratio_table, "advance_ratio") && isfield(pp.advance_ratio_table, "thrust_coeff") ...
+            && isfield(pp.advance_ratio_table, "power_coeff") && isfield(pp.advance_ratio_table, "diameter_m"))
+        error("propulsion:params", "Propeller advanceRatioTable needs advance_ratio_table with advance_ratio, " + ...
+            "thrust_coeff, power_coeff and diameter_m.");
+    end
+    t = pp.advance_ratio_table;
+    rows = size(t.advance_ratio, 1);
+    if ~(rows >= 2 && finiteColumn(t.advance_ratio, rows) && finiteColumn(t.thrust_coeff, rows) ...
+            && finiteColumn(t.power_coeff, rows) && all(diff(t.advance_ratio) > 0) && positiveScalar(t.diameter_m))
+        error("propulsion:params", "advance_ratio_table: finite double columns of equal length, at least 2 rows, " + ...
+            "advance_ratio strictly increasing, diameter_m > 0.");
+    end
+end
+
+function checkDensityAndSpin(env, p_rotor, n)
+    % What bemt and advanceRatioTable read besides their own data.
     for i = 1:n
         if ~finiteScalar(p_rotor(i).spin_dir) || abs(p_rotor(i).spin_dir) ~= 1
             error("propulsion:params", "p_rotor(%d): spin_dir must be +1 or -1.", i);
@@ -112,6 +152,10 @@ end
 
 function ok = finiteVector(x)
     ok = isa(x, "double") && isreal(x) && isequal(size(x), [3 1]) && all(isfinite(x));
+end
+
+function ok = finiteColumn(x, rows)
+    ok = isa(x, "double") && isreal(x) && ismatrix(x) && size(x, 1) == rows && size(x, 2) == 1 && all(isfinite(x(:)));
 end
 
 function ok = finiteScalar(x)

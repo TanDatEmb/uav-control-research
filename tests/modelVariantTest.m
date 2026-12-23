@@ -13,6 +13,10 @@ classdef modelVariantTest < matlab.unittest.TestCase
         Root
     end
 
+    properties (TestParameter)
+        physical = {'bemt', 'advanceRatioTable'}
+    end
+
     methods (TestClassSetup)
         function setUp(testCase)
             testCase.Root = string(fileparts(fileparts(mfilename("fullpath"))));
@@ -38,6 +42,12 @@ classdef modelVariantTest < matlab.unittest.TestCase
                 "initial_state", [0; 0; -10; 3; 1; 0; 1; 0; 0; 0; 0.1; 0; 0.2], "attitude_control", true, ...
                 "thrust_sp", [0; 0; -loopAttitudeStepTest.hoverThrust("x500_corrected")], "position_control", true, ...
                 "position_sp_times_s", 0, "position_sp", [1; 0; -10]);
+        end
+
+        function set = physicalSet(level)
+            % The set x500_L2 with another propeller level.
+            set = variant_sets().x500_L2;
+            set.propeller = propulsion.PropellerModel.(level);
         end
 
         function slots = slots()
@@ -149,7 +159,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             % Rule 5: one source, here the levels in config/ (rotor_params, environment_params) at L0 and in copies at L1 and L2.
             sets = variant_sets();
             for name = ["x500_L0", "x500_L1", "x500_L2"]
-                if name ~= "x500_L0", testCase.useCopyAt(name); end
+                if name ~= "x500_L0", testCase.useCopyAt(sets.(name)); end
                 [in, p] = flight_input(testCase.moving(), testCase.File);
                 names = string({in.Variables.Name});
                 for slot = testCase.slots()
@@ -164,7 +174,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             % propeller changes the flight; tests/modelEquivalenceTest.m compares the density of the model with env.airDensity.
             cfg = testCase.moving();
             hover = run_loop(cfg);
-            testCase.useCopyAt("x500_L1");
+            testCase.useCopyAt(variant_sets().x500_L1);
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg, testCase.File);
             modelEquivalenceTest.verifySplit(testCase, "x500_L1 1 s", a, ev, b, false, [3e-7, 3e-7]);
@@ -181,11 +191,11 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - hover.state(end, 1:3))), 1e-4, "the drag changes the flight");
         end
 
-        function bemtMatchesRunLoopAtAltitude(testCase)
-            % Propeller bemt 2000 m above sea level (#60): the density reaches the rotors in both, and the initial wrench
-            % of models.loopSetup has it too.
+        function physicalLevelsMatchRunLoopAtAltitude(testCase, physical)
+            % Propeller bemt (#60) and advanceRatioTable (#155) 2000 m above sea level: the density reaches the rotors in
+            % the loop and in the model, and the initial wrench of models.loopSetup has it too.
             cfg = testCase.moving();
-            testCase.useCopyAt("x500_L2");
+            testCase.useCopyAt(modelVariantTest.physicalSet(physical));
             cfg.environment = environment_params().environment_params;
             cfg.environment.level.atmosphere = env.AtmosphereModel.isaSeaLevel;
             [~, seaIc] = models.firstFlightSetup(cfg);
@@ -196,18 +206,19 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.verifyEqual(ic.force(3) / seaIc.force(3), 1.00649 / 1.225, "RelTol", 1e-5);
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg, testCase.File);
-            modelEquivalenceTest.verifySplit(testCase, "propeller bemt 1 s", a, ev, b, false, [3e-7, 3e-7]);
+            modelEquivalenceTest.verifySplit(testCase, "propeller " + physical + " 1 s", a, ev, b, false, [3e-7, 3e-7]);
             testCase.verifyTrue(all(b.signals.rotor_telemetry.propeller_model_valid(:, 1:4), "all"));
             testCase.verifyGreaterThan(a.state(end, 3) - sea.state(end, 3), 1e-3, "less lift in thinner air: lower (z down)");
         end
 
-        function fastDescentClearsTheFlagInTheModel(testCase)
-            % 8 m/s down is below V_c = -0.5 v_h at every rotor speed (3.8 m/s at 1000 rad/s): the flag of propeller_aero
+        function fastDescentClearsTheFlagInTheModel(testCase, physical)
+            % 8 m/s down is below V_c = -0.5 v_h at every rotor speed (3.8 m/s at 1000 rad/s) and outside the
+            % table: the flag of propeller_aero
             % arrives in the telemetry of the model.
             cfg = testCase.moving();
             cfg.duration_s = 0.1;
             cfg.initial_state(6) = 8;
-            testCase.useCopyAt("x500_L2");
+            testCase.useCopyAt(modelVariantTest.physicalSet(physical));
             telemetry = run_flight(cfg, testCase.File).signals.rotor_telemetry;
             speed = telemetry.rotor_speed_rad_s(:, 1:4);
             testCase.verifyEqual(telemetry.propeller_model_valid(:, 1:4), speed < 1);
@@ -215,8 +226,8 @@ classdef modelVariantTest < matlab.unittest.TestCase
         end
 
         function fastRestartSwitchesTheLevel(testCase)
-            % L0, L1, L2, L0 while the model stays compiled equal separate runs, bit for bit (same code, same input). The
-            % runs to compare with have their level in p as well, so a level read from the inlined p would show (D77 rules
+            % L0, L1, L2, table, L0 while the model stays compiled equal separate runs, bit for bit (same code, same
+            % input). The runs to compare with have their level in p as well, so a level read from the inlined p would show (D77 rules
             % 1, 4 and 5). They start from the ic of L0: ic.force and ic.torque hold the wrench of the initial state at the level of p, and
             % Fast Restart keeps ic, so in a moving start the first tick (2 ms) would differ.
             stop = @(in) in.setModelParameter("StopTime", "0.2");
@@ -231,27 +242,28 @@ classdef modelVariantTest < matlab.unittest.TestCase
             assignin(workspace, "k", models.tunable(k0));
             in = stop(Simulink.SimulationInput(testCase.Model));
             sets = variant_sets();
-            order = ["x500_L0", "x500_L1", "x500_L2", "x500_L0"];
-            x = cell(1, 4);
+            order = {sets.x500_L0, sets.x500_L1, sets.x500_L2, ...
+                modelVariantTest.physicalSet("advanceRatioTable"), sets.x500_L0};
+            x = cell(1, 5);
             closeModel = onCleanup(@() modelEquivalenceTest.close());   % without the changed workspace
             set_param(testCase.Model, "FastRestart", "on");
             off = onCleanup(@() set_param(testCase.Model, "FastRestart", "off"));
-            for k = 1:4
+            for k = 1:5
                 run = in;
-                for part = string(fieldnames(sets.(order(k))))'
-                    run = run.setVariable("variant_" + part, Simulink.Parameter(sets.(order(k)).(part)));
+                for part = string(fieldnames(order{k}))'
+                    run = run.setVariable("variant_" + part, Simulink.Parameter(order{k}.(part)));
                 end
                 out = sim(run);
                 testCase.assertEmpty(out.ErrorMessage);
                 testCase.verifyEqual(string(get_param(testCase.Model, "SimulationStatus")), "compiled", "still compiled");
-                testCase.log(1, sprintf("run %d (%s): initialization %.2f s", k, order(k), ...
+                testCase.log(1, sprintf("run %d (%s): initialization %.2f s", k, string(order{k}.propeller), ...
                     out.SimulationMetadata.TimingInfo.InitializationElapsedWallTime));
                 x{k} = state(out);
             end
             clear off closeModel
-            runs = {hover, [], [], hover};
-            for k = 2:3
-                testCase.useCopyAt(order(k));
+            runs = {hover, [], [], [], hover};
+            for k = 2:4
+                testCase.useCopyAt(order{k});
                 [in, ~, own] = flight_input(testCase.moving(), testCase.File);
                 testCase.verifyNotEqual(own.force, ic.force, "the initial wrench depends on the level");
                 runs{k} = state(sim(stop(in).setVariable("ic", models.tunable(ic), "Workspace", testCase.Model)));
@@ -264,13 +276,12 @@ classdef modelVariantTest < matlab.unittest.TestCase
     end
 
     methods
-        function useCopyAt(testCase, name)
+        function useCopyAt(testCase, set)
             % models.firstFlightSetup finds config/ from its own place, so a copy of it reads the copied config/.
             copy = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             copyfile(fullfile(testCase.Root, "config"), fullfile(copy, "config"));
             mkdir(fullfile(copy, "src", "+models"));
             copyfile(fullfile(testCase.Root, "src", "+models", "firstFlightSetup.m"), fullfile(copy, "src", "+models"));
-            set = variant_sets().(name);
             for change = ["vehicle/rotor_params.m", "propulsion.PropellerModel.gzHover", ...
                     "propulsion.PropellerModel." + string(set.propeller); "env/environment_params.m", ...
                     "env.AtmosphereModel.isaSeaLevel", "env.AtmosphereModel." + string(set.atmosphere)]'

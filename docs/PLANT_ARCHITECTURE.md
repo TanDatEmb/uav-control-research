@@ -55,7 +55,7 @@ Buses `MassProperties`, `RotorEnvironment`, `PowerBus`, `RotorWrench`, `RotorTel
 |---|---|---|---|---|---|
 | Rigid body | CG at origin, diag inertia, constant mass | CG offset + full inertia tensor (params) | mass properties as time-varying signal (payload attach/release) | flexible arm modes (vibration path) | M1 code (extend) |
 | Ground contact | placeholder feet (0.10 m) | x500 skid geometry (0.227 m) | terrain height / slope | | ADR-0003 |
-| Propeller | T = kF w^2, Q = km T | + gz rotor drag and rolling moment (gz full parity) | BEMT: C_T, C_Q vs advance ratio and density | ground effect, vortex ring state, imbalance vibration (on need) | #59 (L1), #60 (L2) |
+| Propeller | T = kF w^2, Q = km T | + gz rotor drag and rolling moment (gz full parity) | BEMT: C_T, C_Q vs advance ratio and density; or tables C_T(J), C_P(J) | ground effect, vortex ring state, imbalance vibration (on need) | #59 (L1), #60 (L2), #155 (tables) |
 | Motor + shaft | gz first-order speed lag tau up 12.5 ms / down 25 ms | DC motor: J_r w_dot = Kt i - Q - Q_f, current limit, voltage headroom | + winding inductance, temperature (on need) | | #86 (L1) |
 | ESC | pass-through speed command | closed-loop speed (governor) with active braking | open-loop duty map (BLHeli/AM32 style), efficiency | | #86 (L1), #88 (L2) |
 | Rotor dynamics on body | reaction torque only | + J_r w_dot reaction and gyroscopic -w_b x h_r | | | #87 (L1) |
@@ -176,6 +176,16 @@ Rolling-moment sign: advancing blade of a CCW rotor (seen from above) is on the 
 Validity: Glauert inflow invalid in descent -2 v_h < V_c < 0 at low mu (vortex ring), with the local v_h = lambda_h omega R of the rotor (5.80 m/s only at omega_h). Below V_c = -0.5 v_h, L2 limits lambda_c to -0.5 lambda_h (holding lambda) and sets `propeller_model_valid = false`. The bound shrinks with the speed (3.8 mm/s at 1 rad/s), so a slow rotor can clear the flag on the ground; mu > 0.3 does not clear it. PX4 default auto descent 1.5 m/s = 0.26 v_h at omega_h, inside the range.
 For omega_i < 1 rad/s the inflow solve is skipped (U -> 0): T = (rho / 1.225) k_F omega^2, Q = (rho / 1.225) k_Q omega^2, `propeller_model_valid = true`. The model is meant for mu <= 0.3; a slow rotor in wind is far outside that (to settle with M3 wind).
 In code: `propulsion.propellerStep` at level `bemt`, blade data `p_propulsion.blade` from `propulsion.bemtCalibration` in `config/vehicle/rotor_params.m`. `thrust_scale` and `torque_scale` multiply T and Q after the inflow solution.
+
+**advanceRatioTable** (#155, next to L2): thrust and torque from tables over the advance ratio, propeller convention as in the UIUC and APC data, not the rotor convention of `bemt`:
+
+```text
+n = omega / (2 pi),  D = 2 R,  J = V_c / (n D)
+T = C_T(J) rho n^2 D^4,  P = C_P(J) rho n^3 D^5,  Q = P / omega
+H_i and M_roll,i as L2
+```
+
+Linear between the rows. Outside the table the end row holds and `propeller_model_valid = false`; below 1 rad/s J = 0. The in-plane speed does not act on T and Q. The table in `config/vehicle/rotor_params.m` (`p_propulsion.advance_ratio_table`) is computed from the blade data of L2 with `propulsion.bemtCoefficientTable` (J = -0.08 to 0.30, step 0.02), an estimate that repeats L2 in axial flow until measured data replace it (#137). Measured tables start at J = 0: without rows for J < 0 every descent clears the flag.
 
 **L3** (on need, three independent logical switches, each needs L2):
 
