@@ -23,7 +23,7 @@ The Project Shortcuts tab has seven shortcuts in three groups:
 - *Last flight*: "Plot last flight" and "3D replay" show the flight that you flew last in this session.
 - *Model*: "Open model" and "Full check".
 
-The same without the desktop, for the full flight:
+The same without the desktop, for the full flight. It prints the wall-clock seconds the run took (16 s on 2026-12-23, after a model compile of 1 to 2 minutes):
 
 ```bash
 matlab -batch "addpath('tools'); flight = fly_case('first_flight'); disp(flight.log.sim_time_s)"
@@ -31,7 +31,7 @@ matlab -batch "addpath('tools'); flight = fly_case('first_flight'); disp(flight.
 
 The shortcuts are listed in [`tools/create_shortcuts.m`](tools/create_shortcuts.m) and covered by `tests/projectShortcutsTest.m`.
 
-**All ten first-flight cases.**
+**All ten first-flight cases** (all pass on the default set; 832 s on 2026-12-23, another MATLAB running).
 Fly them on the Simulink model and see which cases pass their acceptance limits (this is the "Run campaign" shortcut):
 
 ```bash
