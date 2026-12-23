@@ -180,6 +180,30 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(warning("query", id).state), "on", "after a failed run");
         end
 
+        function runToolLeavesTheModelAsItWas(testCase)
+            % k, its storage class and the changed mark are back after a run and after a failed one.
+            in = flight_input(modelTunableTest.air(), testCase.File);
+            workspace = get_param(testCase.Model, "ModelWorkspace");
+            before = getVariable(workspace, "k");
+            testCase.assertNotEqual(before.Value, in.Variables(string({in.Variables.Name}) == "k").Value.Value);
+            for dirty = ["off", "on"]
+                for stop = [string(in.ModelParameters(string({in.ModelParameters.Name}) == "StopTime").Value), "-1"]
+                    set_param(testCase.Model, "Dirty", dirty);
+                    failed = false;
+                    try
+                        sim_flight(in.setModelParameter("StopTime", stop));
+                    catch
+                        failed = true;
+                    end
+                    testCase.assertEqual(failed, stop == "-1", "only a stop time before the start is an error");
+                    after = getVariable(workspace, "k");
+                    testCase.verifyEqual(after.Value, before.Value);
+                    testCase.verifyEqual(string(after.CoderInfo.StorageClass), "SimulinkGlobal");
+                    testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), dirty);
+                end
+            end
+        end
+
         function limitsDoNotClampAConfig(testCase)
             % Values beyond the slider ranges reach the model (classes 1a and 1b against run_loop).
             cfg = modelTunableTest.air();
