@@ -46,6 +46,9 @@ classdef propulsionBemtCodegenTest < matlab.unittest.TestCase
             pr = entries.p_rotor;
             pp = entries.p_propulsion;
             pp.level.propeller = propulsion.PropellerModel.(physical);
+            pp.ground_effect = true;   % issue #154
+            pp.vortex_ring = true;
+            pp.imbalance = true;       % issue #153
             sM = propulsion.rotorArrayStepInit(pr, 700);
             sC = sM;
             air = struct("air_density_kg_m3", 1.1, "air_velocity_frd_m_s", [5; 0; 0], "body_rates_frd_rad_s", zeros(3, 1), ...
@@ -63,6 +66,7 @@ classdef propulsionBemtCodegenTest < matlab.unittest.TestCase
                     command(1) = 0.5;
                 end
                 air.air_density_kg_m3 = 0.8 + 0.4 * rand(stream);
+                air.height_agl_m = 1.5 * rand(stream);
                 air.air_velocity_frd_m_s = 5 * randn(stream, 3, 1);
                 air.body_rates_frd_rad_s = 2 * randn(stream, 3, 1);
                 [wM, tM, sM] = propulsion.rotorArrayStep(command, sM, air, power, pr, pp, 0.00025);

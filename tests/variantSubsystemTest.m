@@ -34,10 +34,20 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
             testCase.verifyEqual(sets.x500_L1.atmosphere, env.AtmosphereModel.isaAltitude);
             testCase.verifyEqual(sets.x500_L2, struct("propeller", propulsion.PropellerModel.bemt, ...
                 "atmosphere", env.AtmosphereModel.isaAltitude, "wind", env.WindModel.dryden, ...
-                "body_aero", aero.BodyAeroModel.quadraticDrag));
+                "body_aero", aero.BodyAeroModel.quadraticDrag, "motor", propulsion.MotorModel.dcMotor, ...
+                "esc", propulsion.EscModel.governor, "battery", power.BatteryModel.thevenin, ...
+                "rotor_body", propulsion.RotorBodyModel.momentum));
             testCase.verifyEqual([sets.x500_L0.wind, sets.x500_L1.wind], [env.WindModel.steady, env.WindModel.dryden]);
             testCase.verifyEqual([sets.x500_L0.body_aero, sets.x500_L1.body_aero], ...
                 [aero.BodyAeroModel.none, aero.BodyAeroModel.quadraticDrag]);
+            testCase.verifyEqual([sets.x500_L0.motor, sets.x500_L1.motor], ...
+                [propulsion.MotorModel.gzLag, propulsion.MotorModel.dcMotor]);
+            testCase.verifyEqual([sets.x500_L0.esc, sets.x500_L1.esc], ...
+                [propulsion.EscModel.passThrough, propulsion.EscModel.governor]);
+            testCase.verifyEqual([sets.x500_L0.battery, sets.x500_L1.battery], ...
+                [power.BatteryModel.idealSource, power.BatteryModel.rint]);
+            testCase.verifyEqual([sets.x500_L0.rotor_body, sets.x500_L1.rotor_body], ...
+                [propulsion.RotorBodyModel.reactionOnly, propulsion.RotorBodyModel.momentum]);
             for set = reshape(string(fieldnames(sets)), 1, [])
                 testCase.verifyEqual(fieldnames(sets.(set)), fieldnames(sets.x500_L0), set);
                 for part = reshape(string(fieldnames(sets.x500_L0)), 1, [])
@@ -49,7 +59,10 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
 
         function defaultSetEqualsTheConfigLevels(testCase)
             % ADR-0006 D77 rule 5: selector default and config level are the same member.
-            testCase.verifyEqual(variant_sets().x500_L0.propeller, rotor_params().p_propulsion.level.propeller);
+            level = rotor_params().p_propulsion.level;
+            for part = ["propeller", "motor", "esc", "rotor_body"]
+                testCase.verifyEqual(variant_sets().x500_L0.(part), level.(part), part);
+            end
         end
 
         function helpersRejectWhatTheRulesForbid(testCase)

@@ -6,7 +6,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         (G2 4 ms), dt3 (G3 20 ms), the counts steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
 %         contact, alloc (profile without MPC_THR_HOVER + allocation + motor parameters), M, gyro_filter_on,
 %         rotor (p_rotor), propulsion (p_propulsion), n_rotor,
-%         environment (cfg.environment), power (PowerBus), body_aero_params, mass_properties
+%         environment (cfg.environment), battery_params, body_aero_params, mass_properties
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
 %         acceleration read it, vehicle keeps the nominal values), sequence and position_loop (logical), attitude_loop and
 %         attitude_timeline (logical, the rows tools/run_loop.m runs).
@@ -15,11 +15,11 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         (ExternalWrench), wrench_events (cfg.external_wrench_events in G0 steps, see plant.externalWrench; one event that
 %         never acts when there is none), wind_white_noise (3xN unit normal numbers from
 %         cfg.seed), flight_sequence (only with one) or air (without one: the setpoint timelines of cfg, position_sp the start position without position control). A new k needs its own ic: take both from one call.
-%     ic  initial conditions: x0, est (truthToEstimate state), wind (drydenStep state), rate, att, pos / seq / tko / land (when used),
+%     ic  initial conditions: x0, est (truthToEstimate state), wind (drydenStep state), battery (batteryStep state), battery_current_total_a, rate, att, pos / seq / tko / land (when used),
 %         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, rates_sp, vel_sp,
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
-%         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, force and torque (wrench of the
-%         initial speeds), sat_pos and sat_neg, thrust_g1 (thrust of the latest G1 tick, for the land detector).
+%         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, rotor_speed and rotor_torque
+%         (12x1, propeller torque at these speeds), force and torque (wrench of the initial speeds), sat_pos and sat_neg, thrust_g1 (thrust of the latest G1 tick, for the land detector).
 %   Needs config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power
 %   on the path. Nothing is random or persistent: the same cfg gives the same p, ic and k.
     cfg = checkConfig(cfg);
@@ -51,7 +51,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.propulsion = rotor.p_propulsion;
     p.n_rotor = numel(p.rotor);
     p.environment = cfg.environment;   % read by plant.airDensity and plant.windStep
-    p.power = power_params().power_params;   % L0 PowerBus constant (not read by the rotor group at L0)
+    p.battery_params = battery_params().battery_params;
     p.body_aero_params = body_aero_params().body_aero_params;
     k.external_wrench = cfg.external_wrench;
     k.wind_white_noise = windNoise(cfg, round(cfg.duration_s / p.dt1), round(60 / p.dt1));
@@ -114,15 +114,61 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     cmd = ic.actuator_outputs.output;
     ic.rotor = propulsion.rotorArrayStepInit(p.rotor, cmd(1:p.n_rotor));
     [ic.sat_pos, ic.sat_neg] = ctrl.saturationFlags(ic.status.unallocated_torque, ic.status.torque_setpoint_achieved);
-    % Wrench of the initial speeds: a step with the command equal to the speed leaves the speed unchanged. L0 only:
-    % a level with an ESC integrator or rotor momentum (#86, #87) needs its own initial wrench here.
+    % Wrench, speeds and propeller torque of the initial speeds: with motor gzLag a step with the command equal to the speed
+    % leaves the speed unchanged, so these come from the L0 motor and ESC at every level. The governor starts with integrator
+    % 0: its feedforward holds the speed for gzHover and gzFull; bemt at another density has a small start transient.
+    % The first step brings the speeds inside the limits; the wrench comes from a second one with those speeds as the command,
+    % so without a speed change, because rotor_body momentum would turn the jump to a limit into a moment.
     airDensity = plant.airDensity(ic.x0, p.environment);
     % The turbulence states start at zero, so the wind at t = 0 is the mean wind at both levels.
-    rotorEnvironment = plant.rotorEnvironment(ic.x0, p.environment.wind_ned_m_s, airDensity, p.contact.ground_z_ned_m);
-    [rotorWrench, ic.rotor_telemetry] = propulsion.rotorArrayStep(cmd, ic.rotor, rotorEnvironment, p.power, p.rotor, ...
-        p.propulsion, p.dt0);
-    [ic.force, ic.torque] = plant.wrenchSum(rotorWrench, p.rotor, aero.bodyDrag(rotorEnvironment, p.body_aero_params), ...
-        k.external_wrench);
+    air = plant.rotorEnvironment(ic.x0, p.environment.wind_ned_m_s, airDensity, p.contact.ground_z_ned_m);
+    battery = p.battery_params;
+    if isfield(cfg, "initial_state_of_charge"), battery.initial_state_of_charge = cfg.initial_state_of_charge; end
+    ic.battery = power.batteryStepInit(battery);   % checks the parameters
+    ic.battery_current_total_a = 0;
+    powerBus = power.batteryStep(0, ic.battery, p.battery_params, p.dt0);
+    held = p.propulsion;
+    held.level.motor = propulsion.MotorModel.gzLag;
+    held.level.esc = propulsion.EscModel.passThrough;
+    held.imbalance = false;   % the rotor angles stay 0 in this step
+    [~, ~, ic.rotor] = propulsion.rotorArrayStep(cmd, ic.rotor, air, powerBus, p.rotor, held, p.dt0);
+    held.imbalance = p.propulsion.imbalance;
+    heldCmd = cmd;
+    heldCmd(1:p.n_rotor) = [ic.rotor(1:p.n_rotor).omega_rad_s];
+    % ic.rotor of this step too: the force of the imbalance belongs to the rotor angles the loop starts with.
+    [rotorWrench, ic.rotor_telemetry, ic.rotor] = propulsion.rotorArrayStep(heldCmd, ic.rotor, air, powerBus, p.rotor, held, ...
+        p.dt0);
+    ic.rotor_speed = ic.rotor_telemetry.rotor_speed_rad_s;
+    [~, ic.rotor_torque] = propulsion.propellerStep(ic.rotor_speed, air, p.rotor, p.propulsion);
+    ic.rotor_speed(p.n_rotor + 1:end) = 0;   % slots no level reads; Coder takes no NaN in the tunable ic
+    ic.rotor_torque(p.n_rotor + 1:end) = 0;
+    if ~isequal(held.level, p.propulsion.level)
+        % Duty and currents belong to the start of a step; speed and thrust stay those of t = 0. Also checks the levels.
+        gain = 0;
+        if p.propulsion.level.motor == propulsion.MotorModel.dcMotor
+            gain = power.checkFeedbackGain(p.battery_params, p.propulsion.motor.winding_resistance_ohm, 1, p.n_rotor);   % lossless ESC
+        end
+        [first, ic.battery_current_total_a] = initialCurrent(cmd, ic, air, p, gain);
+        for name = ["esc_duty", "motor_current_a", "battery_current_a"]
+            ic.rotor_telemetry.(name) = first.(name);
+        end
+    end
+    [ic.force, ic.torque] = plant.wrenchSum(rotorWrench, p.rotor, aero.bodyDrag(air, p.body_aero_params), k.external_wrench);
+end
+
+function [telemetry, current] = initialCurrent(cmd, ic, air, p, gain)
+    % Rotor telemetry of the first step and its battery current: the bus voltage depends on the current and the current on the
+    % voltage. At duty 1 the current answers a current error with -gain (power.checkFeedbackGain), below duty 1 with about
+    % +0.02; the step 1 / (1 + gain) at least halves the error in both cases.
+    current = 0;
+    for n = 1:100
+        powerBus = power.batteryStep(current, ic.battery, p.battery_params, p.dt0);
+        [~, telemetry] = propulsion.rotorArrayStep(cmd, ic.rotor, air, powerBus, p.rotor, p.propulsion, p.dt0);
+        drawn = propulsion.batteryCurrentSum(telemetry.battery_current_a, p.rotor);
+        if abs(drawn - current) <= 1e-12 * max(1, abs(drawn)), return, end
+        current = current + (drawn - current) / (1 + gain);
+    end
+    error("loop:config", "No steady battery current for the initial rotor speeds.");
 end
 
 function eta = windNoise(cfg, ticks, minute)
@@ -226,6 +272,12 @@ function cfg = checkConfig(cfg)
         "torque_frd_nm", cfg.external_wrench.torque_frd_nm);   % ICD field order
     if ~isfield(cfg, "external_wrench_events"), cfg.external_wrench_events = []; end
     checkEvents(cfg.external_wrench_events, cfg.duration_s);
+    if isfield(cfg, "initial_state_of_charge")
+        checkVector(cfg.initial_state_of_charge, 1, "initial_state_of_charge");
+        if cfg.initial_state_of_charge < 0 || cfg.initial_state_of_charge > 1
+            error("loop:config", "initial_state_of_charge must be from 0 to 1.");
+        end
+    end
     for name = ["mass_factor", "inertia_factor"]
         if ~isfield(cfg, name), cfg.(name) = 1; end
         checkVector(cfg.(name), 1, name);

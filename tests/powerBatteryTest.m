@@ -1,7 +1,7 @@
 classdef powerBatteryTest < matlab.unittest.TestCase
     % Battery levels (issue #61, docs/PLANT_ARCHITECTURE.md 10.1 and 10.5): power.batteryStep, power.batteryStepInit,
     % power.openCircuitVoltage, power.checkFeedbackGain, propulsion.batteryCurrentSum and config/power/battery_params.m.
-    % Not wired into the model yet. Pack values typed here: 4S, R_pack = 4 * 3 mOhm + 4 mOhm = 16 mOhm, Q = 5 Ah.
+    % In the loop: tests/loopBatteryTest.m and tests/modelVariantTest.m. Pack values typed here: 4S, R_pack = 4 * 3 mOhm + 4 mOhm = 16 mOhm, Q = 5 Ah.
 
     properties (Constant)
         Dt = 0.00025;
@@ -130,7 +130,8 @@ classdef powerBatteryTest < matlab.unittest.TestCase
             p = powerBatteryTest.level("rint");
             current = propulsion.batteryCurrentSum([-6; 2; -3; 1; nan(8, 1)], rotor_params().p_rotor);
             testCase.verifyEqual(current, -6);
-            [~, ~, s] = power.batteryStep(current, power.batteryStepInit(p), p, 1);
+            [bus, ~, s] = power.batteryStep(current, power.batteryStepInit(p), p, 1);
+            testCase.verifyEqual(bus.bus_voltage_v, 4 * 4.1029 + 0.016 * 6, "RelTol", 1e-12);
             testCase.verifyEqual(s.state_of_charge, 1 + 6 / 18000, "RelTol", 1e-12);
             [bus, ~, s] = power.batteryStep(-current, s, p, 1);
             testCase.verifyEqual(bus.bus_voltage_v, 4 * 4.1029 - 0.016 * 6, "RelTol", 1e-12);
@@ -182,6 +183,28 @@ classdef powerBatteryTest < matlab.unittest.TestCase
                 next = power.batteryStep(current, s, p, testCase.Dt).bus_voltage_v;
                 testCase.verifyEqual(next - settled, -gain * (voltage - settled), "AbsTol", 1e-9);
                 voltage = next;
+            end
+        end
+
+        function chargeLimitsTheFullDutySpeed(testCase)
+            % Four rotors at duty 1, charge held (docs/PLANT_ARCHITECTURE.md 10.5): steady speed from the sagging voltage.
+            propulsionParams = rotor_params().p_propulsion;
+            motor = propulsionParams.motor;
+            expected = [0.2, 1153; 0.01, 948]';
+            for row = expected
+                p = powerBatteryTest.level("rint");
+                p.initial_state_of_charge = row(1);
+                s = power.batteryStepInit(p);
+                omega = 900;
+                current = 0;
+                for k = 1:4000
+                    voltage = power.batteryStep(current, s, p, testCase.Dt).bus_voltage_v;
+                    [~, each] = propulsion.dcMotorCurrent(1, false, voltage, omega, motor);
+                    omega = propulsion.dcMotorSpeedStep(omega, 1, false, voltage, propulsionParams.rotor_moment_coeff_nm_s2, ...
+                        motor, testCase.Dt);
+                    current = 4 * each;
+                end
+                testCase.verifyEqual(omega, row(2), "RelTol", 0.01);
             end
         end
 

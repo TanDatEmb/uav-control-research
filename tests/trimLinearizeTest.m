@@ -212,6 +212,53 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
         end
     end
 
+    methods (Test)
+        function groundEffectAndVortexRingLeaveTheHoverModel(testCase)
+            % The trim is 10 m above the ground: the ground effect is exactly 1 from 1.1 m up, the vortex ring is only a flag.
+            [~, ~, pp] = trimLinearizeTest.params();
+            [A, B, trim] = linearize_hover(struct("propulsion", pp));
+            pp.ground_effect = true;
+            pp.vortex_ring = true;
+            [A1, B1, trim1] = linearize_hover(struct("propulsion", pp));
+            testCase.verifyEqual({A1, B1, trim1.rotor_speed_rad_s}, {A, B, trim.rotor_speed_rad_s});
+        end
+
+        function rotorMomentumAddsTheAccelerationTorque(testCase)
+            % rotor_body momentum (#87): dr/dt gains spin_dir J_r / I_zz times d(speed)/dt, in A and in B; the rest stays.
+            [vehicle, rotor, pp] = trimLinearizeTest.params();
+            [A0, B0] = linearize_hover(struct());
+            pp.level.rotor_body = propulsion.RotorBodyModel.momentum;
+            [A, B, trim] = linearize_hover(struct("propulsion", pp));
+            ratio = [rotor.spin_dir] * pp.motor.rotor_inertia_kg_m2 / vehicle.inertia_kg_m2(3, 3);
+            lag = (1 / pp.time_constant_up_s + 1 / pp.time_constant_down_s) / 2;
+            slope = [rotor.spin_dir] * 2 * pp.rotor_moment_coeff_nm_s2 / vehicle.inertia_kg_m2(3, 3) .* trim.rotor_speed_rad_s';
+            testCase.verifyEqual(B(13, :), ratio * lag, "RelTol", testCase.RelTol);
+            testCase.verifyEqual(A(13, 14:17), slope - ratio * lag, "RelTol", testCase.RelTol);
+            A(13, 14:17) = A0(13, 14:17);
+            B(13, :) = B0(13, :);
+            testCase.verifyEqual(A, A0, "AbsTol", 1e-8);
+            testCase.verifyEqual(B, B0, "AbsTol", 1e-8);
+        end
+
+        function rotorMomentumAddsTheGyroscopicTorque(testCase)
+            % Rotor 1 with 0.9 of the thrust and torque turns faster, so the rotors have a net momentum h = J_r sum(s_i w_i)
+            % along the axis [0; 0; -1]: moment h [q; -p; 0]. Inertia with a product Ixz: every torque goes through its inverse.
+            [vehicle, rotor, pp] = trimLinearizeTest.params();
+            vehicle.inertia_kg_m2(1, 3) = 2e-3;
+            vehicle.inertia_kg_m2(3, 1) = 2e-3;
+            rotor(1).thrust_scale = 0.9;
+            rotor(1).torque_scale = 0.9;
+            pp.level.rotor_body = propulsion.RotorBodyModel.momentum;
+            [A, B, trim] = linearize_hover(struct("vehicle", vehicle, "rotor", rotor, "propulsion", pp));
+            h = pp.motor.rotor_inertia_kg_m2 * [rotor.spin_dir] * trim.rotor_speed_rad_s;
+            testCase.verifyGreaterThan(abs(h), 1e-3);
+            lag = (1 / pp.time_constant_up_s + 1 / pp.time_constant_down_s) / 2;
+            testCase.verifyEqual(A(11:13, 11:13), vehicle.inertia_kg_m2 \ (h * [0 1 0; -1 0 0; 0 0 0]), "AbsTol", 1e-6);
+            testCase.verifyEqual(B(11:13, :), vehicle.inertia_kg_m2 \ ([0; 0; 1] * [rotor.spin_dir] * pp.motor.rotor_inertia_kg_m2 * lag), ...
+                "AbsTol", 1e-6);
+        end
+    end
+
     methods
         function verifyHandModel(testCase, A, B, vehicle, rotor, pp, w)
             [Ahand, Bhand] = trimLinearizeTest.handModel(vehicle, rotor, pp, w);

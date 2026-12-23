@@ -1,6 +1,6 @@
 function entries = power_params()
 %POWER_PARAMS L0 PowerBus constant (one dictionary entry, ADR-0005 D35): the bus voltage at the ESCs.
-%   A constant until the battery (#61); not read by the rotor group at L0. Read by models.loopSetup (issue #56, Owner Q5).
+%   The voltage of battery level idealSource: config/power/battery_params.m takes it from here (#61, issue #56, Owner Q5).
     entries.power_params = struct( ...
         "bus_voltage_v", 14.8);   % V
 end

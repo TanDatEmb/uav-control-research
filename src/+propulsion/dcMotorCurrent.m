@@ -5,7 +5,7 @@ function [motor_current_a, battery_current_a] = dcMotorCurrent(duty, coasting, b
 %     motor           from propulsion.escMotorCalibration
 %   Quasi-static winding: i_m = (d V_bus - K_e omega) / R_m; without esc_braking i_m >= 0; coasting i_m = 0.
 %   Lossless ESC: battery current d i_m (d V_bus i_m = V_bus i_bat), negative while braking (energy goes back to the bus).
-%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep. Not wired in yet.
+%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep.
     if coasting
         motor_current_a = 0;
     else

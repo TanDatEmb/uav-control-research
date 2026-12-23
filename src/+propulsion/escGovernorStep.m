@@ -14,7 +14,7 @@ function [duty, coasting, esc_integrator] = escGovernorStep(command_rad_s, omega
 %   The integrator holds its value while a limit is active. A voltage or load that differs from the feedforward is
 %   taken up by the integrator.
 %   Command 0 (disarmed): the ESC coasts, duty 0 and no motor current (coasting true), integrator 0.
-%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep. Not wired in yet.
+%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep.
     ref = min(max(command_rad_s, 0), omega_max_rad_s);
     coasting = ref == 0;
     if coasting

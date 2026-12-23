@@ -75,10 +75,10 @@ Rotor inertia: the SDF rotor Iyy 2.61e-5 kg m^2 (mass 16.1 g) equals a uniform r
 
 - Schedule table `src/+models/firstFlightSchedule.m` (#97, ADR-0006 D48): one row per model block with its place and rate group, inputs, outputs, call, state, delays and initial values. `tools/build_first_flight_model.m` builds the model from the rows, and `tools/run_loop.m` runs them: at a shared hit first the delays, then the G1 to G3 rows in table order, then the G0 rows. A new block is a new row, not an edit of these two files. A row other than a delay stands after the rows that make its inputs (`run_loop:order`), and two model rows may not make the same signal (`run_loop:writer`). Rows with `inModel = false` run in `run_loop` only (today `attitude_timeline`) and may replace a value.
 - `propulsion.rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt)`: scalar, one rotor. `pr` = one element of `p_rotor`; `p_propulsion` = non-tunable struct with the level enums (`level`), the logical feature switches of D38 (not partitioned) and the shared constants `time_constant_up_s`, `time_constant_down_s`, `SIM_GZ_EC_MAX`, `motor_thrust_coeff_n_s2` (k_F) and `rotor_moment_coeff_nm_s2` (k_Q), plus the propeller L1 coefficients of 7.2, computed in `config/vehicle/rotor_params.m`. All of it is non-tunable: changing one in the model means a rebuild.
-- Rotor stages, one function and one model block each: `escStep`, `motorElectricalStep`, `motorMechanicalStep`, `propellerStep`, `hubWrench`; 12-slot arrays, unused slots NaN in numeric fields and false in `propeller_model_valid`. `propellerStep` returns drag and rolling moment as FRD vectors on the hub, which `hubWrench` adds. Each stage checks the inputs it reads.
-- `propulsion.rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)`: runs the five stages in that order; trim, linearization and `models.loopSetup` (initial telemetry) call it. The model and run_loop have one row per stage instead. `rotorStep` is the independent scalar reference: `tests/propulsionStagesTest.m` compares every bit, so a new level goes into the stage and into `rotorStep`.
+- Rotor stages, one function and one model block each: `escStep`, `motorElectricalStep`, `motorMechanicalStep`, `propellerStep`, `groundEffectStep`, `vortexRingStep`, `imbalanceStep`, `hubWrench`; 12-slot arrays, unused slots NaN in numeric fields and false in `propeller_model_valid`. ESC and motor L1 read the rotor speed and the propeller torque of the previous step (`rotor_speed_delay`, `rotor_torque_delay` in `rotor_group`), so there is no algebraic loop; L0 ignores both. `hubWrench` at level momentum reads the previous speed too. `propellerStep` returns drag and rolling moment as FRD vectors on the hub, which `hubWrench` adds. Each stage checks the inputs it reads.
+- `propulsion.rotorArrayStep(omega_ref_rad_s, s, env, power, p_rotor, p_propulsion, dt)`: runs the stages in that order; trim, linearization and `models.loopSetup` (initial telemetry) call it (trim and linearization always with motor and ESC at L0). The model and run_loop have one row per stage instead. Motor dcMotor and ESC governor go together (`propulsion:params` otherwise); in the model the two motor blocks share the selector `variant_motor`, the ESC has `variant_esc`. `rotorStep` is the independent scalar reference: `tests/propulsionStagesTest.m` compares every bit, so a new level goes into the stage and into `rotorStep`.
 - `plant.wrenchSum(rotorWrench, p_rotor, aero, external)`: sum of F_i and r_i x F_i + M_i about the origin. `aero` and `external` both have the `ExternalWrench` type (force and torque at the origin); `aero` is zero at L0.
-- `plant.rotorEnvironment(x, wind_ned_m_s, air_density_kg_m3, ground_z_ned_m)`: `RotorEnvironment` from x_k, `height_agl_m = ground_z_ned_m - x(3)` (L0: zero wind, 1.225); `+plant` is an allow-listed truth reader (ADR-0001 D10). L0 `MassProperties` (from `rigid_body_params`, cg 0) and `PowerBus` (from `p`, `config/power/power_params.m`) are constant blocks with no consumer at L0; the wind is a constant (`config/env/environment_params.m`) until #63, the density comes from `plant.airDensity` (block `air_density`).
+- `plant.rotorEnvironment(x, wind_ned_m_s, air_density_kg_m3, ground_z_ned_m)`: `RotorEnvironment` from x_k, `height_agl_m = ground_z_ned_m - x(3)` (L0: zero wind, 1.225); `+plant` is an allow-listed truth reader (ADR-0001 D10). L0 `MassProperties` (from `rigid_body_params`, cg 0) and `PowerBus` (from `p`, `config/power/power_params.m`) are constant blocks (`PowerBus` is read by ESC and motor L1); the wind is a constant (`config/env/environment_params.m`) until #63, the density comes from `plant.airDensity` (block `air_density`).
 - Level selectors: enumeration classes (D9), e.g. `PropellerModel.gzHover`, `MotorModel.gzLag`. Unused fields of the state struct exist from day one.
 - Per-rotor fault and test knobs in `p_rotor(i)`: `thrust_scale`, `torque_scale`, `time_constant_scale`, `omega_max_scale`, all 1 at L0. `thrust_scale` multiplies T_i only and `torque_scale` multiplies Q_i only (the Q seen by both the shaft and the body); `time_constant_scale` multiplies tau_up and tau_down (Motor L0 only; Motor L1 has no time constant); `omega_max_scale` multiplies the 1000 rad/s limit (Motor L0 speed clamp, ESC L1 reference cap; no effect at ESC L2). "Motor 3 at 80 %" thrust = `p_rotor(3).thrust_scale = 0.8` in the scenario.
 - `env.airDensity(altitude_amsl_m, p_env)`: density at the level `p_env.level.atmosphere` (`env.AtmosphereModel`), `p_env` = `environment_params`. L1 is the ISO 2533 troposphere with the temperature profile shifted by `temperature_offset_k`, hydrostatic pressure, 101325 Pa at sea level. It takes an altitude, not a truth topic. The loop, the model and `trim_hover` call it through `plant.airDensity(x, p_env)` at `origin_altitude_amsl_m - x(3)`.
@@ -187,15 +187,15 @@ H_i and M_roll,i as L2
 
 Linear between the rows. Outside the table the end row holds and `propeller_model_valid = false`; below 1 rad/s J = 0. The in-plane speed does not act on T and Q. The table in `config/vehicle/rotor_params.m` (`p_propulsion.advance_ratio_table`) is computed from the blade data of L2 with `propulsion.bemtCoefficientTable` (J = -0.08 to 0.30, step 0.02), an estimate that repeats L2 in axial flow until measured data replace it (#137). Measured tables start at J = 0: without rows for J < 0 every descent clears the flag.
 
-**L3** (on need, three independent logical switches, each needs L2):
+**L3** (on need, three independent logical switches; they act at every propeller level; ground_effect and vortex_ring read R and rho_0 from the L2 blade data):
 
 | Effect | Model | Params | x500 size | Hours |
 |---|---|---|---|---|
-| ground_effect | T_IGE = T / (1 - (R / (4 z_h))^2), z_h = height_agl_m - r_i . down_axis_frd, clamp z_h / R >= 0.5 (Cheeseman-Bennett) | none new | on skids z_h / R = 2.05: +1.5 % thrust | 2 |
-| vortex_ring | empirical induced velocity for -2 v_h < V_c < 0 (Leishman 2006 curve fit), replaces the L2 hold | fit coeffs (later stage) | matters only for fast vertical descent (> 0.5 v_h = 2.9 m/s) | 4 |
-| imbalance | F = m_p e omega^2 [cos psi, sin psi] in the rotor plane, psi_dot = s_i omega (rotor angle state), e = G / omega_h | prop mass 0.016077 kg (gz), G = 6.3 mm/s (assumed, ISO 21940-11 grade G6.3) | 0.078 N at 122 Hz | 2 |
+| ground_effect | T_IGE = T / (1 - (R / (4 z_h))^2), z_h = height_agl_m - r_i . down_axis_frd, clamp z_h / R >= 0.5 (Cheeseman-Bennett); our addition: the gain fades smoothly to 0 between 4 R and 8 R. Thrust only, torque unchanged (#154) | none new | on the real skids (0.227 m) z_h / R = 2.05: +1.5 % thrust; at rest on the feet of `ground_contact_params` (0.10 m) z_h / R = 1.14: +5.0 % | 2 |
+| vortex_ring | flag only (#154): propeller_model_valid false for -2 v_h < V_c < -0.5 v_h, v_h from k_F omega^2 rho / rho_0; no effect below 1 rad/s. An empirical induced velocity (Leishman 2006 curve fit) instead of the L2 hold is left for later | none new | matters only for fast vertical descent (> 0.5 v_h = 2.9 m/s) | 4 |
+| imbalance | F = m_p e omega^2 [cos psi, sin psi] in the rotor plane, psi_dot = s_i omega (rotor angle state), e = G / omega_h | prop mass 0.016077 kg (gz), G = 6.3 mm/s (assumed, ISO 21940-11 grade G6.3); per rotor in `p_rotor(i)` with a phase (#153) | 0.078 N at 122 Hz | 2 |
 
-Imbalance is only visible with Sensors L3 (vibration coupling); plant step 0.25 ms samples 122 Hz at 33 points per turn.
+Imbalance is only visible with Sensors L3 (vibration coupling); plant step 0.25 ms samples 122 Hz at 33 points per turn. The 2 ms rate group samples this force without a filter, so the IMU path of #64 needs its anti-aliasing filter at the plant step.
 
 ### 7.3 Motor + shaft
 
@@ -208,7 +208,8 @@ i_m = (d V_bus - K_e omega) / R_m          (d and current limits from ESC)
 J_r omega_dot = K_t i_m - Q_f - Q(omega, env),  Q_f = K_t i_0 for omega > 0,  omega >= 0
 K_e = K_t = 60 / (2 pi K_v)
 Coasting ESC (disarmed): i_m = 0 over the whole step, not the i_m formula at d = 0 (that would brake).
-Integration: one RK4 step per G0, d and V_bus held (ZOH), Q from the selected propeller level.
+Integration: one RK4 step per G0, d and V_bus held (ZOH), Q = c omega^2 with c = Q_k / omega_k^2 held, Q_k from the selected
+propeller level at the start-of-step speed (below 50 rad/s c = torque_scale k_Q). Logged currents are at the start-of-step speed.
 ```
 
 | Param | Value | Source |
@@ -296,7 +297,12 @@ M_gyro,i = -s_i J_r (omega_dot_i a_i + omega_i (body_rates x a_i))
 omega_dot_i = (omega_k+1 - omega_k) / dt   (step average, so the body receives exactly -delta h_i)
 ```
 
-Size at x500 values: a 100 rad/s step at tau 12.5 ms gives a peak 0.256 N m per rotor, 3.2 x the hover drag torque 0.081 N m: it dominates yaw transients. gz applies it at 1/10 (rotorVelocitySlowdownSim 10): 0.026 N m. Gyroscopic: 0.074 N m per rotor at p = 3 rad/s, but the net is -J_r (body_rates x a) sum(s_i omega_i): 4.8e-3 N m at p = 3 rad/s for sum(s_i omega_i) = 50 rad/s. L1 leaves gz parity on purpose.
+Size at x500 values: a 100 rad/s step at tau 12.5 ms gives a peak 0.256 N m per rotor, 3.2 x the hover drag torque 0.081 N m: it dominates yaw transients. gz applies it at 1/10 (rotorVelocitySlowdownSim 10): 0.026 N m.
+Yaw: the torque per unit of rotor speed change is 2 k_Q omega_h (1 + s / 6.6 rad/s) instead of 2 k_Q omega_h, so the part of J_r is the larger one above 6.6 rad/s. In a reduced yaw model with the
+PX4 default gains and gzLag, the overshoot of a 10 deg yaw step falls from 40 % to 20 % and the rise time grows from 0.45 to 0.57 s. Gyroscopic: 0.074 N m per rotor at p = 3 rad/s, but the net is -J_r (body_rates x a) sum(s_i omega_i): 4.8e-3 N m at p = 3 rad/s for sum(s_i omega_i) = 50 rad/s. L1 leaves gz parity on purpose.
+In code: `propulsion.hubWrench` (block `hub_wrench`, selector `variant_rotor_body`) takes the speeds after and before the step (`rotor_speed_delay`), the body rates of x_k and J_r = `p_propulsion.motor.rotor_inertia_kg_m2`,
+the value the motor L1 uses. The speeds are relative to the body and the body inertia includes the rotors at rest. The moment is held over the step, so the gyroscopic part has a first-order error (1.2e-4 relative after 1 s
+at 0.25 ms). `linearize_hover` adds the acceleration torque to the rates.
 Acceptance tests, preconditions and estimate: #87.
 
 ### 7.6 Order and hours (Rotor group)
@@ -371,9 +377,9 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 
 ### 10.3 Block, buses, rate
 
-- Block `battery` in `vehicle/g0` (0.25 ms) changes from a constant to a row with state and `level = "battery.level.battery"` (one Variant Subsystem).
+- Block `battery` in `vehicle/g0` (0.25 ms) changes from a constant to a row with state and `level = "battery_params.level.battery"` (one Variant Subsystem).
   Calls: `[power_bus, state_of_charge, s] = power.batteryStep(current_a, s, p_battery, dt)`, `power.batteryStepInit(p_battery)`, `power.openCircuitVoltage(soc, p_battery)`.
-  `p.battery` = `battery_params`; it replaces the constant `p.power` in this block.
+  `p.battery_params` replaces the constant `p.power` (`p.battery` would repeat the name `level.battery`, which a tunable or inlined struct may not).
 - New row `battery_current_sum` in `vehicle/g0` after the rotor group: `propulsion.batteryCurrentSum(battery_current_a, p.rotor)` adds slots 1 to N_rotor only, so the NaN of the
   unused slots never enters and a NaN of a real rotor is not hidden. Output: `battery_current_total_a`.
 - New delay `battery_current_delay`: `battery_current_total_a` to `battery_current_total_a_prev`, the one-step delay of ADR-0005 D34. No algebraic loop; no bus changes.

@@ -14,7 +14,7 @@ function motor = escMotorCalibration(data, rotor_moment_coeff_nm_s2, hover_speed
 %   faster than tau_up and the formula turns negative, which would make the integrator unstable; the gains are then 0 and
 %   the feedforward acts alone.
 %   motor holds the fields of data and torque_constant_nm_a, governor_kp, governor_ki. Compute it once, with the
-%   parameters. The caller checks the inputs. Not wired in yet.
+%   parameters. The caller checks the inputs.
     kt = 60 / (2 * pi * data.motor_kv_rpm_v);
     resistance = data.winding_resistance_ohm;
     damping = 2 * rotor_moment_coeff_nm_s2 * hover_speed_rad_s + kt^2 / resistance;   % N m s, open loop at hover

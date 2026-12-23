@@ -17,15 +17,13 @@ function [thrust_n, torque_nm, drag_frd_n, rolling_frd_nm, valid] = propellerSte
 %              gzFull, rolling = propulsion.rollingMoment (with the spin sign); valid false in fast descent
 %     advanceRatioTable  as bemt, but T and Q from C_T(J), C_P(J) (propulsion.propellerCoefficients); valid false outside
 %              the table
+%   Ground effect and vortex-ring flag follow in their own steps (propulsion.groundEffectStep, propulsion.vortexRingStep).
 %   Error ids: propulsion:input, propulsion:params.
     hover = p_propulsion.level.propeller == propulsion.PropellerModel.gzHover;
     bemt = ~hover && p_propulsion.level.propeller == propulsion.PropellerModel.bemt;
     byTable = ~hover && ~bemt && p_propulsion.level.propeller == propulsion.PropellerModel.advanceRatioTable;
     if ~hover && ~bemt && ~byTable && p_propulsion.level.propeller ~= propulsion.PropellerModel.gzFull
         error("propulsion:params", "This propeller level is not implemented.");
-    end
-    if p_propulsion.ground_effect || p_propulsion.vortex_ring || p_propulsion.imbalance
-        error("propulsion:params", "ground_effect, vortex_ring and imbalance are not implemented yet; all must be false.");
     end
     if ~hover
         checkAirInputs(env, p_rotor, p_propulsion, numel(p_rotor));
