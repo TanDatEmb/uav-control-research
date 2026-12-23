@@ -25,9 +25,6 @@ function [thrust_n, torque_nm, drag_frd_n, rolling_frd_nm, valid] = propellerSte
     if ~hover && ~bemt && ~byTable && p_propulsion.level.propeller ~= propulsion.PropellerModel.gzFull
         error("propulsion:params", "This propeller level is not implemented.");
     end
-    if p_propulsion.imbalance
-        error("propulsion:params", "imbalance is not implemented yet and must be false.");
-    end
     if ~hover
         checkAirInputs(env, p_rotor, p_propulsion, numel(p_rotor));
     end

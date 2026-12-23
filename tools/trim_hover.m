@@ -4,7 +4,7 @@ function trim = trim_hover(cfg)
 %   scalar struct; every field is optional and replaces the value of config/ (struct() = the X500 of config/vehicle):
 %     vehicle     rigid_body_params struct: mass_kg, inertia_kg_m2, gravity_m_s2
 %     rotor       p_rotor of rotor_params (1xN struct array); N rotors are used
-%     propulsion  p_propulsion of rotor_params
+%     propulsion  p_propulsion of rotor_params; the switch imbalance is taken as false (its force is zero on average)
 %     environment environment_params (config/env): atmosphere level, altitude of the NED origin, mean wind (without turbulence)
 %     body_aero_params  (config/vehicle): body drag level and drag areas. With drag a horizontal wind leaves no
 %                 level hover (trim:noSolution)
@@ -93,6 +93,10 @@ function [p, environment, power] = setup(cfg)
     if isstruct(p.propulsion) && isfield(p.propulsion, "level")
         p.propulsion.level.motor = propulsion.MotorModel.gzLag;
         p.propulsion.level.esc = propulsion.EscModel.passThrough;
+    end
+    if isstruct(p.propulsion) && isscalar(p.propulsion) && isfield(p.propulsion, "imbalance") ...
+            && isequal(p.propulsion.imbalance, true)
+        p.propulsion.imbalance = false;   % a force that turns with the rotors: zero on average, no part of a trim
     end
     maxScale = [];
     if isstruct(p.rotor) && isfield(p.rotor, "omega_max_scale")

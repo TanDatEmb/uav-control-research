@@ -130,10 +130,14 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     held = p.propulsion;
     held.level.motor = propulsion.MotorModel.gzLag;
     held.level.esc = propulsion.EscModel.passThrough;
+    held.imbalance = false;   % the rotor angles stay 0 in this step
     [~, ~, ic.rotor] = propulsion.rotorArrayStep(cmd, ic.rotor, air, powerBus, p.rotor, held, p.dt0);
+    held.imbalance = p.propulsion.imbalance;
     heldCmd = cmd;
     heldCmd(1:p.n_rotor) = [ic.rotor(1:p.n_rotor).omega_rad_s];
-    [rotorWrench, ic.rotor_telemetry] = propulsion.rotorArrayStep(heldCmd, ic.rotor, air, powerBus, p.rotor, held, p.dt0);
+    % ic.rotor of this step too: the force of the imbalance belongs to the rotor angles the loop starts with.
+    [rotorWrench, ic.rotor_telemetry, ic.rotor] = propulsion.rotorArrayStep(heldCmd, ic.rotor, air, powerBus, p.rotor, held, ...
+        p.dt0);
     ic.rotor_speed = ic.rotor_telemetry.rotor_speed_rad_s;
     [~, ic.rotor_torque] = propulsion.propellerStep(ic.rotor_speed, air, p.rotor, p.propulsion);
     ic.rotor_speed(p.n_rotor + 1:end) = 0;   % slots no level reads; Coder takes no NaN in the tunable ic
