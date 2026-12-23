@@ -19,7 +19,8 @@ function imbalance_force_frd_n = imbalanceStep(rotor_speed_rad_s, rotor_angle_ra
     for i = 1:numel(p_rotor)
         pr = p_rotor(i);
         if ~(finiteScalar(pr.imbalance_mass_kg) && pr.imbalance_mass_kg >= 0 && finiteScalar(pr.imbalance_radius_m) ...
-                && pr.imbalance_radius_m >= 0 && finiteScalar(pr.imbalance_phase_rad)) || abs(sum(pr.axis_frd .^ 2) - 1) > 1e-9
+                && pr.imbalance_radius_m >= 0 && finiteScalar(pr.imbalance_phase_rad)) ...
+                || ~(abs(sum(pr.axis_frd .^ 2) - 1) <= 1e-9)
             error("propulsion:params", "p_rotor(%d): imbalance mass and radius >= 0, finite phase, axis_frd a unit vector.", i);
         end
         imbalance_force_frd_n(:, i) = propulsion.imbalanceForce(rotor_angle_rad(i), rotor_speed_rad_s(i), pr.axis_frd, ...

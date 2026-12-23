@@ -195,7 +195,7 @@ Linear between the rows. Outside the table the end row holds and `propeller_mode
 | vortex_ring | flag only (#154): propeller_model_valid false for -2 v_h < V_c < -0.5 v_h, v_h from k_F omega^2 rho / rho_0; no effect below 1 rad/s. An empirical induced velocity (Leishman 2006 curve fit) instead of the L2 hold is left for later | none new | matters only for fast vertical descent (> 0.5 v_h = 2.9 m/s) | 4 |
 | imbalance | F = m_p e omega^2 [cos psi, sin psi] in the rotor plane, psi_dot = s_i omega (rotor angle state), e = G / omega_h | prop mass 0.016077 kg (gz), G = 6.3 mm/s (assumed, ISO 21940-11 grade G6.3); per rotor in `p_rotor(i)` with a phase (#153) | 0.078 N at 122 Hz | 2 |
 
-Imbalance is only visible with Sensors L3 (vibration coupling); plant step 0.25 ms samples 122 Hz at 33 points per turn.
+Imbalance is only visible with Sensors L3 (vibration coupling); plant step 0.25 ms samples 122 Hz at 33 points per turn. The 2 ms rate group samples this force without a filter, so the IMU path of #64 needs its anti-aliasing filter at the plant step.
 
 ### 7.3 Motor + shaft
 

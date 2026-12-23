@@ -94,7 +94,8 @@ function [p, environment, power] = setup(cfg)
         p.propulsion.level.motor = propulsion.MotorModel.gzLag;
         p.propulsion.level.esc = propulsion.EscModel.passThrough;
     end
-    if isstruct(p.propulsion) && isscalar(p.propulsion) && isfield(p.propulsion, "imbalance")
+    if isstruct(p.propulsion) && isscalar(p.propulsion) && isfield(p.propulsion, "imbalance") ...
+            && isequal(p.propulsion.imbalance, true)
         p.propulsion.imbalance = false;   % a force that turns with the rotors: zero on average, no part of a trim
     end
     maxScale = [];

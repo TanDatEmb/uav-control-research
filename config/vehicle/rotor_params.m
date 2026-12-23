@@ -16,7 +16,7 @@ function entries = rotor_params()
 %   Propeller advanceRatioTable (#155): C_T(J), C_P(J) computed from the same blade data, an ESTIMATE until measured tables
 %   replace it (#137). Rows from J = -0.08 (validity of bemt in descent: -0.085) to 0.30 (thrust 5 % of hover).
 %   Imbalance (#153, switch imbalance): mass of the gz propeller, eccentricity of balance grade G 6.3 (ISO 21940-11, ASSUMED)
-%   at the hover speed; the phases are a golden angle apart (ASSUMED) so that the four forces do not cancel.
+%   at the fixed reference speed 769.4 rad/s (hover); the phases are a golden angle apart (ASSUMED) so that the four forces do not cancel.
     rb = rigid_body_params().rigid_body_params;
     motor = motor_params().motor_params;
     n = size(rb.motor_pos_frd_m, 2);

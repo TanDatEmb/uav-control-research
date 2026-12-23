@@ -22,7 +22,7 @@ function [rotor_speed_rad_s, rotor_angle_rad, s] = motorMechanicalStep(shaft_ref
     if ~dcMotor && p_propulsion.level.motor ~= propulsion.MotorModel.gzLag
         error("propulsion:params", "This motor level is not implemented (ADR-0005 D38).");
     end
-    if ~isstruct(s) || ~isequal(size(s), [1 12]) || ~isfield(s, "omega_rad_s")
+    if ~isstruct(s) || ~isequal(size(s), [1 12]) || ~isfield(s, "omega_rad_s") || ~isfield(s, "rotor_angle_rad")
         error("propulsion:input", "s must be the 1x12 state of propulsion.rotorArrayStepInit.");
     end
     if ~isa(dt, "double") || ~isscalar(dt) || ~isreal(dt) || ~isfinite(dt) || dt <= 0
@@ -64,6 +64,9 @@ function [rotor_speed_rad_s, rotor_angle_rad, s] = motorMechanicalStep(shaft_ref
         end
         s(i).omega_rad_s = omega;
         if p_propulsion.imbalance
+            if ~isfinite(s(i).rotor_angle_rad)
+                error("propulsion:input", "s.rotor_angle_rad must be finite.");
+            end
             s(i).rotor_angle_rad = propulsion.rotorAngleStep(s(i).rotor_angle_rad, omega, p_rotor(i).spin_dir, dt);
         end
         rotor_angle_rad(i) = s(i).rotor_angle_rad;

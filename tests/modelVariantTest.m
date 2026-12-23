@@ -376,7 +376,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg, testCase.File);
             modelEquivalenceTest.verifySplit(testCase, "imbalance 1 s", a, ev, b, false, [3e-7, 3e-7]);
-            testCase.verifyGreaterThan(max(abs(a.state(:, 4:5) - still.state(:, 4:5)), [], "all"), 1e-6, "the body shakes");
+            testCase.verifyGreaterThan(max(abs(a.state(:, 4:5) - still.state(:, 4:5)), [], "all"), 1e-5, "the body shakes");
         end
 
         function fastDescentClearsTheFlagInTheModel(testCase, physical)

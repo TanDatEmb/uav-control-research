@@ -159,15 +159,26 @@ classdef propulsionImbalanceTest < matlab.unittest.TestCase
             angle = [pr.spin_dir]' * (769.4 * testCase.Dt * (1:n)) + phase';
             testCase.verifyEqual(squeeze(force(1, :, :)), F * cos(angle), "AbsTol", 1e-10);
             testCase.verifyEqual(squeeze(force(2, :, :)), -F * sin(angle), "AbsTol", 1e-10);
+            [~, peak] = max(abs(fft(squeeze(force(1, 2, :) - 1i * force(2, 2, :)))));   % 0.25 s: bins of 4 Hz, from -2 kHz
+            frequency = mod((peak - 1) * 4 + 2000, 4000) - 2000;
+            testCase.verifyLessThanOrEqual(abs(frequency - pr(2).spin_dir * 769.4 / (2 * pi)), 4);
         end
 
         function zeroMassEqualsSwitchOff(testCase)
             [pr, pp] = propulsionImbalanceTest.params();
-            [off, offTel] = propulsionImbalanceTest.step(propulsion.rotorArrayStepInit(pr, 769.4), pr, pp);
-            pp.imbalance = true;
-            [pr.imbalance_mass_kg] = deal(0);
-            [on, onTel] = propulsionImbalanceTest.step(propulsion.rotorArrayStepInit(pr, 769.4), pr, pp);
-            testCase.verifyEqual({on, onTel}, {off, offTel});
+            on = pp;
+            on.imbalance = true;
+            for speed = [0, 769.4]
+                s = propulsion.rotorArrayStepInit(pr, speed);
+                off = propulsionImbalanceTest.step(s, pr, pp);
+                for name = ["imbalance_mass_kg", "imbalance_radius_m"]
+                    zero = pr;
+                    [zero.(name)] = deal(0);
+                    wrench = propulsionImbalanceTest.step(s, zero, on);
+                    testCase.verifyEqual(num2hex(wrench.force_frd_n), num2hex(off.force_frd_n), "every bit, also of a -0");
+                    testCase.verifyEqual(num2hex(wrench.moment_frd_nm), num2hex(off.moment_frd_nm));
+                end
+            end
         end
 
         function badParametersAreRejectedWhenSwitchedOn(testCase)
@@ -175,8 +186,14 @@ classdef propulsionImbalanceTest < matlab.unittest.TestCase
             step = @(pr, pp) propulsionImbalanceTest.step(propulsion.rotorArrayStepInit(pr, 100), pr, pp);
             step(rmfield(pr, "imbalance_mass_kg"), pp);   % off: not read
             pp.imbalance = true;
-            testCase.verifyError(@() step(rmfield(pr, "imbalance_mass_kg"), pp), "propulsion:params");
-            for change = {"imbalance_mass_kg", -1; "imbalance_radius_m", NaN; "imbalance_phase_rad", Inf; "axis_frd", [0; 0; -2]}'
+            for name = ["imbalance_mass_kg", "imbalance_radius_m", "imbalance_phase_rad"]
+                testCase.verifyError(@() step(rmfield(pr, name), pp), "propulsion:params", name);
+            end
+            s = propulsion.rotorArrayStepInit(pr, 100);
+            s(2).rotor_angle_rad = NaN;
+            testCase.verifyError(@() propulsionImbalanceTest.step(s, pr, pp), "propulsion:input");
+            for change = {"imbalance_mass_kg", -1; "imbalance_mass_kg", Inf; "imbalance_radius_m", -1; "imbalance_radius_m", NaN; ...
+                     "imbalance_phase_rad", Inf; "axis_frd", [0; 0; -2]}'
                 bad = pr;
                 bad(3).(change{1}) = change{2};
                 testCase.verifyError(@() step(bad, pp), "propulsion:params", change{1});
@@ -189,6 +206,7 @@ classdef propulsionImbalanceTest < matlab.unittest.TestCase
             pp.imbalance = true;
             after = trim_hover(struct("propulsion", pp));
             testCase.verifyEqual(after.rotor_speed_rad_s, before.rotor_speed_rad_s);
+            testCase.verifyEqual(after.p, before.p);
         end
     end
 
