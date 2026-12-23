@@ -30,7 +30,11 @@ function [in, p, ic, k] = flight_input(cfg, model)
     end
     in = Simulink.SimulationInput(name);
     if string(get_param(name, "FastRestart")) == "off"
-        in = in.setVariable("p", p, "Workspace", name);
+        % p is inlined, so another value compiles the model again (over a minute). Only StopTime reads p.n_steps, and it is
+        % set below: the model keeps its own n_steps (issue #197). The p returned here has the n_steps of the cfg.
+        inlined = p;
+        inlined.n_steps = getVariable(get_param(name, "ModelWorkspace"), "p").n_steps;
+        in = in.setVariable("p", inlined, "Workspace", name);
     elseif ~isequaln(rmfield(p, "n_steps"), rmfield(getVariable(get_param(name, "ModelWorkspace"), "p"), "n_steps"))
         error("run_flight:structure", "p differs from the one the model was compiled with: switch Fast Restart off first.");
     end

@@ -12,9 +12,9 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             for folder = ["src", "tools"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
-            cache = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            cache = sharedFlight.cache();
             previous = Simulink.fileGenControl("getConfig");
-            Simulink.fileGenControl("set", "CacheFolder", cache.Folder, "CodeGenFolder", cache.Folder);
+            Simulink.fileGenControl("set", "CacheFolder", cache, "CodeGenFolder", cache);
             testCase.addTeardown(@() Simulink.fileGenControl("set", "CacheFolder", previous.CacheFolder, ...
                 "CodeGenFolder", previous.CodeGenFolder));
             if bdIsLoaded(testCase.Model), close_system(testCase.Model, 0); end
