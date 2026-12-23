@@ -452,8 +452,8 @@ v, w:  n = eta sqrt(T / dt)
 block uses one pole for all three axes; ours keeps the zero and the double pole of the v and w spectra.
 
 Seed: `cfg.seed` of the scenario. `models.loopSetup` draws the 3 x (ticks + 1) numbers eta once from `RandStream("mt19937ar", "Seed", seed)`; model and `run_loop` read the same table.
-It belongs to the tunable `k` (ADR-0006 D52, #98; `k.wind_white_noise`) and has the same size at every level, so a new seed or level needs no recompile. Another flight duration changes the size and does (cases of
-one duration form a Fast Restart group). Size: 0.54 MB for 45 s, 9 MB for 12.6 min. States start at zero, so the wind at t = 0 is the mean wind and the initial wrench stays right.
+It belongs to the tunable `k` (ADR-0006 D52, #98; `k.wind_white_noise`) and has the same size at every level, so a new seed or level needs no recompile. The table covers whole minutes (`models.loopSetup`), so another duration in the same minute keeps its size; a duration in a longer minute changes the size (cases of
+one minute count form a Fast Restart group). Size: 0.72 MB up to 60 s, 9.4 MB for 13 min. States start at zero, so the wind at t = 0 is the mean wind and the initial wrench stays right.
 
 ### 11.2 Body drag, `aero.BodyAeroModel`
 
