@@ -1,31 +1,100 @@
 # uav-control-research
 
-MATLAB/Simulink UAV simulation and autopilot research platform: configurable multirotor plant with
-realistic propulsion, power, sensors and disturbances, then a PX4-style autopilot (no embedded build).
+A MATLAB/Simulink multirotor simulator with a PX4-style autopilot, built for control research.
+The plant (rigid body, rotors, battery, atmosphere, wind, drag) has fidelity levels that you swap one at a time.
+The autopilot follows PX4 v1.18 (rate, attitude and position loops, control allocation) and runs as code, not as an embedded build.
 
-Status: first-flight vertical slice (plant, rotor group, PX4-style cascade, one top-level model). Plan and acceptance criteria: [`docs/ROADMAP.md`](docs/ROADMAP.md).
-Standard: **MATLAB R2025b** (everyone, exact release).
+[Try it](#try-it) · [What works today](#what-works-today) · [How it is built](#how-it-is-built) · [Docs](#documentation) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
-## Start
-```
+Needs MATLAB and Simulink **R2025b** (that exact release). Reference vehicle: the PX4 gz x500.
+
+## Try it
+
+```bash
 git clone https://github.com/TanDatEmb/uav-control-research && cd uav-control-research
 git config core.hooksPath .githooks
-matlab -batch "addpath('tools'); check"
 ```
 
-## Where things live
+Fly the ten first-flight cases on the Simulink model and see which acceptance limits they meet:
+
+```bash
+matlab -batch "results = run_campaign(); disp(results(:, {'name','pass','wall_s'}))"
+```
+
+The first flight compiles the model: 92 to 110 s on the reference laptop (2026-12-23). A flight on an already compiled model took 4 to 6 s.
+The cases are in [`config/scenario/first_flight_cases.m`](config/scenario/first_flight_cases.m), their limits in [`docs/requirements.csv`](docs/requirements.csv).
+
+Run the quality gate before you open a PR (there is no CI, see [AGENTS.md](AGENTS.md)):
+
+```bash
+matlab -batch "check(Mode='affected')"   # only the tests that your branch affects
+matlab -batch "check"                    # everything; 74 min on 2026-12-23, with another MATLAB running
+```
+
+## What works today
+
+| Area | On `main` | Not yet |
+|---|---|---|
+| Plant | 6-DOF rigid body, quaternion state, RK4 at 0.25 ms, ground contact | CG offset and full inertia ([design](docs/PLANT_ARCHITECTURE.md)) |
+| Rotors | five stages per rotor (ESC, motor electrical, motor mechanical, propeller, hub); propeller levels `gzHover`, `gzFull`, `bemt` and tables C_T(J), C_P(J) | motor and ESC speed governor and rotor momentum: functions only, not wired into the loop |
+| Environment | air density against altitude (ISA); constant and Dryden wind from the scenario seed; quadratic body drag | sensors, terrain |
+| Power | battery functions: ideal, Rint, Thevenin | wiring into the model |
+| Autopilot | PX4-style rate, attitude and position loops, takeoff and land sequence, allocator with desaturation, an ideal estimator that copies the truth | real estimator, commander, failsafes |
+| Model | `models/uav_first_flight.slx`, built from one schedule table; propeller, air density, wind and body drag are Variant Subsystems chosen by an enum | Dashboard sliders ([PR 209](https://github.com/TanDatEmb/uav-control-research/pull/209), open) |
+| Tools | `run_flight` (the model), `run_loop` (the same schedule in plain MATLAB, the reference), `run_campaign`, `trim_hover`, `linearize_hover`, `trace_report`; plot set and 3D replay in `src/+viz` | Monte Carlo, controller comparison |
+
+Each fidelity level is an enum member. Level 0 gives the same output as before the level existed, bit for bit, and a test checks it.
+
+## How it is built
+
+Algorithms are functions and System objects in `src/`; the model only wires them. Every block calls one `src/` function,
+and `run_loop` calls the same functions in the same order, so the two can be compared run for run.
+
+```mermaid
+flowchart LR
+    S["scenario<br/>time, mass, wind noise,<br/>external wrench"] --> V["vehicle<br/>rotors, wind, drag,<br/>rigid body"]
+    V -- truth topics --> F["flight_stack<br/>estimator, controllers,<br/>allocator"]
+    F -- actuator_outputs --> V
+    V --> L[logging]
+    F --> L
+    S --> L
+```
+
+Rate groups: plant and rotors 0.25 ms; estimator, rate loop and allocator 2 ms; attitude loop 4 ms; position loop and sequencer 20 ms.
+Frames, units and quaternion order are fixed in [ADR-0001](docs/adr/0001-foundation-decisions.md); topic names follow PX4 ([ADR-0004](docs/adr/0004-px4-naming-units.md)).
+The controllers read estimate topics only. Truth topics go to the logger and the metrics.
+
+## Layout
+
 | Path | Content |
 |---|---|
-| `icd/` | Interface contract (single source of truth for all inter-module signals) |
-| `src/` | Algorithms as MATLAB packages (code-first) |
-| `models/` | `.slx` wiring only, one owner each |
-| `config/` | Vehicle and scenario data as code |
-| `tests/` | Unit and regression tests |
-| `tools/` | `check.m` local quality gate, dictionary and model builders, `run_loop`, `run_flight`, hover trim and linearization; build tasks (`buildtool -tasks`); `tools/dev/` test oracles and developer jobs outside `check` |
-| `docs/` | ADRs, module table, roadmap, advisor review protocol |
+| `icd/` | The interface contract: every signal that crosses a module boundary |
+| `src/` | Algorithms as MATLAB packages (`+plant`, `+propulsion`, `+power`, `+env`, `+aero`, `+ctrl`, `+alloc`, `+estimator`, `+eval`, `+viz`, `+frames`, `+models`) |
+| `models/` | The Simulink model, one owner per file |
+| `config/` | Vehicle, environment and scenario data as code |
+| `tests/` | Unit, regression and model tests |
+| `tools/` | `check`, model and dictionary builders, run tools, build tasks (`buildtool -tasks`); `tools/dev/` holds oracles and developer jobs that `check` does not need |
+| `docs/` | The documents below |
 
 Folders appear when their first content lands; do not create empty ones.
 
-## Working here
-Roles: owner decides and merges, implementer builds, an independent advisor reviews every push.
-Read [`AGENTS.md`](AGENTS.md) (rules for everyone, agents included) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+## Documentation
+
+| If you want to | Read |
+|---|---|
+| see what is planned and when a milestone counts as done | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
+| understand the plant blocks, levels and equations | [`docs/PLANT_ARCHITECTURE.md`](docs/PLANT_ARCHITECTURE.md) |
+| find out why something is built this way | [`docs/adr/`](docs/adr/): decisions, each with its reason and the cost of reversing it |
+| see who owns a module and what it consumes and produces | [`docs/MODULES.md`](docs/MODULES.md) |
+| check a number against its limit | [`docs/requirements.csv`](docs/requirements.csv) |
+| work on the repo | [`CONTRIBUTING.md`](CONTRIBUTING.md), [`AGENTS.md`](AGENTS.md), [`docs/ADVISOR_REVIEW.md`](docs/ADVISOR_REVIEW.md) |
+
+## Status
+
+Milestones follow the PX4 flight stack: first flight (done), propulsion and power, environment and sensors, estimation,
+commander and failsafes, experiment framework. The Simulink model is being finished first, as milestone "Simulink v1".
+Acceptance lines: [`docs/ROADMAP.md`](docs/ROADMAP.md).
+
+## License
+
+BSD 3-Clause, see [LICENSE](LICENSE).
