@@ -337,16 +337,19 @@ classdef modelVariantTest < matlab.unittest.TestCase
             b = run_flight(cfg, testCase.File);
             modelEquivalenceTest.verifySplit(testCase, "ground effect and vortex ring, take-off 3 s", a, ev, b, false, [3e-7, 3e-7]);
             testCase.verifyGreaterThan(max(off.state(:, 3) - a.state(:, 3)), 1e-3, "higher (z down) with ground effect");
-            % Thrust over k_F omega^2 on the skids and far from the ground.
+            % Thrust over k_F omega^2 on the skids.
             telemetry = b.signals.rotor_telemetry;
             ratio = telemetry.rotor_thrust_n(:, 1) ./ (8.54858e-6 * telemetry.rotor_speed_rad_s(:, 1) .^ 2);
             testCase.verifyEqual(max(ratio), 1.0151, "AbsTol", 1e-3, "skids: z_h = 2.05 R");
+            testCase.verifyTrue(all(telemetry.propeller_model_valid(end, 1:4)), "climbing at the end");
             % Descent at 4 m/s from 10 m: inside -2 v_h to -0.5 v_h at hover speed, outside above 1061 rad/s.
             cfg = testCase.moving();
             cfg.duration_s = 0.1;
             cfg.initial_state(4:6) = [0; 0; 4];
             telemetry = run_flight(cfg, testCase.File).signals.rotor_telemetry;
             testCase.verifyFalse(telemetry.propeller_model_valid(1, 1), "gzHover clears its flag only with vortex_ring");
+            testCase.verifyEqual(telemetry.rotor_thrust_n(1, 1), 8.54858e-6 * telemetry.rotor_speed_rad_s(1, 1)^2, ...
+                "RelTol", 1e-12, "no ground effect at 10 m");
         end
 
         function fastDescentClearsTheFlagInTheModel(testCase, physical)

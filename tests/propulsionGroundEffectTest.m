@@ -136,8 +136,9 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
                 testCase.verifyEqual(near.moment_frd_nm, far.moment_frd_nm);
             end
             high = propulsionGroundEffectTest.air([4; 0; -1], 8 * testCase.R - 0.06);
-            testCase.verifyEqual(propulsionGroundEffectTest.group(700, high, pr, on), ...
-                propulsionGroundEffectTest.group(700, high, pr, pp), "every bit from z_h = 8 R");
+            [near, nearTel] = propulsionGroundEffectTest.group(700, high, pr, on);
+            [far, farTel] = propulsionGroundEffectTest.group(700, high, pr, pp);
+            testCase.verifyEqual({near, nearTel}, {far, farTel}, "every bit from z_h = 8 R");
         end
 
         function rollMakesTheLowRotorsStronger(testCase)
@@ -153,12 +154,13 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
         end
 
         function vortexRingOnlyClearsTheFlag(testCase, level)
-            % 700 rad/s: T = 4.18880 N at 1.225 kg/m^3, v_h = 5.2805 m/s at any density. Flag false for a descent from
-            % 2.640 to 10.561 m/s; the propeller level may clear it elsewhere too, the switch never sets it.
+            % 700 rad/s: T = 4.18880 N at 1.225 kg/m^3, v_h = 5.2807 m/s at any density. Flag false for a descent from
+            % 2.640 to 10.561 m/s; the propeller level may clear it elsewhere too, the switch never sets it
+            % (bemt clears it below -0.5 v_h, the table below J = -0.08, so the switch itself shows at gzHover and gzFull).
             [pr, pp] = propulsionGroundEffectTest.params(level);
             on = pp;
             on.vortex_ring = true;
-            vh = 5.2805;
+            vh = 5.2807;
             for density = [1.225, 0.9]
                 for ratio = [-2.01, -1.99, -1, -0.51, -0.49, 0, 1]
                     air = propulsionGroundEffectTest.air([0; 0; -ratio * vh], 10);
