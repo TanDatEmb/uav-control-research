@@ -45,7 +45,7 @@ Run the quality gate before you open a PR (there is no CI, see [AGENTS.md](AGENT
 
 ```bash
 matlab -batch "addpath('tools'); check('Mode','affected')"   # only the tests that your branch affects
-matlab -batch "addpath('tools'); check"                      # everything; 74 min on 2026-12-23, reference laptop, another MATLAB running
+matlab -batch "addpath('tools'); check"                      # everything: 1162 tests, 104 min on 2026-12-23 (15bd49e, reference laptop, another MATLAB running)
 ```
 
 ## What works today
@@ -63,6 +63,11 @@ The three rotor switches (`ground_effect`, `vortex_ring`, `imbalance` in `p_prop
 | Autopilot | PX4-style rate, attitude and position loops, takeoff and land sequence, allocator with desaturation, an ideal estimator that copies the truth | real estimator, commander, failsafes |
 | Model | `models/uav_first_flight.slx`, built from one schedule table; propeller, air density, wind, body drag, motor, ESC, battery and rotor body are Variant Subsystems chosen by an enum (the sets `x500_L0`, `x500_L1`, `x500_L2` in `tools/variant_sets.m`; the default flight is L0; `x500_L1` and `x500_L2` also switch on rotor `momentum`); a Dashboard under the top-level blocks with 9 sliders (controller gains, waypoint offsets, a forward force) and 5 lamps (flight states) | settings block and scopes (milestone Simulink v1) |
 | Tools | `run_flight` (the model), `run_loop` (the same schedule in plain MATLAB, the reference), `run_campaign`, `trim_hover`, `linearize_hover`, `trace_report`; plot set and 3D replay in `src/+viz` | Monte Carlo, controller comparison |
+
+The complete set `x500_L1` does not pass all ten campaign cases yet.
+On 5b37af4 it passes 7: the steady roll and pitch error is 0.334 deg against a limit of 0.1 (FF-14) and the yaw rise time is 0.623 s against 0.6 (FF-16).
+It has not been flown in wind, because the mean wind in `config/` is 0.
+The default `x500_L0` is not affected.
 
 Each fidelity level is an enum member.
 [ADR-0006](docs/adr/0006-simulation-architecture.md) D77 requires that the level 0 choice of a swappable part gives the output from before the part existed, bit for bit.
