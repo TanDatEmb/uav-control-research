@@ -117,7 +117,8 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     % Wrench, speeds and propeller torque of the initial speeds: with motor gzLag a step with the command equal to the speed
     % leaves the speed unchanged, so these come from the L0 motor and ESC at every level. The governor starts with integrator
     % 0: its feedforward holds the speed for gzHover and gzFull; bemt at another density has a small start transient.
-    % Rotor momentum (#87) needs its own initial wrench here.
+    % The first step brings the speeds inside the limits; the wrench comes from a second one, without a speed change, because
+    % rotor_body momentum would turn the jump to a limit into a moment.
     airDensity = plant.airDensity(ic.x0, p.environment);
     % The turbulence states start at zero, so the wind at t = 0 is the mean wind at both levels.
     air = plant.rotorEnvironment(ic.x0, p.environment.wind_ned_m_s, airDensity, p.contact.ground_z_ned_m);
@@ -129,8 +130,8 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     held = p.propulsion;
     held.level.motor = propulsion.MotorModel.gzLag;
     held.level.esc = propulsion.EscModel.passThrough;
-    [rotorWrench, ic.rotor_telemetry, ic.rotor] = propulsion.rotorArrayStep(cmd, ic.rotor, air, powerBus, p.rotor, held, ...
-        p.dt0);   % ic.rotor: the speeds inside the limits, equal to ic.rotor_speed
+    [~, ~, ic.rotor] = propulsion.rotorArrayStep(cmd, ic.rotor, air, powerBus, p.rotor, held, p.dt0);
+    [rotorWrench, ic.rotor_telemetry] = propulsion.rotorArrayStep(cmd, ic.rotor, air, powerBus, p.rotor, held, p.dt0);
     ic.rotor_speed = ic.rotor_telemetry.rotor_speed_rad_s;
     [~, ic.rotor_torque] = propulsion.propellerStep(ic.rotor_speed, air, p.rotor, p.propulsion);
     ic.rotor_speed(p.n_rotor + 1:end) = 0;   % slots no level reads; Coder takes no NaN in the tunable ic

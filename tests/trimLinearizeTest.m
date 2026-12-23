@@ -212,6 +212,25 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
         end
     end
 
+    methods (Test)
+        function rotorMomentumAddsTheAccelerationTorque(testCase)
+            % rotor_body momentum (#87): dr/dt gains spin_dir J_r / I_zz times d(speed)/dt, in A and in B; the rest stays.
+            [vehicle, rotor, pp] = trimLinearizeTest.params();
+            [A0, B0] = linearize_hover(struct());
+            pp.level.rotor_body = propulsion.RotorBodyModel.momentum;
+            [A, B, trim] = linearize_hover(struct("propulsion", pp));
+            ratio = [rotor.spin_dir] * pp.motor.rotor_inertia_kg_m2 / vehicle.inertia_kg_m2(3, 3);
+            lag = (1 / pp.time_constant_up_s + 1 / pp.time_constant_down_s) / 2;
+            slope = [rotor.spin_dir] * 2 * pp.rotor_moment_coeff_nm_s2 / vehicle.inertia_kg_m2(3, 3) .* trim.rotor_speed_rad_s';
+            testCase.verifyEqual(B(13, :), ratio * lag, "RelTol", testCase.RelTol);
+            testCase.verifyEqual(A(13, 14:17), slope - ratio * lag, "RelTol", testCase.RelTol);
+            A(13, 14:17) = A0(13, 14:17);
+            B(13, :) = B0(13, :);
+            testCase.verifyEqual(A, A0, "AbsTol", 1e-8);
+            testCase.verifyEqual(B, B0, "AbsTol", 1e-8);
+        end
+    end
+
     methods
         function verifyHandModel(testCase, A, B, vehicle, rotor, pp, w)
             [Ahand, Bhand] = trimLinearizeTest.handModel(vehicle, rotor, pp, w);

@@ -1,11 +1,12 @@
 classdef propulsionStagesTest < matlab.unittest.TestCase
     % The small rotor blocks of the model (ADR-0006 D76): propulsion.escStep, motorElectricalStep, motorMechanicalStep,
     % propellerStep and hubWrench, chained as the model wires them, against the scalar propulsion.rotorStep, which stays
-    % the independent reference: every bit equal at every propeller and motor level, with scaled and tilted rotors.
+    % the independent reference: every bit equal at every propeller, motor and rotor_body level, with scaled and tilted rotors.
 
     properties (TestParameter)
         level = {'gzHover', 'gzFull', 'bemt', 'advanceRatioTable'};
         motor = {'gzLag', 'dcMotor'};   % with ESC passThrough and governor
+        body = {'reactionOnly', 'momentum'};
     end
 
     methods (TestClassSetup)
@@ -18,8 +19,9 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function chainEqualsRotorStepBitForBit(testCase, level, motor)
+        function chainEqualsRotorStepBitForBit(testCase, level, motor, body)
             [pr, pp, power] = propulsionStagesTest.parameters(level, motor);
+            pp.level.rotor_body = propulsion.RotorBodyModel.(body);
             stream = RandStream("mt19937ar", "Seed", 97);
             n = numel(pr);
             pr(4).omega_max_scale = 0;   % a stopped rotor
@@ -213,7 +215,7 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
                 power, pr, pp);
             [speed, s] = propulsion.motorMechanicalStep(reference, duty, torqueBefore, s, power, pr, pp, 0.00025);
             [thrust, torque, drag, rolling, valid] = propulsion.propellerStep(speed, air, pr, pp);
-            wrench = propulsion.hubWrench(thrust, torque, drag, rolling, pr, pp);
+            wrench = propulsion.hubWrench(thrust, torque, drag, rolling, speed, before, air, pr, pp, 0.00025);
             telemetry = struct("rotor_speed_rad_s", speed, "rotor_thrust_n", thrust, "motor_current_a", current, ...
                 "battery_current_a", batteryCurrent, "esc_duty", duty, "winding_temperature_degc", temperature, ...
                 "propeller_model_valid", valid);
