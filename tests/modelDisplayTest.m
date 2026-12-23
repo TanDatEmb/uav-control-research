@@ -108,7 +108,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 found(end + 1) = block; %#ok<AGROW>
             end
             testCase.verifyNumElements(areas, numel(found), "no other area");
-            testCase.verifyNumElements(found, 6, "scenario g0, vehicle g0 g1, flight_stack g1 g2 g3");
+            testCase.verifyNumElements(found, 7, "scenario g0 g1, vehicle g0 g1, flight_stack g1 g2 g3");
         end
 
         function everyLineShowsItsName(testCase)
