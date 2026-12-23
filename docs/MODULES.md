@@ -4,7 +4,7 @@ One owner per module and per `.slx`. Owner = a person or one named agent. Changi
 Interfaces are the ICD buses in `icd/icd_buses.m`; nothing else crosses a module boundary.
 Roles (owner / implementer / advisor / review bot): `AGENTS.md`, ADR-0001 D16.
 
-| Module (scope) | Owner | Consumes | Produces | Ts | Contract test (to write) |
+| Module (scope) | Owner | Consumes | Produces | Ts | Contract test |
 |---|---|---|---|---|---|
 | `frames` quaternion and rotation utilities (`src/+frames/`) | shared | quaternions, vectors | quaternions, rotation matrices, rotated vectors | none (pure functions) | hand-computed products and rotations, round trips, sign alignment (`tests/framesTest.m`) |
 | `util` time conversion (`src/+util/`) | shared | uint64 microseconds, seconds | seconds, uint64 microseconds | none (pure functions) | exact round trip on the 250 us grid, negative difference (`tests/timeHelpersTest.m`) |

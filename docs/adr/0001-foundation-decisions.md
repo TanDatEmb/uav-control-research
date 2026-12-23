@@ -2,10 +2,10 @@
 
 Status: **Proposed.** Accepted by the owner: **D1, D12, D16, D17** (2026-12-17; D16 amended 2026-12-18, #20), **D2, D3, D4, D5, D6**
 (2026-12-18, #9; under D4 motor speed is rad/s; D6 is the revision decided in #9), **D7, D8, D10, D14** (2026-12-18, #19)
-and **D9** (2026-12-20, amended 2026-12-22 by #151, ADR-0006 D77). D11, D13 and D15 pending owner acceptance (edit this line when done).
+and **D9** (2026-12-20, amended 2026-12-22 by #151, ADR-0006 D77). D11, D13 and D15 (2026-12-23, #214).
 Rows D4, D5, D6, D10 and D14 are amended by ADR-0004, rows D7 and D11 by ADR-0006 (marked in the row; the amended text
 is the current one). The Owner approved both amendments on 2026-12-22 (#96); for D11 that covers
-who runs `check`, while "no CI" itself stays pending. D17 is read with ADR-0006 D72 (text unchanged).
+who runs `check`. D17 is read with ADR-0006 D72 (text unchanged).
 Repo: `TanDatEmb/uav-control-research`.
 Scope: everything that is expensive to change once two or more modules depend on it.
 "Reversal cost" = how much work and how many modules a later change touches.
