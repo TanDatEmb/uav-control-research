@@ -11,22 +11,22 @@ classdef modelScheduleTest < matlab.unittest.TestCase
     properties (TestParameter)
         % One deliberate break each: what is changed in the loaded model, and the start of the line that reports it.
         fault = struct( ...
-            "removedBlock", {{@(m) delete_block(m + "/vehicle/g0/wrench_sum"), "missing: vehicle/g0/wrench_sum"}}, ...
-            "extraFunction", {{@(m) add_block(m + "/vehicle/g0/wrench_sum", m + "/vehicle/g0/second_sum"), ...
+            "removedBlock", {{@(m) delete_block(m + models.pagePath("/vehicle/g0/wrench_sum")), "missing: vehicle/g0/wrench_sum"}}, ...
+            "extraFunction", {{@(m) add_block(m + models.pagePath("/vehicle/g0/wrench_sum"), m + models.pagePath("/vehicle/g0/second_sum")), ...
                 "not in the schedule: vehicle/g0/second_sum"}}, ...
             "movedToOtherGroup", {{@modelScheduleTest.moveBlock, "missing: flight_stack/g1/output_stage"}}, ...
-            "wrongCall", {{@(m) modelScheduleTest.edit(m, "vehicle/g0/rotor_group/motor_mechanical", "p.dt0", "2 * p.dt0"), ...
-                "code: vehicle/g0/rotor_group/motor_mechanical"}}, ...
+            "wrongCall", {{@(m) modelScheduleTest.edit(m, models.pagePath("vehicle/g0/rigid_body"), "p.dt0", "2 * p.dt0"), ...
+                "code: vehicle/g0/rigid_body"}}, ...
             "wrongCallInOneLevel", {{@(m) modelScheduleTest.edit(m, ...
-                "vehicle/g0/rotor_group/propeller_aero/gzFull/propeller_aero_step", "p.rotor", "p.vehicle"), ...
+                models.pagePath("vehicle/g0/rotor_group/propeller_aero/gzFull/propeller_aero_step"), "p.rotor", "p.vehicle"), ...
                 "code: vehicle/g0/rotor_group/propeller_aero/gzFull/propeller_aero_step"}}, ...
-            "wrongRate", {{@(m) modelScheduleTest.setRate(m, "flight_stack/g2/mc_att_control", "p.dt1"), ...
+            "wrongRate", {{@(m) modelScheduleTest.setRate(m, models.pagePath("flight_stack/g2/mc_att_control"), "p.dt1"), ...
                 "rate: flight_stack/g2/mc_att_control"}}, ...
-            "wrongDelayRate", {{@(m) set_param(m + "/flight_stack/g1/cmd_delay", "SampleTime", "p.dt2"), ...
+            "wrongDelayRate", {{@(m) set_param(m + models.pagePath("/flight_stack/g1/cmd_delay"), "SampleTime", "p.dt2"), ...
                 "rate: flight_stack/g1/cmd_delay"}}, ...
-            "wrongStart", {{@(m) set_param(m + "/vehicle/g0/force_delay", "InitialCondition", "ic.torque"), ...
+            "wrongStart", {{@(m) set_param(m + models.pagePath("/vehicle/g0/force_delay"), "InitialCondition", "ic.torque"), ...
                 "start value: vehicle/g0/force_delay"}}, ...
-            "swappedInputs", {{@modelScheduleTest.swapInputs, "readers of propeller_thrust_n"}})
+            "swappedInputs", {{@modelScheduleTest.swapInputs, "readers of rotor_thrust_n"}})
     end
 
     methods (TestClassSetup)
@@ -53,6 +53,7 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             % What the loaded model has different from the rows, one line of text each; empty when they agree.
             found = strings(0, 1);
             rows = rows([rows.inModel]);
+            for k = 1:numel(rows), rows(k).scope = models.pagePath(rows(k).scope); end
             expected = strings(0, 1);
             for row = rows
                 expected = [expected; modelScheduleTest.paths(row)]; %#ok<AGROW>
@@ -65,12 +66,12 @@ classdef modelScheduleTest < matlab.unittest.TestCase
                 actual = [actual; blocks(~inside)]; %#ok<AGROW>
             end
             missing = setdiff(expected, actual);
-            extra = setdiff(actual, expected);
+            extra = setdiff(actual, [expected; "monitor/signals/" + ["flight_readout"; "chart_readout"]]);   % the display only observes
             found = [found; "missing: " + missing(:); "not in the schedule: " + extra(:)];
             if ~isempty(found), return, end   % the lines around a missing block have no reader to name
 
             for row = rows
-                rate = "p.dt" + regexp(row.scope, "(?<=/g)\d", "match", "once");
+                rate = "p.dt" + regexp(models.pagePath(row.scope, "table"), "(?<=/g)\d", "match", "once");
                 path = model + "/" + row.scope + "/" + row.block;
                 switch row.kind
                     case "function"
@@ -154,7 +155,10 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             outputs = strjoin(row.outputs(:, 1), ", ");
             left = outputs;
             if size(row.outputs, 1) > 1, left = "[" + outputs + "]"; end
-            text = "function " + left + " = f(" + strjoin(extractBefore(row.inputs + ":", ":"), ", ") + ")";
+            parameters = "p";   % Simulink writes the parameters of the block behind its inputs
+            if row.state ~= "" || contains(row.call + row.fallback, "ic."), parameters(end + 1) = "ic"; end
+            if ~isempty(regexp(row.call + " " + row.fallback, "(?<![\w.])k(?!\w)", "once")), parameters(end + 1) = "k"; end
+            text = "function " + left + " = f(" + strjoin([extractBefore(row.inputs + ":", ":"), parameters], ", ") + ")";
             call = left + " = " + row.call + ";";
             if row.state ~= ""
                 text = [text; "persistent s"];
@@ -195,17 +199,16 @@ classdef modelScheduleTest < matlab.unittest.TestCase
         end
 
         function moveBlock(model)
-            add_block(model + "/flight_stack/g1/output_stage", model + "/flight_stack/g2/output_stage");
-            delete_block(model + "/flight_stack/g1/output_stage");
+            add_block(model + models.pagePath("/flight_stack/g1/output_stage"), model + models.pagePath("/flight_stack/g2/output_stage"));
+            delete_block(model + models.pagePath("/flight_stack/g1/output_stage"));
         end
 
         function swapInputs(model)
-            group = model + "/vehicle/g0/rotor_group";
-            for k = 1:2
-                delete_line(group, "propeller_aero/" + k, "hub_wrench/" + k);
-            end
-            add_line(group, "propeller_aero/1", "hub_wrench/2");
-            add_line(group, "propeller_aero/2", "hub_wrench/1");
+            group = model + models.pagePath("/vehicle/g0/rotor_group");
+            ports = get_param(group + "/hub_wrench", "PortHandles").Inport(1:2);
+            sources = arrayfun(@(h) get_param(get_param(h, "Line"), "SrcPortHandle"), ports);
+            for k = 1:2, delete_line(group, sources(k), ports(k)); end
+            for k = 1:2, add_line(group, sources(3 - k), ports(k)); end
         end
     end
 
@@ -220,13 +223,13 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             rows(end + 1) = rows([rows.block] == "wrench_sum");
             rows(end).block = "new_step";
             rows(end).outputs(:, 1) = ["new_force"; "new_torque"];
-            testCase.verifyEqual(modelScheduleTest.differences(testCase.Model, rows), "missing: vehicle/g0/new_step");
+            testCase.verifyEqual(modelScheduleTest.differences(testCase.Model, rows), models.pagePath("missing: vehicle/g0/new_step"));
         end
 
         function aFaultIsReported(testCase, fault)
             fault{1}(testCase.Model);
             found = modelScheduleTest.differences(testCase.Model, models.firstFlightSchedule());
-            testCase.verifyTrue(any(startsWith(found, fault{2})), strjoin(["found:"; found], newline));
+            testCase.verifyTrue(any(startsWith(found, models.pagePath(fault{2}))), strjoin(["found:"; found], newline));
         end
 
         function theScriptCannotReplaceTheFile(testCase)
@@ -234,7 +237,7 @@ classdef modelScheduleTest < matlab.unittest.TestCase
         end
 
         function layoutIsFree(testCase)
-            block = testCase.Model + "/vehicle/g0/wrench_sum";
+            block = testCase.Model + models.pagePath("/vehicle/g0/wrench_sum");
             set_param(block, "Position", get_param(block, "Position") + [40 60 140 120]);
             add_block("built-in/Note", testCase.Model + "/a description");
             testCase.verifyEqual(modelScheduleTest.differences(testCase.Model, models.firstFlightSchedule()), strings(0, 1));

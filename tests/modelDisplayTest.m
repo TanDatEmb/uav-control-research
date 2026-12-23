@@ -35,9 +35,9 @@ classdef modelDisplayTest < matlab.unittest.TestCase
         function paths = blocks()
             % Every block but the hidden content of the MATLAB Function blocks.
             % Inactive variant choices are included.
-            paths = string(find_system(modelDisplayTest.Model, "LookUnderMasks", "none", ...
+            paths = string(find_system(modelDisplayTest.Model, "LookUnderMasks", "graphical", ...
                 "MatchFilter", @Simulink.match.allVariants, "Type", "Block"));
-            charts = string(find_system(modelDisplayTest.Model, "LookUnderMasks", "none", ...
+            charts = string(find_system(modelDisplayTest.Model, "LookUnderMasks", "graphical", ...
                 "MatchFilter", @Simulink.match.allVariants, "SFBlockType", "MATLAB Function"));
             paths = paths(~arrayfun(@(b) any(startsWith(b, charts + "/")), paths))';
         end
@@ -58,62 +58,73 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
     methods (Test)
         function overlaysAreSet(testCase)
-            expected = struct("SampleTimeColors", "on", "ShowPortDataTypes", "on", "PortDataTypeDisplayFormat", ...
-                "AliasTypeOnly", "ShowPortUnits", "on", "ShowLineDimensions", "off", "SampleTimeAnnotations", "off", ...
+            expected = struct("SampleTimeColors", "off", "ShowPortDataTypes", "off", "PortDataTypeDisplayFormat", ...
+                "AliasTypeOnly", "ShowPortUnits", "off", "ShowLineDimensions", "off", "SampleTimeAnnotations", "off", ...
                 "ShowStorageClass", "off", "ShowDesignRanges", "off", "ShowAllPropagatedSignalLabels", "off");
             for name = string(fieldnames(expected))'
                 testCase.verifyEqual(string(get_param(testCase.Model, name)), string(expected.(name)), name);
             end
         end
 
-        function noBlockHasAColourByHand(testCase)
+        function colourMeansTheRole(testCase)
+            % Rule 4 on this branch: software blue, physics orange, experiment green, display grey; helper blocks stay white.
+            colours = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis"], ...
+                ["[0.870000, 0.930000, 0.980000]", "[0.990000, 0.940000, 0.870000]", "[0.900000, 0.950000, 0.890000]", ...
+                "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]"]);
             for block = testCase.blocks()
+                type = string(get_param(block, "BlockType"));
+                if ismember(type, ["CustomCallbackButton", "CustomTuningWebBlock", "CustomWebBlock", "DashboardScope", "LampBlock"])
+                    continue   % Dashboard blocks have their own look
+                end
                 testCase.verifyEqual(string(get_param(block, "ForegroundColor")), "black", block);
-                expected = "white";
-                if ismember(string(get_param(block, "BlockType")), ["Inport", "Outport"]) ...
-                        && string(get_param(block, "IsBusElementPort")) == "on"
+                parts = split(block, "/");
+                if type == "SubSystem" && ~testCase.inVariant(block)
+                    expected = colours(parts(2));
+                    if numel(parts) == 2 && parts(2) == "vehicle", expected = "white"; end   % its picture has a white ground
+                elseif ismember(type, ["Inport", "Outport"]) && string(get_param(block, "IsBusElementPort")) == "on"
                     expected = "black";   % the look of a bus element port in the library
+                elseif type == "SubSystem"
+                    continue   % inside a choice
+                elseif ismember(type, ["Goto", "From"])
+                    expected = "[0.930000, 0.950000, 0.970000]";   % a named tag: light, so that it reads as a wire
+                else
+                    expected = "white";
                 end
                 testCase.verifyEqual(string(get_param(block, "BackgroundColor")), expected, block);
             end
         end
 
-        function everyRateGroupHasItsArea(testCase)
-            titles = dictionary(["g0", "g1", "g2", "g3"], ["G0 0.25 ms", "G1 2 ms", "G2 4 ms", "G3 20 ms"]);
-            areas = find_system(testCase.Model, "MatchFilter", @Simulink.match.allVariants, "FindAll", "on", ...
-                "Type", "annotation", "AnnotationType", "area_annotation");
-            found = strings(1, 0);
-            for block = testCase.blocks()
-                group = string(get_param(block, "Name"));
-                if ~isKey(titles, group), continue, end
-                mine = areas(arrayfun(@(a) string(get_param(a, "Parent")) == string(get_param(block, "Parent")) ...
-                    && string(get_param(a, "Name")) == titles(group), areas));
-                testCase.assertNumElements(mine, 1, block);
-                outer = get_param(mine, "Position");
-                inner = get_param(block, "Position");
-                testCase.verifyTrue(all(outer(1:2) < inner(1:2)) && all(outer(3:4) > inner(3:4)), block + " inside its area");
-                testCase.verifyEqual(string(get_param(mine, "BackgroundColor")), "[0.940000, 0.940000, 0.940000]", "light grey");
-                for other = setdiff(areas', mine)
-                    if string(get_param(other, "Parent")) ~= string(get_param(block, "Parent")), continue, end
-                    p = get_param(other, "Position");
-                    apart = p(1) >= outer(3) || p(3) <= outer(1) || p(2) >= outer(4) || p(4) <= outer(2);
-                    testCase.verifyTrue(apart, "two areas overlap at " + block);
-                end
-                for other = setdiff(testCase.blocks(), block)   % no other block of the same canvas touches the area
-                    if string(get_param(other, "Parent")) ~= string(get_param(block, "Parent")), continue, end
-                    p = get_param(other, "Position");
-                    apart = p(1) >= outer(3) || p(3) <= outer(1) || p(2) >= outer(4) || p(4) <= outer(2);
-                    testCase.verifyTrue(apart, other + " lies in the area of " + block);
-                end
-                found(end + 1) = block; %#ok<AGROW>
+        function everyRateGroupSaysItsPeriod(testCase)
+            % Rule 4 on this branch: the page has the name of its task, its heading gives the period, filled in from p (rule 9).
+            groups = ["scenario/g0", "scenario/g1", "vehicle/g0", "vehicle/g1", "flight_stack/g1", "flight_stack/g2", "flight_stack/g3"];
+            p = models.firstFlightSetup();
+            for group = groups
+                page = models.pagePath(testCase.Model + "/" + group);
+                notes = find_system(page, "SearchDepth", 1, "FindAll", "on", "Type", "annotation");
+                text = strjoin(regexprep(string(get_param(notes, "Text")), "<style.*?</style>|<[^>]*>", ""), " ");
+                testCase.verifySubstring(text, "every " + 1000 * p.("dt" + extractAfter(group, "/g")) + " ms", page);
             end
-            testCase.verifyNumElements(areas, numel(found), "no other area");
-            testCase.verifyNumElements(found, 7, "scenario g0 g1, vehicle g0 g1, flight_stack g1 g2 g3");
+        end
+
+        function noBlocksOverlap(testCase)
+            % Blocks of one page lie apart, on every level.
+            blocks = testCase.blocks();
+            parents = string(get_param(cellstr(blocks), "Parent"))';
+            for page = unique(parents)
+                mine = blocks(parents == page);
+                p = cell2mat(get_param(cellstr(mine'), "Position"));
+                for i = 1:numel(mine)
+                    for j = i + 1:numel(mine)
+                        apart = p(i, 1) >= p(j, 3) || p(j, 1) >= p(i, 3) || p(i, 2) >= p(j, 4) || p(j, 2) >= p(i, 4);
+                        testCase.verifyTrue(apart, mine(i) + " and " + mine(j));
+                    end
+                end
+            end
         end
 
         function everyLineShowsItsName(testCase)
             % A producer names its line; downstream of a subsystem or input port the name propagates, never typed again.
-            % The <top level>_log buses are formed at the subsystem output, so they are named there (rule 2).
+            % The port names of the blocks show it, so the lines carry no second label (rule 1 on this branch).
             set_param(testCase.Model, "SimulationCommand", "update");
             for block = testCase.blocks()
                 downstream = testCase.isSubsystem(block) || string(get_param(block, "BlockType")) == "Inport";
@@ -125,13 +136,27 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                     end
                     where = block + "/" + get_param(port, "PortNumber");
                     name = string(get_param(port, "Name"));
-                    if downstream && ~endsWith(name, "_log")
+                    if string(get_param(block, "BlockType")) == "From"   % the tag shows the name of the signal it carries
+                        goto = find_system(get_param(block, "Parent"), "SearchDepth", 1, "LookUnderMasks", "graphical", ...
+                            "MatchFilter", @Simulink.match.allVariants, "BlockType", "Goto", "GotoTag", get_param(block, "GotoTag"));
+                        testCase.assertNumElements(goto, 1, where);
+                        source = get_param(get_param(get_param(goto{1}, "PortHandles").Inport, "Line"), "SrcPortHandle");
+                        carried = [string(get_param(source, "Name")), string(get_param(source, "PropagatedSignals"))];
+                        testCase.verifyTrue(ismember(string(get_param(block, "GotoTag")), regexprep(carried, "_g\d$", "")), where + " carries " + strjoin(carried, " "));
+                        continue
+                    end
+                    testCase.verifyEqual(string(get_param(port, "ShowPropagatedSignals")), "off", where);
+                    if downstream
                         testCase.verifyEqual(name, "", where);
-                        testCase.verifyEqual(string(get_param(port, "ShowPropagatedSignals")), "on", where);
-                        testCase.verifyNotEqual(string(get_param(port, "PropagatedSignals")), "", where);
+                        isPage = string(get_param(block, "Parent")) == testCase.Model + "/monitor";   % hands whole buses on
+                        if string(get_param(port, "PropagatedSignals")) == "" && ~isPage   % a bus formed at the boundary: its port has the name
+                            inner = string(find_system(block, "SearchDepth", 1, "LookUnderMasks", "graphical", ...
+                                "BlockType", "Outport", "Port", string(get_param(port, "PortNumber"))));
+                            testCase.verifyNotEmpty(inner, where);
+                            for b = inner', testCase.verifyEqual(string(get_param(b, "IsBusElementPort")), "on", where); end
+                        end
                     else
                         testCase.verifyNotEqual(name, "", where);
-                        testCase.verifyEqual(string(get_param(port, "ShowPropagatedSignals")), "off", where);
                     end
                 end
             end
@@ -147,10 +172,15 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                     testCase.verifyEqual(string(get_param(block, "IsBusElementPort")), "off", block);
                     continue
                 end
+                if startsWith(block, testCase.Model + "/monitor/")   % the page hands both buses on; signals takes the elements
+                    inside = startsWith(block, testCase.Model + "/monitor/signals/");
+                    testCase.verifyEqual(string(get_param(block, "IsBusElementPort")) == "on", inside, block);
+                    continue
+                end
                 ports = get_param(block, "PortHandles");
-                isLog = contains(get_param(block, "Name"), "_log_");   % one element of a log bus, of any type
+                isTop = count(block, "/") == 2;   % the top level has one bus per connection; this is one element of it, of any type
                 isBus = string(get_param([ports.Inport, ports.Outport], "CompiledBusType")) ~= "NOT_BUS";
-                testCase.verifyEqual(string(get_param(block, "IsBusElementPort")) == "on", isBus || isLog, block);
+                testCase.verifyEqual(string(get_param(block, "IsBusElementPort")) == "on", isBus || isTop, block);
             end
         end
 
@@ -161,8 +191,9 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             resolved = strings(0, 1);
             for block = testCase.blocks()
                 type = string(get_param(block, "BlockType"));
-                producer = ~testCase.isSubsystem(block) && type ~= "Inport" && type ~= "RateTransition" ...
-                    && ~testCase.inVariant(block);   % the Variant Subsystem carries the object, not the block in a choice
+                producer = ~testCase.isSubsystem(block) && ~ismember(type, ["Inport", "RateTransition", "From"]) ...
+                    && ~testCase.inVariant(block) ...   % the Variant Subsystem carries the object, not the block in a choice
+                    && ~startsWith(block, testCase.Model + "/monitor/");   % values of the display have none
                 for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
                     name = string(get_param(port, "Name"));
                     isBus = string(get_param(port, "CompiledBusType")) ~= "NOT_BUS";

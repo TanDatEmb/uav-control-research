@@ -1,0 +1,186 @@
+classdef modelCanvasTest < matlab.unittest.TestCase
+    % What the canvas of the model shows comes from the parameters (ADR-0006 D78 rule 9): no typed value, templates and scales
+    % that follow the model workspace, and buttons whose action exists. Needs the project open. Nothing is saved.
+
+    properties (Constant)
+        Model = "uav_first_flight"
+        Unit = "\d\s*(ms|m|s|kg|V|A|N|Hz|rpm|deg|%)(?![A-Za-z])"
+    end
+
+    properties (TestParameter)
+        fault = struct( ...
+            "typedInText", {{@(m) Simulink.Annotation(char(m + "/vehicle"), 'Mass 2.06 kg'), "Mass 2.06 kg"}}, ...
+            "typedInHeading", {{@(m) Simulink.Annotation(char(m), 'Position loop, every 20 ms'), "every 20 ms"}}, ...
+            "typedOnBlock", {{@(m) set_param(m + "/vehicle", "MaskDisplay", "text(0.5, 0.5, '14.8 V')" + newline + "% look"), "/vehicle"}}, ...
+            "unknownName", {{@(m) modelCanvasTest.template(m, "Mass {weight} kg"), "not filled: Mass {weight} kg"}}, ...
+            "nameWithUnit", {{@(m) Simulink.Annotation(char(m + "/monitor"), 'Roll, deg'), "name and unit in one text: Roll, deg"}})
+    end
+
+    methods (TestClassSetup)
+        function setUp(testCase)
+            root = string(fileparts(fileparts(mfilename("fullpath"))));
+            for folder = ["src", "tools", "tests", "config", "config/vehicle", "config/alloc", "config/ctrl", ...
+                    "config/estimator", "config/profiles", "config/env", "config/power", "models/images"]
+                testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
+            end
+        end
+    end
+
+    methods (TestMethodSetup)
+        function loadModel(testCase)
+            if bdIsLoaded(testCase.Model), close_system(testCase.Model, 0); end
+            testCase.addTeardown(@() modelCanvasTest.unload());
+            root = fileparts(fileparts(mfilename("fullpath")));
+            load_system(fullfile(root, "models", testCase.Model + ".slx"));
+        end
+    end
+
+    methods (Static)
+        function unload()
+            if bdIsLoaded(modelCanvasTest.Model), close_system(modelCanvasTest.Model, 0); end
+        end
+
+        function list = annotations(m)
+            list = reshape(find_system(m, "FindAll", "on", "LookUnderMasks", "all", "MatchFilter", ...
+                @Simulink.match.allVariants, "Type", "annotation"), 1, []);
+        end
+
+        function text = plain(h)
+            text = regexprep(string(get_param(h, "Text")), "<style.*?</style>|<[^>]*>", "");
+        end
+
+        function template(m, text)
+            a = Simulink.Annotation(char(m), char(text));
+            a.Tag = char(text);
+        end
+
+        function bad = typedValues(m)
+            % Texts, block pictures and picture files with a number and a unit, templates that stayed empty, units after a comma.
+            bad = strings(0, 1);
+            for h = modelCanvasTest.annotations(m)
+                text = modelCanvasTest.plain(h);
+                if ~contains(string(get_param(h, "Tag")), "{") && ~isempty(regexp(text, modelCanvasTest.Unit, "once")), bad(end + 1, 1) = text; end %#ok<AGROW>
+                if ~isempty(regexp(text, "\{\w+\}", "once")), bad(end + 1, 1) = "not filled: " + text; end %#ok<AGROW>
+                if ~isempty(regexp(text, "^\s*[^,.]+, (m|m/s|deg|deg/s|rpm|V|A|N|%|s)\s*$", "once"))
+                    bad(end + 1, 1) = "name and unit in one text: " + text; %#ok<AGROW>
+                end
+            end
+            for b = reshape(string(find_system(m, "LookUnderMasks", "all", "MatchFilter", @Simulink.match.allVariants, "Mask", "on")), 1, [])
+                text = string(get_param(b, "MaskDisplay"));
+                if contains(text, "% look") && ~isempty(regexp(join(["", extractBetween(text, "'", "'")']), modelCanvasTest.Unit, "once")), bad(end + 1, 1) = b; end %#ok<AGROW>
+            end
+            for f = dir(fullfile(fileparts(which("rigid_body.svg")), "*.svg"))'
+                text = join(["", extractBetween(string(fileread(fullfile(f.folder, f.name))), "<text", "</text>")']);
+                if ~isempty(regexp(regexprep(text, "[^>]*>", " "), modelCanvasTest.Unit, "once")), bad(end + 1, 1) = f.name; end %#ok<AGROW>
+            end
+        end
+    end
+
+    methods (Test)
+        function noValueIsTyped(testCase)
+            testCase.verifyEqual(modelCanvasTest.typedValues(testCase.Model), strings(0, 1));
+        end
+
+        function aTypedValueIsFound(testCase, fault)
+            fault{1}(testCase.Model);
+            testCase.verifySubstring(strjoin(modelCanvasTest.typedValues(testCase.Model), newline), fault{2});
+        end
+
+        function textsAndScalesFollowTheParameters(testCase)
+            m = testCase.Model;
+            w = get_param(m, "ModelWorkspace"); p = w.getVariable("p"); k = w.getVariable("k");
+            p.mass_properties.mass_kg = 3.5; p.dt0 = 0.0005; p.propulsion.SIM_GZ_EC_MAX = 800;
+            p.battery_params.level.battery = power.BatteryModel.rint; p.battery_params.cells_in_series = 6;
+            k.Value.flight_sequence.offset_m(3, :) = -6;
+            w.assignin("p", p); w.assignin("k", k);
+            set_param(m, "Dirty", "off");
+            canvas_values(m);
+            testCase.verifyEqual(string(get_param(m, "Dirty")), "off", "the model is not marked as changed");
+            text = strjoin(arrayfun(@(h) modelCanvasTest.plain(h), modelCanvasTest.annotations(m)), newline);
+            for expected = ["3.50 kg", "every 0.5 ms", "6 cells in series"]
+                testCase.verifySubstring(text, expected);
+            end
+            testCase.verifyEmpty(regexp(text, "2\.06 kg|every 0\.25 ms|constant source", "once"));
+            top = 800 * max([p.rotor.omega_max_scale]) * 30 / pi;   % rad/s to rpm by hand
+            for motor = m + "/monitor/motor_" + (1:4)
+                limits = get_param(motor, "Limits");
+                testCase.verifyGreaterThan(limits(end), top);
+                testCase.verifyLessThan(limits(end), 1.03 * top + 1000);
+            end
+            full = 6 * max(p.battery_params.ocv_cell_v);
+            limits = get_param(m + "/monitor/voltage", "Limits");
+            testCase.verifyLessThan(limits(1), full);
+            testCase.verifyGreaterThan(limits(end), full);
+            limits = get_param(m + "/monitor/height", "Limits");
+            testCase.verifyGreaterThan(limits(end), 6);
+        end
+
+        function everyCaseHasItsScales(testCase)
+            % The InitFcn runs for every flight, also for one that starts in the air and has no flight sequence.
+            root = fileparts(fileparts(mfilename("fullpath")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "config", "scenario")));
+            workspace = get_param(testCase.Model, "ModelWorkspace");
+            cases = first_flight_cases();
+            for c = cases
+                [p, ~, cfg, k] = models.firstFlightSetup(case_config(c));
+                assignin(workspace, "p", p);
+                assignin(workspace, "k", models.tunable(k));
+                canvas_values(testCase.Model);
+                testCase.verifyEqual(double(string(get_param(testCase.Model + "/flight_analysis/chart_up_m", "TimeSpan"))), cfg.duration_s, ...
+                    "AbsTol", 1e-9, c.name);
+                limits = get_param(testCase.Model + "/monitor/height", "Limits");
+                target = -c.position_ned_m(3);
+                if ~isempty(c.sequence), target = -min(c.sequence.offset_m(3, :)); end
+                testCase.verifyGreaterThan(limits(end), target, c.name);
+            end
+        end
+
+        function theSliderShowsTheHeight(testCase)
+            % down_offset_m counts down; the labels on its face are the heights between its limits, low on the left.
+            b = testCase.Model + "/monitor/down_offset_m";
+            canvas_values(testCase.Model);
+            c = string(get_param(b, "Configuration"));
+            testCase.verifySubstring(c, """scaleDirection"":""RL""");
+            testCase.verifySubstring(c, """ScaleDirection"":""Counterclockwise""", "without it the handle keeps the other direction");
+            code = replace(string(regexp(c, '(?<="BackgroundImageComponent".*?base64,)[^"]*', "match", "once")), "\/", "/");
+            face = string(char(matlab.net.base64decode(code)));
+            labels = double(string(regexp(face, "(?<=>)-?\d+(?=</text>)", "match")));
+            at = double(string(regexp(face, '(?<=<text x=")[\d.]+', "match")));
+            testCase.verifyEqual(labels, 1:5, "limits -5 to -1 down");
+            testCase.verifyTrue(issorted(at, "strictascend"));
+        end
+
+        function buttonsWorkWithTheProjectPathOnly(testCase)
+            % A fresh session has no config subfolder on the path.
+            saved = path;
+            testCase.addTeardown(@() path(saved));
+            root = string(fileparts(fileparts(mfilename("fullpath"))));
+            entries = string(split(path, pathsep));
+            path(strjoin(entries(~startsWith(entries, fullfile(root, "config") + filesep)), pathsep));
+            canvas_action("view", testCase.Model);
+            testCase.addTeardown(@() delete(findall(groot, "Type", "figure", "Name", "Flight view")));
+            testCase.verifyNumElements(findall(groot, "Type", "figure", "Name", "Flight view"), 1);
+            testCase.verifyEqual(string(get_param(testCase.Model, "StartFcn")), "canvas_action('listen', '" + testCase.Model + "')");
+            evalin("base", "clear out");
+            testCase.verifyError(@() canvas_action("analyze", testCase.Model), "canvas_action:noFlight");
+        end
+
+        function everyButtonAndLinkHasAnAction(testCase)
+            root = fileparts(fileparts(mfilename("fullpath")));
+            known = string(regexp(fileread(fullfile(root, "tools", "canvas_action.m")), '(?<=case ")\w+', "match"));
+            buttons = string(find_system(testCase.Model, "MatchFilter", @Simulink.match.allVariants, "BlockType", "CustomCallbackButton"));
+            testCase.assertNotEmpty(buttons);
+            code = [string(get_param(buttons, "ClickFcn")); strings(0, 1)];
+            for h = modelCanvasTest.annotations(testCase.Model)
+                code = [code; string(regexp(string(get_param(h, "Text")), 'matlab:[^"]*', "match"))']; %#ok<AGROW>
+            end
+            testCase.assertGreaterThan(numel(code), numel(buttons), "links on the canvas");
+            for line = code'
+                name = regexp(line, "canvas_action\('(\w+)'\)", "tokens", "once");
+                target = regexp(line, "open_system\('([^']+)'\)", "tokens", "once");
+                testCase.verifyTrue(~isempty(name) && ismember(name, known) ...
+                    || ~isempty(target) && getSimulinkBlockHandle(target) ~= -1, line);
+            end
+        end
+    end
+end
