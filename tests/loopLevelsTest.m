@@ -19,7 +19,9 @@ classdef loopLevelsTest < matlab.unittest.TestCase
         set = {"x500_L0", "x500_L1", "x500_L2"}
         part = {"propeller", "rotor_body", "atmosphere", "wind", "body_aero", "battery"}   % motor and esc change together
         bad = struct("unknownPart", struct("wing", 1), "wrongClass", struct("wind", power.BatteryModel.rint), ...
-            "number", struct("wind", 1), "array", struct("wind", [env.WindModel.steady, env.WindModel.dryden]), "notAStruct", "x500_L1")
+            "number", struct("wind", 1), "array", struct("wind", [env.WindModel.steady, env.WindModel.dryden]), "none", struct("wind", env.WindModel.empty), ...
+            "structArray", struct("wind", {env.WindModel.steady, env.WindModel.dryden}), "notAStruct", "x500_L1", ...
+            "motorAlone", struct("motor", propulsion.MotorModel.dcMotor), "escAlone", struct("esc", propulsion.EscModel.governor))
     end
 
     methods (TestClassSetup)
@@ -43,7 +45,7 @@ classdef loopLevelsTest < matlab.unittest.TestCase
         end
 
         function forget()
-            clear("rotor_params", "environment_params", "body_aero_params", "battery_params", "firstFlightSetup");
+            clear("rotor_params", "environment_params", "body_aero_params", "battery_params");
         end
     end
 
@@ -63,10 +65,14 @@ classdef loopLevelsTest < matlab.unittest.TestCase
             end
             saved = path;
             back = onCleanup(@() loopLevelsTest.leave(saved));
-            rmpath(fullfile(testCase.Root, "src"));
-            addpath(fullfile(copy, "src"));
+            entries = string(split(saved, pathsep));
+            path(strjoin(entries(~startsWith(entries, fullfile(testCase.Root, ["config", "src"]))), pathsep));
+            addpath(fullfile(copy, "src"), fullfile(copy, "config"), fullfile(copy, "config", "vehicle"), ...
+                fullfile(copy, "config", "env"), fullfile(copy, "config", "power"));
             loopLevelsTest.forget();
-            testCase.assertTrue(startsWith(string(which("models.firstFlightSetup")), copy), "the copy is read");
+            for name = ["models.firstFlightSetup", "rotor_params", "environment_params", "body_aero_params", "battery_params"]
+                testCase.assertTrue(startsWith(string(which(name)), copy), name + " is read from the copy");
+            end
             all = loopLevelsTest.setup(loopLevelsTest.cfg());
         end
     end
@@ -98,6 +104,48 @@ classdef loopLevelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(p.(owner(part)).level.(part), level);
             p.(owner(part)).level.(part) = variant_sets().x500_L0.(part);
             testCase.verifyEqual(p, testCase.Before.p, "nothing else in p");
+        end
+
+        function motorAndEscChangeTogether(testCase)
+            cfg = loopLevelsTest.cfg();
+            cfg.levels = struct("motor", propulsion.MotorModel.dcMotor, "esc", propulsion.EscModel.governor);
+            p = loopLevelsTest.setup(cfg).p;
+            testCase.verifyEqual(p.propulsion.level.motor, cfg.levels.motor);
+            testCase.verifyEqual(p.propulsion.level.esc, cfg.levels.esc);
+            p.propulsion.level.motor = propulsion.MotorModel.gzLag;
+            p.propulsion.level.esc = propulsion.EscModel.passThrough;
+            testCase.verifyEqual(p, testCase.Before.p, "nothing else in p");
+        end
+
+        function noChoiceIsNoChange(testCase)
+            cfg = loopLevelsTest.cfg();
+            [~, ~, plain] = models.firstFlightSetup(cfg);
+            testCase.verifyFalse(isfield(plain, "levels"));
+            cfg.levels = struct();
+            testCase.verifyEqual(loopLevelsTest.setup(cfg), testCase.Before);
+        end
+
+        function theReturnedCfgCanBeUsedAgain(testCase)
+            % The levels go into p, not into cfg.environment: another choice starts from config/ again.
+            cfg = loopLevelsTest.cfg();
+            cfg.levels = variant_sets().x500_L1;
+            [~, ~, again] = models.firstFlightSetup(cfg);
+            again.levels = struct();
+            testCase.verifyEqual(loopLevelsTest.setup(again), testCase.Before);
+        end
+
+        function drydenNeedsASeed(testCase)
+            cfg = struct("duration_s", 1, "initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], "thrust_sp", [0; 0; -0.5], ...
+                "attitude_control", true);
+            models.firstFlightSetup(cfg);   % steady wind needs none
+            cfg.levels = struct("wind", env.WindModel.dryden);
+            testCase.verifyError(@() models.firstFlightSetup(cfg), "loop:config");
+            cfg.seed = 1;
+            testCase.verifyEqual(loopLevelsTest.setup(cfg).p.environment.level.wind, env.WindModel.dryden);
+        end
+
+        function everyPartIsCovered(testCase)
+            testCase.verifyEqual(sort(loopLevelsTest.Parts(:, 1)), sort(string(fieldnames(variant_sets().x500_L0))));
         end
 
         function anEnvironmentOfTheCfgKeepsItsValues(testCase)

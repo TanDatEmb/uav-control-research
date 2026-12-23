@@ -20,8 +20,9 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
 %         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, rotor_speed and rotor_torque
 %         (12x1, propeller torque at these speeds), force and torque (wrench of the initial speeds), sat_pos and sat_neg, thrust_g1 (thrust of the latest G1 tick, for the land detector).
-%   cfg.levels (optional) chooses model levels in place of those in config/: a struct with one enum member per part, any of
-%   the parts of tools/variant_sets.m, e.g. struct("wind", env.WindModel.dryden).
+%   cfg.levels (optional) chooses model levels in place of those in config/ and cfg.environment: a struct with one enum
+%   member for any of the parts of tools/variant_sets.m, e.g. struct("wind", env.WindModel.dryden). They go into p only.
+%   Motor and ESC levels change together (dcMotor with governor, gzLag with passThrough).
 %   Needs config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power
 %   on the path. Nothing is random or persistent: the same cfg gives the same p, ic and k.
     cfg = checkConfig(cfg);
@@ -55,11 +56,9 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.environment = cfg.environment;   % read by plant.airDensity and plant.windStep
     p.battery_params = battery_params().battery_params;
     p.body_aero_params = body_aero_params().body_aero_params;
-    p.propulsion.level = chosen(p.propulsion.level, cfg.levels);
-    p.battery_params.level = chosen(p.battery_params.level, cfg.levels);
-    p.body_aero_params.level = chosen(p.body_aero_params.level, cfg.levels);
+    if isfield(cfg, "levels"), p = withLevels(p, cfg.levels); end
     k.external_wrench = cfg.external_wrench;
-    k.wind_white_noise = windNoise(cfg, round(cfg.duration_s / p.dt1), round(60 / p.dt1));
+    k.wind_white_noise = windNoise(cfg, p.environment.level.wind, round(cfg.duration_s / p.dt1), round(60 / p.dt1));
     k.wrench_events = eventSteps(cfg.external_wrench_events, p.dt0);
     p.mass_properties = struct("mass_kg", cfg.mass_factor * p.vehicle.mass_kg, ...   % MassProperties (ADR-0006 D57)
         "inertia_kg_m2", cfg.inertia_factor * p.vehicle.inertia_kg_m2, "cg_frd_m", zeros(3, 1));
@@ -176,7 +175,7 @@ function [telemetry, current] = initialCurrent(cmd, ic, air, p, gain)
     error("loop:config", "No steady battery current for the initial rotor speeds.");
 end
 
-function eta = windNoise(cfg, ticks, minute)
+function eta = windNoise(cfg, level, ticks, minute)
     % One column per G1 tick, the first at t = 0; ticks of the run and of one minute.
     % Seed of the scenario (AGENTS.md rule 9). The table covers whole minutes at every level, so another duration in the
     % same minute or another level keeps its size (Fast Restart). Without a seed the table is
@@ -185,7 +184,7 @@ function eta = windNoise(cfg, ticks, minute)
     seed = windSeed(cfg);
     if ~isempty(seed)
         eta = env.windWhiteNoise(seed, count);
-    elseif cfg.environment.level.wind == env.WindModel.dryden
+    elseif level == env.WindModel.dryden
         error("loop:config", "wind level dryden needs a seed (cfg.seed or the one of the flight sequence).");
     else
         eta = zeros(3, count);
@@ -233,10 +232,6 @@ function cfg = checkConfig(cfg)
     if ~isfield(cfg, "profile"), cfg.profile = "x500_corrected"; end
     nominal = environment_params().environment_params;
     if ~isfield(cfg, "environment"), cfg.environment = nominal; end
-    cfg.levels = checkLevels(cfg);
-    if isstruct(cfg.environment) && isfield(cfg.environment, "level")
-        cfg.environment.level = chosen(cfg.environment.level, cfg.levels);
-    end
     cfg.environment = models.checkEnvironment(cfg.environment, nominal, "loop:config");
     if ~isfield(cfg, "rates_sp_rad_s"), cfg.rates_sp_rad_s = zeros(3, 1); end
     if ~(ischar(cfg.profile) || (isstring(cfg.profile) && isscalar(cfg.profile))) ...
@@ -374,26 +369,21 @@ function checkVector(x, n, name)
     end
 end
 
-function level = chosen(level, levels)
-    % The levels of cfg.levels in place of those of the parameter file; parts of other files are left to them.
-    for part = string(fieldnames(level))'
-        if isfield(levels, part), level.(part) = levels.(part); end
-    end
-end
-
-function levels = checkLevels(cfg)
-    levels = struct();
-    if ~isfield(cfg, "levels"), return, end
-    levels = cfg.levels;
-    known = struct("propeller", "propulsion.PropellerModel", "motor", "propulsion.MotorModel", "esc", "propulsion.EscModel", ...
-        "rotor_body", "propulsion.RotorBodyModel", "atmosphere", "env.AtmosphereModel", "wind", "env.WindModel", ...
-        "body_aero", "aero.BodyAeroModel", "battery", "power.BatteryModel");
+function p = withLevels(p, levels)
+    % cfg.levels in place of the levels in p. The level structs in p say which parts exist and the enum class of each.
     if ~isstruct(levels) || ~isscalar(levels)
         error("loop:config", "levels must be a scalar struct.");
     end
+    owners = ["propulsion", "environment", "body_aero_params", "battery_params"];
     for part = string(fieldnames(levels))'
-        if ~isfield(known, part) || ~isa(levels.(part), known.(part)) || ~isscalar(levels.(part))
-            error("loop:config", "levels.%s is not a level of a part.", part);
+        owner = owners(arrayfun(@(o) isfield(p.(o).level, part), owners));
+        level = levels.(part);
+        if isempty(owner) || ~isscalar(level) || class(level) ~= string(class(p.(owner).level.(part)))
+            error("loop:config", "levels.%s is not a level of a swappable part.", part);
         end
+        p.(owner).level.(part) = level;
+    end
+    if (p.propulsion.level.motor == propulsion.MotorModel.dcMotor) ~= (p.propulsion.level.esc == propulsion.EscModel.governor)
+        error("loop:config", "Motor and ESC levels change together: dcMotor with governor, gzLag with passThrough.");
     end
 end
