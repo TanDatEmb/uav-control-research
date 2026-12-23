@@ -50,20 +50,21 @@ classdef propulsionRotorMomentumTest < matlab.unittest.TestCase
             % No propeller forces, one CCW rotor from rest: the rotor momentum is -s J_r omega about +z, so
             % I_zz r - s J_r omega stays 0 over 1 s, and the body yaws to the right (r > 0).
             [x, speed, pr, pp, vehicle] = propulsionRotorMomentumTest.spinUp(motor, [0; 0; -1], zeros(3, 1), testCase.Dt, 1);
-            testCase.verifyGreaterThan(speed, 400);
-            testCase.verifyGreaterThan(x(13), 0.25);
-            testCase.verifyEqual(vehicle.inertia_kg_m2(3, 3) * x(13), ...
-                pr(1).spin_dir * pp.motor.rotor_inertia_kg_m2 * speed, "AbsTol", 1e-9);
+            testCase.verifyGreaterThan(speed(1, end), 400);
+            testCase.verifyGreaterThan(x(13, end), 0.25);
+            total = vehicle.inertia_kg_m2(3, 3) * x(13, :) - pp.motor.rotor_inertia_kg_m2 * [pr.spin_dir] * speed;
+            testCase.verifyLessThanOrEqual(max(abs(total)), 1e-9, "at every step");
+            testCase.verifyLessThanOrEqual(max(abs(x(11:12, :)), [], "all"), 1e-12);
         end
 
-        function angularMomentumIsConserved(testCase, axis)
+        function angularMomentumIsConserved(testCase, motor, axis)
             % Turning body, one rotor spinning up, no outside torque: R (I w + s J_r omega a) keeps its value in the
             % world. The moment is held over a step, so the error is of first order. Predicted before the first run with
             % an independent calculation: 1.2e-4 (up) and 1.3e-4 (tilted) relative at 0.25 ms; 1.3 with the wrong
-            % gyroscopic sign, 0.7 to 0.9 without one or both parts.
+            % gyroscopic sign, 0.7 to 0.9 without one or both parts. The time course of the spin-up changes it little.
             rates = [1; -0.5; 0.3];
-            error1 = propulsionRotorMomentumTest.momentumError(axis, rates, testCase.Dt);
-            error2 = propulsionRotorMomentumTest.momentumError(axis, rates, 2 * testCase.Dt);
+            error1 = propulsionRotorMomentumTest.momentumError(motor, axis, rates, testCase.Dt);
+            error2 = propulsionRotorMomentumTest.momentumError(motor, axis, rates, 2 * testCase.Dt);
             testCase.verifyLessThan(error1, 2e-4);
             testCase.verifyEqual(error2 / error1, 2, "RelTol", 0.05, "first order");
         end
@@ -116,6 +117,7 @@ classdef propulsionRotorMomentumTest < matlab.unittest.TestCase
 
         function [x, speed, pr, pp, vehicle] = spinUp(motor, axis, rates, dt, duration)
             % Rigid body with four rotors that make no force or drag torque; rotor 1 gets 800 rad/s, the others stay at rest.
+            % x and speed (4 rotors) hold one column per step, after the step.
             [pr, pp] = propulsionRotorMomentumTest.params(motor);
             pr(1).axis_frd = axis;
             for i = 1:4
@@ -127,20 +129,26 @@ classdef propulsionRotorMomentumTest < matlab.unittest.TestCase
             x = [zeros(6, 1); 1; 0; 0; 0; rates];
             s = propulsion.rotorArrayStepInit(pr, 0);
             none = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
-            for k = 1:round(duration / dt)
+            steps = round(duration / dt);
+            history = zeros(13, steps);
+            speed = zeros(4, steps);
+            for k = 1:steps
                 air = plant.rotorEnvironment(x, zeros(3, 1), 1.225, 100);
                 [wrench, telemetry, s] = propulsion.rotorArrayStep([800; zeros(15, 1)], s, air, struct("bus_voltage_v", 14.8), ...
                     pr, pp, dt);
                 [force, torque] = plant.wrenchSum(wrench, pr, none, none);
                 x = plant.rk4Step(x, force, torque, dt, vehicle);
+                history(:, k) = x;
+                speed(:, k) = telemetry.rotor_speed_rad_s(1:4);
             end
-            speed = telemetry.rotor_speed_rad_s(1);
+            x = history;
         end
 
-        function relative = momentumError(axis, rates, dt)
-            [x, speed, pr, pp, vehicle] = propulsionRotorMomentumTest.spinUp("gzLag", axis, rates, dt, 1);
+        function relative = momentumError(motor, axis, rates, dt)
+            [x, speed, pr, pp, vehicle] = propulsionRotorMomentumTest.spinUp(motor, axis, rates, dt, 1);
+            x = x(:, end);
             before = vehicle.inertia_kg_m2 * rates;
-            after = vehicle.inertia_kg_m2 * x(11:13) + pr(1).spin_dir * pp.motor.rotor_inertia_kg_m2 * speed * axis;
+            after = vehicle.inertia_kg_m2 * x(11:13) + pr(1).spin_dir * pp.motor.rotor_inertia_kg_m2 * speed(1, end) * axis;
             relative = norm(frames.rotateBodyToWorld(x(7:10), after) - before) / norm(before);
         end
     end

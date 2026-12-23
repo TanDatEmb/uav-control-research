@@ -19,6 +19,7 @@ function [A, B, trim] = linearize_hover(cfg)
 %   is time_constant_up_s in both directions, plus the slow integrator.
 %   With rotor_body momentum the torque of the rotor acceleration, -spin_dir J_r d(speed)/dt axis, is added to the rates: the
 %   trim wrench has none, because its rotor step keeps the speed. It enters both A (rotor speeds) and B.
+%   The gyroscopic part is in the trim wrench: it enters A (rates) when the rotors have a net momentum at hover.
 %   A rotor held off (omega_max_scale 0) has zero rows and columns.
 %   Error ids: trim:config, trim:noSolution.
     trim = trim_hover(cfg);

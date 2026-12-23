@@ -229,6 +229,24 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
             testCase.verifyEqual(A, A0, "AbsTol", 1e-8);
             testCase.verifyEqual(B, B0, "AbsTol", 1e-8);
         end
+
+        function rotorMomentumAddsTheGyroscopicTorque(testCase)
+            % Rotor 1 with 0.9 of the thrust and torque turns faster, so the rotors have a net momentum h = J_r sum(s_i w_i)
+            % along the axis [0; 0; -1]: moment h [q; -p; 0]. Inertia with a product Ixz: every torque goes through its inverse.
+            [vehicle, rotor, pp] = trimLinearizeTest.params();
+            vehicle.inertia_kg_m2(1, 3) = 2e-3;
+            vehicle.inertia_kg_m2(3, 1) = 2e-3;
+            rotor(1).thrust_scale = 0.9;
+            rotor(1).torque_scale = 0.9;
+            pp.level.rotor_body = propulsion.RotorBodyModel.momentum;
+            [A, B, trim] = linearize_hover(struct("vehicle", vehicle, "rotor", rotor, "propulsion", pp));
+            h = pp.motor.rotor_inertia_kg_m2 * [rotor.spin_dir] * trim.rotor_speed_rad_s;
+            testCase.verifyGreaterThan(abs(h), 1e-3);
+            lag = (1 / pp.time_constant_up_s + 1 / pp.time_constant_down_s) / 2;
+            testCase.verifyEqual(A(11:13, 11:13), vehicle.inertia_kg_m2 \ (h * [0 1 0; -1 0 0; 0 0 0]), "AbsTol", 1e-6);
+            testCase.verifyEqual(B(11:13, :), vehicle.inertia_kg_m2 \ ([0; 0; 1] * [rotor.spin_dir] * pp.motor.rotor_inertia_kg_m2 * lag), ...
+                "AbsTol", 1e-6);
+        end
     end
 
     methods
