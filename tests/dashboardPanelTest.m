@@ -87,7 +87,10 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                 at = expectedAt{row(1)}{1};
                 index = expectedAt{row(1)}{2};
                 default = base{at}(index);
-                limits = double(row(3:4));
+                limits = get_param(testCase.Model + "/" + row(1), "Limits");   % as saved in the model: min, tick, max
+                limits = limits([1 3]);
+                testCase.verifyEqual(limits(:), double(row(3:4)), row(1) + " limits");
+                limits = limits(:);
                 testCase.verifyGreaterThanOrEqual(default, limits(1), row(1) + " lower limit");
                 testCase.verifyLessThanOrEqual(default, limits(2), row(1) + " upper limit");
                 candidates = double(string([3 1; 1 3] * limits / 4));   % the numbers that their texts give
@@ -105,8 +108,13 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
         end
 
         function lampsShowLoggedFlags(testCase)
+            testCase.assertEqual(sort(testCase.Panel.lamps(:, 1)), ["in_contact"; "rate_landed"; "sequence_disarmed"; ...
+                "sequence_taken_off"; "torque_setpoint_achieved"]);
             out = sim(flight_input(modelTunableTest.air(), testCase.File));
             for row = testCase.Panel.lamps'
+                colours = get_param(testCase.Model + "/" + row(1), "StateColors");
+                testCase.verifyEqual(sort([colours.Value]), [0 1], row(1) + " has a colour for 0 and for 1");
+                testCase.verifyNotEqual(colours(1).Color, colours(2).Color, row(1));
                 binding = get_param(testCase.Model + "/" + row(1), "Binding");
                 testCase.verifyEqual(string(binding.BlockPath.getBlock(1)), testCase.Model + "/" + row(2));
                 testCase.verifyEqual(double(binding.OutputPortIndex), double(row(3)));
@@ -114,7 +122,7 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                 testCase.verifyEqual(string(get_param(port, "DataLoggingName")), row(1), "the lamp has the name of its signal");
                 flag = out.logsout.get(char(row(1))).Values;
                 testCase.verifyEqual(numel(flag.Data), numel(flag.Time), row(1) + " is a scalar");
-                testCase.verifyTrue(all(ismember(double(flag.Data(:)), [0 1])), row(1) + " has a colour");
+                testCase.verifyTrue(all(ismember(double(flag.Data(:)), [0 1])), row(1) + " is 0 or 1");
                 testCase.verifyGreaterThan(min(diff(flag.Time)), 1.9e-3, row(1) + " is not a 4 kHz signal");
             end
         end
@@ -140,25 +148,36 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                 testCase.move("force_forward_n", 4);
                 testCase.verifyEqual(testCase.state(sim(testCase.Model)), expected, "moved, Fast Restart " + fastRestart);
                 % The run tools take k from the cfg, whatever the sliders say, warn about nothing and leave the sliders bound.
-                out = testCase.verifyWarningFree(@() sim(flight_input(cfg, testCase.File)));
+                out = testCase.verifyWarningFree(@() sim_flight(flight_input(cfg, testCase.File)));
                 testCase.verifyEqual(testCase.state(out), base, "run tool, Fast Restart " + fastRestart);
                 testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, 9, "the open model keeps the moved value");
+                testCase.verifyEqual(testCase.k().external_wrench.force_frd_n, [4; 0; 0], "and the moved element");
                 for value = [6, px4_default_gains().px4_default_gains.MC_ROLL_P]
                     testCase.move("MC_ROLL_P", value);
                     testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, value, "still bound after a run tool");
                 end
                 testCase.move("force_forward_n", 0);
+                testCase.verifyEqual(testCase.k().external_wrench.force_frd_n, zeros(3, 1), "still bound after a run tool");
             end
         end
 
         function lostBindingWarningComesBack(testCase)
-            % Off only while a run tool replaces k.
+            % Off only while a run tool replaces k, also when the run fails.
             id = "SimulinkHMI:errors:NonExistantBoundVariable";
             before = warning("query", id).state;
             testCase.addTeardown(@() warning(before, id));
             warning("on", id);
-            sim(flight_input(modelTunableTest.air(), testCase.File));
+            in = flight_input(modelTunableTest.air(), testCase.File);
+            sim_flight(in);
             testCase.verifyEqual(string(warning("query", id).state), "on");
+            failed = false;
+            try
+                sim_flight(in.setModelParameter("StopTime", "-1"));
+            catch
+                failed = true;
+            end
+            testCase.assertTrue(failed, "a stop time before the start is an error");
+            testCase.verifyEqual(string(warning("query", id).state), "on", "after a failed run");
         end
 
         function limitsDoNotClampAConfig(testCase)
@@ -175,7 +194,7 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
         function sliderActsDuringARun(testCase)
             cfg = modelTunableTest.air();
             testCase.useSetup(cfg);
-            base = testCase.state(sim(testCase.Model));
+            base = sim(testCase.Model).logsout.get("x_k").Values;
             run = simulation(testCase.Model);
             testCase.addTeardown(@() testCase.finish(run));
             step(run, PauseTime = 0.3);
@@ -185,9 +204,10 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             limit = tic;
             while ~testCase.ended(run) && toc(limit) < 120, pause(0.1); end
             testCase.assertTrue(testCase.ended(run), "the run ends within 120 s");
+            testCase.assertEmpty(run.SimulationOutput.ErrorMessage);
             moved = run.SimulationOutput.logsout.get("x_k").Values;
-            testCase.assertSize(moved.Data, size(base));
-            first = find(any(moved.Data ~= base, 2), 1);
+            testCase.assertEqual(moved.Time, base.Time);
+            first = find(any(moved.Data ~= base.Data, 2), 1);
             testCase.assertNotEmpty(first, "the move changes the response");
             testCase.verifyGreaterThan(moved.Time(first), 0.3 - 1e-9, "nothing changes before the move");
             testCase.verifyLessThan(moved.Time(first), 0.35, "the response changes soon after it");

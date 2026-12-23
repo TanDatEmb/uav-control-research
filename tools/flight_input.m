@@ -1,6 +1,6 @@
 function [in, p, ic, k] = flight_input(cfg, model)
 %FLIGHT_INPUT Load models/uav_first_flight.slx and return its Simulink.SimulationInput for a run_loop cfg (issues #56, #99).
-%   [in, p, ic, k] = flight_input(cfg[, model]) as described in tools/run_flight.m, which runs the input with sim; also
+%   [in, p, ic, k] = flight_input(cfg[, model]) as described in tools/run_flight.m, which runs the input with tools/sim_flight.m; also
 %   tools/run_campaign.m, which runs several with parsim. p and ic are needed by tools/flight_log.m.
 %   Under Fast Restart k and ic act, p does not (ADR-0006 D52): put p into the model workspace before switching it on. Then
 %   in leaves p out, and a cfg with another p (the duration may differ) is an error. Do not run an in made before the switch:
@@ -36,12 +36,6 @@ function [in, p, ic, k] = flight_input(cfg, model)
     end
     in = in.setVariable("ic", models.tunableIc(ic), "Workspace", name);
     in = in.setVariable("k", models.tunable(k), "Workspace", name);
-    % While k is replaced, Simulink warns that the sliders of the Dashboard panel lost it; they have it back after the run
-    % (tests/dashboardPanelTest.m). The warning is off for the run only.
-    id = "SimulinkHMI:errors:NonExistantBoundVariable";
-    previous = warning("query", id).state;
-    in = in.setPreSimFcn(@(x) quiet(x, id));
-    in = in.setPostSimFcn(@(x) restore(x, previous, id));
     % One source for the level (ADR-0006 D77 rule 5): each selector takes the level in p that run_loop dispatches.
     % Changing only a selector under Fast Restart keeps ic, whose first wrench is that of the old level.
     % Every level is compiled, so p needs valid values for the inactive levels too (e.g. both atmosphere levels).
@@ -51,12 +45,4 @@ function [in, p, ic, k] = flight_input(cfg, model)
         in = in.setVariable("variant_" + at{end}, Simulink.Parameter(getfield(p, at{:})));
     end
     in = in.setModelParameter("StopTime", sprintf("%.17g", p.n_steps * p.dt0));
-end
-
-function in = quiet(in, id)
-    warning("off", id);
-end
-
-function out = restore(out, previous, id)
-    warning(previous, id);
 end
