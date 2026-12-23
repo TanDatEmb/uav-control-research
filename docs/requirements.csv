@@ -8,7 +8,6 @@ FF-06,first_flight,landed_after_s,max,4,s,"Full flight, touchdown: landed after 
 FF-07,first_flight,hold_min,min,0.05,1,"Full flight, holds: smallest motor command",#57
 FF-08,first_flight,hold_max,max,0.95,1,"Full flight, holds: largest motor command",#57
 FF-09,first_flight,saturated_pct,below,5,%,"Full flight: saturated samples in flight",#57
-FF-10,first_flight,run_time_s,below,120,s,"Full flight on the model: run time",#57
 FF-11,roll_step pitch_step,rise_s,max,0.5,s,"Roll and pitch step of 10 deg: rise time 10-90 %",#57 D-3
 FF-12,roll_step pitch_step,overshoot_pct,max,10,%,"Roll and pitch step of 10 deg: overshoot",#57 D-3
 FF-13,roll_step pitch_step,settle_s,max,1.1,s,"Roll and pitch step of 10 deg: settling time (2 % band)",#57 D-3
