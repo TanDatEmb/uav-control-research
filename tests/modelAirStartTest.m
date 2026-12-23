@@ -12,9 +12,9 @@ classdef modelAirStartTest < matlab.unittest.TestCase
                     "config/estimator", "config/profiles", "config/env", "config/power"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
-            cache = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            cache = sharedFlight.cache();
             previous = Simulink.fileGenControl("getConfig");
-            Simulink.fileGenControl("set", "CacheFolder", cache.Folder, "CodeGenFolder", cache.Folder);
+            Simulink.fileGenControl("set", "CacheFolder", cache, "CodeGenFolder", cache);
             testCase.addTeardown(@() Simulink.fileGenControl("set", "CacheFolder", previous.CacheFolder, ...
                 "CodeGenFolder", previous.CodeGenFolder));
             testCase.addTeardown(@() modelEquivalenceTest.close());
@@ -105,6 +105,24 @@ classdef modelAirStartTest < matlab.unittest.TestCase
                 testCase.verifyEqual(attitude, models.airAttitude(t(k), air));
                 testCase.verifyEqual(attitude.q_d, air.attitude_sp_q(:, column(k)));
             end
+        end
+
+        function anotherDurationKeepsTheCompiledParameters(testCase)
+            % p is inlined, so a p that differs only in the duration would compile the model again (issue #197).
+            short = modelAirStartTest.air(0.1);
+            long = modelAirStartTest.air(0.2);
+            [inShort, pShort] = flight_input(short);
+            [inLong, pLong] = flight_input(long);
+            given = @(in) in.Variables(string({in.Variables.Name}) == "p").Value;
+            testCase.verifyEqual(given(inShort), given(inLong));
+            [~, ~, nominal] = models.firstFlightSetup();
+            testCase.verifyEqual(given(inShort).n_steps, round(nominal.duration_s / pShort.dt0), "as in the model workspace");
+            testCase.verifyEqual([pShort.n_steps, pLong.n_steps], [400 800], "the caller gets the real duration");
+            testCase.verifyEqual(sim(inShort).logsout.get("x_k").Values.Time(end), 0.1, "AbsTol", 1e-9);
+            testCase.verifyEqual(sim(inLong).logsout.get("x_k").Values.Time(end), 0.2, "AbsTol", 1e-9);
+            heavier = short;
+            heavier.mass_factor = 1.1;
+            testCase.verifyNotEqual(given(flight_input(heavier)), given(inShort), "every other value still reaches the model");
         end
 
         function configsTheModelCannotRunAreRejected(testCase)

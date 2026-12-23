@@ -61,6 +61,15 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             y = out.logsout.get("x_k").Values.Data;
         end
 
+        function yes = fails(in)
+            yes = false;
+            try
+                sim_flight(in);
+            catch
+                yes = true;
+            end
+        end
+
         function yes = ended(run)
             yes = ismember(string(run.Status), ["inactive", "stopped"]);
         end
@@ -152,32 +161,65 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                 testCase.verifyEqual(testCase.state(out), base, "run tool, Fast Restart " + fastRestart);
                 testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, 9, "the open model keeps the moved value");
                 testCase.verifyEqual(testCase.k().external_wrench.force_frd_n, [4; 0; 0], "and the moved element");
-                for value = [6, px4_default_gains().px4_default_gains.MC_ROLL_P]
-                    testCase.move("MC_ROLL_P", value);
-                    testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, value, "still bound after a run tool");
+                for value = [6 9; 1 4]   % MC_ROLL_P; force
+                    testCase.move("MC_ROLL_P", value(1));
+                    testCase.move("force_forward_n", value(2));
+                    testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, value(1), "still bound after a run tool");
+                    testCase.verifyEqual(testCase.k().external_wrench.force_frd_n, [value(2); 0; 0], "still bound after a run tool");
                 end
+                testCase.verifyEqual(testCase.state(sim(testCase.Model)), expected, "moved again, Fast Restart " + fastRestart);
+                testCase.move("MC_ROLL_P", px4_default_gains().px4_default_gains.MC_ROLL_P);
                 testCase.move("force_forward_n", 0);
-                testCase.verifyEqual(testCase.k().external_wrench.force_frd_n, zeros(3, 1), "still bound after a run tool");
+                testCase.verifyEqual(testCase.state(sim(testCase.Model)), base, "moved back, Fast Restart " + fastRestart);
             end
         end
 
         function lostBindingWarningComesBack(testCase)
-            % Off only while a run tool replaces k, also when the run fails.
+            % Off only while a run tool runs, also when the run fails.
             id = "SimulinkHMI:errors:NonExistantBoundVariable";
             before = warning("query", id).state;
             testCase.addTeardown(@() warning(before, id));
             warning("on", id);
+            testCase.useSetup(modelTunableTest.air());   % no waypoints: nothing to bind the two offset sliders to
             in = flight_input(modelTunableTest.air(), testCase.File);
-            sim_flight(in);
+            testCase.verifyWarningFree(@() sim_flight(in));
             testCase.verifyEqual(string(warning("query", id).state), "on");
-            failed = false;
-            try
-                sim_flight(in.setModelParameter("StopTime", "-1"));
-            catch
-                failed = true;
-            end
+            failed = testCase.verifyWarningFree(@() testCase.fails(in.setModelParameter("StopTime", "-1")));
             testCase.assertTrue(failed, "a stop time before the start is an error");
             testCase.verifyEqual(string(warning("query", id).state), "on", "after a failed run");
+        end
+
+        function runToolLeavesTheModelAsItWas(testCase)
+            % After a run and after a failed one: k, its storage class and the changed mark are back, and the sliders act.
+            cfg = modelTunableTest.air();
+            testCase.useSetup(cfg);
+            sim(testCase.Model);
+            testCase.move("MC_ROLL_P", 9);
+            testCase.addTeardown(@() set_param(testCase.Model, "FastRestart", "off"));
+            for fastRestart = ["off", "on"]
+                set_param(testCase.Model, "FastRestart", fastRestart);
+                in = flight_input(cfg, testCase.File);
+                before = testCase.k();
+                testCase.assertEqual(before.gains.MC_ROLL_P, 9);
+                testCase.assertNotEqual(before, in.Variables(string({in.Variables.Name}) == "k").Value.Value);
+                for dirty = ["off", "on"]
+                    for fails = [false, true]
+                        run = in;
+                        if fails, run = in.setModelParameter("StopTime", "-1"); end   % before the start
+                        label = "Fast Restart " + fastRestart + ", dirty " + dirty + ", fails " + fails;
+                        set_param(testCase.Model, "Dirty", dirty);
+                        testCase.assertEqual(testCase.fails(run), fails, label);
+                        after = getVariable(get_param(testCase.Model, "ModelWorkspace"), "k");
+                        testCase.verifyEqual(after.Value, before, label);
+                        testCase.verifyEqual(after.CoderInfo.StorageClass, models.tunable(0).CoderInfo.StorageClass, label);
+                        testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), dirty, label);
+                        for value = [7, 9]
+                            testCase.move("MC_ROLL_P", value);
+                            testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, value, label);
+                        end
+                    end
+                end
+            end
         end
 
         function limitsDoNotClampAConfig(testCase)
