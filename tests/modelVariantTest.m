@@ -86,10 +86,6 @@ classdef modelVariantTest < matlab.unittest.TestCase
             load_system(testCase.File);
             set_param(testCase.Model, "SystemTargetFile", "grt.tlc");
             set_param(testCase.Model, "GenCodeOnly", "on", "GenerateReport", "off");
-            % Coder supports no NaN in a tunable struct: without ic.rotor_telemetry, whose unused slots are NaN. No block reads it.
-            workspace = get_param(testCase.Model, "ModelWorkspace");
-            ic = getVariable(workspace, "ic").Value;
-            assignin(workspace, "ic", models.tunable(rmfield(ic, "rotor_telemetry")));
             slbuild(testCase.Model);
             folder = fullfile(Simulink.fileGenControl("get", "CodeGenFolder"), testCase.Model + "_grt_rtw");
             source = string(fileread(fullfile(folder, testCase.Model + ".c")));
