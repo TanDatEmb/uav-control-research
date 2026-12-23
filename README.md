@@ -5,11 +5,11 @@ Fly a quadcopter through take off, hold, move and land, on a Simulink model with
 
 ![The flight monitor of the model on the branch release/simulink-v1: attitude, height, motor speeds, position, power and sliders](docs/assets/simulink_monitor_flight.png)
 
-The pictures show the Simulink model of that branch, with its gauges and sliders.
-That model lives on the branch [`release/simulink-v1`](https://github.com/TanDatEmb/uav-control-research/tree/release/simulink-v1); check it out to open it ([guide there](https://github.com/TanDatEmb/uav-control-research/blob/release/simulink-v1/docs/SIMULINK_GUIDE.md)).
+The pictures show the Simulink model on the branch [`release/simulink-v1`](https://github.com/TanDatEmb/uav-control-research/tree/release/simulink-v1), with its gauges and sliders.
+Clone that branch to open it: `git clone -b release/simulink-v1 https://github.com/TanDatEmb/uav-control-research` ([guide there](https://github.com/TanDatEmb/uav-control-research/blob/release/simulink-v1/docs/SIMULINK_GUIDE.md)).
 `main` holds the same code and the script that builds the model, so its model has no such pages.
 
-![The top page of that model: flight software, simulated world and what you look at](docs/assets/simulink_top.png)
+![The top page of that model: flight software, simulated world and what you look at](docs/assets/simulink_top_readme.png)
 
 [Fly it](#fly-it) · [What it models](#what-it-models) · [How it is built](#how-it-is-built) · [Docs](#documentation) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
@@ -33,7 +33,7 @@ matlab -batch "addpath('tools'); flight = fly_case('first_flight'); disp(flight.
 matlab -batch "addpath('tools'); results = run_campaign(); disp(results(:, {'name','pass','wall_s'}))"
 ```
 
-The first command prints how long the run took, in seconds.
+The first command prints the wall-clock seconds the run took, not the simulated time.
 The cases are in [`config/scenario/first_flight_cases.m`](config/scenario/first_flight_cases.m), their limits in [`docs/requirements.csv`](docs/requirements.csv).
 
 Run the quality gate before you open a PR (there is no CI, see [AGENTS.md](AGENTS.md)):
