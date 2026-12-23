@@ -88,15 +88,10 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             testCase.verifyEqual(est.vehicle_angular_velocity.xyz_derivative, [1; -2; 0.5], "AbsTol", 1e-9);
         end
 
-        function rateFilterMinus3dbAt40Hz(testCase)
-            gain = testCase.measuredGain(40, "xyz");
-            testCase.verifyEqual(gain, ones(3, 1) / sqrt(2), "AbsTol", 0.01);
-        end
-
         function rateFilterFollowsTheSecondOrderButterworthShape(testCase)
             % |H(f)| = 1 / sqrt(1 + (tan(pi f / fs) / tan(pi fc / fs))^4), the bilinear Butterworth with prewarp at fc.
             fs = 1 / testCase.Dt; fc = 40;
-            for f = [4 10 40 80 120]
+            for f = [4 10 40 80 120]   % 40 Hz: -3 dB
                 expected = 1 / sqrt(1 + (tan(pi * f / fs) / tan(pi * fc / fs))^4);
                 testCase.verifyEqual(testCase.measuredGain(f, "xyz"), expected * ones(3, 1), "AbsTol", 2e-3, sprintf("%g Hz", f));
             end
@@ -222,10 +217,16 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             nSettle = 400; nMeasure = 500;   % 0.8 s settling, then 1 s = whole periods for the frequencies used
             amplitude = [1; -2; 0.5];   % distinct per axis: an axis mix-up changes a gain
             y = zeros(3, nMeasure); t = zeros(1, nMeasure);
+            gt = estimatorTruthTest.truth(0, zeros(3, 1), zeros(3, 1), zeros(3, 1), [1; 0; 0; 0], zeros(3, 1), zeros(3, 1));
+            topics = string(fieldnames(gt))';
             for k = 1:(nSettle + nMeasure)
                 time = (k - 1) * testCase.Dt;
                 v = sin(2 * pi * frequencyHz * time) * amplitude;
-                gt = estimatorTruthTest.truth(uint64(k) * 2000, zeros(3, 1), zeros(3, 1), v, [1; 0; 0; 0], v, zeros(3, 1));
+                for topic = topics   % building gt anew takes 26 ms
+                    gt.(topic).timestamp = uint64(k) * 2000;
+                    gt.(topic).timestamp_sample = uint64(k) * 2000;
+                end
+                gt.vehicle_angular_velocity_groundtruth.xyz = v;
                 gt.vehicle_angular_velocity_groundtruth.xyz_derivative = v;
                 [est, s] = estimator.truthToEstimate(gt, s, p, testCase.Dt);
                 if k > nSettle
