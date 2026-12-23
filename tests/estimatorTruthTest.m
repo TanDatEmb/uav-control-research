@@ -218,11 +218,14 @@ classdef estimatorTruthTest < matlab.unittest.TestCase
             amplitude = [1; -2; 0.5];   % distinct per axis: an axis mix-up changes a gain
             y = zeros(3, nMeasure); t = zeros(1, nMeasure);
             gt = estimatorTruthTest.truth(0, zeros(3, 1), zeros(3, 1), zeros(3, 1), [1; 0; 0; 0], zeros(3, 1), zeros(3, 1));
+            topics = string(fieldnames(gt))';
             for k = 1:(nSettle + nMeasure)
                 time = (k - 1) * testCase.Dt;
                 v = sin(2 * pi * frequencyHz * time) * amplitude;
-                gt.vehicle_angular_velocity_groundtruth.timestamp = uint64(k) * 2000;   % building gt anew takes 26 ms
-                gt.vehicle_angular_velocity_groundtruth.timestamp_sample = uint64(k) * 2000;
+                for topic = topics   % building gt anew takes 26 ms
+                    gt.(topic).timestamp = uint64(k) * 2000;
+                    gt.(topic).timestamp_sample = uint64(k) * 2000;
+                end
                 gt.vehicle_angular_velocity_groundtruth.xyz = v;
                 gt.vehicle_angular_velocity_groundtruth.xyz_derivative = v;
                 [est, s] = estimator.truthToEstimate(gt, s, p, testCase.Dt);

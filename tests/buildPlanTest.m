@@ -41,6 +41,14 @@ classdef buildPlanTest < matlab.unittest.TestCase
         function buildfileListsTheTasks(testCase)
             plan = matlab.buildtool.Plan.load(fullfile(testCase.Root, "buildfile.m"));
             testCase.verifyEqual(sort([plan.Tasks.Name]), ["advisor", "coverage", "dictionary", "model", "pool", "test"]);
+            % What the model build reads besides its script: the schedule, the variant tools, the level enumerations.
+            inputs = replace(string(plan("model").Inputs.absolutePaths()), testCase.Root + filesep, "");
+            parts = struct2cell(variant_sets().x500_L0);
+            levels = "src/+" + replace(string(cellfun(@class, parts, "UniformOutput", false)), ".", "/") + ".m";
+            read = ["src/+models/firstFlightSchedule.m"; "tools/variant_sets.m"; "tools/variant_selector.m"; ...
+                "tools/variant_subsystem.m"; levels(:)];
+            testCase.verifyEmpty(setdiff(read, inputs));
+            testCase.verifyFalse(ismember("src/+ctrl/rateControl.m", inputs));
         end
 
         function dictionaryIsSkippedOnlyWhenNothingChanged(testCase)

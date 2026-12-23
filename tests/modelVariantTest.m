@@ -171,17 +171,18 @@ classdef modelVariantTest < matlab.unittest.TestCase
         end
 
         function levelOneMatchesRunLoop(testCase)
-            % A copy of config/ with every part at x500_L1 is the only change; run_loop and the model both read it. The
-            % propeller and the body drag change the flight (no mean wind, so no turbulence). The rotor environment carries
-            % the density at the altitude of the start-of-step state above sea level, 20 K above ISA (#119).
+            % A copy of config/ with every part at x500_L1, the origin at 488 m and 20 K above ISA is the only change; run_loop
+            % and the model both read it. The propeller and the body drag change the flight (no mean wind, so no turbulence).
+            % The rotor environment carries the density at the altitude of the start-of-step state above sea level (#119).
             cfg = testCase.moving();
             cfg.initial_state(6) = -5;   % m/s, climbing, so the altitude changes by metres
             hover = run_loop(cfg);
-            testCase.useCopyAt(variant_sets().x500_L1);
-            cfg.environment = environment_params().environment_params;
-            testCase.assertEqual(cfg.environment.level.atmosphere, env.AtmosphereModel.isaAltitude);
-            cfg.environment.origin_altitude_amsl_m = 488;
-            cfg.environment.temperature_offset_k = 20;
+            testCase.useCopyAt(variant_sets().x500_L1, ["env/environment_params.m", """origin_altitude_amsl_m"", 0", ...
+                """origin_altitude_amsl_m"", 488"; "env/environment_params.m", """temperature_offset_k"", 0", ...
+                """temperature_offset_k"", 20"]);
+            environment = environment_params().environment_params;
+            testCase.assertEqual(environment.level.atmosphere, env.AtmosphereModel.isaAltitude);
+            testCase.assertEqual([environment.origin_altitude_amsl_m, environment.temperature_offset_k], [488 20]);
             [a, ev] = run_loop(cfg);
             b = run_flight(cfg, testCase.File);
             modelEquivalenceTest.verifySplit(testCase, "x500_L1 1 s", a, ev, b, false, [3e-7, 3e-7]);
@@ -192,7 +193,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
                 events.vehicle_land_detected.ground_contact; events.rate_landed.Data; events.in_contact.Data]), "in flight");
             density = events.rotor_environment.air_density_kg_m3;
             testCase.assertEqual(numel(density), size(b.state, 1));
-            expected = arrayfun(@(z) env.airDensity(488 - z, cfg.environment), b.state(:, 3));
+            expected = arrayfun(@(z) env.airDensity(488 - z, environment), b.state(:, 3));
             testCase.verifyEqual(density, expected, "AbsTol", 1e-12);
             testCase.verifyGreaterThan(max(b.state(:, 3)) - min(b.state(:, 3)), 1, "the altitude changes");
             testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - hover.state(end, 1:3))), 1e-4, "the drag changes the flight");
@@ -286,6 +287,17 @@ classdef modelVariantTest < matlab.unittest.TestCase
                     out.SimulationMetadata.TimingInfo.InitializationElapsedWallTime));
                 x{k} = state(out);
             end
+            % No L0 part reads the density: at the other atmosphere level the flight stays the same.
+            run = in.setVariable("variant_atmosphere", Simulink.Parameter(env.AtmosphereModel.isaAltitude));
+            for part = setdiff(string(fieldnames(sets.x500_L0))', "atmosphere")
+                run = run.setVariable("variant_" + part, Simulink.Parameter(sets.x500_L0.(part)));
+            end
+            out = sim(run);
+            testCase.assertEmpty(out.ErrorMessage);
+            testCase.verifyEqual(string(get_param(testCase.Model, "SimulationStatus")), "compiled", "still compiled");
+            thin = state(out);
+            testCase.verifyEqual(thin{1}, hover{1}, "AbsTol", 0);
+            testCase.verifyGreaterThan(max(abs(thin{2} - hover{2})), 1e-4);
             clear off closeModel
             runs = {hover, [], [], [], hover};
             for k = 2:4
@@ -302,13 +314,15 @@ classdef modelVariantTest < matlab.unittest.TestCase
     end
 
     methods
-        function useCopyAt(testCase, set)
+        function useCopyAt(testCase, set, more)
             % models.firstFlightSetup finds config/ from its own place, so a copy of it reads the copied config/.
+            % more: further replacements, one row [file, old, new] each.
+            if nargin < 3, more = strings(0, 3); end
             copy = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             copyfile(fullfile(testCase.Root, "config"), fullfile(copy, "config"));
             mkdir(fullfile(copy, "src", "+models"));
             copyfile(fullfile(testCase.Root, "src", "+models", "firstFlightSetup.m"), fullfile(copy, "src", "+models"));
-            for change = ["vehicle/rotor_params.m", "propulsion.PropellerModel.gzHover", ...
+            for change = [more; "vehicle/rotor_params.m", "propulsion.PropellerModel.gzHover", ...
                     "propulsion.PropellerModel." + string(set.propeller); "env/environment_params.m", ...
                     "env.AtmosphereModel.isaSeaLevel", "env.AtmosphereModel." + string(set.atmosphere); "env/environment_params.m", ...
                     "env.WindModel.steady", "env.WindModel." + string(set.wind); "vehicle/body_aero_params.m", ...
