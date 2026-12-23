@@ -56,18 +56,10 @@ classdef runCampaignTest < matlab.unittest.TestCase
             testCase.verifyEqual(results.seed, [1; 1]);
             testCase.verifyMatches(results.commit(1), "^[0-9a-f]{40}(-dirty)?$");
             testCase.verifyGreaterThan(results.wall_s, 0);
-        end
-
-        function sameCasesGiveTheSameTable(testCase)
-            good = testCase.shortHover();
-            bad = good;
-            bad.name = "bad";
-            bad.mass_factor = 2;
-            [a, gatesA] = run_campaign([good, bad], 1);
-            [b, gatesB] = run_campaign([good, bad], 1);
-            testCase.verifyEqual(removevars(b, "wall_s"), removevars(a, "wall_s"));
-            testCase.verifyEqual(gatesB, gatesA);
-            testCase.verifyGreaterThan(gatesA.value(3), 0.01, "the second case moves");
+            % The same cases again give the same table.
+            [again, gatesAgain] = run_campaign([good, bad], 1);
+            testCase.verifyEqual(removevars(again, "wall_s"), removevars(results, "wall_s"));
+            testCase.verifyEqual(gatesAgain, gates);
         end
 
         function sweptVariableThatMovesNothingFails(testCase)
