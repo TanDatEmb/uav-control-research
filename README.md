@@ -13,9 +13,6 @@ git config core.hooksPath .githooks
 matlab -batch "addpath('tools'); check"
 ```
 
-In MATLAB, open the project: the shortcuts on the Project Shortcuts tab fly, plot, replay, open the model and run `check`
-(their list: `tools/create_shortcuts.m`).
-
 ## Where things live
 | Path | Content |
 |---|---|
