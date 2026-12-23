@@ -117,11 +117,8 @@ function file = buildModel(root, folder, schedule)
     workspace = get_param(name, "ModelWorkspace");
     workspace.DataSource = "MATLAB Code";
     workspace.MATLABCode = char(join(["[p, ic, ~, k] = models.firstFlightSetup();   % p inlined, ic and k tunable (ADR-0006 D52)"; ...
-        "ic = models.tunable(ic);"; "k = models.tunable(k);"], newline));
+        "ic = models.tunableIc(ic);"; "k = models.tunable(k);"], newline));
     workspace.reload();
-    % Every run of the tools replaces k for one simulation, and Simulink then warns that the sliders lost it, although they
-    % have it back afterwards (tests/dashboardPanelTest.m checks the bindings).
-    set_param(name, "PostLoadFcn", "warning('off', 'SimulinkHMI:errors:NonExistantBoundVariable');");
 
     % Blocks: one row per block with its place (top level, rate group, group), inputs and outputs by signal name.
     % route() creates every port, line and Rate Transition from these names.

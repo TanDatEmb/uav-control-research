@@ -165,7 +165,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             % p goes to the model workspace once: set again under Fast Restart, it is ignored with a warning.
             workspace = get_param(testCase.Model, "ModelWorkspace");
             assignin(workspace, "p", p);
-            assignin(workspace, "ic", models.tunable(ic));
+            assignin(workspace, "ic", models.tunableIc(ic));
             assignin(workspace, "k", models.tunable(k0));
             in = stop(Simulink.SimulationInput(testCase.Model));
             sets = variant_sets();
@@ -190,7 +190,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.useCopyAtL1();
             [in, ~, icFull] = flight_input(testCase.moving(), testCase.File);
             testCase.verifyNotEqual(icFull.force, ic.force, "the initial wrench depends on the level");
-            full = state(sim(stop(in).setVariable("ic", models.tunable(ic), "Workspace", testCase.Model)));
+            full = state(sim(stop(in).setVariable("ic", models.tunableIc(ic), "Workspace", testCase.Model)));
             testCase.verifyEqual(x, {hover, full, hover});
             testCase.verifyGreaterThan(max(abs(full{1} - hover{1}), [], "all"), 1e-5, "the propeller levels fly differently");
             testCase.verifyGreaterThan(max(abs(full{2} - hover{2})), 1e-4, "the atmosphere levels give another density");

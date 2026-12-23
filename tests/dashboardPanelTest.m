@@ -47,7 +47,7 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             [p, ic, ~, k] = models.firstFlightSetup(cfg);
             workspace = get_param(testCase.Model, "ModelWorkspace");
             assignin(workspace, "p", p);
-            assignin(workspace, "ic", models.tunable(ic));
+            assignin(workspace, "ic", models.tunableIc(ic));
             assignin(workspace, "k", models.tunable(k));
         end
 
@@ -60,26 +60,44 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
         function y = state(out)
             y = out.logsout.get("x_k").Values.Data;
         end
+
+        function yes = ended(run)
+            yes = ismember(string(run.Status), ["inactive", "stopped"]);
+        end
+
+        function finish(run)
+            if ~dashboardPanelTest.ended(run), stop(run); end
+        end
     end
 
     methods (Test)
         function slidersMoveTheirOwnValueOnly(testCase)
+            % The expected element of k is written here a second time, not read from the panel.
+            expectedAt = dictionary( ...
+                ["MC_ROLLRATE_P", "MC_PITCHRATE_P", "MC_YAWRATE_P", "MC_ROLL_P", "MC_PITCH_P", "MC_YAW_P"], ...
+                {{"k.gains.MC_ROLLRATE_P", 1}, {"k.gains.MC_PITCHRATE_P", 1}, {"k.gains.MC_YAWRATE_P", 1}, ...
+                {"k.gains.MC_ROLL_P", 1}, {"k.gains.MC_PITCH_P", 1}, {"k.gains.MC_YAW_P", 1}});
+            expectedAt("north_offset_m") = {{"k.flight_sequence.offset_m", sub2ind([3 3], 1, 2)}};   % second waypoint, north
+            expectedAt("down_offset_m") = {{"k.flight_sequence.offset_m", sub2ind([3 3], 3, 2)}};
+            expectedAt("force_forward_n") = {{"k.external_wrench.force_frd_n", 1}};
+            testCase.assertEqual(sort(testCase.Panel.sliders(:, 1)), sort(keys(expectedAt)));
             set_param(testCase.Model, "SimulationCommand", "update");   % without it only the first move of a slider acts
             base = modelTunableTest.leaves(testCase.k(), "k");
             for row = testCase.Panel.sliders'
-                at = "k." + extractBefore(row(2) + "(", "(");
-                index = double(string(regexp(row(2), "\d+(?=[,)])", "match")));   % (1,2) of an array, none for a scalar
-                if isempty(index), index = 1; end
-                index = num2cell(index);
-                default = base{at}(index{:});
-                testCase.verifyGreaterThanOrEqual(default, double(row(3)), row(1) + " lower limit");
-                testCase.verifyLessThanOrEqual(default, double(row(4)), row(1) + " upper limit");
-                value = double(string((double(row(3)) + 3 * double(row(4))) / 4));   % the number that the text gives
-                testCase.move(row(1), value);
+                at = expectedAt{row(1)}{1};
+                index = expectedAt{row(1)}{2};
+                default = base{at}(index);
+                limits = double(row(3:4));
+                testCase.verifyGreaterThanOrEqual(default, limits(1), row(1) + " lower limit");
+                testCase.verifyLessThanOrEqual(default, limits(2), row(1) + " upper limit");
+                candidates = double(string([3 1; 1 3] * limits / 4));   % the numbers that their texts give
+                [~, far] = max(abs(candidates - default));
                 expected = base;
                 array = expected{at};
-                array(index{:}) = value;
+                array(index) = candidates(far);
                 expected{at} = array;
+                testCase.assertNotEqual(expected, base, row(1) + " has another value");
+                testCase.move(row(1), candidates(far));
                 testCase.verifyEqual(modelTunableTest.leaves(testCase.k(), "k"), expected, row(1));
                 testCase.move(row(1), default);
                 testCase.verifyEqual(modelTunableTest.leaves(testCase.k(), "k"), base, row(1) + " back");
@@ -87,30 +105,71 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
         end
 
         function lampsShowLoggedFlags(testCase)
+            out = sim(flight_input(modelTunableTest.air(), testCase.File));
             for row = testCase.Panel.lamps'
                 binding = get_param(testCase.Model + "/" + row(1), "Binding");
                 testCase.verifyEqual(string(binding.BlockPath.getBlock(1)), testCase.Model + "/" + row(2));
                 testCase.verifyEqual(double(binding.OutputPortIndex), double(row(3)));
                 port = get_param(testCase.Model + "/" + row(2), "PortHandles").Outport(double(row(3)));
                 testCase.verifyEqual(string(get_param(port, "DataLoggingName")), row(1), "the lamp has the name of its signal");
-                testCase.verifyTrue(contains(row(2), ["/g1/", "/g3/"]), "no lamp on a 4 kHz signal");
+                flag = out.logsout.get(char(row(1))).Values;
+                testCase.verifyEqual(numel(flag.Data), numel(flag.Time), row(1) + " is a scalar");
+                testCase.verifyTrue(all(ismember(double(flag.Data(:)), [0 1])), row(1) + " has a colour");
+                testCase.verifyGreaterThan(min(diff(flag.Time)), 1.9e-3, row(1) + " is not a 4 kHz signal");
             end
         end
 
         function movedSliderEqualsARunWithThatK(testCase)
+            % A gain and an element of an array, without and with Fast Restart.
             cfg = modelTunableTest.air();
             changed = cfg;
             changed.gains.MC_ROLL_P = 9;
-            expected = testCase.state(sim(flight_input(changed, testCase.File)));
+            changed.external_wrench = struct("force_frd_n", [4; 0; 0], "torque_frd_nm", zeros(3, 1));
+            [~, ~, ic] = flight_input(cfg, testCase.File);
+            in = flight_input(changed, testCase.File);   % with the ic of cfg: ic does not follow a slider
+            expected = testCase.state(sim(in.setVariable("ic", models.tunableIc(ic), "Workspace", testCase.Model)));
+            base = testCase.state(sim(flight_input(cfg, testCase.File)));
+            testCase.assertNotEqual(base, expected);
             testCase.useSetup(cfg);
-            base = testCase.state(sim(testCase.Model));
-            testCase.move("MC_ROLL_P", 9);
-            testCase.verifyEqual(testCase.state(sim(testCase.Model)), expected, "bit for bit");
-            testCase.verifyNotEqual(base, expected);
-            % The run tools take k from the cfg, whatever the sliders say, and warn about nothing.
-            out = testCase.verifyWarningFree(@() sim(flight_input(cfg, testCase.File)));
-            testCase.verifyEqual(testCase.state(out), base);
-            testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, 9, "the open model keeps the moved value");
+            testCase.verifyEqual(testCase.state(sim(testCase.Model)), base, "bit for bit, sliders not moved");
+            testCase.addTeardown(@() set_param(testCase.Model, "FastRestart", "off"));
+            for fastRestart = ["off", "on"]
+                set_param(testCase.Model, "FastRestart", fastRestart);
+                testCase.verifyEqual(testCase.state(sim(testCase.Model)), base, "before, Fast Restart " + fastRestart);
+                testCase.move("MC_ROLL_P", 9);
+                testCase.move("force_forward_n", 4);
+                testCase.verifyEqual(testCase.state(sim(testCase.Model)), expected, "moved, Fast Restart " + fastRestart);
+                % The run tools take k from the cfg, whatever the sliders say, warn about nothing and leave the sliders bound.
+                out = testCase.verifyWarningFree(@() sim(flight_input(cfg, testCase.File)));
+                testCase.verifyEqual(testCase.state(out), base, "run tool, Fast Restart " + fastRestart);
+                testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, 9, "the open model keeps the moved value");
+                for value = [6, px4_default_gains().px4_default_gains.MC_ROLL_P]
+                    testCase.move("MC_ROLL_P", value);
+                    testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, value, "still bound after a run tool");
+                end
+                testCase.move("force_forward_n", 0);
+            end
+        end
+
+        function lostBindingWarningComesBack(testCase)
+            % Off only while a run tool replaces k.
+            id = "SimulinkHMI:errors:NonExistantBoundVariable";
+            before = warning("query", id).state;
+            testCase.addTeardown(@() warning(before, id));
+            warning("on", id);
+            sim(flight_input(modelTunableTest.air(), testCase.File));
+            testCase.verifyEqual(string(warning("query", id).state), "on");
+        end
+
+        function limitsDoNotClampAConfig(testCase)
+            % Values beyond the slider ranges reach the model (classes 1a and 1b against run_loop).
+            cfg = modelTunableTest.air();
+            cfg.gains.MC_ROLL_P = 13;
+            cfg.external_wrench = struct("force_frd_n", [8; 0; 0], "torque_frd_nm", zeros(3, 1));
+            log = testCase.verifyWarningFree(@() run_flight(cfg, testCase.File));
+            expected = run_loop(cfg);
+            testCase.verifyEqual(log.state(:, 1:3), expected.state(:, 1:3), "AbsTol", 1e-6);
+            testCase.verifyEqual(log.motor_cmd_rad_s, expected.motor_cmd_rad_s, "AbsTol", 3e-7);
         end
 
         function sliderActsDuringARun(testCase)
@@ -118,17 +177,20 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             testCase.useSetup(cfg);
             base = testCase.state(sim(testCase.Model));
             run = simulation(testCase.Model);
+            testCase.addTeardown(@() testCase.finish(run));
             step(run, PauseTime = 0.3);
             testCase.move("MC_ROLL_P", 9);
             testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, 9);
             resume(run);
             limit = tic;
-            while run.Status ~= "inactive" && run.Status ~= "stopped" && toc(limit) < 120, pause(0.1); end
-            moved = testCase.state(run.SimulationOutput);
-            testCase.assertSize(moved, size(base));
-            first = find(any(moved ~= base, 2), 1);
-            testCase.verifyGreaterThan((first - 1) * 0.25e-3, 0.3 - 1e-9, "nothing changes before the move");
-            testCase.verifyLessThan((first - 1) * 0.25e-3, 0.35, "the response changes soon after it");
+            while ~testCase.ended(run) && toc(limit) < 120, pause(0.1); end
+            testCase.assertTrue(testCase.ended(run), "the run ends within 120 s");
+            moved = run.SimulationOutput.logsout.get("x_k").Values;
+            testCase.assertSize(moved.Data, size(base));
+            first = find(any(moved.Data ~= base, 2), 1);
+            testCase.assertNotEmpty(first, "the move changes the response");
+            testCase.verifyGreaterThan(moved.Time(first), 0.3 - 1e-9, "nothing changes before the move");
+            testCase.verifyLessThan(moved.Time(first), 0.35, "the response changes soon after it");
         end
     end
 end

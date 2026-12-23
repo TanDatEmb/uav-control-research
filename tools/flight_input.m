@@ -34,8 +34,14 @@ function [in, p, ic, k] = flight_input(cfg, model)
     elseif ~isequaln(rmfield(p, "n_steps"), rmfield(getVariable(get_param(name, "ModelWorkspace"), "p"), "n_steps"))
         error("run_flight:structure", "p differs from the one the model was compiled with: switch Fast Restart off first.");
     end
-    in = in.setVariable("ic", models.tunable(ic), "Workspace", name);
+    in = in.setVariable("ic", models.tunableIc(ic), "Workspace", name);
     in = in.setVariable("k", models.tunable(k), "Workspace", name);
+    % While k is replaced, Simulink warns that the sliders of the Dashboard panel lost it; they have it back after the run
+    % (tests/dashboardPanelTest.m). The warning is off for the run only.
+    id = "SimulinkHMI:errors:NonExistantBoundVariable";
+    previous = warning("query", id).state;
+    in = in.setPreSimFcn(@(x) quiet(x, id));
+    in = in.setPostSimFcn(@(x) restore(x, previous, id));
     % One source for the level (ADR-0006 D77 rule 5): each selector takes the level in p that run_loop dispatches.
     % Changing only a selector under Fast Restart keeps ic, whose first wrench is that of the old level.
     % Every level is compiled, so p needs valid values for the inactive levels too (e.g. both atmosphere levels).
@@ -45,4 +51,12 @@ function [in, p, ic, k] = flight_input(cfg, model)
         in = in.setVariable("variant_" + at{end}, Simulink.Parameter(getfield(p, at{:})));
     end
     in = in.setModelParameter("StopTime", sprintf("%.17g", p.n_steps * p.dt0));
+end
+
+function in = quiet(in, id)
+    warning("off", id);
+end
+
+function out = restore(out, previous, id)
+    warning(previous, id);
 end
