@@ -67,6 +67,10 @@ classdef sharedFlightTest < matlab.unittest.TestCase
             events = -log;
         end
 
+        function [log, events] = fail() %#ok<STOUT>
+            error("sharedFlightTest:bad", "no flight");
+        end
+
         function cfg = cfg()
             cfg = runLoopGoldenTest.externalWrench();
         end
@@ -81,6 +85,17 @@ classdef sharedFlightTest < matlab.unittest.TestCase
             cfg.mass_factor = 1;
             cfg = orderfields(cfg);
             testCase.verifyEqual([testCase.loop(cfg), testCase.model(cfg)], [1 2]);
+        end
+
+        function clearedClassKeepsTheFlight(testCase)
+            % MATLAB clears the class when a test file takes tests/ off the path.
+            cfg = testCase.cfg();
+            testCase.assertEqual([testCase.loop(cfg), testCase.model(cfg)], [1 2]);
+            folder = sharedFlight.cache();
+            clear sharedFlight
+            testCase.verifyEqual([testCase.loop(cfg), testCase.model(cfg)], [1 2]);
+            testCase.verifyEqual(sharedFlight.cache(), folder);
+            testCase.verifyTrue(isfolder(folder));
         end
 
         function changedConfigFliesAgain(testCase)
@@ -204,7 +219,7 @@ classdef sharedFlightTest < matlab.unittest.TestCase
         end
 
         function failedFlightIsNotKept(testCase)
-            bad = @(c) error("sharedFlightTest:bad", "no flight");
+            bad = @(c) sharedFlightTest.fail();
             testCase.verifyError(@() sharedFlight.loop(testCase.cfg(), bad), "sharedFlightTest:bad");
             testCase.verifyError(@() sharedFlight.loop(testCase.cfg(), bad), "sharedFlightTest:bad");
         end

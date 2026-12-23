@@ -65,12 +65,14 @@ classdef sharedFlight
     methods (Static, Access = private)
         function [found, value] = recall(name, key, value)
             % recall(name, key) looks up, recall(name, key, value) replaces the one result kept under name.
-            persistent kept
+            % In the application data of the session: a test that takes tests/ off the path clears this class and its variables.
+            kept = getappdata(groot, "sharedFlight");
             if isempty(kept), kept = struct("name", {}, "key", {}, "value", {}); end
             at = string({kept.name}) == name;
             if nargin > 2
                 kept(at) = [];
                 kept(end + 1) = struct("name", name, "key", {key}, "value", {value});
+                setappdata(groot, "sharedFlight", kept);
                 found = true;
                 return
             end
@@ -80,11 +82,12 @@ classdef sharedFlight
         end
 
         function folder = newFolder()
-            % Deleted when the session ends or this class is cleared.
-            persistent cleaners
+            % Deleted when the session ends.
             folder = string(tempname);
             mkdir(folder);
-            cleaners{end + 1} = onCleanup(@() sharedFlight.remove(folder));
+            cleaners = getappdata(groot, "sharedFlightFolders");
+            cleaners{end + 1} = onCleanup(@() rmdir(folder, "s"));
+            setappdata(groot, "sharedFlightFolders", cleaners);
         end
 
         function remove(folder)
