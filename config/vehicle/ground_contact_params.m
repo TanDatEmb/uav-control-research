@@ -1,7 +1,8 @@
 function entries = ground_contact_params()
 %GROUND_CONTACT_PARAMS Placeholder landing-gear contact parameters (one dictionary entry).
 %   The feet are generic, not the x500 skids (which end 0.227 m below the origin): the contact numbers and
-%   tests were validated for this geometry, and the first-flight scenarios do not depend on the gear height.
+%   tests were validated for this geometry. With p_propulsion.ground_effect on (#154, default off) the gear height matters: at
+%   rest these feet at 0.10 m give a hub height of 1.14 R and 5.0 % more thrust, the skids would give 2.05 R and 1.5 %.
 %   Four spring-damper feet below the body, flat ground at ground_z_ned_m (NED, ADR-0001), SI units.
 %   Stiffness 2e4 N/m per foot gives a heave frequency of 197 rad/s (omega*h = 0.05 at 0.25 ms; roll and
 %   pitch 274 rad/s, 0.07; RK4 design limit 0.5). Damping 210 N s/m per foot gives a heave damping ratio of 1.03 and 1.4
