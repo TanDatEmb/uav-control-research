@@ -1,0 +1,107 @@
+classdef vizReadoutTest < matlab.unittest.TestCase
+    % Values of the pages monitor and flight_analysis of the model: viz.flightReadout, viz.chartReadout (hand calculations),
+    % and viz.flightAnalysis on a flight.
+
+    methods (TestClassSetup)
+        function addFolders(testCase)
+            root = fileparts(fileparts(mfilename("fullpath")));
+            for folder = ["src", "tools", "tests", "config", "config/vehicle", "config/alloc", "config/ctrl", "config/estimator", ...
+                    "config/profiles", "config/env", "config/power"]
+                testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
+            end
+        end
+    end
+
+    methods (Static)
+        function in = sample()
+            % 30 deg of roll, 2 m high, climbing, target 3 m high and 1 m north.
+            in.position = struct("timestamp", uint64(5e6), "x", 0.123, "y", -0.001, "z", -2, "vx", 3, "vy", 4, "vz", -0.5);
+            in.setpoint = struct("position", [1; 0; -3]);
+            in.attitude = struct("q", [cosd(15); sind(15); 0; 0]);
+            in.takeoff = struct("takeoff_state", uint8(5));
+            in.armed = struct("armed", true);
+            in.telemetry = struct("rotor_speed_rad_s", [100 * pi; 0; 10 * pi; 20 * pi; zeros(8, 1)], "battery_current_a", [1; 2; 3; 4; zeros(8, 1)]);
+            in.power = struct("bus_voltage_v", 14.8);
+        end
+
+        function [r, view] = readout(in)
+            [r, view] = viz.flightReadout(in.position, in.setpoint, in.attitude, in.takeoff, in.armed, in.telemetry, in.power, 0.5);
+        end
+    end
+
+    methods (Test)
+        function monitorValues(testCase)
+            [r, view] = vizReadoutTest.readout(vizReadoutTest.sample());
+            expected = struct("north_m", 0.12, "target_north_m", 1, "east_m", 0, "target_east_m", 0, "height_m", 2, "target_height_m", 3, ...
+                "climb_m_s", 0.5, "ground_speed_m_s", 5, "roll_deg", 30, "pitch_deg", 0, "yaw_deg", 0, "motor_1_rpm", 3000, ...
+                "motor_2_rpm", 0, "motor_3_rpm", 300, "motor_4_rpm", 600, "voltage_v", 14.8, "current_a", 10, "charge_percent", 50, ...
+                "armed", 1, "phase", 5);
+            testCase.verifyEqual(r, expected, "AbsTol", 1e-9);
+            testCase.verifySize(view, [21 1]);
+            testCase.verifyEqual(view(1:4), [5; 0.123; -0.001; -2], "AbsTol", 1e-12);
+            testCase.verifyEqual(view(19:21), [30; 0; 0], "AbsTol", 1e-9);
+        end
+
+        function noTargetStaysEmpty(testCase)
+            in = vizReadoutTest.sample();
+            in.setpoint.position = nan(3, 1);
+            in.telemetry.battery_current_a(:) = NaN;
+            [r, view] = vizReadoutTest.readout(in);
+            testCase.verifyEqual([r.target_north_m, r.target_east_m, r.target_height_m], nan(1, 3), "no target, no number");
+            testCase.verifyEqual(view(9:11), view(2:4), "the 3D view marks the vehicle itself");
+            testCase.verifyEqual(r.current_a, 0);
+        end
+
+        function chartValues(testCase)
+            in = vizReadoutTest.sample();
+            c = viz.chartReadout(in.position, in.setpoint, in.attitude, struct("q_d", [cosd(5); 0; sind(5); 0]), struct("xyz", [pi; 0; -pi / 2]), ...
+                [pi / 2; 0; NaN], [1; 2; -3], [0; 0; -0.6], [0.1; 0.2; 0.3], false, struct("xyz", [1; 2; -9.8]), in.telemetry);
+            testCase.verifyEqual([c.up_m, c.up_sp_m, c.v_up_m_s, c.v_up_sp_m_s], [2 3 0.5 3], "up is positive");
+            testCase.verifyEqual([c.roll_deg, c.pitch_sp_deg], [30 10], "AbsTol", 1e-9);
+            testCase.verifyEqual([c.p_deg_s, c.p_sp_deg_s, c.r_deg_s, c.r_sp_deg_s], [180 90 -90 NaN], "AbsTol", 1e-9);
+            testCase.verifyEqual([c.motor_1_krpm, c.motor_2_krpm, c.motor_3_krpm, c.motor_4_krpm], [3 0 0.3 0.6], "AbsTol", 1e-12);
+            testCase.verifyEqual([c.torque_roll, c.torque_pitch, c.torque_yaw, c.thrust, c.accel_z_m_s2, c.saturated], [0.1 0.2 0.3 0.6 -9.8 1]);
+        end
+
+        function anInactiveAttitudeSetpointStaysEmpty(testCase)
+            in = vizReadoutTest.sample();
+            c = viz.chartReadout(in.position, in.setpoint, in.attitude, struct("q_d", nan(4, 1)), struct("xyz", zeros(3, 1)), ...
+                zeros(3, 1), zeros(3, 1), zeros(3, 1), zeros(3, 1), true, struct("xyz", zeros(3, 1)), in.telemetry);
+            testCase.verifyEqual([c.roll_sp_deg, c.pitch_sp_deg, c.yaw_sp_deg], nan(1, 3));
+            testCase.verifyEqual(c.roll_deg, 30, "AbsTol", 1e-9);
+        end
+
+        function theHorizonTurnsLikeTheRealOne(testCase)
+            % Right roll: the right end of the horizon goes up. Nose up: the horizon goes down.
+            fig = viz.liveView("open", [], [0.1 -0.1 0.1 -0.1; 0.1 -0.1 -0.1 0.1; 0 0 0 0], [1 1 -1 -1], 10000);
+            testCase.addTeardown(@() delete(fig));
+            [~, view] = vizReadoutTest.readout(vizReadoutTest.sample());   % 30 deg of right roll
+            viz.liveView("draw", view);
+            earth = findall(fig, "Type", "patch", "FaceColor", [0.80 0.72 0.62]);
+            ends = reshape([earth.XData([1 end]), earth.YData([1 end])], 1, []);   % the ground is drawn from the left end of the horizon to the right end
+            testCase.verifyEqual(ends, [-cosd(30), cosd(30), -sind(30), sind(30)], "AbsTol", 1e-6);
+            in = vizReadoutTest.sample();
+            in.attitude.q = [cosd(5); 0; sind(5); 0];   % 10 deg nose up
+            in.setpoint.position = [8; 0; -6];
+            [~, view] = vizReadoutTest.readout(in);
+            viz.liveView("draw", view);
+            testCase.verifyEqual(reshape(earth.YData([1 end]), 1, []), [-10 -10] / 45, "AbsTol", 1e-6);
+            scene = ancestor(findall(fig, "Type", "hgtransform"), "axes");
+            testCase.verifyGreaterThan(scene.XLim(2), 8, "a far target stays in the picture");
+            testCase.verifyLessThan(scene.ZLim(1), -6);
+        end
+
+        function analysisOfAFlight(testCase)
+            cfg = runLoopGoldenTest.firstFlight();
+            log = sharedFlight.model(cfg);
+            p = models.firstFlightSetup(cfg);
+            f = viz.flightAnalysis(log, p, Visible = false);
+            testCase.addTeardown(@() delete(f));
+            tabs = findall(f, "Type", "uitab");
+            testCase.verifyEqual(sort(string({tabs.Title})), sort(["Position", "Attitude and control", "Motors and power", "Vibration and spectra"]));
+            for tab = tabs'
+                testCase.verifyNotEmpty(findall(tab, "Type", "line"), tab.Title + " has curves");
+            end
+        end
+    end
+end

@@ -25,7 +25,7 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             Simulink.fileGenControl("set", "CacheFolder", cache.Folder, "CodeGenFolder", cache.Folder);
             testCase.addTeardown(@() Simulink.fileGenControl("set", "CacheFolder", previous.CacheFolder, ...
                 "CodeGenFolder", previous.CodeGenFolder));
-            testCase.Panel = dashboard_panel();
+            testCase.Panel = monitor_panel();
         end
     end
 
@@ -52,7 +52,7 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
         end
 
         function move(testCase, slider, value)
-            set_param(testCase.Model + "/" + slider, "Value", char(string(value)));   % as the mouse does
+            set_param(testCase.Model + "/monitor/" + slider, "Value", char(string(value)));   % as the mouse does
         end
     end
 
@@ -96,7 +96,7 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                 at = expectedAt{row(1)}{1};
                 index = expectedAt{row(1)}{2};
                 default = base{at}(index);
-                limits = get_param(testCase.Model + "/" + row(1), "Limits");   % as saved in the model: min, tick, max
+                limits = get_param(testCase.Model + "/monitor/" + row(1), "Limits");   % as saved in the model: min, tick, max
                 limits = limits([1 3]);
                 testCase.verifyEqual(limits(:), double(row(3:4)), row(1) + " limits");
                 limits = limits(:);
@@ -116,15 +116,25 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             end
         end
 
+        function theArmedLampReadsTheReadout(testCase)
+            % armed is a value of the monitor, not a logged flag: viz.flightReadout is tested in tests/vizReadoutTest.m.
+            b = testCase.Model + "/monitor/armed";
+            source = get_param(b, "Binding");
+            testCase.verifyEqual(string(source.BlockPath.getBlock(1)), testCase.Model + "/monitor/signals/flight_readout");
+            testCase.verifyEqual(double(source.OutputPortIndex), 19, "place of armed in the readout");
+            colours = get_param(b, "StateColors");
+            testCase.verifyEqual(sort([colours.Value]), [0 1]);
+            testCase.verifyNotEqual(colours(1).Color, colours(2).Color);
+        end
+
         function lampsShowLoggedFlags(testCase)
-            testCase.assertEqual(sort(testCase.Panel.lamps(:, 1)), ["in_contact"; "rate_landed"; "sequence_disarmed"; ...
-                "sequence_taken_off"; "torque_setpoint_achieved"]);
+            testCase.assertEqual(sort(testCase.Panel.lamps(:, 1)), "in_contact");
             out = sim(flight_input(modelTunableTest.air(), testCase.File));
             for row = testCase.Panel.lamps'
-                colours = get_param(testCase.Model + "/" + row(1), "StateColors");
+                colours = get_param(testCase.Model + "/monitor/" + row(1), "StateColors");
                 testCase.verifyEqual(sort([colours.Value]), [0 1], row(1) + " has a colour for 0 and for 1");
                 testCase.verifyNotEqual(colours(1).Color, colours(2).Color, row(1));
-                binding = get_param(testCase.Model + "/" + row(1), "Binding");
+                binding = get_param(testCase.Model + "/monitor/" + row(1), "Binding");
                 testCase.verifyEqual(string(binding.BlockPath.getBlock(1)), testCase.Model + "/" + row(2));
                 testCase.verifyEqual(double(binding.OutputPortIndex), double(row(3)));
                 port = get_param(testCase.Model + "/" + row(2), "PortHandles").Outport(double(row(3)));
