@@ -18,7 +18,7 @@ function out = sim_flight(in)
 end
 
 function restore(name, workspace, k, dirty, previous)
+    back = onCleanup(@() warning(previous));   % last, also when a line below fails
     assignin(workspace, "k", k);
     set_param(name, "Dirty", dirty);
-    warning(previous);
 end

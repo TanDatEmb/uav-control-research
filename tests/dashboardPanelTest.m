@@ -152,14 +152,15 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                 testCase.verifyEqual(testCase.state(out), base, "run tool, Fast Restart " + fastRestart);
                 testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, 9, "the open model keeps the moved value");
                 testCase.verifyEqual(testCase.k().external_wrench.force_frd_n, [4; 0; 0], "and the moved element");
-                for value = [6, px4_default_gains().px4_default_gains.MC_ROLL_P]
-                    testCase.move("MC_ROLL_P", value);
-                    testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, value, "still bound after a run tool");
+                for value = [6 9; 1 4]   % MC_ROLL_P; force
+                    testCase.move("MC_ROLL_P", value(1));
+                    testCase.move("force_forward_n", value(2));
+                    testCase.verifyEqual(testCase.k().gains.MC_ROLL_P, value(1), "still bound after a run tool");
+                    testCase.verifyEqual(testCase.k().external_wrench.force_frd_n, [value(2); 0; 0], "still bound after a run tool");
                 end
-                for value = [1, 0]
-                    testCase.move("force_forward_n", value);
-                    testCase.verifyEqual(testCase.k().external_wrench.force_frd_n, [value; 0; 0], "still bound after a run tool");
-                end
+                testCase.verifyEqual(testCase.state(sim(testCase.Model)), expected, "moved again, Fast Restart " + fastRestart);
+                testCase.move("MC_ROLL_P", px4_default_gains().px4_default_gains.MC_ROLL_P);
+                testCase.move("force_forward_n", 0);
                 testCase.verifyEqual(testCase.state(sim(testCase.Model)), base, "moved back, Fast Restart " + fastRestart);
             end
         end
@@ -171,7 +172,7 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             testCase.addTeardown(@() warning(before, id));
             warning("on", id);
             in = flight_input(modelTunableTest.air(), testCase.File);
-            sim_flight(in);
+            testCase.verifyWarningFree(@() sim_flight(in));
             testCase.verifyEqual(string(warning("query", id).state), "on");
             failed = false;
             try
