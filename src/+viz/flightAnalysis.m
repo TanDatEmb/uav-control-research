@@ -68,6 +68,7 @@ function f = flightAnalysis(log, p, options)
         "Fastest motor", sprintf("%.0f rpm, %.0f %% of maximum", max(rpm, [], "all"), 100 * max(rpm, [], "all") / limit); ...
         "Mean and peak current in flight", join(replace(string(compose("%.1f", [mean(current(in)), peak])), "NaN", "-"), " and ") + " A"; ...
         "Torque setpoint not reached", sprintf("%.2f %% of the time", 100 * mean(~s.torque_setpoint_achieved.Data))];
+    numbers(:, 2) = replace(numbers(:, 2), "NaN", "-");   % a flight that never took off has none
     box = axes(uipanel(tabs.Children(1), "Units", "normalized", "Position", [0 0 1 0.12], "BorderType", "none", "BackgroundColor", f.Color), "Position", [0.02 0 0.97 1]);
     axis(box, "off"); xlim(box, [0 size(numbers, 1)]); ylim(box, [0 1]);
     for k = 1:size(numbers, 1)

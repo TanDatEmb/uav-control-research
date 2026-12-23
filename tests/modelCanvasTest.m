@@ -192,6 +192,26 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), "off");
         end
 
+        function aFlightStoppedEarlyCanBeAnalysed(testCase)
+            % The Stop button ends a run before p.n_steps: once before the take-off, once in the air. Too short a run says so.
+            old = findall(groot, "Type", "figure", "Name", "Flight analysis"); delete(old);
+            testCase.addTeardown(@() delete(findall(groot, "Type", "figure", "Name", "Flight analysis")));
+            testCase.addTeardown(@() evalin("base", "clear out"));
+            for last = [0.5, 6]
+                assignin("base", "out", sim(testCase.Model, "StopTime", string(last), "ReturnWorkspaceOutputs", "on"));
+                canvas_action("analyze", testCase.Model);
+                fig = findall(groot, "Type", "figure", "Name", "Flight analysis");
+                testCase.assertNumElements(fig, 1);
+                shown = join(string(get(findall(fig, "Type", "text"), "String")), " ");
+                testCase.verifyFalse(contains(shown, "NaN"), last + " s");
+                chart = findall(fig, "Type", "axes");
+                testCase.verifyTrue(any(arrayfun(@(a) isequal(a.XLim, [0 last]), chart)), "the time axis ends with the flight");
+                delete(fig);
+            end
+            assignin("base", "out", sim(testCase.Model, "StopTime", "0.02", "ReturnWorkspaceOutputs", "on"));
+            testCase.verifyError(@() canvas_action("analyze", testCase.Model), "canvas_action:tooShort");
+        end
+
         function everyButtonAndLinkHasAnAction(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
             known = string(regexp(fileread(fullfile(root, "tools", "canvas_action.m")), '(?<=case ")\w+', "match"));

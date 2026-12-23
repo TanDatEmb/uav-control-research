@@ -26,12 +26,24 @@ function canvas_action(what, m)
         case "vehicle", edit(fullfile(root, "config", "vehicle", "rigid_body_params.m"));
         case "gains", edit(fullfile(root, "config", "ctrl", "px4_default_gains.m"));
         case "analyze"
-            assert(evalin("base", "exist('out', 'var')") == 1, "canvas_action:noFlight", "Fly first: no result in the workspace.");
-            w = get_param(m, "ModelWorkspace");
-            start = struct("rotor_telemetry", struct("rotor_speed_rad_s", nan(12, 1)));   % the charts do not read the initial speed
-            viz.flightAnalysis(flight_log(evalin("base", "out"), w.getVariable("p"), start), w.getVariable("p"), Visible = true);
+            [log, p] = lastFlight(m);
+            viz.flightAnalysis(log, p, Visible = true);
         otherwise, error("canvas_action:unknown", "No action %s.", what);
     end
+end
+
+function [log, p] = lastFlight(m)
+    % The run that the Run button left in the workspace. The Stop button ends a run early: then it has fewer steps than p.n_steps.
+    assert(evalin("base", "exist('out', 'var')") == 1, "canvas_action:noFlight", "Fly first: no result in the workspace.");
+    out = evalin("base", "out");
+    p = get_param(m, "ModelWorkspace").getVariable("p");
+    if isempty(out.ErrorMessage)   % flight_log reports a failed run
+        time = out.logsout.get("x_k").Values.Time;
+        assert(time(end) >= 0.1, "canvas_action:tooShort", "The flight ended after %.3f s: too short to show.", time(end));
+        p.n_steps = numel(time) - 1;
+    end
+    start = struct("rotor_telemetry", struct("rotor_speed_rad_s", nan(12, 1)));   % the initial speed is not shown
+    log = flight_log(out, p, start);
 end
 
 function openView(m)
