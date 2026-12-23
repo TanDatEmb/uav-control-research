@@ -14,7 +14,8 @@ function air_density_kg_m3 = airDensity(altitude_amsl_m, p_env)
 %   ISA uses geopotential altitude; the geometric altitude is used as is, which lowers the density by less than 0.002 %
 %   at 1 km and 0.25 % at 11 km.
 %   L1 range: -2000 m to 11000 m, offset -60 K to 60 K. Error ids: env:input, env:params.
-    if ~isa(p_env.level.atmosphere, "env.AtmosphereModel") || ~isscalar(p_env.level.atmosphere)
+    % class() and not isa(): isa of an enum class stops the grt build of the model in R2025b (#183).
+    if ~strcmp(class(p_env.level.atmosphere), "env.AtmosphereModel") || ~isscalar(p_env.level.atmosphere)
         error("env:params", "p_env.level.atmosphere must be an env.AtmosphereModel member.");
     end
     if p_env.level.atmosphere == env.AtmosphereModel.isaSeaLevel   % if, not switch: 3x faster on an enum, called at 4 kHz
