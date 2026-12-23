@@ -273,8 +273,21 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.verifyEqual([ic.rotor(1:4).omega_rad_s]', 500 * ones(4, 1));
             testCase.verifyEqual(ic.rotor_speed(1:4), 500 * ones(4, 1));
             testCase.verifyEqual(ic.rotor_telemetry.rotor_speed_rad_s(1:4), 500 * ones(4, 1));
-            % Two rotors of each spin at one speed: no yaw torque, also not from the jump to the limit.
-            testCase.verifyEqual(ic.torque(3), 0, "AbsTol", 1e-12);
+        end
+
+        function speedLimitGivesNoInitialMomentum(testCase)
+            % Rotor 1 alone limited to 500 rad/s, level at rest: the initial yaw torque is the propeller torque of the four
+            % speeds. The jump to the limit is no acceleration (J_r times the jump over one step would be tens of N m).
+            cfg = testCase.moving();
+            cfg.initial_state = [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0];
+            testCase.useCopyAt(variant_sets().x500_L1, ["vehicle/rotor_params.m", "rb.motor_spin_dir(i);", ...
+                "rb.motor_spin_dir(i); pRotor(i).omega_max_scale = 1 - 0.5 * (i == 1);"]);
+            [p, ic] = models.firstFlightSetup(cfg);
+            speed = ic.rotor_speed(1:4);
+            testCase.verifyEqual(speed(1), 500);
+            testCase.verifyGreaterThan(min(speed(2:4)), 600);
+            testCase.verifyEqual(ic.torque(3), p.propulsion.rotor_moment_coeff_nm_s2 * [p.rotor.spin_dir] * speed .^ 2, ...
+                "AbsTol", 1e-12);
         end
 
         function levelOneLogsTheSpeedAtTimeZero(testCase)
