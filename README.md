@@ -18,12 +18,12 @@ git config core.hooksPath .githooks
 
 **In the MATLAB desktop.**
 Start MATLAB in the repository folder; it opens the project.
-The Project Shortcuts tab has seven shortcuts in three groups:
+Seven shortcuts in three groups cover flying, plotting and checking:
 - *Fly*: "Fly first flight" flies the full flight on the model and plots it, "Fly a case..." lets you pick a case, "Run campaign" flies all ten.
 - *Last flight*: "Plot last flight" and "3D replay" show the flight that you flew last in this session.
 - *Model*: "Open model" and "Full check".
 
-The same without the desktop, for the full flight. It prints the wall-clock seconds the run took (16 s on 2026-12-23, after a model compile of 1 to 2 minutes):
+The same without the desktop, for the full flight. It prints the wall-clock seconds the run took (16 s on 2026-12-23 on the Owner's laptop; the model compile before it took 92 to 110 s, issue #197):
 
 ```bash
 matlab -batch "addpath('tools'); flight = fly_case('first_flight'); disp(flight.log.sim_time_s)"
@@ -31,7 +31,7 @@ matlab -batch "addpath('tools'); flight = fly_case('first_flight'); disp(flight.
 
 The shortcuts are listed in [`tools/create_shortcuts.m`](tools/create_shortcuts.m) and covered by `tests/projectShortcutsTest.m`.
 
-**All ten first-flight cases** (all pass on the default set; 832 s on 2026-12-23, another MATLAB running).
+**All ten first-flight cases** (all pass on the default set; 832 s on 2026-12-23 on the Owner's laptop with another MATLAB running).
 Fly them on the Simulink model and see which cases pass their acceptance limits (this is the "Run campaign" shortcut):
 
 ```bash
@@ -57,7 +57,7 @@ The three rotor switches (`ground_effect`, `vortex_ring`, `imbalance` in `p_prop
 | Area | On `main` | Not yet |
 |---|---|---|
 | Plant | 6-DOF rigid body, quaternion state, RK4 (4th-order Runge-Kutta) at 0.25 ms, ground contact | CG offset and full inertia ([design](docs/PLANT_ARCHITECTURE.md)) |
-| Rotors | five stage blocks per rotor (ESC, motor electrical, motor mechanical, propeller, hub wrench) and three optional ones (ground effect, vortex ring, imbalance); propeller levels `gzHover`, `gzFull`, `bemt` and tables C_T(J), C_P(J); motor `gzLag` or `dcMotor` (voltage, current, friction) with ESC `passThrough` or `governor` (speed governor with current limits), which change together; rotor body `reactionOnly` or `momentum` (speed change and gyroscopic moment); ground effect, vortex-ring flag and imbalance force are switches, all off by default | ESC duty map (level 2) |
+| Rotors | five stage blocks over the rotors (ESC, motor electrical, motor mechanical, propeller, hub wrench) and three optional switch blocks (ground effect, vortex ring, imbalance); propeller levels `gzHover`, `gzFull`, `bemt` and tables C_T(J), C_P(J); motor `gzLag` or `dcMotor` (voltage, current, friction) with ESC `passThrough` or `governor` (speed governor with current limits), which change together; rotor body `reactionOnly` or `momentum` (speed change and gyroscopic moment); ground effect, vortex-ring flag and imbalance force are switches, all off by default | ESC duty map (level 2) |
 | Environment | air density against altitude (ISA, the standard atmosphere); constant wind and Dryden turbulence from the scenario seed; quadratic body drag | sensors, terrain |
 | Power | battery levels `idealSource` (constant 14.8 V), `rint` and `thevenin` (equivalent circuits); `power_bus` comes from the battery block and the state of charge is logged; the battery sags only with the `dcMotor` level, at `gzLag` its current is 0 | `BatteryStatus` topic, temperature |
 | Autopilot | PX4-style rate, attitude and position loops, takeoff and land sequence, allocator with desaturation, an ideal estimator that copies the truth | real estimator, commander, failsafes |
@@ -69,8 +69,7 @@ Three step cases fail: the steady roll and pitch error is 0.334 deg against a li
 The roll and pitch error comes from the propeller level `gzFull` alone (0.025 deg with it at L0).
 The yaw rise time needs `gzFull` and rotor `momentum` together (0.583 s and 0.493 s with one of them at L0); body drag is not a cause.
 No case goes unstable. Issue [#227](https://github.com/TanDatEmb/uav-control-research/issues/227) tracks the fix; the default `x500_L0` is not affected.
-It has not been flown in wind, because the mean wind in `config/` is 0.
-The default `x500_L0` is not affected.
+`x500_L1` has not been flown in wind, because the mean wind in `config/` is 0.
 
 Each fidelity level is an enum member.
 [ADR-0006](docs/adr/0006-simulation-architecture.md) D77 requires that the level 0 choice of a swappable part gives the output from before the part existed, bit for bit.
@@ -83,7 +82,7 @@ Such a run is exploratory: `tools/run_flight.m` always takes `k` from `models.fi
 ## How it is built
 
 Algorithms are functions and classes in `src/`; the model only wires them.
-Every block calls one `src/` function.
+Every MATLAB Function block calls one `src/` function.
 `run_loop` calls the same functions in the same order, so the two can be compared run for run.
 
 ```mermaid
@@ -107,7 +106,7 @@ Of the autopilot, only the ideal estimator reads the truth topics; the logger an
 | Path | Content |
 |---|---|
 | `icd/` | The interface contract: every signal that crosses a module boundary |
-| `src/` | Algorithms as MATLAB packages (`+plant`, `+propulsion`, `+power`, `+env`, `+aero`, `+ctrl`, `+alloc`, `+estimator`, `+eval`, `+viz`, `+frames`, `+models`) |
+| `src/` | Algorithms as MATLAB packages (`+plant`, `+propulsion`, `+power`, `+env`, `+aero`, `+ctrl`, `+alloc`, `+estimator`, `+eval`, `+viz`, `+frames`, `+models`, `+util`) |
 | `models/` | The Simulink model, one owner per file |
 | `config/` | Vehicle, environment and scenario data as code |
 | `tests/` | Unit, regression and model tests |

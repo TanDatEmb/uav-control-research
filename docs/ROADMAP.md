@@ -66,7 +66,7 @@ Accept (#57: gates from the predictions of D-3, B-3 and #57, never from measured
 - Hover with +10 % mass: enabled by #33 option A (mass factor 1.1 on the `MassProperties` bus, controllers keep the nominal mass, ADR-0006 D57); position hold from the nominal trim, 20 s: largest deviation <= 0.21 m, within 0.01 m from 10.3 s on (1.3 x the prediction of #99: 0.160 m, 7.85 s).
 
 ## M2 Propulsion and power
-- Rotor group levels L1 and L2: propeller gz full parity (#59), BEMT (#60) and tables C_T(J), C_P(J) (#155), DC motor and ESC governor (#86), rotor momentum on the body (#87), ESC duty map (#88); battery levels (#61). Design: `docs/PLANT_ARCHITECTURE.md`.
+- Rotor group levels L1 to L3: propeller gz full parity (#59), BEMT (#60) and tables C_T(J), C_P(J) (#155), DC motor and ESC governor (#86), rotor momentum on the body (#87), ESC duty map (#88); battery levels (#61). Design: `docs/PLANT_ARCHITECTURE.md`.
 - Each level is an enum member or logical switch in code with a test that L0 output is unchanged (ADR-0005 D31, D34).
 Accept: thrust and motor speed limited by command, voltage and rate limits; energy and power computed;
 parameters trace to a datasheet or a thrust-stand/flight log (state which); a flight with voltage sag passes the gates set with the battery (#61).
@@ -82,7 +82,7 @@ Then the file is frozen on `release/simulink-v1` (ADR-0006 D80, #199) and finish
 and icons (#200), one settings block (#201), scopes (#202), one walkthrough "Getting started" (#102); acceptance and tag #203.
 Accept:
 - The top canvas shows `scenario`, `flight_stack`, `vehicle` and `logging` on `main` (five blocks on the release branch, ADR-0006 D43); no block combines two physical steps (D76).
-- Every line that crosses a subsystem is named and the display settings are as in ADR-0006 D78 (test on the built model).
+- Every line that crosses a subsystem is named and the display settings are as in ADR-0006 D78 (test on the built model on `main`; on the release branch the tests of D80 rule 2).
 - Every swappable part is a Variant Subsystem whose choice a shortcut sets (a vehicle profile that differs only in values is a config set); with the L0 choices the output is bit for bit the
   output before the change (D77).
 - The model matches `tools/run_loop.m` within the #56 split 1a-1d tolerances (ADR-0006 D60). #94 is merged, but model and `run_loop` are not bit for bit (`tests/modelEquivalenceTest.m`), so the D60 tolerances apply.
