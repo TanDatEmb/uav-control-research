@@ -9,7 +9,7 @@ function body_aero = bodyDrag(rotor_environment, p_body_aero)
 %     none           zero
 %     quadraticDrag  F = -(1/2) rho |v_a| diag(C_D A) v_a, torque 0. With equal areas the force opposes the air velocity in
 %                    every direction. The linear rotor drag belongs to the propeller (gzFull), so nothing counts twice.
-%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep. Not wired in yet.
+%   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep.
     body_aero = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
     if p_body_aero.level.body_aero == aero.BodyAeroModel.quadraticDrag   % if, not switch: faster on an enum at 4 kHz
         v = rotor_environment.air_velocity_frd_m_s;

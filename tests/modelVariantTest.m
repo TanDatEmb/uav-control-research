@@ -34,7 +34,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
     methods (Static)
         function cfg = moving()
             % In the air at 3 m/s north and 1 m/s east with roll and yaw rates, 1 s: propeller drag and rolling moment act.
-            cfg = struct("duration_s", 1, "profile", "x500_corrected", ...
+            cfg = struct("duration_s", 1, "seed", 1, "profile", "x500_corrected", ...
                 "initial_state", [0; 0; -10; 3; 1; 0; 1; 0; 0; 0; 0.1; 0; 0.2], "attitude_control", true, ...
                 "thrust_sp", [0; 0; -loopAttitudeStepTest.hoverThrust("x500_corrected")], "position_control", true, ...
                 "position_sp_times_s", 0, "position_sp", [1; 0; -10]);
@@ -119,7 +119,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
         end
 
         function selectorFollowsTheParameterSet(testCase)
-            % Rule 5: one source, here the levels in config/ (rotor_params, environment_params) at L0 and in copies at L1 and L2.
+            % Rule 5: one source, here the levels in config/ (rotor_params, environment_params, body_aero_params) at L0 and in copies at L1 and L2.
             sets = variant_sets();
             for name = ["x500_L0", "x500_L1", "x500_L2"]
                 if name ~= "x500_L0", testCase.useCopyAt(name); end
@@ -133,8 +133,8 @@ classdef modelVariantTest < matlab.unittest.TestCase
         end
 
         function levelOneMatchesRunLoop(testCase)
-            % A copy of config/ with every part at x500_L1 is the only change; run_loop and the model both read it. Only the
-            % propeller changes the flight; tests/modelEquivalenceTest.m compares the density of the model with env.airDensity.
+            % A copy of config/ with every part at x500_L1 is the only change; run_loop and the model both read it. The
+            % propeller and the body drag change the flight (no mean wind, so no turbulence); tests/modelEquivalenceTest.m compares the density of the model with env.airDensity.
             cfg = testCase.moving();
             hover = run_loop(cfg);
             testCase.useCopyAt("x500_L1");
@@ -170,6 +170,25 @@ classdef modelVariantTest < matlab.unittest.TestCase
             modelEquivalenceTest.verifySplit(testCase, "propeller bemt 1 s", a, ev, b, false, [3e-7, 3e-7]);
             testCase.verifyTrue(all(b.signals.rotor_telemetry.propeller_model_valid(:, 1:4), "all"));
             testCase.verifyGreaterThan(a.state(end, 3) - sea.state(end, 3), 1e-3, "less lift in thinner air: lower (z down)");
+        end
+
+        function drydenWindMatchesRunLoop(testCase)
+            % Wind dryden, 5 m/s from the west, with body drag and Propeller gzFull (docs/PLANT_ARCHITECTURE.md 11.4): the
+            % same seed gives the same flight in both, another seed another one.
+            cfg = testCase.moving();
+            testCase.useCopyAt("x500_L1");
+            cfg.environment = environment_params().environment_params;
+            cfg.environment.wind_ned_m_s = [0; 5; 0];
+            [a, ev] = run_loop(cfg);
+            b = run_flight(cfg, testCase.File);
+            modelEquivalenceTest.verifySplit(testCase, "wind dryden 1 s", a, ev, b, false, [3e-7, 3e-7]);
+            steady = cfg;
+            steady.environment.level.wind = env.WindModel.steady;
+            other = cfg;
+            other.seed = 2;
+            for changed = {run_loop(steady), run_loop(other)}
+                testCase.verifyGreaterThan(max(abs(a.state(end, 1:3) - changed{1}.state(end, 1:3))), 1e-5);
+            end
         end
 
         function fastDescentClearsTheFlagInTheModel(testCase)
@@ -244,7 +263,9 @@ classdef modelVariantTest < matlab.unittest.TestCase
             set = variant_sets().(name);
             for change = ["vehicle/rotor_params.m", "propulsion.PropellerModel.gzHover", ...
                     "propulsion.PropellerModel." + string(set.propeller); "env/environment_params.m", ...
-                    "env.AtmosphereModel.isaSeaLevel", "env.AtmosphereModel." + string(set.atmosphere)]'
+                    "env.AtmosphereModel.isaSeaLevel", "env.AtmosphereModel." + string(set.atmosphere); "env/environment_params.m", ...
+                    "env.WindModel.steady", "env.WindModel." + string(set.wind); "vehicle/body_aero_params.m", ...
+                    "aero.BodyAeroModel.none", "aero.BodyAeroModel." + string(set.body_aero)]'
                 file = fullfile(copy, "config", change(1));
                 text = string(fileread(file));
                 testCase.assertEqual(count(text, change(2)), 1, change(1));
@@ -255,7 +276,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             for folder = ["src", "config/vehicle", "config/env"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(copy, folder)));
             end
-            testCase.addTeardown(@() clear("rotor_params", "environment_params"));
+            testCase.addTeardown(@() clear("rotor_params", "environment_params", "body_aero_params"));
         end
     end
 end

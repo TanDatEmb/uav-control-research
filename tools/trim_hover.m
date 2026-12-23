@@ -5,14 +5,15 @@ function trim = trim_hover(cfg)
 %     vehicle     rigid_body_params struct: mass_kg, inertia_kg_m2, gravity_m_s2
 %     rotor       p_rotor of rotor_params (1xN struct array); N rotors are used
 %     propulsion  p_propulsion of rotor_params
-%     environment environment_params (config/env): atmosphere level, altitude of the NED origin, wind
+%     environment environment_params (config/env): atmosphere level, altitude of the NED origin, mean wind (without turbulence)
+%     body_aero_params  (config/vehicle): body drag level and drag areas
 %   trim fields:
 %     x                      13x1 [pos_ned_m; vel_ned_m_s; q_wb; rates_rad_s]: level, at rest, 10 m above the NED origin
 %                            (L0 does not depend on the height)
 %     rotor_speed_rad_s      Nx1, rad/s; also the command (actuator_outputs.output) that holds it
 %     residual_norm          norm of the 13x1 derivative at the trim, <= 1e-9 (SI units)
 %     iterations             Newton iterations
-%     p                      the vehicle, rotor and propulsion structs that were used
+%     p                      the vehicle, rotor, propulsion and body_aero_params structs that were used
 %     environment, power     @(x) RotorEnvironment and the PowerBus (constants of config/, not read at L0)
 %     rigid_body_derivative  @(x, rotor_speed_rad_s) 13x1, the function that is zero at the trim
 %   Method: Newton with a central-difference Jacobian and the pseudo-inverse (minimum-norm step for N > 4), from half
@@ -58,13 +59,15 @@ function dx = rigidBody(x, omega, p, environment, power)
     zeroWrench = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
     wrench = propulsion.rotorArrayStep(ref, propulsion.rotorArrayStepInit(p.rotor, omega), environment(x), power, p.rotor, ...
         p.propulsion, 0.00025);
-    [force, torque] = plant.wrenchSum(wrench, p.rotor, zeroWrench, zeroWrench);
+    [force, torque] = plant.wrenchSum(wrench, p.rotor, aero.bodyDrag(environment(x), p.body_aero_params), zeroWrench);
     dx = plant.rigidBodyDerivative(x, force, torque, p.vehicle);
 end
 
 function [p, environment, power] = setup(cfg)
-    if ~isstruct(cfg) || ~isscalar(cfg) || ~all(ismember(fieldnames(cfg), ["vehicle", "rotor", "propulsion", "environment"]))
-        error("trim:config", "cfg must be a scalar struct with only the fields vehicle, rotor, propulsion, environment.");
+    if ~isstruct(cfg) || ~isscalar(cfg) || ~all(ismember(fieldnames(cfg), ["vehicle", "rotor", "propulsion", ...
+            "environment", "body_aero_params"]))
+        error("trim:config", "cfg must be a scalar struct with only the fields vehicle, rotor, propulsion, environment, " + ...
+            "body_aero_params.");
     end
     root = fileparts(fileparts(mfilename("fullpath")));
     origPath = path;
@@ -73,7 +76,8 @@ function [p, environment, power] = setup(cfg)
         addpath(fullfile(root, "config", folder));
     end
     rotor = rotor_params();
-    p = struct("vehicle", rigid_body_params().rigid_body_params, "rotor", rotor.p_rotor, "propulsion", rotor.p_propulsion);
+    p = struct("vehicle", rigid_body_params().rigid_body_params, "rotor", rotor.p_rotor, "propulsion", rotor.p_propulsion, ...
+        "body_aero_params", body_aero_params().body_aero_params);
     air = environment_params().environment_params;
     if isfield(cfg, "environment")
         air = models.checkEnvironment(cfg.environment, air, "trim:config");
