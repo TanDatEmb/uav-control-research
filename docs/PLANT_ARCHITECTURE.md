@@ -372,9 +372,9 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 
 ### 10.3 Block, buses, rate
 
-- Block `battery` in `vehicle/g0` (0.25 ms) changes from a constant to a row with state and `level = "battery.level.battery"` (one Variant Subsystem).
+- Block `battery` in `vehicle/g0` (0.25 ms) changes from a constant to a row with state and `level = "battery_params.level.battery"` (one Variant Subsystem).
   Calls: `[power_bus, state_of_charge, s] = power.batteryStep(current_a, s, p_battery, dt)`, `power.batteryStepInit(p_battery)`, `power.openCircuitVoltage(soc, p_battery)`.
-  `p.battery` = `battery_params`; it replaces the constant `p.power` in this block.
+  `p.battery_params` replaces the constant `p.power` (`p.battery` would repeat the name `level.battery`, which a tunable or inlined struct may not).
 - New row `battery_current_sum` in `vehicle/g0` after the rotor group: `propulsion.batteryCurrentSum(battery_current_a, p.rotor)` adds slots 1 to N_rotor only, so the NaN of the
   unused slots never enters and a NaN of a real rotor is not hidden. Output: `battery_current_total_a`.
 - New delay `battery_current_delay`: `battery_current_total_a` to `battery_current_total_a_prev`, the one-step delay of ADR-0005 D34. No algebraic loop; no bus changes.
