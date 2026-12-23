@@ -14,6 +14,8 @@ classdef modelSettingsTest < matlab.unittest.TestCase
     properties (TestParameter)
         set = {"x500_L0", "x500_L1", "x500_L2"}
         again = {"reload", "close and open"}
+        flown = struct("L0", {{"trim_hover", "x500_L0"}}, "L1", {{"trim_hover", "x500_L1"}}, "L2", {{"trim_hover", "x500_L2"}}, ...
+            "waypoints_custom", {{"first_flight_inertia_110", "custom"}})
         bad = struct("name", {{"no_such_flight", struct(), "settings_choose:name"}}, ...
             "part", {{"trim_hover", struct("wing", 1), "loop:config"}}, ...
             "class", {{"trim_hover", struct("wind", power.BatteryModel.rint), "loop:config"}})
@@ -65,6 +67,17 @@ classdef modelSettingsTest < matlab.unittest.TestCase
     end
 
     methods
+        function text = failure(testCase, run)
+            % The error of a run with the ones it was caused by, as one text.
+            text = "";
+            try
+                run();
+            catch cause
+                text = string(getReport(cause, "extended", "hyperlinks", "off"));
+            end
+            testCase.assertNotEqual(text, "", "the run must fail");
+        end
+
         function verifyFollows(testCase, levels)
             % Selector, p and the text of the block tell the same.
             now = settings_now(testCase.Model);
@@ -98,12 +111,21 @@ classdef modelSettingsTest < matlab.unittest.TestCase
             end
         end
 
-        function theRunIsTheOneOfRunFlight(testCase, set)
-            % Bit for bit, the whole log.
-            cfg = testCase.flight("trim_hover");
-            cfg.levels = variant_sets().(set);
+        function theRunIsTheOneOfRunFlight(testCase, flown)
+            % Bit for bit, the whole log. Before the choice the model has its default again, so the choice makes the match.
+            cfg = testCase.flight(flown{1});
+            if flown{2} == "custom"
+                cfg.levels = variant_sets().x500_L1;
+                cfg.levels.wind = env.WindModel.steady;
+                cfg.levels.propeller = propulsion.PropellerModel.gzHover;
+            else
+                cfg.levels = variant_sets().(flown{2});
+            end
             expected = rmfield(run_flight(cfg, testCase.File), "sim_time_s");
-            settings_choose(testCase.Model, "trim_hover", cfg.levels);
+            testCase.verifyFollows(variant_sets().x500_L0);
+            [~, flight] = settings_now(testCase.Model);
+            testCase.assertEqual(flight, "first_flight");
+            settings_choose(testCase.Model, flown{1}, cfg.levels);
             out = sim(testCase.Model, "ReturnWorkspaceOutputs", "on");
             [p, ic] = models.firstFlightSetup(cfg);
             testCase.verifyEqual(flight_log(out, p, ic), expected);
@@ -117,6 +139,7 @@ classdef modelSettingsTest < matlab.unittest.TestCase
                 canvas_values(testCase.Model);
             else
                 close_system(testCase.Model, 0);
+                testCase.verifyFalse(Simulink.data.dictionary.open("model_data.sldd").HasUnsavedChanges, "no question when MATLAB ends");
                 load_system(testCase.File);
             end
             testCase.verifyFollows(variant_sets().x500_L0);
@@ -136,9 +159,48 @@ classdef modelSettingsTest < matlab.unittest.TestCase
 
         function aBadChoiceChangesNothing(testCase, bad)
             workspace = get_param(testCase.Model, "ModelWorkspace");
-            before = {getVariable(workspace, "p"), getVariable(workspace, "k").Value};
+            state = @() {getVariable(workspace, "p"), getVariable(workspace, "k").Value, getVariable(workspace, "ic").Value, ...
+                get_param(testCase.Model, "Dirty")};
+            before = state();
             testCase.verifyError(@() settings_choose(testCase.Model, bad{1}, bad{2}), bad{3});
-            testCase.verifyEqual({getVariable(workspace, "p"), getVariable(workspace, "k").Value}, before);
+            testCase.verifyEqual(state(), before);
+            testCase.verifyFollows(variant_sets().x500_L0);
+        end
+
+        function aChoiceThatFailsIsTakenBack(testCase)
+            % A missing selector stops it before the first change; a missing gauge stops it after p and the selectors have changed.
+            choose = @() settings_choose(testCase.Model, "roll_step", variant_sets().x500_L2);
+            dictionary = Simulink.data.dictionary.open("model_data.sldd");
+            settings_choose(testCase.Model, "trim_hover", variant_sets().x500_L1);
+            workspace = get_param(testCase.Model, "ModelWorkspace");
+            state = @() {getVariable(workspace, "p"), getVariable(workspace, "k").Value, getVariable(workspace, "ic").Value, ...
+                getVariable(workspace, "chosen_flight"), get_param(testCase.Model, "Dirty")};
+            before = state();
+            set_param(testCase.Model + "/monitor/height", "Name", "gone");
+            set_param(testCase.Model, "Dirty", "off");
+            testCase.verifyError(choose, ?MException);
+            testCase.verifyEqual(state(), before);
+            testCase.verifyFollows(variant_sets().x500_L1);
+            set_param(testCase.Model + "/monitor/gone", "Name", "height");
+            set_param(testCase.Model, "Dirty", "off");
+            testCase.addTeardown(@() discardChanges(dictionary));
+            deleteEntry(getSection(dictionary, "Design Data"), "variant_wind");
+            testCase.verifyError(choose, ?MException);
+            testCase.verifyEqual(state(), before);
+            for part = setdiff(string(fieldnames(variant_sets().x500_L1))', "wind")
+                testCase.verifyEqual(testCase.selector(part), variant_sets().x500_L1.(part), part + " selector");
+            end
+        end
+
+        function aSelectorThatDiffersFromPStopsTheRun(testCase)
+            % Both ways: a selector set by hand, and a selector of one run only.
+            entry = getEntry(getSection(Simulink.data.dictionary.open("model_data.sldd"), "Design Data"), "variant_wind");
+            in = Simulink.SimulationInput(testCase.Model).setVariable("variant_propeller", Simulink.Parameter(propulsion.PropellerModel.gzFull));
+            message = testCase.failure(@() sim(in));
+            testCase.verifySubstring(message, "variant_propeller selects gzFull");
+            setValue(entry, Simulink.Parameter(env.WindModel.dryden));
+            message = testCase.failure(@() sim(testCase.Model, "ReturnWorkspaceOutputs", "on"));
+            testCase.verifySubstring(message, "variant_wind selects dryden");
         end
 
         function theDialogFillsInAndHandsOver(testCase)
@@ -159,11 +221,27 @@ classdef modelSettingsTest < matlab.unittest.TestCase
             levels = variant_sets().x500_L1;
             levels.wind = env.WindModel.steady;
             testCase.verifyFollows(levels);
+            [~, flight] = settings_now(testCase.Model);
+            testCase.verifyEqual(flight, "yaw_step");
+        end
+
+        function onlyTheNewestDialogIsOpenAndCancelChangesNothing(testCase)
+            old = settings_dialog(testCase.Model);
+            fig = settings_dialog(testCase.Model);
+            testCase.verifyFalse(isvalid(old));
+            motor = findall(fig, "Tag", "motor");
+            motor.Value = 2;
+            motor.ValueChangedFcn([], []);
+            cancel = findall(fig, "Tag", "cancel");
+            cancel.ButtonPushedFcn([], []);
+            testCase.verifyFalse(isvalid(fig));
+            testCase.verifyFollows(variant_sets().x500_L0);
         end
 
         function aRunningModelIsLeftAlone(testCase)
             set_param(testCase.Model, "FastRestart", "on");
             testCase.verifyError(@() settings_choose(testCase.Model, "trim_hover", struct()), "settings_choose:running");
+            testCase.verifyFollows(variant_sets().x500_L0);
         end
     end
 end

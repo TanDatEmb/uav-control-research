@@ -198,7 +198,9 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             scope = testCase.Model + "/monitor/signals";
             for block = scope + ["/flight_readout", "/chart_readout"]
                 chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
-                inputs = string({chart.find("-isa", "Stateflow.Data", "Scope", "Input").Name});
+                inputs = chart.find("-isa", "Stateflow.Data", "Scope", "Input");
+                [~, order] = sort([inputs.Port]);
+                inputs = string({inputs(order).Name});
                 ports = get_param(block, "PortHandles").Inport;
                 testCase.assertEqual(numel(inputs), numel(ports));
                 for k = 1:numel(ports)
@@ -213,10 +215,14 @@ classdef modelCanvasTest < matlab.unittest.TestCase
         function aMotorChartShowsSpeedAndCommand(testCase)
             block = testCase.Model + "/monitor/signals/chart_readout";
             chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
-            outputs = string({chart.find("-isa", "Stateflow.Data", "Scope", "Output").Name});
+            outputs = chart.find("-isa", "Stateflow.Data", "Scope", "Output");
+            [~, order] = sort([outputs.Port]);
+            outputs = string({outputs(order).Name});
             for k = 1:4
                 binding = get_param(testCase.Model + "/flight_analysis/chart_motor_" + k + "_krpm", "Binding");
                 at = cellfun(@(s) double(s.OutputPortIndex), binding);
+                source = string(cellfun(@(s) char(s.BlockPath.getBlock(1)), binding, "UniformOutput", false));
+                testCase.verifyTrue(all(source == block), "motor " + k);
                 testCase.verifyEqual(outputs(at), "motor_" + k + ["_krpm", "_sp_krpm"]);
             end
         end

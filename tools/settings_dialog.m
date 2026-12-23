@@ -2,11 +2,13 @@ function fig = settings_dialog(m)
 %SETTINGS_DIALOG Dialog of the block settings: the flight and the level of each part of the model (issue #201).
 %   OK hands the choice to tools/settings_choose.m. A set fills in all parts; changing one part makes the set "custom".
     m = string(m);
+    delete(findall(groot, "Type", "figure", "Tag", "settings"));   % one dialog at a time: an old one would undo a later choice
     root = string(fileparts(fileparts(mfilename("fullpath"))));
     originalPath = path;
+    restorePath = onCleanup(@() path(originalPath));
     addpath(genpath(fullfile(root, "config")));
     cases = first_flight_cases();
-    path(originalPath);
+    clear restorePath
     [now, flight] = settings_now(m);
     sets = variant_sets();
     rows = ["propeller", "Propeller"; "motor", "Motor and ESC"; "rotor_body", "Rotor on the body"; "battery", "Battery"; ...

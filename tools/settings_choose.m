@@ -3,9 +3,10 @@ function settings_choose(m, name, levels)
 %   settings_choose(m, name, levels): name is a case of config/scenario/first_flight_cases.m, levels a struct with one enum
 %   member per part (tools/variant_sets.m). p, ic and k come from models.firstFlightSetup, so the next run is the one of
 %   tools/run_flight.m with cfg.levels. The selector of each Variant Subsystem takes the level in p (ADR-0006 D77 rule 5).
-%   The choice lives in the open model and the open dictionary: no file is written, and the model is not marked as changed.
+%   A choice that fails leaves the model as it was. The choice lives in the open model and the open dictionary: no file is written, and the model is not marked as changed.
 %   Error ids: settings_choose:running (stop the run first), settings_choose:name, loop:config.
     m = string(m);
+    name = string(name);
     if string(get_param(m, "SimulationStatus")) ~= "stopped" || string(get_param(m, "FastRestart")) == "on"
         error("settings_choose:running", "Stop the simulation and switch Fast Restart off first.");
     end
@@ -23,11 +24,22 @@ function settings_choose(m, name, levels)
     workspace = get_param(m, "ModelWorkspace");
     previous = warning("off", "SimulinkHMI:errors:NonExistantBoundVariable");   % a flight without waypoints has no offset sliders
     restoreWarning = onCleanup(@() warning(previous));
-    assignin(workspace, "p", p);
-    assignin(workspace, "ic", models.tunableIc(ic));
-    assignin(workspace, "k", models.tunable(k));
-    assignin(workspace, "chosen_flight", name);
-    settings_follow(p);
-    canvas_values(m);
+    [~, flight] = settings_now(m);
+    before = struct("p", getVariable(workspace, "p"), "ic", models.tunable(getVariable(workspace, "ic").Value), ...
+        "k", models.tunable(getVariable(workspace, "k").Value), "chosen_flight", flight);
+    try
+        fill(m, struct("p", p, "ic", models.tunableIc(ic), "k", models.tunable(k), "chosen_flight", name));
+    catch cause
+        try fill(m, before); catch, end   % the first error is the one to show; settings_check stops a run that would not agree
+        set_param(m, "Dirty", dirty);
+        rethrow(cause);
+    end
     set_param(m, "Dirty", dirty);
+end
+
+function fill(m, values)
+    workspace = get_param(m, "ModelWorkspace");
+    settings_follow(values.p);
+    for name = string(fieldnames(values))', assignin(workspace, name, values.(name)); end
+    canvas_values(m);
 end
