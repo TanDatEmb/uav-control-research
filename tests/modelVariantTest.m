@@ -214,6 +214,14 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.verifyEqual(b.rotor_speed_rad_s(2:end, :), expected(:, :, 4), "AbsTol", 1e-9);
             testCase.verifyEqual(b.rotor_speed_rad_s, a.rotor_speed_rad_s, "AbsTol", 3e-7);
             testCase.verifyGreaterThan(max(abs(diff(b.rotor_speed_rad_s)), [], "all"), 0.01, "the speeds move");
+            % Rotor body L1 from the same speeds: about the vertical axis k_Q omega^2 + J_r domega/dt with the spin sign, no
+            % gyroscopic or rolling part. Swapped speeds would turn the sign of the second term.
+            spin = [p.rotor.spin_dir];
+            change = spin .* (pp.motor.rotor_inertia_kg_m2 * diff(b.rotor_speed_rad_s) / p.dt0);
+            moment = events.rotor_wrench.moment_frd_nm(steps, 3:3:12);   % 3x12 as 36 columns
+            testCase.verifyEqual(moment, spin .* (pp.rotor_moment_coeff_nm_s2 * b.rotor_speed_rad_s(2:end, :) .^ 2) + change, ...
+                "AbsTol", 1e-9);
+            testCase.verifyGreaterThan(max(abs(change), [], "all"), 1e-3, "the rotor acceleration acts");
         end
 
         function levelOneHoverStartsWithoutTransient(testCase)
@@ -265,6 +273,21 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.verifyEqual([ic.rotor(1:4).omega_rad_s]', 500 * ones(4, 1));
             testCase.verifyEqual(ic.rotor_speed(1:4), 500 * ones(4, 1));
             testCase.verifyEqual(ic.rotor_telemetry.rotor_speed_rad_s(1:4), 500 * ones(4, 1));
+        end
+
+        function speedLimitGivesNoInitialMomentum(testCase)
+            % Rotor 1 alone limited to 500 rad/s, level at rest: the initial yaw torque is the propeller torque of the four
+            % speeds. The jump to the limit is no acceleration (J_r times the jump over one step would be tens of N m).
+            cfg = testCase.moving();
+            cfg.initial_state = [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0];
+            testCase.useCopyAt(variant_sets().x500_L1, ["vehicle/rotor_params.m", "rb.motor_spin_dir(i);", ...
+                "rb.motor_spin_dir(i); pRotor(i).omega_max_scale = 1 - 0.5 * (i == 1);"]);
+            [p, ic] = models.firstFlightSetup(cfg);
+            speed = ic.rotor_speed(1:4);
+            testCase.verifyEqual(speed(1), 500);
+            testCase.verifyGreaterThan(min(speed(2:4)), 600);
+            testCase.verifyEqual(ic.torque(3), p.propulsion.rotor_moment_coeff_nm_s2 * [p.rotor.spin_dir] * speed .^ 2, ...
+                "AbsTol", 1e-12);
         end
 
         function levelOneLogsTheSpeedAtTimeZero(testCase)
@@ -396,7 +419,8 @@ classdef modelVariantTest < matlab.unittest.TestCase
             for change = ["vehicle/rotor_params.m", "propulsion.PropellerModel.gzHover", ...
                     "propulsion.PropellerModel." + string(set.propeller); "vehicle/rotor_params.m", "propulsion.MotorModel.gzLag", ...
                     "propulsion.MotorModel." + string(set.motor); "vehicle/rotor_params.m", ...
-                    "propulsion.EscModel.passThrough", "propulsion.EscModel." + string(set.esc); "env/environment_params.m", ...
+                    "propulsion.EscModel.passThrough", "propulsion.EscModel." + string(set.esc); "vehicle/rotor_params.m", ...
+                    "propulsion.RotorBodyModel.reactionOnly", "propulsion.RotorBodyModel." + string(set.rotor_body); "env/environment_params.m", ...
                     "env.AtmosphereModel.isaSeaLevel", "env.AtmosphereModel." + string(set.atmosphere); "env/environment_params.m", ...
                     "env.WindModel.steady", "env.WindModel." + string(set.wind); "vehicle/body_aero_params.m", ...
                     "aero.BodyAeroModel.none", "aero.BodyAeroModel." + string(set.body_aero); ...

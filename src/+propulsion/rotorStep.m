@@ -33,6 +33,7 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %     Propeller bemt       T and Q from propulsion.bemtThrustTorque times the scales, H as gzFull, M_roll with the spin sign
 %     Propeller advanceRatioTable  as bemt, but T and Q from C_T(J), C_P(J)
 %     Body reactionOnly    F = T a + H, M = -s_i Q a + M_roll (a = axis_frd; L0 a = [0; 0; -1] gives M = [0; 0; s_i Q])
+%     Body momentum        M also -s_i J_r (domega/dt a + omega (body_rates x a)), domega/dt the mean over the step
 %   Scalar reference of the stages the loop and the model run (propulsion.rotorArrayStep): tests/propulsionStagesTest.m
 %   compares them bit for bit, so a new level goes into both. Inputs are not checked here. Any other level
 %   or any feature switch set raises propulsion:params (not implemented yet).
@@ -43,7 +44,8 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
             && p_propulsion.level.propeller ~= propulsion.PropellerModel.gzFull ...
             && p_propulsion.level.propeller ~= propulsion.PropellerModel.bemt ...
             && p_propulsion.level.propeller ~= propulsion.PropellerModel.advanceRatioTable) ...
-            || p_propulsion.level.rotor_body ~= propulsion.RotorBodyModel.reactionOnly
+            || (p_propulsion.level.rotor_body ~= propulsion.RotorBodyModel.reactionOnly ...
+            && p_propulsion.level.rotor_body ~= propulsion.RotorBodyModel.momentum)
         error("propulsion:params", "This level is not implemented (ADR-0005 D38).");
     end
     if p_propulsion.ground_effect || p_propulsion.vortex_ring || p_propulsion.imbalance ...
@@ -54,6 +56,7 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
     checkMotorEscPair(p_propulsion.level);
 
     omega = s.omega_rad_s;
+    startSpeed = omega;
     duty = 0;
     motorCurrent = 0;
     batteryCurrent = 0;
@@ -87,7 +90,7 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 
     [thrust, torque, valid] = thrustTorque(omega, env, pr, p_propulsion);
 
-    % Rotor on body reactionOnly
+    % Rotor on body: reaction torque, at every level
     force = thrust * pr.axis_frd;
     moment = -pr.spin_dir * torque * pr.axis_frd;
 
@@ -101,6 +104,12 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
             rolling = pr.spin_dir * rolling;
         end
         moment = moment - rolling;
+    end
+
+    % Rotor on body momentum: minus the rate of change of the rotor momentum spin_dir J_r omega axis
+    if p_propulsion.level.rotor_body == propulsion.RotorBodyModel.momentum
+        moment = moment - pr.spin_dir * p_propulsion.motor.rotor_inertia_kg_m2 ...
+            * ((omega - startSpeed) / dt * pr.axis_frd + omega * cross(env.body_rates_frd_rad_s, pr.axis_frd));
     end
 
     y.force_frd_n = force;

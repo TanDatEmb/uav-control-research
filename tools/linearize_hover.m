@@ -17,16 +17,32 @@ function [A, B, trim] = linearize_hover(cfg)
 %   (60 1/s for 80 and 40 1/s). A design that must hold for both should also check the two one-sided values.
 %   Motor dcMotor with ESC governor is not linearized: trim_hover sets both to L0. Its small-signal time constant at hover
 %   is time_constant_up_s in both directions, plus the slow integrator.
+%   With rotor_body momentum the torque of the rotor acceleration, -spin_dir J_r d(speed)/dt axis, is added to the rates: the
+%   trim wrench has none, because its rotor step keeps the speed. It enters both A (rotor speeds) and B.
+%   The gyroscopic part is in the trim wrench: it enters A (rates) when the rotors have a net momentum at hover.
 %   A rotor held off (omega_max_scale 0) has zero rows and columns.
 %   Error ids: trim:config, trim:noSolution.
     trim = trim_hover(cfg);
     n = numel(trim.rotor_speed_rad_s);
     x0 = [trim.x; trim.rotor_speed_rad_s];
     u0 = trim.rotor_speed_rad_s;
-    f = @(x, u) [trim.rigid_body_derivative(x(1:13), x(14:end)); rotorAcceleration(x, u, trim)];
+    f = @(x, u) derivative(x, u, trim);
     turning = u0 > 0;
     A = centralDifference(@(x) f(x, u0), x0, 13 + n, [true(13, 1); turning]);
     B = centralDifference(@(u) f(x0, u), u0, 13 + n, turning);
+end
+
+function dx = derivative(x, u, trim)
+    domega = rotorAcceleration(x, u, trim);
+    dx = [trim.rigid_body_derivative(x(1:13), x(14:end)); domega];
+    pp = trim.p.propulsion;
+    if pp.level.rotor_body == propulsion.RotorBodyModel.momentum
+        torque = zeros(3, 1);
+        for i = 1:numel(u)
+            torque = torque - trim.p.rotor(i).spin_dir * pp.motor.rotor_inertia_kg_m2 * domega(i) * trim.p.rotor(i).axis_frd;
+        end
+        dx(11:13) = dx(11:13) + trim.p.vehicle.inertia_kg_m2 \ torque;
+    end
 end
 
 function J = centralDifference(f, z0, nOut, active)

@@ -54,6 +54,31 @@ classdef propulsionRotorCodegenTest < matlab.unittest.TestCase
             testCase.verifyEqual(current(3, 1:400), zeros(1, 400), "coasting");
         end
 
+        function rotorMomentumMatchesMatlab(testCase)
+            % hub_wrench level momentum (#87) on the same inputs, turning body and changing speeds.
+            [pr, pp] = propulsionRotorCodegenTest.params();
+            pp.level.rotor_body = propulsion.RotorBodyModel.momentum;
+            env = propulsionRotorCodegenTest.env();
+            stream = RandStream("mt19937ar", "Seed", 87);
+            slots = @(x) [x; NaN(8, 1)];
+            columns = @(x) [x, NaN(3, 8)];
+            args = {slots(ones(4, 1)), slots(ones(4, 1)), columns(ones(3, 4)), columns(ones(3, 4)), slots(ones(4, 1)), ...
+                slots(ones(4, 1)), env, pr, pp, 0.00025};
+            codegen("-config:mex", "propulsion.hubWrench", "-args", args, "-o", "hubWrenchMex");
+            testCase.addTeardown(@() clear("hubWrenchMex"));
+            for k = 1:100
+                speed = 1000 * rand(stream, 4, 1);
+                env.body_rates_frd_rad_s = 3 * randn(stream, 3, 1);
+                args = {slots(5 * rand(stream, 4, 1)), slots(0.1 * rand(stream, 4, 1)), columns(randn(stream, 3, 4)), ...
+                    columns(0.01 * randn(stream, 3, 4)), slots(speed), slots(speed + randn(stream, 4, 1)), env, pr, pp, 0.00025};
+                expected = propulsion.hubWrench(args{:});
+                actual = hubWrenchMex(args{:});
+                testCase.verifyEqual(actual.force_frd_n(:, 1:4), expected.force_frd_n(:, 1:4), "AbsTol", 1e-12);
+                testCase.verifyEqual(actual.moment_frd_nm(:, 1:4), expected.moment_frd_nm(:, 1:4), "AbsTol", 1e-12);
+            end
+            testCase.verifyTrue(all(isnan(actual.moment_frd_nm(:, 5:12)), "all"));
+        end
+
         function rotorArrayStepGeneratesAndMatchesMatlab(testCase)
             [pr, pp] = propulsionRotorCodegenTest.params();
             pr(3).thrust_scale = 0.8;   % per-rotor knobs reach the generated code
