@@ -4,7 +4,8 @@ Design reference for the plant blocks and their fidelity levels. Decisions: ADR-
 live in the issue named in each section; this file holds the design (blocks, ladders, equations, parameters, order).
 Reference vehicle: PX4 gz x500 only (PX4 v1.18.0, PX4-gazebo-models bb0b9cf9). Repo state when written: main 913a4a3.
 Status: stage 1 (skeleton) and stage 2 (Rotor group) approved by the Owner 2026-12-20. Battery, wind and body drag (sections 10
-to 12) approved by the Owner 2026-12-23, not coded yet. Other environment parts, sensors, estimator and rigid-body levels carry names only
+to 12) approved by the Owner 2026-12-23. On `main` (b953104): propeller levels up to `advanceRatioTable`, the motor and ESC L1 functions (#86, PR 187, not wired), the battery level functions
+(#61, PR 189), Dryden wind and body drag as functions and wired into `run_loop` and the model (#63, PR 188, 208); the wiring of Motor L1 (#86) and of the battery (#61) is open. Other environment parts, sensors, estimator and rigid-body levels carry names only
 until their stage is approved. Change this file only through a PR.
 
 **In brief.**
@@ -65,7 +66,7 @@ All plant-side inputs use the start-of-step state x_k (Unit Delay), in the order
 Buses `MassProperties`, `RotorEnvironment`, `PowerBus`, `RotorWrench`, `RotorTelemetry`, `ExternalWrench`: ADR-0005 D35
 (fields, sizes, units, L0 values), implemented in `icd/icd_buses.m` by #84.
 
-## 4. Level ladders (names only; content in later stages)
+## 4. Level ladders (names here; equations in sections 7, 10 and 11; other rows carry names only)
 
 | Block | L0 (today, = gz hover) | L1 | L2 | L3 | Existing issue it absorbs |
 |---|---|---|---|---|---|
@@ -467,8 +468,8 @@ v, w:  n = eta sqrt(T / dt)
 block uses one pole for all three axes; ours keeps the zero and the double pole of the v and w spectra.
 
 Seed: `cfg.seed` of the scenario. `models.loopSetup` draws the 3 x (ticks + 1) numbers eta once from `RandStream("mt19937ar", "Seed", seed)`; model and `run_loop` read the same table.
-It belongs to the tunable `k` (ADR-0006 D52, #98; in `p` until that lands) and has the same size at every level, so a new seed or level needs no recompile. Another flight duration changes the size and does (cases of
-one duration form a Fast Restart group). Size: 0.54 MB for 45 s, 9 MB for 12.6 min. States start at zero, so the wind at t = 0 is the mean wind and the initial wrench stays right.
+It belongs to the tunable `k` (ADR-0006 D52, #98; `k.wind_white_noise`) and has the same size at every level, so a new seed or level needs no recompile. The table covers whole minutes (`models.loopSetup`), so another duration in the same minute keeps its size; a duration in a longer minute changes the size (cases of
+one minute count form a Fast Restart group). Size: 0.72 MB up to 60 s, 9.4 MB for 13 min. States start at zero, so the wind at t = 0 is the mean wind and the initial wrench stays right.
 
 ### 11.2 Body drag, `aero.BodyAeroModel`
 
