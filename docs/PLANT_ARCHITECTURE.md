@@ -7,9 +7,12 @@ Status: stage 1 (skeleton) and stage 2 (Rotor group) approved by the Owner 2026-
 to 12) approved by the Owner 2026-12-23, not coded yet. Other environment parts, sensors, estimator and rigid-body levels carry names only
 until their stage is approved. Change this file only through a PR.
 
-**In brief.** The plant is a chain of small blocks: mass properties, rotor group (ESC, motor, propeller, hub), wrench sum, rigid body with ground contact,
-environment. Each block has a ladder of fidelity levels (L0 is the PX4 gz hover model). A level is an enum member; a new level fills fields
-and adds no port, so controllers never change. Start with the ladder table in section 4.
+**In brief.**
+The plant is a chain of small blocks: mass properties, rotor group (ESC, motor, propeller, hub), wrench sum, rigid body with ground contact, environment.
+Each block has a ladder of fidelity levels.
+L0 is the simplest model, equal to the PX4 gz model where one exists.
+A level is an enum member; a new level fills fields and adds no port, so the controllers never change.
+Start with the ladder table in section 4.
 
 | Want to know | Section |
 |---|---|

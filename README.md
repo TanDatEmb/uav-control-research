@@ -1,8 +1,9 @@
 # uav-control-research
 
 A MATLAB/Simulink multirotor simulator with a PX4-style autopilot, built for control research.
-The plant (rigid body, rotors, battery, atmosphere, wind, drag) has fidelity levels that you swap one at a time.
-The autopilot follows PX4 v1.18 (rate, attitude and position loops, control allocation) and runs as code, not as an embedded build.
+Parts of the plant come in fidelity levels that you swap one at a time; four are wired in the model today (see the table below).
+The autopilot follows PX4 v1.18 (rate, attitude and position loops, control allocation).
+It runs as MATLAB code, not as an embedded build.
 
 [Try it](#try-it) · [What works today](#what-works-today) · [How it is built](#how-it-is-built) · [Docs](#documentation) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
@@ -15,45 +16,51 @@ git clone https://github.com/TanDatEmb/uav-control-research && cd uav-control-re
 git config core.hooksPath .githooks
 ```
 
-Fly the ten first-flight cases on the Simulink model and see which acceptance limits they meet:
+Fly the ten first-flight cases on the Simulink model and see which cases pass their acceptance limits:
 
 ```bash
-matlab -batch "results = run_campaign(); disp(results(:, {'name','pass','wall_s'}))"
+matlab -batch "addpath('tools'); results = run_campaign(); disp(results(:, {'name','pass','wall_s'}))"
 ```
 
-The first flight compiles the model: 92 to 110 s on the reference laptop (2026-12-23). A flight on an already compiled model took 4 to 6 s.
+The first flight compiles the model, which took 92 to 110 s; a flight on an already compiled model took 4 to 6 s (issue #197, 2026-12-23, reference laptop, other MATLAB jobs running).
 The cases are in [`config/scenario/first_flight_cases.m`](config/scenario/first_flight_cases.m), their limits in [`docs/requirements.csv`](docs/requirements.csv).
 
 Run the quality gate before you open a PR (there is no CI, see [AGENTS.md](AGENTS.md)):
 
 ```bash
-matlab -batch "check(Mode='affected')"   # only the tests that your branch affects
-matlab -batch "check"                    # everything; 74 min on 2026-12-23, with another MATLAB running
+matlab -batch "addpath('tools'); check('Mode','affected')"   # only the tests that your branch affects
+matlab -batch "addpath('tools'); check"                      # everything; 74 min on 2026-12-23, reference laptop, another MATLAB running
 ```
 
 ## What works today
 
+"On `main`" means wired into `run_loop` and the model.
+A function that exists but is not wired is listed under "Not yet".
+
 | Area | On `main` | Not yet |
 |---|---|---|
-| Plant | 6-DOF rigid body, quaternion state, RK4 at 0.25 ms, ground contact | CG offset and full inertia ([design](docs/PLANT_ARCHITECTURE.md)) |
-| Rotors | five stages per rotor (ESC, motor electrical, motor mechanical, propeller, hub); propeller levels `gzHover`, `gzFull`, `bemt` and tables C_T(J), C_P(J) | motor and ESC speed governor and rotor momentum: functions only, not wired into the loop |
-| Environment | air density against altitude (ISA); constant and Dryden wind from the scenario seed; quadratic body drag | sensors, terrain |
-| Power | battery functions: ideal, Rint, Thevenin | wiring into the model |
+| Plant | 6-DOF rigid body, quaternion state, RK4 (4th-order Runge-Kutta) at 0.25 ms, ground contact | CG offset and full inertia ([design](docs/PLANT_ARCHITECTURE.md)) |
+| Rotors | five stages per rotor (ESC, motor electrical, motor mechanical, propeller, hub); propeller levels `gzHover`, `gzFull`, `bemt` and tables C_T(J), C_P(J) | motor and ESC speed governor: functions only |
+| Environment | air density against altitude (ISA, the standard atmosphere); constant wind and Dryden turbulence from the scenario seed; quadratic body drag | sensors, terrain |
+| Power | none | battery levels (ideal, Rint, Thevenin equivalent circuits): functions only |
 | Autopilot | PX4-style rate, attitude and position loops, takeoff and land sequence, allocator with desaturation, an ideal estimator that copies the truth | real estimator, commander, failsafes |
-| Model | `models/uav_first_flight.slx`, built from one schedule table; propeller, air density, wind and body drag are Variant Subsystems chosen by an enum | Dashboard sliders ([PR 209](https://github.com/TanDatEmb/uav-control-research/pull/209), open) |
+| Model | `models/uav_first_flight.slx`, built from one schedule table; propeller, air density, wind and body drag are Variant Subsystems chosen by an enum | Dashboard sliders |
 | Tools | `run_flight` (the model), `run_loop` (the same schedule in plain MATLAB, the reference), `run_campaign`, `trim_hover`, `linearize_hover`, `trace_report`; plot set and 3D replay in `src/+viz` | Monte Carlo, controller comparison |
 
-Each fidelity level is an enum member. Level 0 gives the same output as before the level existed, bit for bit, and a test checks it.
+Each fidelity level is an enum member.
+[ADR-0006](docs/adr/0006-simulation-architecture.md) D77 requires that the level 0 choice of a swappable part gives the output from before the part existed, bit for bit.
+[`tests/modelVariantTest.m`](tests/modelVariantTest.m) tests the model with its variants.
 
 ## How it is built
 
-Algorithms are functions and System objects in `src/`; the model only wires them. Every block calls one `src/` function,
-and `run_loop` calls the same functions in the same order, so the two can be compared run for run.
+Algorithms are functions and classes in `src/`; the model only wires them.
+Every block calls one `src/` function.
+`run_loop` calls the same functions in the same order, so the two can be compared run for run.
 
 ```mermaid
 flowchart LR
-    S["scenario<br/>time, mass, wind noise,<br/>external wrench"] --> V["vehicle<br/>rotors, wind, drag,<br/>rigid body"]
-    V -- truth topics --> F["flight_stack<br/>estimator, controllers,<br/>allocator"]
+    S["scenario<br/>time, mass properties,<br/>wind noise, external wrench"] --> V["vehicle<br/>rotors, air density, wind, drag,<br/>rigid body, ground contact"]
+    V -- truth topics --> F["flight_stack<br/>ideal estimator, sequencer,<br/>controllers, allocator"]
     F -- actuator_outputs --> V
     V --> L[logging]
     F --> L
@@ -61,8 +68,10 @@ flowchart LR
 ```
 
 Rate groups: plant and rotors 0.25 ms; estimator, rate loop and allocator 2 ms; attitude loop 4 ms; position loop and sequencer 20 ms.
-Frames, units and quaternion order are fixed in [ADR-0001](docs/adr/0001-foundation-decisions.md); topic names follow PX4 ([ADR-0004](docs/adr/0004-px4-naming-units.md)).
-The controllers read estimate topics only. Truth topics go to the logger and the metrics.
+Frames, units and quaternion order are fixed in [ADR-0001](docs/adr/0001-foundation-decisions.md).
+Topic names follow PX4 ([ADR-0004](docs/adr/0004-px4-naming-units.md)).
+The controllers read estimate topics only.
+Of the autopilot, only the ideal estimator reads the truth topics; the logger and the metrics read them too.
 
 ## Layout
 

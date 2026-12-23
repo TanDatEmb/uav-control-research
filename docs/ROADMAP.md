@@ -1,6 +1,7 @@
 # Roadmap
 
-State on 2026-12-23. Acceptance lines and issue lists below; the full issue list of each milestone is on GitHub.
+State on 2026-12-23.
+Acceptance lines are below; the full issue list of each milestone is on GitHub.
 
 | Milestone | State | What it adds |
 |---|---|---|
@@ -8,7 +9,7 @@ State on 2026-12-23. Acceptance lines and issue lists below; the full issue list
 | Simulation platform | in progress | faster `check`, plots and replay, shared flights between tests |
 | Simulink v1 | in progress, first priority | one Simulink file that opens and runs like a MathWorks example |
 | M2 Propulsion and power | in progress | propeller, motor, ESC, rotor and battery levels |
-| M3 Environment and sensors | in progress | atmosphere, wind and drag are in; sensors are not |
+| M3 Environment and sensors | in progress | atmosphere, wind, drag, then sensors |
 | M4 Estimation and sensor-based flight | not started | estimator on sensor data |
 | M5 Commander, flight modes and failsafe | not started | mode logic, failsafes, failure injection, SITL comparison |
 | M6 Experiment framework | not started | batch runs, Monte Carlo, controller comparison |
