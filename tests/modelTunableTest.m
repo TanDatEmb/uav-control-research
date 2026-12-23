@@ -113,6 +113,15 @@ classdef modelTunableTest < matlab.unittest.TestCase
             [~, ~, ~, k] = models.firstFlightSetup(cfg);
         end
 
+        function yes = finite(value)
+            % True when no number at any depth of a struct (array) is NaN or Inf.
+            if isstruct(value)
+                yes = all(cellfun(@modelTunableTest.finite, struct2cell(value)), "all");
+            else
+                yes = all(isfinite(double(value)), "all");
+            end
+        end
+
         function map = leaves(value, name)
             % Path of every field that is not a struct, with its value.
             map = dictionary(string.empty, {});
@@ -180,9 +189,9 @@ classdef modelTunableTest < matlab.unittest.TestCase
             for i = 1:numel(cfgs)
                 [in, p, ic] = flight_input(cfgs{i}, testCase.File);
                 if keepIc(i)
-                    in = in.setVariable("ic", models.tunable(ic0), "Workspace", testCase.Model);
+                    in = in.setVariable("ic", models.tunableIc(ic0), "Workspace", testCase.Model);
                 end
-                out = testCase.verifyWarningFree(@() sim(in));
+                out = testCase.verifyWarningFree(@() sim_flight(in));
                 testCase.assertEmpty(out.ErrorMessage);
                 testCase.verifyEqual(string(get_param(testCase.Model, "SimulationStatus")), "compiled", "still compiled");
                 y{i} = testCase.outputs(out);
@@ -288,8 +297,18 @@ classdef modelTunableTest < matlab.unittest.TestCase
             workspace = get_param(testCase.Model, "ModelWorkspace");
             [p, ic, ~, k] = models.firstFlightSetup();
             testCase.verifyEqual(getVariable(workspace, "p"), p);
-            testCase.verifyEqual(getVariable(workspace, "ic").Value, ic);
+            testCase.verifyEqual(getVariable(workspace, "ic").Value, rmfield(ic, "rotor_telemetry"));
             testCase.verifyEqual(getVariable(workspace, "k").Value, k);
+        end
+
+        function tunableValuesAreFinite(testCase)
+            % Code generation rejects a tunable structure with a NaN or Inf (#183).
+            for cfg = {testCase.air(), testCase.attitude(), testCase.ground()}
+                [~, ic, ~, k] = models.firstFlightSetup(cfg{1});
+                for value = {models.tunableIc(ic).Value, k}
+                    testCase.verifyTrue(testCase.finite(value{1}));
+                end
+            end
         end
 
         function everyValueExistsOnce(testCase)
