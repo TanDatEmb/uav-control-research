@@ -15,15 +15,15 @@ classdef propulsionPropellerTableCodegenTest < matlab.unittest.TestCase
             fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(fixture.Folder));
             J = [0; 0.2; 0.5; 0.8];
-            kT = [0.10; 0.09; 0.06; 0.01];
-            kP = [0.040; 0.042; 0.036; 0.016];
+            cT = [0.10; 0.09; 0.06; 0.01];
+            cP = [0.040; 0.042; 0.036; 0.016];
             codegen("-config:mex", "propulsion.advanceRatio", "-args", {0, 0, 0.25}, "-o", "ratioMex");
             codegen("-config:mex", "propulsion.propellerCoefficients", "-args", ...
-                {0, coder.Constant(J), coder.Constant(kT), coder.Constant(kP)}, "-o", "tableMex");
+                {0, coder.Constant(J), coder.Constant(cT), coder.Constant(cP)}, "-o", "tableMex");
             codegen("-config:mex", "propulsion.propellerThrustTorque", "-args", {0, 0, 1.225, 0, 0.25}, "-o", "thrustMex");
             testCase.addTeardown(@() clear("ratioMex", "tableMex", "thrustMex"));
 
-            [t, p, valid] = tableMex(0.1, J, kT, kP);
+            [t, p, valid] = tableMex(0.1, J, cT, cP);
             testCase.verifyEqual([t, p], [0.095, 0.041], "AbsTol", 1e-15);
             testCase.verifyTrue(valid);
             [T, Q] = thrustMex(0.1, 0.04, 1.2, 200 * pi, 0.25);
@@ -36,8 +36,8 @@ classdef propulsionPropellerTableCodegenTest < matlab.unittest.TestCase
                 climb = 30 * (rand(stream) - 0.3);
                 ratio = propulsion.advanceRatio(climb, omega, 0.25);
                 testCase.verifyEqual(ratioMex(climb, omega, 0.25), ratio, "RelTol", 1e-12);
-                [t, p, valid] = propulsion.propellerCoefficients(ratio, J, kT, kP);
-                [tC, pC, validC] = tableMex(ratio, J, kT, kP);
+                [t, p, valid] = propulsion.propellerCoefficients(ratio, J, cT, cP);
+                [tC, pC, validC] = tableMex(ratio, J, cT, cP);
                 testCase.verifyEqual([tC, pC], [t, p], "AbsTol", 1e-12);
                 testCase.verifyEqual(validC, valid);
                 [T, Q] = propulsion.propellerThrustTorque(t, p, 1.1, omega, 0.25);

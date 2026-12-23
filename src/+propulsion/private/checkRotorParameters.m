@@ -11,7 +11,8 @@ function checkRotorParameters(p_rotor, pp)
         error("propulsion:params", "p_propulsion needs level, time_constant_up_s, time_constant_down_s, SIM_GZ_EC_MAX, " + ...
             "motor_thrust_coeff_n_s2, rotor_moment_coeff_nm_s2 (config/vehicle/rotor_params.m).");
     end
-    if ~isa(pp.level.propeller, "propulsion.PropellerModel") || ~isscalar(pp.level.propeller)
+    % class() and not isa(): isa of an enum class stops the grt build of the model in R2025b (#183).
+    if ~strcmp(class(pp.level.propeller), "propulsion.PropellerModel") || ~isscalar(pp.level.propeller)
         error("propulsion:params", "p_propulsion.level.propeller must be a propulsion.PropellerModel member.");
     end
     if ~isfield(pp, "ground_effect") || ~isfield(pp, "vortex_ring") || ~isfield(pp, "imbalance") ...
