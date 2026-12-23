@@ -19,14 +19,15 @@ The top page looks like this:
 | `flight_stack` (blue) | The flight software: ideal estimator, sequencer, controllers, allocator. Reads estimate topics only. |
 | `scenario` (green) | The experiment: mission and wind. |
 | `vehicle` (white, in the orange area) | The physics: rotors, battery, air, rigid body, ground contact. |
+| `settings` (grey) | Which flight and which model levels the next run uses. |
 | `monitor` and `flight_analysis` (grey) | What you look at: live gauges and sliders, and the charts during and after the flight. |
 
 Colour means the role of a block and nothing else.
-The list "Start here" on the canvas links to the actions below (its links change with [#201](https://github.com/TanDatEmb/uav-control-research/issues/201)).
+The list "Start here" on the canvas links to the actions below.
 
 ## Fly
 
-Both ways fly the same mission, `config/scenario_first_flight.m`: arm, take off to 2.5 m, move 2 m north, rise 0.5 m, land (45 s).
+Both ways fly the flight that the `settings` block shows. The default is `config/scenario_first_flight.m`: arm, take off to 2.5 m, move 2 m north, rise 0.5 m, land (45 s).
 
 - **Fly in real time with the 3D view.** Link "Fly in real time" on the top page, or "Fly live in 3D" on the monitor.
   The run is paced to the clock and a 3D window follows the vehicle.
@@ -47,8 +48,10 @@ Both leave the model unchanged: pacing and the 3D view last for one run and are 
 
   ![Flight log charts: position, velocity, attitude, rates, commands, motor speeds and battery](assets/simulink_charts.png)
 
+  Each motor has its own chart with its speed and, dashed, the commanded speed.
 - **After the flight:** link "analyse the log" opens all charts and numbers of the last flight in one window.
   It reads the variable `out` that the Run button or the links leave in the workspace, so a flight from a project shortcut does not count.
+- **Replay:** link "replay it in 3D" shows the same flight again in the 3D window.
 - **Outside Simulink:** the "Plot last flight" and "3D replay" shortcuts show the last flight flown from a shortcut; they do not see a run made with the Run button or the canvas links.
 
 ## Change the flight
@@ -78,8 +81,18 @@ Run does not read `config/` again; it only refreshes the texts and scales on the
 
 ## Settings block
 
-The plan is to choose the scenario and the level of each swappable part (propeller, air density, wind, body drag, motor, ESC, battery, rotor body) in one dialog.
-This block is not on this branch yet ([#201](https://github.com/TanDatEmb/uav-control-research/issues/201)); this section is written when it is.
+Double-click `settings` on the top page, or use the link "flight and model levels".
+The block shows the flight and the model set that the next run uses.
+
+![Settings dialog: flight, model set and the level of each part](assets/simulink_settings.png)
+
+- **Flight:** one of the flights in `config/scenario/first_flight_cases.m`.
+- **Model set:** fills in the level of all parts at once. Change a single part and the set shows "custom".
+- **Parts:** propeller, motor and ESC (they change together), rotor on the body, battery, air density, wind, drag of the body.
+
+Stop the run before you choose; during a run the dialog refuses.
+A choice writes no file. It lasts until the model is closed or loaded again, then the default flight and levels are back.
+Closing the model takes the choice out of `model_data.sldd` too. If MATLAB ever asks whether to save that file, answer no: the project makes it again from `icd/` and `config/`.
 
 ## Look inside
 
