@@ -191,7 +191,7 @@ Linear between the rows. Outside the table the end row holds and `propeller_mode
 
 | Effect | Model | Params | x500 size | Hours |
 |---|---|---|---|---|
-| ground_effect | T_IGE = T / (1 - (R / (4 z_h))^2), z_h = height_agl_m - r_i . down_axis_frd, clamp z_h / R >= 0.5 (Cheeseman-Bennett); our addition: the gain fades smoothly to 0 between 4 R and 8 R. Thrust only, torque unchanged (#154) | none new | on skids z_h / R = 2.05: +1.5 % thrust | 2 |
+| ground_effect | T_IGE = T / (1 - (R / (4 z_h))^2), z_h = height_agl_m - r_i . down_axis_frd, clamp z_h / R >= 0.5 (Cheeseman-Bennett); our addition: the gain fades smoothly to 0 between 4 R and 8 R. Thrust only, torque unchanged (#154) | none new | on the real skids (0.227 m) z_h / R = 2.05: +1.5 % thrust; at rest on the feet of `ground_contact_params` (0.10 m) z_h / R = 1.14: +5.0 % | 2 |
 | vortex_ring | flag only (#154): propeller_model_valid false for -2 v_h < V_c < -0.5 v_h, v_h from k_F omega^2 rho / rho_0; no effect below 1 rad/s. An empirical induced velocity (Leishman 2006 curve fit) instead of the L2 hold is left for later | none new | matters only for fast vertical descent (> 0.5 v_h = 2.9 m/s) | 4 |
 | imbalance | F = m_p e omega^2 [cos psi, sin psi] in the rotor plane, psi_dot = s_i omega (rotor angle state), e = G / omega_h | prop mass 0.016077 kg (gz), G = 6.3 mm/s (assumed, ISO 21940-11 grade G6.3) | 0.078 N at 122 Hz | 2 |
 
