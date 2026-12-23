@@ -5,8 +5,8 @@ function file = build_first_flight_model(folder, schedule)
 %   `git status` clean, issue #108). The dump holds no positions: after a layout-only change delete the .slx first.
 %   The committed .slx is a generated file for the GUI:
 %   every change goes through this script and a rebuild, never a hand edit (AGENTS.md).
-%   file = build_first_flight_model(folder) always builds into that folder (tests/modelEquivalenceTest.m compares the
-%   canonical dump of such a build with the committed model, tools/model_dump.m).
+%   file = build_first_flight_model(folder) always builds into that folder (step 3 of tools/check.m compares the
+%   canonical dump of such a build with the committed model, tools/repo_build_plan.m and tools/model_dump.m).
 %   Needs the project open (bus types from model_data.sldd, ADR-0001 D7).
 %
 %   Fixed-step discrete, base 0.25 ms, SingleTasking (ADR-0001 D6 as amended by #56); the model has no continuous

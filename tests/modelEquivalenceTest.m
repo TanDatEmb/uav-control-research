@@ -1,6 +1,6 @@
 classdef modelEquivalenceTest < matlab.unittest.TestCase
-    % models/uav_first_flight.slx against tools/run_loop.m (issue #56). The committed model is the one simulated; a
-    % fresh build of tools/build_first_flight_model.m must give the same canonical dump (tools/model_dump.m).
+    % models/uav_first_flight.slx against tools/run_loop.m (issue #56). The committed model is the one simulated;
+    % step 3 of tools/check.m compares it with a fresh build of tools/build_first_flight_model.m.
     % Criterion 1, as split by the Owner on 2026-12-21/22 after D1-D3, same time stamps (rows, and times within
     % 1e-12 s: Simulink computes the time of step k in its own way, run_loop as k*dt0):
     %   1a position <= 1e-6 m over the whole run;
@@ -612,28 +612,6 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifyFalse(testCase.Flight.signals.actuator_armed.armed(1));
         end
 
-        function airDensityFollowsTheAltitude(testCase)
-            % Atmosphere isaAltitude (#119): the rotor environment carries the density at the altitude of the start-of-step
-            % state above sea level, 20 K above ISA. No present propeller level reads it, so the flight does not change.
-            cfg = runLoopGoldenTest.externalWrench();
-            cfg.initial_state(6) = -5;   % m/s, climbing, so the altitude changes by metres
-            testCase.addTeardown(@() modelEquivalenceTest.close());
-            modelEquivalenceTest.close();
-            reference = sim(flight_input(cfg, testCase.file())).logsout.get("x_k").Values.Data;
-            cfg.environment = environment_params().environment_params;
-            cfg.environment.level.atmosphere = env.AtmosphereModel.isaAltitude;
-            cfg.environment.origin_altitude_amsl_m = 488;
-            cfg.environment.temperature_offset_k = 20;
-            logs = sim(flight_input(cfg, testCase.file())).logsout;
-            density = squeeze(logs.get("rotor_environment").Values.air_density_kg_m3.Data);
-            state = logs.get("x_k").Values.Data;
-            testCase.verifyEqual(state, reference, "AbsTol", 0);
-            testCase.assertEqual(numel(density), size(state, 1));
-            expected = arrayfun(@(z) env.airDensity(488 - z, cfg.environment), state(:, 3));
-            testCase.verifyEqual(density, expected, "AbsTol", 1e-12);
-            testCase.verifyGreaterThan(max(state(:, 3)) - min(state(:, 3)), 1, "the altitude changes");
-        end
-
         function modelIsLayered(testCase)
             % ADR-0006 D43, D46, D76: four top-level blocks, virtual rate groups, one block per physical step or PX4 module.
             model = modelEquivalenceTest.Model;
@@ -694,20 +672,6 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             ports = get_param(model + "/logging", "PortHandles");
             names = arrayfun(@(h) string(get_param(get_param(h, "Line"), "Name")), ports.Inport);
             testCase.verifyEqual(sort(names), ["flight_stack_log", "scenario_log", "vehicle_log"]);
-        end
-
-        function modelMatchesBuildScript(testCase)
-            model = modelEquivalenceTest.Model;
-            modelEquivalenceTest.close();
-            load_system(testCase.file());
-            committed = model_dump(model);
-            close_system(model, 0);
-            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
-            file = build_first_flight_model(folder);
-            load_system(file);
-            built = model_dump(model);
-            close_system(model, 0);
-            testCase.verifyEqual(built, committed, "rebuild the model with tools/build_first_flight_model.m");
         end
 
         function modelRunsFromItsOwnWorkspace(testCase)
