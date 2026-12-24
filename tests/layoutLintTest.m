@@ -104,6 +104,9 @@ classdef layoutLintTest < matlab.unittest.TestCase
             s.W5rt = add("W5", @layoutLintTest.faultW5rt);
             s.A1column = add("A1", @(p) layoutLintTest.shift(p, 1, ["lone", "lone_a", "lone_b"], 40, 0));
             s.A14 = add("A14", @layoutLintTest.faultA14);
+            s.A4low = add("A4", @(p) layoutLintTest.move(p, 1, "vehicle_local_position", -15, 0));   % gap 45: out of the old 50 to 150 window
+            s.A13far = add("A13", @(p) layoutLintTest.move(p, 1, "g_torque", 20, 0));                 % gap 160
+            s.A6bends = add("A6", @(p) layoutLintTest.points(p, 1, 3, [760 160; 790 160; 790 170; 810 170; 810 160; 820 160]));
         end
     end
 

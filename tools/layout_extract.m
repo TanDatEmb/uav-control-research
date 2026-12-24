@@ -48,7 +48,7 @@ function page = readPage(path, model)
     for b = blocks'
         items(end + 1) = readBlock(b); %#ok<AGROW>
     end
-    handles = find_system(char(path), "SearchDepth", 1, "FindAll", "on", "Type", "line");
+    handles = find_system(char(path), "SearchDepth", 1, "LookUnderMasks", "all", "FollowLinks", "off", "FindAll", "on", "Type", "line");
     lines = repmat(layout_item("line", zeros(0, 2), "", 1, "", 1), 1, 0);
     for h = reshape(handles, 1, [])
         if get_param(h, "LineParent") ~= -1, continue; end   % a branch is read through its parent
@@ -62,10 +62,17 @@ function page = readPage(path, model)
     end
     % guard: a page that holds lines must not come back without any, and a flow page of several subsystems must hold lines
     roots = nnz(arrayfun(@(h) get_param(h, "LineParent") == -1, reshape(handles, 1, [])));
-    if (roots > 0 && isempty(lines)) || (nnz(string([items.type]) == "SubSystem") >= 2 && roots == 0 && cls == "flow")
+    connected = false;
+    for q = 1:numel(items)
+        if any(items(q).type == ["SubSystem", "Goto", "From", "Outport", "Inport"]) && ~connected
+            lh = get_param(char(path + "/" + items(q).name), "LineHandles");
+            connected = any([lh.Inport(:); lh.Outport(:)] > 0);
+        end
+    end
+    if (connected && isempty(lines)) || (roots > 0 && isempty(lines)) || (nnz(string([items.type]) == "SubSystem") >= 2 && roots == 0 && cls == "flow")
         error("layout_extract:noLines", "%s: %d line handles but %d lines read; a lint on no lines proves nothing", path, roots, numel(lines));
     end
-    notes = reshape(find_system(char(path), "SearchDepth", 1, "MatchFilter", @Simulink.match.allVariants, ...
+    notes = reshape(find_system(char(path), "SearchDepth", 1, "LookUnderMasks", "all", "FollowLinks", "off", "MatchFilter", @Simulink.match.allVariants, ...
         "FindAll", "on", "Type", "annotation", "AnnotationType", "area_annotation"), 1, []);
     areas = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
     for h = notes
@@ -103,6 +110,7 @@ function item = readBlock(path)
             if ~isempty(tok)
                 icon = string(tok{1});
                 iconBox = sscanf(strrep(char(tok{2}), ",", " "), "%f")';
+                if numel(iconBox) ~= 4, iconBox = zeros(0, 4); end   % not four numbers: the icon test reports it as missing
             end
             txt = regexp(display, "text\([^,]+,[^,]+,\s*'([^']*)'", "tokens");
             if ~isempty(txt), footer = string(txt{end}{1}); end

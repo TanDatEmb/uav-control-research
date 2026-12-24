@@ -45,18 +45,21 @@ function F = layout_lint_wiring(p)
 
     % neighbours: the next functional block to the right whose rows overlap
     sub = find(types == "SubSystem");
-    nextOf = strings(1, numel(B));
+    nextOf = strings(1, numel(B));   % names of the nearest column to the right, joined with "|"
     for i = sub
-        best = Inf; who = "";
+        best = Inf;
         for j = sub
-            if j ~= i && B(j).l >= B(i).r && B(j).t < B(i).b && B(j).b > B(i).t && B(j).l < best
-                best = B(j).l; who = B(j).name;
-            end
+            if j ~= i && B(j).l >= B(i).r && B(j).t < B(i).b && B(j).b > B(i).t && B(j).l < best, best = B(j).l; end
         end
-        nextOf(i) = who;
+        who = strings(1, 0);
+        for j = sub
+            if j ~= i && B(j).l == best && B(j).t < B(i).b && B(j).b > B(i).t, who(end + 1) = B(j).name; end %#ok<AGROW>
+        end
+        nextOf(i) = strjoin(who, "|");
     end
     nextName = containers.Map(cellstr(names), cellstr(nextOf));
-    isNeighbour = @(x, y) nextName(char(x)) == y || nextName(char(y)) == x;
+    follows = @(x, y) any(split(string(nextName(char(x))), "|") == y);   % y is a right-hand neighbour of x
+    isNeighbour = @(x, y) follows(x, y) || follows(y, x);
 
     % W1, W2, W6
     pairs = unique(string(E(:, 1)) + ">" + string(E(:, 2)));
@@ -70,7 +73,7 @@ function F = layout_lint_wiring(p)
         if x ~= y && isNeighbour(x, y)
             if viaTagOnly
                 add("W1", q, "tags only: " + sigs, "at least one line");
-            elseif nextName(char(y)) == x
+            elseif follows(y, x)
                 lows = [E{sel & ~[E{:, 3}]', 6}];
                 row = rowBottom(B, byName(x), byName(y));
                 for low = lows
@@ -127,12 +130,14 @@ function F = layout_lint_wiring(p)
         fromSub = ~isempty(into) && into.src ~= "" && chainStartsAtSub(b.name);
         users = consumers(sinks);
         toSub = ~isempty(users) && all(arrayfun(@(n) isSub(n), users));
+        direct = sinks(~[sinks{:, 3}]', 1);   % what the delay or Rate Transition feeds without a tag in between
+        directSub = ~isempty(direct) && all(arrayfun(@(n) n ~= "" && isSub(n), string(direct)));
         if any(b.type == delays)
             if ~(fromSub && toSub)
                 add("W5", b.name, "producer or consumer not a peer here", "on the line between peers");
             end
         elseif b.type == "RateTransition" && ~inBox(i)
-            if ~toSub
+            if ~directSub
                 add("W5", b.name, "does not sit at a consumer input", "at the consumer input");
             end
         end

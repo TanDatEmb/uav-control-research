@@ -30,7 +30,7 @@ function F = layout_lint_style(p, imageFolder)
         % K4 the red border belongs to truth_publisher and estimator only
         isRed = near(b.border, red);
         allowed = any(b.name == ["truth_publisher", "estimator"]) && b.type == "SubSystem";
-        truthTag = any(b.type == ["Goto", "From"]) && endsWith(b.tag, "_groundtruth");
+        truthTag = any(b.type == ["Goto", "From"]) && b.tag ~= "" && layout_signals(b.tag) == "truth";
         if isRed && ~allowed && ~truthTag
             add("K4", b.name, "red border", "none");
         elseif ~isRed && allowed

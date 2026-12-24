@@ -75,10 +75,10 @@ function F = layout_lint_geometry(p)
         end
         % A6: an output that continues by line is orthogonal with at most 2 bends
         backLine = ~isempty(sb) && L.pts(end, 1) < L.pts(1, 1);
-        if ~isempty(sb) && sb.type == "SubSystem" && ~backLine   % back lines of W1 are exempt
+        if ~isempty(sb) && sb.type == "SubSystem"   % the extra bends of a W1 back line are exempt, a slant never is
             if ~isOrthogonal(L.pts)
                 add("A6", sb.name + ":slant", "slanted segment", "horizontal or vertical");
-            elseif nBends(L.pts) > 2
+            elseif nBends(L.pts) > 2 && ~backLine
                 tail = "?"; if ~isempty(eb), tail = eb.name; end
                 add("A6", sb.name + ">" + tail + ":bends", nBends(L.pts), "at most 2");
             end
@@ -127,18 +127,20 @@ function F = layout_lint_geometry(p)
     levels = cell(numel(B), max([1, arrayfun(@(i) size(B(i).outs, 1), subs)]));   % rows (dy) of the items under each output
     for t = terms
         tb = B(t);
-        best = Inf; bi = 0; bk = 0;
+        best = Inf; bi = 0; bk = 0; rawdy = 0;
         for i = subs
             d = tb.l - B(i).r;
-            if d < 50 || d > 150, continue; end
+            if d < 10 || d > 300, continue; end   % wide on purpose: a gap that is wrong is A4, A7 or A13, not a silent skip
             for k = 1:size(B(i).outs, 1)
                 dy = yc(tb) - B(i).outs(k, 2);
-                if dy >= -1 && dy <= 80 && dy < best
-                    best = dy; bi = i; bk = k;
+                score = dy; if dy < -1, score = 1000 - dy; end   % an item above its port is A5, but still that port's
+                if dy >= -30 && dy <= 80 && score < best
+                    best = score; bi = i; bk = k; rawdy = dy;
                 end
             end
         end
         if bi == 0, continue; end
+        best = rawdy;
         levels{bi, bk}(end + 1) = round(best);   % a Unit Delay and the Goto after it share one row: one item
         sb = B(bi);
         if ~any(abs(round(best * 10) / 10 - [0 25 50 75]) < 0.05)

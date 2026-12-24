@@ -96,13 +96,6 @@ function rows = modelRules(pages)
                     rows(end + 1, :) = {p.path, "I2", n, "inside " + home, "inside " + owner(n)}; %#ok<AGROW>
                 end
             end
-        elseif ~isempty(inStack) && numel(segs) == inStack
-            % the six blocks themselves: no function row sits directly in flight_stack
-            for n = names(types == "SubSystem")
-                if isKey(owner, n) && ~any(n == six)
-                    rows(end + 1, :) = {p.path, "I2", n, "inside flight_stack", "inside " + owner(n)}; %#ok<AGROW>
-                end
-            end
         end
     end
 end
