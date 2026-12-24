@@ -9,7 +9,7 @@ New here? Run the example in the [README](README.md#try-it) first, then read [`d
 1. Take an issue (template `task`): goal, measurable acceptance criteria, module, estimate.
 2. Own worktree: `git worktree add ../uav-control-research-<issue#> -b <type>/<issue#>-<slug>`.
 3. Small commits, Conventional Commits.
-4. Run what the issue's tier asks for (`AGENTS.md`, "When to run `check`"); it must pass (no MATLAB: `check: NOT RUN`).
+4. Run what `AGENTS.md`, "When to run `check`", asks for; it must pass (no MATLAB: `check: NOT RUN`).
    - full: `matlab -batch "addpath('tools'); check"`
    - only the tests affected by the changes since `origin/main`: `matlab -batch "addpath('tools'); check(Mode='affected')"`
 5. Advisor reviews the local commits (`docs/ADVISOR_REVIEW.md`); fix or reject every finding.

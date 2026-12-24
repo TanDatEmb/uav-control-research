@@ -14,6 +14,20 @@ function [power_bus, state_of_charge, s] = batteryStep(current_a, s, p_battery, 
 %     thevenin     V = N_s OCV(SOC) - R_pack I - U_1,  U_1+ = U_1 + (1 - exp(-dt / tau_1)) (N_s / N_p R_1 I - U_1)
 %   Both updates are exact for a constant current. Not modelled: hysteresis, self-discharge, temperature (L3).
 %   Code generation compatible. Model block battery (ADR-0006 D76). Error id: power:params.
+%   Home:
+%     order | 90
+%     eq | V = N_s\,\mathrm{OCV}(\mathrm{SOC}) - R_{pack}\,I, \qquad R_{pack} = \frac{N_s}{N_p} R_0 + R_w
+%     eq | \mathrm{SOC}^{+} = \mathrm{SOC} - \frac{I\,\Delta t}{3600\,N_p\,Q_n}
+%     eq | U_1^{+} = U_1 + \left(1 - e^{-\Delta t/\tau_1}\right)\left(\frac{N_s}{N_p} R_1 I - U_1\right), \qquad V \leftarrow V - U_1
+%     text | Levels: the ideal source holds the voltage; rint uses the first two equations; thevenin adds the last one. Both updates are exact for a constant current.
+%     sym | N_s | cells in series | 1 | p.battery_params.cells_in_series
+%     sym | N_p | cells in parallel | 1 | p.battery_params.cells_in_parallel
+%     sym | Q_n | cell capacity | Ah | p.battery_params.cell_capacity_ah
+%     sym | R_0 | ohmic resistance of a cell | ohm | p.battery_params.ohmic_resistance_cell_ohm
+%     sym | R_w | wiring resistance | ohm | p.battery_params.wiring_resistance_ohm
+%     sym | R_1 | polarisation resistance of a cell | ohm | p.battery_params.polarization_resistance_cell_ohm
+%     sym | \tau_1 | polarisation time constant | s | p.battery_params.polarization_time_constant_s
+%   Doc: docs/project_home.m#power_batteryStep
     state_of_charge = s.state_of_charge;
     if p_battery.level.battery == power.BatteryModel.idealSource   % if, not switch: faster on an enum at 4 kHz
         power_bus.bus_voltage_v = p_battery.bus_voltage_v;
