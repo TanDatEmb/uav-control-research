@@ -26,6 +26,8 @@ function settings_follow(p)
     for i = 1:numel(rows)
         at = cellstr(split(rows(i), "."));
         entry = getEntry(design, char(names(i)));
-        if getValue(entry).Value ~= getfield(p, at{:}), setValue(entry, Simulink.Parameter(getfield(p, at{:}))); end
+        old = getValue(entry).Value;
+        new = getfield(p, at{:});
+        if ~isequal(old, new) || string(class(old)) ~= class(new), setValue(entry, Simulink.Parameter(new)); end
     end
 end

@@ -50,9 +50,9 @@ classdef modelSettingsTest < matlab.unittest.TestCase
             % The dictionary holds the selectors of L0 again.
             delete(findall(groot, "Type", "figure", "Tag", "settings"));
             if ~bdIsLoaded(modelSettingsTest.Model), return, end
+            closeModel = onCleanup(@() modelEquivalenceTest.close());   % also when a test left a broken canvas
             set_param(modelSettingsTest.Model, "FastRestart", "off");
             settings_choose(modelSettingsTest.Model, "first_flight", variant_sets().x500_L0);
-            modelEquivalenceTest.close();
         end
 
         function value = selector(part)
