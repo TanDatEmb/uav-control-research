@@ -18,7 +18,7 @@ The top page looks like this:
 |---|---|
 | `flight_stack` (blue) | The flight software: ideal estimator, sequencer, controllers, allocator. Reads estimate topics only. |
 | `scenario` (green) | The experiment: mission and wind. |
-| `vehicle` (white, in the orange area) | The physics: rotors, battery, air, rigid body, ground contact. |
+| `vehicle` (orange) | The physics: rotors, battery, air, rigid body, ground contact. |
 | `settings` (grey) | Which flight and which model levels the next run uses. |
 | `monitor` and `flight_analysis` (grey) | What you look at: live gauges and sliders, and the charts during and after the flight. |
 
