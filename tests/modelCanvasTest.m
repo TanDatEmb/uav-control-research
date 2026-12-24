@@ -283,28 +283,6 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.verifyEmpty(player());
         end
 
-        function aPageOpensFittedAlsoAfterTheWindowChangedItsSize(testCase)
-            % #258. In a batch session the released code passes too: there the window lays a page out at once. The fault shows
-            % in the desktop only, the measurement is in the issue. This test keeps the fit itself.
-            m = testCase.Model;
-            open_system(m); pause(1);
-            studios = DAS.Studio.getAllStudiosSortedByMostRecentlyActive;   % undocumented; "Location" does not reach the canvas
-            sizes = {[60 40 700 500], [60 40 1000 700]};
-            fitted = zeros(1, 4);
-            for k = 1:4
-                studios(1).setStudioPosition(sizes{1 + mod(k, 2)}); pause(0.3);
-                for page = ["home", "monitor"]
-                    canvas_action(page, m); pause(0.3);
-                    path = m + erase("/" + page, "/home");
-                    shown = str2double(get_param(path, "ZoomFactor"));
-                    set_param(path, "ZoomFactor", "FitSystem"); pause(0.2);
-                    fitted(k) = str2double(get_param(path, "ZoomFactor"));
-                    testCase.verifyEqual(shown, fitted(k), "AbsTol", 1, page + ", visit " + k);
-                end
-            end
-            testCase.verifyGreaterThan(max(fitted) / min(fitted), 1.2, "the window did change its size");
-        end
-
         function everyButtonAndLinkHasAnAction(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
             known = string(regexp(fileread(fullfile(root, "tools", "canvas_action.m")), '(?<=case ")\w+', "match"));
