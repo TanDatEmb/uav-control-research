@@ -1,6 +1,6 @@
 function B = effectivenessMatrix(p)
 %EFFECTIVENESSMATRIX Control effectiveness of the four rotors, 6x4: rows Mx My Mz Fx Fy Fz, columns rotors 0 to 3.
-%   B = alloc.effectivenessMatrix(p), p with CA_ROTORn_PX, _PY, _PZ (m), _KM (-), _CT (-) for n = 0 to 3 (PX4 names
+%   B = alloc.effectivenessMatrix(p), p with CA_ROTORn_PX, _PY, _PZ (m), _KM (m, torque per thrust, N m / N), _CT (-) for n = 0 to 3 (PX4 names
 %   and units, D27). Mirrors ActuatorEffectivenessRotors::computeEffectivenessMatrix (PX4 v1.18.0): for the thrust
 %   axis a = (0, 0, -1) (CA_ROTORn_AX, AY, AZ, fixed for this airframe) and the rotor position r_i in FRD,
 %   column i = [CT (r_i x a) - CT KM a; CT a]. Rotor order and spin signs: PX4 order (ADR-0002 D18); KM carries the
