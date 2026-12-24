@@ -19,6 +19,7 @@ function [torque_sp, s] = rateControl(rates_sp, rates, angular_accel, landed, sa
 %   gives alpha = 1) whose state starts at 0. The integrator reset on disarm is the caller's rateControlResetIntegral.
 %   Error ids: ctrl:input, ctrl:params.
 %   Home:
+%     via | rateControlStep
 %     order | 50
 %     eq | \mathbf{e} = \vec{\omega}_{sp} - \vec{\omega}
 %     eq | \vec{\tau} = K P\,\mathbf{e} + \mathbf{i} - K D\,\vec{\alpha} + F\,\vec{\omega}_{sp}

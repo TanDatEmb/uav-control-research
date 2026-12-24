@@ -19,7 +19,7 @@ function [names, texts] = walk(values, prefix, names, texts)
             end
         else
             names(end+1, 1) = prefix + "." + field; %#ok<AGROW>
-            texts(end+1, 1) = home_value(struct("x", item), [], "p.x"); %#ok<AGROW>
+            texts(end+1, 1) = home_value(struct("x", {item}), [], "p.x"); %#ok<AGROW>
         end
     end
 end

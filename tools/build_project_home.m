@@ -219,12 +219,16 @@ function [lines, symbolPaths] = functionSection(e, schedule)
 end
 
 function text = whereItRuns(e, schedule)
-    stems = [extractAfter(e.name, "."), e.via];
-    isCalled = @(r) any(arrayfun(@(stem) ~isempty(regexp(string(r.call), "\." + stem + "\w*\(", "once")), stems));
-    hits = schedule(arrayfun(isCalled, schedule));
-    if ~isempty(e.via) && isempty(hits)
-        error("build_project_home:via", "%s: no schedule row calls any of %s.", e.name, join(e.via, ", "));
+    calls = @(stem) arrayfun(@(r) ~isempty(regexp(string(r.call), "\." + stem + "\(", "once")), schedule);
+    hit = calls(extractAfter(e.name, "."));
+    for v = e.via
+        viaHit = calls(v);
+        if ~any(viaHit)
+            error("build_project_home:via", "%s: no schedule row calls %s.", e.name, v);
+        end
+        hit = hit | viaHit;
     end
+    hits = schedule(hit);
     if isempty(hits)
         text = "No schedule row calls it directly: it runs inside a function that a block calls, or at set-up.";
         return

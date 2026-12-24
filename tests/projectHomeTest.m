@@ -96,15 +96,15 @@ classdef projectHomeTest < matlab.unittest.TestCase
             values = values(isfinite(values) & values ~= 0 & ~(values == round(values) & abs(values) <= 10));
             prose = string(readlines(testCase.Page));
             prose = prose(startsWith(prose, "%[text]"));
-            prose = regexprep(prose, "\$[^$]*\$", "");
             prose = regexprep(prose, "\([^)]*\.m\)", "");
-            numbers = str2double(string(regexp(join(prose, " "), "(?<![\w.])\d+(\.\d+)?(?![\w.])", "match")));
+            numbers = str2double(string(regexp(join(prose, " "), "(?<![\w.])-?\d+(\.\d+)?([eE][+-]?\d+)?(?![\d.])", "match")));
             typed = intersect(round(numbers, 6), values);
             testCase.verifyEmpty(typed, "A value of config/ is typed in the prose: " + join(string(typed), ", "));
         end
 
         function scriptRunsInBatch(testCase)
             % Run the page as matlab -batch does: no error, under 60 s, nothing opened.
+            testCase.assumeTrue(batchStartupOptionUsed() || ~usejava("desktop"), "Needs a session without a desktop.");
             figuresBefore = numel(findall(groot, "Type", "figure"));
             t = tic;
             loaded = bdIsLoaded("uav_first_flight");
@@ -128,8 +128,8 @@ classdef projectHomeTest < matlab.unittest.TestCase
         function switchIsStoredInAPreference(testCase)
             group = "uav_control_research";
             hadValue = ispref(group, "home_at_start");
-            if hadValue, old = getpref(group, "home_at_start"); end
-            testCase.addTeardown(@() restore(group, hadValue, hadValue && old));
+            old = hadValue && getpref(group, "home_at_start");
+            testCase.addTeardown(@() restore(group, hadValue, old));
             open_project_home("off");
             testCase.verifyFalse(open_project_home("status"));
             open_project_home("on");
@@ -139,6 +139,7 @@ classdef projectHomeTest < matlab.unittest.TestCase
         function startupIsGuarded(testCase)
             % In the code of startup.m (comments left out) the call sits inside the desktop-and-not-batch test.
             code = join(codeLines(fullfile(testCase.Root, "startup.m")), newline);
+            testCase.verifyEqual(count(code, "open_project_home"), 1, "startup.m calls open_project_home exactly once.");
             testCase.verifyTrue(contains(code, regexpPattern("if usejava\(""desktop""\) && ~batchStartupOptionUsed\s+try\s+open_project_home\(""startup""\);")), ...
                 "startup.m must call open_project_home(""startup"") only inside if usejava(""desktop"") && ~batchStartupOptionUsed.");
         end
@@ -160,8 +161,8 @@ classdef projectHomeTest < matlab.unittest.TestCase
             testCase.assumeTrue(batchStartupOptionUsed() || ~usejava("desktop"), "Needs a session without a desktop.");
             group = "uav_control_research";
             hadValue = ispref(group, "home_at_start");
-            if hadValue, old = getpref(group, "home_at_start"); end
-            testCase.addTeardown(@() restore(group, hadValue, hadValue && old));
+            old = hadValue && getpref(group, "home_at_start");
+            testCase.addTeardown(@() restore(group, hadValue, old));
             setpref(group, "home_at_start", true);
             folder = fullfile(testCase.Root, "tools", "shortcuts");
             evalc("run(fullfile(folder, ""show_project_home.m""))");
@@ -178,6 +179,28 @@ classdef projectHomeTest < matlab.unittest.TestCase
                 hasHome = any(strip(lines, "right") == "%   Home:");
                 testCase.verifyEqual(hasDoc, hasHome, f.name + ": a Doc line and a Home block go together.");
             end
+        end
+
+        function valuesAndVariablesAreFormatted(testCase)
+            % The two tables of the page: every kind of leaf has a text, and nothing of p or k is left out.
+            [p, k] = home_setup();
+            s = struct("a", 2.5, "b", [1 2 3], "c", 'quad_x', "d", ["u" "v"], "e", [], "f", ones(5, 6), "g", true, ...
+                "h", struct("z", {1, 2}), "i", {{1, 2}});
+            at = @(name) home_value(s, [], "p." + name);
+            testCase.verifyEqual(at("a"), "2.5");
+            testCase.verifyEqual(at("b"), "[1 2 3]");
+            testCase.verifyEqual(at("c"), "quad_x");
+            testCase.verifyEqual(at("d"), "u, v");
+            testCase.verifyEqual(at("e"), "empty");
+            testCase.verifyEqual(at("f"), "5x6 double");
+            testCase.verifyEqual(at("g"), "1");
+            names = string(home_variables(s, "s").Name);
+            testCase.verifyTrue(all(ismember(["s.h(1).z" "s.h(2).z" "s.i"], names)), "A struct array or a cell is missing.");
+            names = string(home_variables(p, "p").Name);
+            for group = ["propulsion" "rotor" "vehicle" "alloc"]
+                testCase.verifyTrue(any(startsWith(names, "p." + group)), group + " is missing from the table of p.");
+            end
+            testCase.verifyTrue(any(startsWith(string(home_variables(k, "k").Name), "k.gains.")), "k.gains is missing from the table of k.");
         end
 
         function theGeneratorStopsOnABrokenBlock(testCase)

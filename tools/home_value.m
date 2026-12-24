@@ -26,8 +26,12 @@ function text = format(value)
             text = compose("%s %s", join(string(size(value)), "x"), class(value));
         end
     elseif isstring(value) || ischar(value)
-        text = join(string(value(:)).', ", ");
-        if strlength(text) == 0, text = "empty"; end
+        items = string(value);   % a char vector is one string; reshaping before this would split it into characters
+        if isempty(items)
+            text = "empty";
+        else
+            text = join(items(:).', ", ");
+        end
     elseif isstruct(value)
         text = "struct with " + numel(fieldnames(value)) + " fields";
     else
