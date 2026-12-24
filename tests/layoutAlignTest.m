@@ -21,6 +21,9 @@ classdef layoutAlignTest < matlab.unittest.TestCase
             n = char(testCase.Name);
             new_system(n);
             testCase.addTeardown(@() close_system(n, 0));
+            workspace = get_param(n, "ModelWorkspace");
+            workspace.DataSource = "MATLAB Code";
+            workspace.MATLABCode = "";
             add_block("built-in/Subsystem", n + "/box", "Position", [301 100 681 200]);
             for k = ["in1" "in2"]
                 add_block("simulink/Sources/In1", n + "/box/" + k);

@@ -169,7 +169,11 @@ function [state, skipped] = placeOutputs(state, skipped, anchor, outputTags)
         if isempty(items)
             continue
         end
-        tops = arrayfun(@(d) state.old(d)(2), items);
+        tops = zeros(size(items));
+        for j = 1:numel(items)
+            was = state.old(items(j));
+            tops(j) = was(2);
+        end
         [~, order] = sort(tops);
         items = items(order);
         for j = 1:numel(items)
@@ -204,5 +208,7 @@ function y = portY(state, block, side, index)
     handles = get_param(block, "PortHandles");
     if side == "in", port = handles.Inport(index); else, port = handles.Outport(index); end
     position = get_param(port, "Position");
-    y = position(2) + state.new(block)(2) - state.old(block)(2);
+    now = state.new(block);
+    was = state.old(block);
+    y = position(2) + now(2) - was(2);
 end
