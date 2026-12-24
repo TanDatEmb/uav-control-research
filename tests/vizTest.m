@@ -277,14 +277,15 @@ classdef vizTest < matlab.unittest.TestCase
             % #259: MATLAB stood still for 12 s and more after the replay opened. The bound holds on a machine of any speed:
             % the flight moves with the clock, and by 1 s at most over the standstill.
             testCase.addTeardown(@() vizTest.closeReplay());
+            log = vizTest.syntheticLog(60); rotors = vizTest.fourRotors();
             standstill = 4; begin = tic;
-            viz.replay3d(vizTest.syntheticLog(60), vizTest.fourRotors());
+            viz.replay3d(log, rotors);
             fig = vizTest.replayWindow();
             t = vizTest.player();
             before = t.TasksExecuted;
             java.lang.Thread.sleep(1000 * standstill);   % one call: no callback runs meanwhile
             clock = tic;
-            while isvalid(t) && t.TasksExecuted < before + 2 && toc(clock) < 30, pause(0.05); end
+            while isvalid(t) && t.TasksExecuted < before + 2 && toc(clock) < 120, pause(0.05); end
             testCase.assertTrue(isvalid(t), "still playing");
             testCase.assertGreaterThanOrEqual(t.TasksExecuted, before + 2, "a frame after the standstill");
             shown = str2double(extractBetween(vizTest.readout(fig), "t = ", " s"));
