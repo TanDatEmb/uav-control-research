@@ -247,6 +247,24 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.verifyError(@() canvas_action("analyze", testCase.Model), "canvas_action:tooShort");
         end
 
+        function aPageOpensFittedAlsoAfterTheWindowChangedItsSize(testCase)
+            % #258: the fit used the window size of the last visit to the page.
+            m = testCase.Model;
+            open_system(m);
+            sizes = [60 60 860 660; 60 60 1500 960];
+            fitted = zeros(1, 6);
+            for k = 1:6
+                set_param(m, "Location", sizes(1 + mod(k, 2), :)); pause(0.4);
+                canvas_action("home", m); pause(0.2);
+                canvas_action("monitor", m); pause(0.4);
+                shown = str2double(get_param(m + "/monitor", "ZoomFactor"));
+                set_param(m + "/monitor", "ZoomFactor", "FitSystem"); pause(0.3);
+                fitted(k) = str2double(get_param(m + "/monitor", "ZoomFactor"));
+                testCase.verifyEqual(shown, fitted(k), "AbsTol", 1, "visit " + k);
+            end
+            testCase.verifyGreaterThan(max(fitted) / min(fitted), 1.2, "the window did change its size");
+        end
+
         function everyButtonAndLinkHasAnAction(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
             known = string(regexp(fileread(fullfile(root, "tools", "canvas_action.m")), '(?<=case ")\w+', "match"));

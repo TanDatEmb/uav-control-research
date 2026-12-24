@@ -70,5 +70,6 @@ end
 
 function page(s)
     open_system(s);
+    drawnow   % without it the fit uses the window size of the last visit to this page
     set_param(s, "ZoomFactor", "FitSystem");
 end
