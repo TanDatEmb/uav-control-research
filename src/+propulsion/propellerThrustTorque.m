@@ -15,7 +15,7 @@ function [thrust_n, torque_nm] = propellerThrustTorque(thrust_coeff, power_coeff
 %     eq | n = \frac{\omega}{2\pi}
 %     eq | T = C_T\,\rho\,n^2 D^4
 %     eq | Q = \frac{P}{\omega} = \frac{C_P\,\rho\,n^2 D^5}{2\pi}
-%     text | Propeller convention of the UIUC and APC data. The coefficients $C_T$ and $C_P$ come from the advance-ratio table of the propeller (propulsion.propellerCoefficients); the table values are listed below.
+%     text | Propeller convention of the UIUC and APC data. The coefficients $C_T$ and $C_P$ come from the advance-ratio table of the propeller (propulsion.propellerCoefficients); the table values follow below.
 %     sym | C_T | thrust coefficient table, over the advance ratio | 1 | p.propulsion.advance_ratio_table.thrust_coeff
 %     sym | C_P | power coefficient table, over the advance ratio | 1 | p.propulsion.advance_ratio_table.power_coeff
 %     sym | D | propeller diameter | m | p.propulsion.advance_ratio_table.diameter_m

@@ -65,14 +65,17 @@ classdef projectHomeTest < matlab.unittest.TestCase
             end
         end
 
-        function scheduleRowsAreAllListed(testCase)
-            % The page builds its schedule table from models.firstFlightSchedule when it runs: it holds the call and no names.
-            built = build_project_home(Write=false);
-            testCase.verifyTrue(contains(built.text, "models.firstFlightSchedule"));
+        function scheduleTableIsBuiltWhenThePageRuns(testCase)
+            % The page holds the call home_schedule(p), no block name: the table follows models.firstFlightSchedule.
+            code = codeLines(testCase.Page);
+            testCase.verifyTrue(any(code == "home_schedule(p)"), "The page does not call home_schedule(p).");
             table = home_schedule();
             rows = models.firstFlightSchedule();
             testCase.verifyEqual(height(table), numel(rows));
             testCase.verifyEqual(string(table.Block), reshape([rows.block], [], 1));
+            inGroup = endsWith(string(table.Page), ["g0" "g1" "g2" "g3"]);
+            testCase.verifyFalse(any(isnan(table.Rate_Hz(inGroup))), "A row of a rate group has no rate.");
+            testCase.verifyTrue(all(strlength(string(table.Calls(table.Kind == "function"))) > 0), "A function row has no call.");
         end
 
         function symbolPathsResolve(testCase)
@@ -85,22 +88,29 @@ classdef projectHomeTest < matlab.unittest.TestCase
         end
 
         function pageHoldsNoParameterValue(testCase)
-            % Owner rule: no parameter value in the text. Test: the formatted value of key config numbers is not in the page.
+            % Owner rule: no parameter value in the text. Every number of the prose (equations, code and test points left
+            % out) must differ from every numeric value of p and k. Whole numbers up to 10 are left out: a count in a
+            % sentence cannot be told from a parameter equal to it.
             [p, k] = home_setup();
-            text = string(fileread(testCase.Page));
-            values = [p.vehicle.mass_kg, p.contact.damping_n_s_m, p.battery_params.wiring_resistance_ohm, ...
-                p.propulsion.advance_ratio_table.diameter_m, p.alloc.THR_MDL_FAC];
-            for v = values
-                testCase.verifyFalse(contains(text, compose("%.4g", v)), "A config value is typed in the page: " + compose("%.4g", v));
-            end
+            values = unique(round([leaves(p), leaves(k)], 6));
+            values = values(isfinite(values) & values ~= 0 & ~(values == round(values) & abs(values) <= 10));
+            prose = string(readlines(testCase.Page));
+            prose = prose(startsWith(prose, "%[text]"));
+            prose = regexprep(prose, "\$[^$]*\$", "");
+            prose = regexprep(prose, "\([^)]*\.m\)", "");
+            numbers = str2double(string(regexp(join(prose, " "), "(?<![\w.])\d+(\.\d+)?(?![\w.])", "match")));
+            typed = intersect(round(numbers, 6), values);
+            testCase.verifyEmpty(typed, "A value of config/ is typed in the prose: " + join(string(typed), ", "));
         end
 
         function scriptRunsInBatch(testCase)
             % Run the page as matlab -batch does: no error, under 60 s, nothing opened.
             figuresBefore = numel(findall(groot, "Type", "figure"));
             t = tic;
+            loaded = bdIsLoaded("uav_first_flight");
             evalc("run(char(testCase.Page))");
             testCase.verifyLessThan(toc(t), 60);
+            testCase.verifyEqual(bdIsLoaded("uav_first_flight"), loaded, "Running the page loaded the model.");
             testCase.verifyEqual(numel(findall(groot, "Type", "figure")), figuresBefore);
         end
 
@@ -127,9 +137,70 @@ classdef projectHomeTest < matlab.unittest.TestCase
         end
 
         function startupIsGuarded(testCase)
-            text = string(fileread(fullfile(testCase.Root, "startup.m")));
-            testCase.verifyTrue(contains(text, "usejava(""desktop"")") && contains(text, "batchStartupOptionUsed"), ...
-                "startup.m must open the home only on a desktop start.");
+            % In the code of startup.m (comments left out) the call sits inside the desktop-and-not-batch test.
+            code = join(codeLines(fullfile(testCase.Root, "startup.m")), newline);
+            testCase.verifyTrue(contains(code, regexpPattern("if usejava\(""desktop""\) && ~batchStartupOptionUsed\s+try\s+open_project_home\(""startup""\);")), ...
+                "startup.m must call open_project_home(""startup"") only inside if usejava(""desktop"") && ~batchStartupOptionUsed.");
+        end
+
+        function theDecisionTable(testCase)
+            % action, desktop, batch, switch -> open
+            cases = {"open", true, false, false, true; "open", false, false, true, false; "open", true, true, true, false; ...
+                "model", true, false, false, true; "model", false, false, true, false; ...
+                "startup", true, false, true, true; "startup", true, false, false, false; "startup", false, false, true, false; ...
+                "startup", true, true, true, false};
+            for c = cases'
+                testCase.verifyEqual(home_should_open(c{1}, c{2}, c{3}, c{4}), c{5}, sprintf("%s desktop %d batch %d switch %d", c{1:4}));
+            end
+        end
+
+        function theShortcutScriptsRun(testCase)
+            % The shortcuts run as scripts from the toolbar (the project runs them from their own folder): without a
+            % desktop the first opens nothing, the second flips the switch and is run twice to put it back.
+            testCase.assumeTrue(batchStartupOptionUsed() || ~usejava("desktop"), "Needs a session without a desktop.");
+            group = "uav_control_research";
+            hadValue = ispref(group, "home_at_start");
+            if hadValue, old = getpref(group, "home_at_start"); end
+            testCase.addTeardown(@() restore(group, hadValue, hadValue && old));
+            setpref(group, "home_at_start", true);
+            folder = fullfile(testCase.Root, "tools", "shortcuts");
+            evalc("run(fullfile(folder, ""show_project_home.m""))");
+            evalc("run(fullfile(folder, ""toggle_home_at_start.m""))");
+            testCase.verifyFalse(open_project_home("status"));
+            evalc("run(fullfile(folder, ""toggle_home_at_start.m""))");
+            testCase.verifyTrue(open_project_home("status"));
+        end
+
+        function everyDocLineBelongsToAHomeBlock(testCase)
+            for f = reshape(dir(fullfile(testCase.Root, "src", "**", "*.m")), 1, [])
+                lines = readlines(fullfile(f.folder, f.name));
+                hasDoc = any(startsWith(lines, "%   Doc: docs/project_home.m#"));
+                hasHome = any(strip(lines, "right") == "%   Home:");
+                testCase.verifyEqual(hasDoc, hasHome, f.name + ": a Doc line and a Home block go together.");
+            end
+        end
+
+        function theGeneratorStopsOnABrokenBlock(testCase)
+            % A seeded fault of each kind gives its error, so a typo cannot drop a block silently.
+            fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            root = string(fixture.Folder);
+            mkdir(fullfile(root, "src", "+x")); mkdir(fullfile(root, "src", "+models")); mkdir(fullfile(root, "docs"));
+            writelines(["function rows = firstFlightSchedule()"; "rows = struct(""block"", ""b"", ""scope"", ""top/g0"", ""call"", ""x.one(1)"");"; "end"], ...
+                fullfile(root, "src", "+models", "firstFlightSchedule.m"));
+            good = ["%   Home:"; "%     order | 1"; "%     eq | a = b"; "%   Doc: docs/project_home.m#x_one"];
+            write = @(name, block) writelines(["function y = " + name + "(x)"; "%" + upper(name) + " Test function."; block; "y = x;"; "end"], ...
+                fullfile(root, "src", "+x", name + ".m"));
+            write("one", good);
+            testCase.verifyClass(build_project_home(Root=root, Write=false).text, "string");
+            write("one", ["%   Home:"; "%    order | 1"; "%     eq | a = b"; "%   Doc: docs/project_home.m#x_one"]);   % 4 spaces
+            testCase.verifyError(@() build_project_home(Root=root, Write=false), "build_project_home:format");
+            write("one", good(1:3));   % no Doc line
+            testCase.verifyError(@() build_project_home(Root=root, Write=false), "build_project_home:format");
+            write("one", good);
+            write("two", ["%   Home:"; "%     order | 1"; "%     eq | c = d"; "%   Doc: docs/project_home.m#x_two"]);
+            testCase.verifyError(@() build_project_home(Root=root, Write=false), "build_project_home:order");
+            write("two", ["%   Home:"; "%     order | 2"; "%     via | nothingCallsThis"; "%     eq | c = d"; "%   Doc: docs/project_home.m#x_two"]);
+            testCase.verifyError(@() build_project_home(Root=root, Write=false), "build_project_home:via");
         end
     end
 end
@@ -139,5 +210,25 @@ function restore(group, hadValue, value)
         setpref(group, "home_at_start", value);
     elseif ispref(group, "home_at_start")
         rmpref(group, "home_at_start");
+    end
+end
+
+function lines = codeLines(file)
+    % Lines of a file that are not comments, trimmed.
+    lines = strip(readlines(file));
+    lines = lines(lines ~= "" & ~startsWith(lines, "%"));
+end
+
+function values = leaves(s)
+    % Every numeric value inside a struct (struct arrays and nested structs included).
+    values = [];
+    for field = reshape(string(fieldnames(s)), 1, [])
+        for item = reshape(s.(field), 1, [])
+            if isstruct(item)
+                values = [values, leaves(item)]; %#ok<AGROW>
+            elseif (isnumeric(item) || islogical(item)) && ~isenum(item)
+                values = [values, double(item(:)')]; %#ok<AGROW>
+            end
+        end
     end
 end

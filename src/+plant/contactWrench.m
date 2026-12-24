@@ -20,7 +20,7 @@ function [force, torque] = contactWrench(x, contact)
 %     eq | v_i = v_z + \left(R\,(\vec{\omega} \times \mathbf{r}_i)\right)_3
 %     eq | F_i = \max\left(0,\; k\,d_i + c\,s(d_i/d_0)\,v_i\right) \quad (d_i > 0), \qquad s(x) = 3x^2 - 2x^3
 %     eq | \mathbf{F}_{t,i} = -\mu\,F_i\,\frac{\mathbf{v}_t}{\sqrt{\left\|\mathbf{v}_t\right\|^2 + v_s^2}}
-%     text | The force is zero while a foot is above the ground ($d_i \le 0$), so the ground never pulls. The ramp $s$ makes the force continuous at touch-down. The feet are spring-damper points at the positions $\mathbf{r}_i$ in the body frame.
+%     text | The force is zero while a foot is above the ground ($d_i \le 0$), so the ground never pulls. The ramp $s$ rises from 0 to 1 over the first $d_0$ of penetration and stays at 1 beyond; it makes the force continuous at touch-down. The feet are spring-damper points at the positions $\mathbf{r}_i$ in the body frame.
 %     sym | k | stiffness per foot | N/m | p.contact.stiffness_n_m
 %     sym | c | damping per foot | N s/m | p.contact.damping_n_s_m
 %     sym | d_0 | penetration over which damping ramps in | m | p.contact.damping_ramp_depth_m

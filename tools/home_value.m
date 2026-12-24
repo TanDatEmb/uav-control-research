@@ -18,13 +18,16 @@ function text = format(value)
     if isnumeric(value) || islogical(value)
         if isscalar(value)
             text = compose("%.6g", double(value));
-        elseif numel(value) <= 12
+        elseif isempty(value)
+            text = "empty";
+        elseif numel(value) <= 24
             text = string(mat2str(double(value), 5));
         else
             text = compose("%s %s", join(string(size(value)), "x"), class(value));
         end
     elseif isstring(value) || ischar(value)
-        text = string(value);
+        text = join(string(value(:)).', ", ");
+        if strlength(text) == 0, text = "empty"; end
     elseif isstruct(value)
         text = "struct with " + numel(fieldnames(value)) + " fields";
     else

@@ -13,6 +13,10 @@ function [names, texts] = walk(values, prefix, names, texts)
         item = values.(field);
         if isstruct(item) && isscalar(item)
             [names, texts] = walk(item, prefix + "." + field, names, texts);
+        elseif isstruct(item) && ~isempty(item)
+            for i = 1:numel(item)
+                [names, texts] = walk(item(i), prefix + "." + field + "(" + i + ")", names, texts);
+            end
         else
             names(end+1, 1) = prefix + "." + field; %#ok<AGROW>
             texts(end+1, 1) = home_value(struct("x", item), [], "p.x"); %#ok<AGROW>

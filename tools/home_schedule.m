@@ -17,7 +17,7 @@ function result = home_schedule(p)
         if ~isempty(group)
             rate(r) = 1 / dts(str2double(group) + 1);
         end
-        call = regexp(string(rows(r).call), "[A-Za-z_]+\.[A-Za-z_]+(?=\()", "match", "once");
+        call = regexp(string(rows(r).call), "[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+(?=\()", "match", "once");
         if ~isempty(call), calls(r) = call; end
     end
     result = table(cellstr(block), cellstr(scope), cellstr(kind), rate, cellstr(calls), VariableNames=["Block" "Page" "Kind" "Rate_Hz" "Calls"]);

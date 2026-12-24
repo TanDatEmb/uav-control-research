@@ -1,6 +1,6 @@
 function built = build_project_home(options)
 %BUILD_PROJECT_HOME Write docs/project_home.m, the live script that shows the model, its equations and its variables (issue #250).
-%   built = build_project_home() generates the plain-text live script (R2025a format, no .mlx) and writes it to
+%   (Root=<folder> reads src/ of another tree, for the tests of the generator.) built = build_project_home() generates the plain-text live script (R2025a format, no .mlx) and writes it to
 %   docs/project_home.m. built = build_project_home(Write=false) only returns it. Fields of built:
 %     text                the whole file, one string
 %     functions           the documented functions, e.g. "ctrl.rateControl", in page order
@@ -23,8 +23,9 @@ function built = build_project_home(options)
 %   block or a schedule row changes; tests/projectHomeTest.m fails when docs/project_home.m is not what this returns.
     arguments
         options.Write (1,1) logical = true
+        options.Root (1,1) string = string(fileparts(fileparts(mfilename("fullpath"))))
     end
-    root = string(fileparts(fileparts(mfilename("fullpath"))));
+    root = options.Root;
     entries = readEntries(root);
     schedule = readSchedule(root);
 
@@ -74,7 +75,11 @@ function entries = readEntries(root)
             "eq", string.empty, "text", string.empty, "sym", string.empty(0, 4), "try", string.empty, ...
             "anchor", replace(name, ".", "_"), "link", "../" + replace(relative, filesep, "/"), "via", string.empty);
         k = at + 1;
-        while k <= numel(lines) && startsWith(lines(k), "%     ")
+        docLine = "%   Doc: docs/project_home.m#" + replace(name, ".", "_");
+        while k <= numel(lines) && strip(lines(k), "right") ~= docLine
+            if ~startsWith(lines(k), "%     ") || strip(lines(k)) == "%"
+                error("build_project_home:format", "%s line %d: a Home block holds only lines indented by 5 spaces after the %%, closed by '%s'.", name, k, docLine);
+            end
             body = strip(extractAfter(lines(k), "%"));
             key = strip(extractBefore(body, " | "));
             value = strip(extractAfter(body, " | "));
@@ -95,10 +100,16 @@ function entries = readEntries(root)
             end
             k = k + 1;
         end
+        if k > numel(lines)
+            error("build_project_home:format", "%s: the Home block is not closed by '%s'.", name, docLine);
+        end
         if isempty(e.eq) || isinf(e.order)
             error("build_project_home:block", "%s: a Home block needs order and at least one eq.", name);
         end
         entries(end+1) = e; %#ok<AGROW>
+    end
+    if numel(unique([entries.order])) ~= numel(entries)
+        error("build_project_home:order", "Two Home blocks have the same order, so the page order would depend on the file system.");
     end
     [~, order] = sort([entries.order]);
     entries = entries(order);
@@ -131,12 +142,13 @@ function lines = startSection()
     lines = [
         "%%"
         "%[text] ## Start"
-        "%[text] Press the button to open the model, `models/uav_first_flight.slx`, in front of this page. The setup line reads the parameters once; every table below uses it."
-        "  %[control:button:open_model]{""position"":[1,2]}"
-        "if usejava(""desktop"") && ~batchStartupOptionUsed"
-        "    open_system(""models/uav_first_flight.slx"");"
-        "end"
+        "%[text] Run this section first: it reads the parameters from `config/` once, and every table below uses them."
         "[p, k] = home_setup();"
+        "%%"
+        "%[text] ## Open the model"
+        "%[text] The button opens `models/uav_first_flight.slx` (only on a desktop)."
+        "  %[control:button:open_model]{""position"":[1,2]}"
+        "open_project_home(""model"");"
         ];
 end
 
@@ -165,14 +177,9 @@ function lines = variablesSection()
     lines = [
         "%%"
         "%[text] ## Variables"
-        "%[text] Every value read from `config/` when the model is set up, grouped by where the code reads it (`p` structural, `k` tunable)."
-        "home_variables(p.vehicle, ""p.vehicle"")"
-        "home_variables(p.contact, ""p.contact"")"
-        "home_variables(p.alloc, ""p.alloc"")"
-        "home_variables(p.environment, ""p.environment"")"
-        "home_variables(p.battery_params, ""p.battery_params"")"
-        "home_variables(p.body_aero_params, ""p.body_aero_params"")"
-        "home_variables(k.gains, ""k.gains"")"
+        "%[text] Every value that `models.loopSetup` hands to the model, all of it and not a selection: `p` holds the structural parameters, `k` the tunable values, each name is its path. A new field of `config/` shows up here without a change of this page."
+        "home_variables(p, ""p"")"
+        "home_variables(k, ""k"")"
         ];
 end
 
@@ -213,7 +220,11 @@ end
 
 function text = whereItRuns(e, schedule)
     stems = [extractAfter(e.name, "."), e.via];
-    hits = schedule(arrayfun(@(r) any(contains(string(r.call), stems)), schedule));
+    isCalled = @(r) any(arrayfun(@(stem) ~isempty(regexp(string(r.call), "\." + stem + "\w*\(", "once")), stems));
+    hits = schedule(arrayfun(isCalled, schedule));
+    if ~isempty(e.via) && isempty(hits)
+        error("build_project_home:via", "%s: no schedule row calls any of %s.", e.name, join(e.via, ", "));
+    end
     if isempty(hits)
         text = "No schedule row calls it directly: it runs inside a function that a block calls, or at set-up.";
         return

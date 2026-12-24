@@ -14,7 +14,6 @@ end
 % with open_project_home("off") or the shortcut "Home at start on/off". A failure here must not undo the project start.
 if usejava("desktop") && ~batchStartupOptionUsed
     try
-        addpath(fullfile(fileparts(mfilename("fullpath")), "tools"));
         open_project_home("startup");
     catch err
         warning("startup:home", "The project home did not open: %s", err.message);

@@ -3,12 +3,13 @@
 %[text:tableOfContents]{"heading":"Contents"}
 %%
 %[text] ## Start
-%[text] Press the button to open the model, `models/uav_first_flight.slx`, in front of this page. The setup line reads the parameters once; every table below uses it.
-  %[control:button:open_model]{"position":[1,2]}
-if usejava("desktop") && ~batchStartupOptionUsed
-    open_system("models/uav_first_flight.slx");
-end
+%[text] Run this section first: it reads the parameters from `config/` once, and every table below uses them.
 [p, k] = home_setup();
+%%
+%[text] ## Open the model
+%[text] The button opens `models/uav_first_flight.slx` (only on a desktop).
+  %[control:button:open_model]{"position":[1,2]}
+open_project_home("model");
 %%
 %[text] ## Conventions
 %[text] World frame NED (north, east, down), body frame FRD (forward, right, down), quaternion order w x y z, SI units, angles in radians unless a name ends in `_deg` (ADR-0001). Names follow PX4 (ADR-0004). A bus or parameter name in code font is the name in `icd/` or `config/`.
@@ -22,14 +23,9 @@ table(["g0"; "g1"; "g2"; "g3"], [p.dt0; p.dt1; p.dt2; p.dt3], 1 ./ [p.dt0; p.dt1
 home_schedule(p)
 %%
 %[text] ## Variables
-%[text] Every value read from `config/` when the model is set up, grouped by where the code reads it (`p` structural, `k` tunable).
-home_variables(p.vehicle, "p.vehicle")
-home_variables(p.contact, "p.contact")
-home_variables(p.alloc, "p.alloc")
-home_variables(p.environment, "p.environment")
-home_variables(p.battery_params, "p.battery_params")
-home_variables(p.body_aero_params, "p.body_aero_params")
-home_variables(k.gains, "k.gains")
+%[text] Every value that `models.loopSetup` hands to the model, all of it and not a selection: `p` holds the structural parameters, `k` the tunable values, each name is its path. A new field of `config/` shows up here without a change of this page.
+home_variables(p, "p")
+home_variables(k, "k")
 %%
 %[text] %[text:anchor:plant_rigidBodyDerivative] ## plant.rigidBodyDerivative
 %[text] Time derivative of the 6-DOF rigid-body state (ADR-0001).
@@ -59,7 +55,7 @@ home_symbols(p, k, [
 %[text]{"align":"center"} $ v\_i = v\_z + \\left(R\\,(\\vec{\\omega} \\times \\mathbf{r}\_i)\\right)\_3 $
 %[text]{"align":"center"} $ F\_i = \\max\\left(0,\\; k\\,d\_i + c\\,s(d\_i/d\_0)\\,v\_i\\right) \\quad (d\_i > 0), \\qquad s(x) = 3x^2 - 2x^3 $
 %[text]{"align":"center"} $ \\mathbf{F}\_{t,i} = -\\mu\\,F\_i\\,\\frac{\\mathbf{v}\_t}{\\sqrt{\\left\\|\\mathbf{v}\_t\\right\\|^2 + v\_s^2}} $
-%[text] The force is zero while a foot is above the ground ($ d\_i \\le 0 $), so the ground never pulls. The ramp $ s $ makes the force continuous at touch-down. The feet are spring-damper points at the positions $ \\mathbf{r}\_i $ in the body frame.
+%[text] The force is zero while a foot is above the ground ($ d\_i \\le 0 $), so the ground never pulls. The ramp $ s $ rises from 0 to 1 over the first $ d\_0 $ of penetration and stays at 1 beyond; it makes the force continuous at touch-down. The feet are spring-damper points at the positions $ \\mathbf{r}\_i $ in the body frame.
 %[text:table]
 %[text] | Symbol | Meaning | Unit |
 %[text] | --- | --- | --- |
@@ -164,12 +160,12 @@ home_symbols(p, k, [
 %[text] | Symbol | Meaning | Unit |
 %[text] | --- | --- | --- |
 %[text] | $ \\mathbf{r}\_i $ | rotor 0 position, x component (y, z follow the same pattern) | m |
-%[text] | $ K\_M $ | rotor 0 moment coefficient | 1 |
+%[text] | $ K\_M $ | rotor 0 moment coefficient (torque per thrust) | m |
 %[text] | $ C\_T^{CA} $ | rotor 0 thrust coefficient of the allocation (PX4 CA\_ROTOR0\_CT) | 1 |
 %[text:table]
 home_symbols(p, k, [
     "rotor 0 position, x component (y, z follow the same pattern)", "m", "p.alloc.CA_ROTOR0_PX";
-    "rotor 0 moment coefficient", "1", "p.alloc.CA_ROTOR0_KM";
+    "rotor 0 moment coefficient (torque per thrust)", "m", "p.alloc.CA_ROTOR0_KM";
     "rotor 0 thrust coefficient of the allocation (PX4 CA_ROTOR0_CT)", "1", "p.alloc.CA_ROTOR0_CT";
     ])
 %%
@@ -200,7 +196,7 @@ home_symbols(p, k, [
 %[text]{"align":"center"} $ n = \\frac{\\omega}{2\\pi} $
 %[text]{"align":"center"} $ T = C\_T\\,\\rho\\,n^2 D^4 $
 %[text]{"align":"center"} $ Q = \\frac{P}{\\omega} = \\frac{C\_P\\,\\rho\\,n^2 D^5}{2\\pi} $
-%[text] Propeller convention of the UIUC and APC data. The coefficients $ C\_T $ and $ C\_P $ come from the advance-ratio table of the propeller (propulsion.propellerCoefficients); the table values are listed below.
+%[text] Propeller convention of the UIUC and APC data. The coefficients $ C\_T $ and $ C\_P $ come from the advance-ratio table of the propeller (propulsion.propellerCoefficients); the table values follow below.
 %[text:table]
 %[text] | Symbol | Meaning | Unit |
 %[text] | --- | --- | --- |
