@@ -40,6 +40,10 @@ classdef modelTopPageTest < matlab.unittest.TestCase
             "flight_analysis", {{"analysis.svg", 90}})
     end
 
+    properties
+        File
+    end
+
     methods (TestClassSetup)
         function loadModel(testCase)
             root = string(fileparts(fileparts(mfilename("fullpath"))));
@@ -47,9 +51,9 @@ classdef modelTopPageTest < matlab.unittest.TestCase
                     "config/profiles", "config/env", "config/power", "config/scenario", "models/images"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
-            if bdIsLoaded(testCase.Model), close_system(testCase.Model, 0); end
+            testCase.File = fullfile(root, "models", testCase.Model + ".slx");
             testCase.addTeardown(@() bdclose(testCase.Model));
-            load_system(fullfile(root, "models", testCase.Model + ".slx"));
+            modelTopPageTest.reload(testCase.File);
         end
     end
 
@@ -64,10 +68,15 @@ classdef modelTopPageTest < matlab.unittest.TestCase
     end
 
     methods (Static)
+        function reload(file)
+            if bdIsLoaded(modelTopPageTest.Model), close_system(modelTopPageTest.Model, 0); end
+            load_system(file);
+        end
+
         function [box, file] = picture(path)
             % Box of the image command of a mask, [x y w h] of the block, and its file.
             token = regexp(string(get_param(path, "MaskDisplay")), "image\('(\w+\.svg)', \[([^\]]*)\]\)", "tokens", "once");
-            assert(numel(token) == 2, "no picture on %s", path);
+            assert(numel(token) == 2 && get_param(path, "MaskIconUnits") == "normalized", "no picture on %s", path);
             file = token(1); box = double(split(strtrim(token(2))))';
         end
     end
@@ -148,6 +157,8 @@ classdef modelTopPageTest < matlab.unittest.TestCase
         function settingsTextsStayBesideTheIcon(testCase)
             % canvas_values writes this picture at every start: the file holds the same one, and the longest names fit.
             path = testCase.Model + "/settings";
+            testCase.addTeardown(@() modelTopPageTest.reload(testCase.File));
+            modelTopPageTest.reload(testCase.File);
             saved = get_param(path, "MaskDisplay");
             canvas_values(testCase.Model);
             testCase.verifyEqual(get_param(path, "MaskDisplay"), saved);
@@ -156,8 +167,12 @@ classdef modelTopPageTest < matlab.unittest.TestCase
             cases = first_flight_cases();
             sets = ["custom"; string(fieldnames(variant_sets()))];
             longest = [max(strlength([cases.name])), max(strlength(sets))] * testCase.NamePx;
-            x = double(string(regexp(saved, "(?<=text\()[\d.]+", "match")));   % Flight, its value, Model, its value
-            testCase.assertNumElements(x, 4);
+            texts = regexp(saved, "text\(([\d.]+), ([\d.]+), '([^']*)', 'horizontalAlignment', 'center'\)", "tokens");
+            testCase.assertNumElements(texts, 4);
+            texts = string(vertcat(texts{:}));
+            testCase.verifyEqual(texts(:, 3), ["Flight"; "first_flight"; "Model"; "x500_L0"]);
+            testCase.verifyEqual(double(texts(:, 2)), [0.7; 0.34; 0.7; 0.34], "name above its value");
+            x = double(texts(:, 1))';
             testCase.verifyEqual(x([1 3]), x([2 4]));
             testCase.verifyGreaterThanOrEqual(x(1) * w - longest(1) / 2, 0, "flight inside the block");
             testCase.verifyLessThanOrEqual(x(1) * w + longest(1) / 2, box(1) * w, "flight left of the icon");
