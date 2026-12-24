@@ -265,8 +265,13 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             for page = ["monitor", "charts", "home"]
                 canvas_action(page, testCase.Model); pause(0.1);
             end
-            testCase.assertNumElements(player(), 1, "still playing");
-            testCase.verifyGreaterThan(player().TasksExecuted, 0);
+            % Other pages neither stop nor break the replay: it gets to its last frame, however slow the machine is.
+            clock = tic;
+            while ~isempty(player()) && toc(clock) < 120, pause(0.05); end
+            testCase.verifyEmpty(player(), "the timer is gone at the end");
+            testCase.assertNumElements(view(), 1, "the window stays");
+            readout = strjoin(string(get(findall(view(), "Type", "text"), "String")));
+            testCase.verifySubstring(readout, "t = 6.00 s", "played to the end");
             testCase.verifyEqual(videos(), before, "no video written");
             delete(view());
 

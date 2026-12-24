@@ -2,6 +2,7 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
 %REPLAY3D 3D replay of a run_flight log: in real time in a window, or as an MP4 (ADR-0006 D64, issue #101).
 %   viz.replay3d(log, pRotor, Visible = true) plays the flight in real time in one window and returns at once: a timer
 %   draws, so MATLAB and Simulink answer meanwhile. A slow machine skips frames, the playback stays as long as the flight.
+%   When MATLAB stands still for more than 1 s the replay waits: it goes on where it was, not at the end of the flight.
 %   Closing the window ends it, the next replay replaces it. No file is written: written is "", nFrames is 0.
 %   [nFrames, written] = viz.replay3d(log, pRotor, file) writes a video, which keeps MATLAB busy for about as long as the
 %   flight. Both draw the frame from the rotor geometry (pRotor: config/vehicle
@@ -133,7 +134,9 @@ end
 
 function play(fig, show, t0, duration, period)
     % Show the flight from t0 on by the clock. The pause between two frames is what keeps the other windows alive.
-    clock = tic;
+    % One frame moves the flight by 1 s at most: after a standstill (#259) it goes on where it was.
+    longestStep = 1;
+    clock = tic; last = 0; t = 0;
     player = timer("Name", "replay3d", "ExecutionMode", "fixedSpacing", "Period", max(round(period, 3), 0.001), "BusyMode", "drop", ...
         "TimerFcn", @step, "StopFcn", @ended);
     fig.DeleteFcn = @(~, ~) halt(player);
@@ -147,7 +150,9 @@ function play(fig, show, t0, duration, period)
 
     function step(~, ~)
         if ~isgraphics(fig), halt(player); return, end   % closed while this call was waiting
-        t = min(toc(clock), duration);
+        now_s = toc(clock);
+        t = min(t + min(now_s - last, longestStep), duration);
+        last = now_s;
         try
             show(t0 + t);   % no drawnow here: it would run other callbacks inside this one, and MATLAB draws by itself when it is free
         catch err
