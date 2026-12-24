@@ -308,8 +308,9 @@ classdef vizTest < matlab.unittest.TestCase
             fig = vizTest.replayWindow();
             t = vizTest.player();
             t.StopFcn = ""; stop(t); delete(t);   % the window still has its DeleteFcn
-            testCase.assertNotEmpty(fig.DeleteFcn);
-            testCase.verifyWarningFree(@() close(fig));
+            onDelete = fig.DeleteFcn;
+            onDelete(fig, []);   % called here: MATLAB only prints the error of a callback
+            close(fig);
             testCase.verifyFalse(isgraphics(fig));
         end
 
