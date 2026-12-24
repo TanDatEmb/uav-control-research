@@ -7,7 +7,8 @@ function settings_follow(p)
 %   model compiles, so a selector may change between runs (D77 rule 4).
 %   settings_follow() only takes back a dictionary whose only unsaved changes are selectors; CloseFcn calls it, so no question
 %   about saving is left over. The selectors live in the dictionary, which stays open when the model closes.
-    if nargin > 0 && ~isstruct(p), p = getVariable(get_param(p, "ModelWorkspace"), "p"); end
+    start = nargin > 0 && ~isstruct(p);
+    if start, p = getVariable(get_param(p, "ModelWorkspace"), "p"); end
     dictionary = Simulink.data.dictionary.open("model_data.sldd");
     design = getSection(dictionary, "Design Data");
     rows = unique([models.firstFlightSchedule().level]);
@@ -22,7 +23,7 @@ function settings_follow(p)
         for i = 1:numel(names), same(i) = follows(getEntry(design, char(names(i))), level(p, rows(i))); end
         if all(same), return, end
     end
-    if dictionary.HasUnsavedChanges
+    if ~start && dictionary.HasUnsavedChanges   % not at the start of a run: the model is being compiled with this dictionary
         changed = strings(1, 0);
         for section = ["Design Data", "Other Data", "Configurations"]
             entries = find(getSection(dictionary, section));

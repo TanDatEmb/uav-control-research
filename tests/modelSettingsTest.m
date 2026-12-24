@@ -199,8 +199,13 @@ classdef modelSettingsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(flight_log(out, p, ic), expected, string(byHand));
                 testCase.verifyEqual(testCase.selector("propeller"), propulsion.PropellerModel.gzFull);
             end
+            % A selector of one run only (D77 rule 4) still wins when the start has to put the dictionary right first.
+            setValue(entry, Simulink.Parameter(propulsion.PropellerModel.bemt));
             other = Simulink.SimulationInput(testCase.Model).setVariable("variant_propeller", Simulink.Parameter(propulsion.PropellerModel.gzHover));
-            testCase.verifyNotEqual(flight_log(sim(other), p, ic).state, expected.state, "the selector matters in this flight");
+            log = flight_log(sim(other), p, ic);
+            testCase.verifyNotEqual(log.state, expected.state, "the selector matters in this flight");
+            testCase.verifyEqual(testCase.selector("propeller"), propulsion.PropellerModel.gzFull);
+            testCase.verifyEqual(flight_log(sim(other), p, ic), log, "the same run from a dictionary that agrees with p");
         end
 
         function theDialogFillsInAndHandsOver(testCase)
