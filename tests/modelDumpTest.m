@@ -38,8 +38,7 @@ classdef modelDumpTest < matlab.unittest.TestCase
             "busElement", {{@(m) set_param(modelDumpTest.first(m, "Inport", "IsBusElementPort", "on"), "Element", "other"), ...
                 "Element = other"}}, ...
             "nameWithoutLine", {{@modelDumpTest.nameFreePort, "name "}}, ...
-            "secondEqualAnnotation", {{@(m) cellfun(@(f) f(m), {@modelDumpTest.annotationClick, @modelDumpTest.annotationClick}), ...
-                "ClickFcn = disp(1)"}}, ...
+            "lineWithoutSource", {{@(m) add_line(m + "/page", [600 300; 650 300]), "line nothing in page"}}, ...
             "functionOption", {{@modelDumpTest.saturate, "SaturateOnIntegerOverflow = "}})
         unknown = struct( ...
             "block", {{@(m) add_block("built-in/Gain", m + "/gain"), "model_dump:type"}}, ...
@@ -89,7 +88,7 @@ classdef modelDumpTest < matlab.unittest.TestCase
 
         function verifySame(testCase, before, after)
             testCase.verifyEqual(modelDumpTest.changed(before, after), strings(0, 1));
-            testCase.verifyEqual(numel(after), numel(before), "repeated lines");
+            testCase.verifyTrue(isequal(before, after), "the same lines, each as often");
         end
     end
 
@@ -310,6 +309,14 @@ classdef modelDumpTest < matlab.unittest.TestCase
             testCase.verifySame(before, model_dump(m));
         end
 
+        function aRepeatedLineCounts(testCase)
+            m = testCase.fixture();
+            modelDumpTest.annotationClick(m);
+            before = model_dump(m);
+            modelDumpTest.annotationClick(m);
+            testCase.verifyNumElements(model_dump(m), numel(before) + 1);
+        end
+
         function theSeedsWorkOnTheCommittedModel(testCase)
             m = modelDumpTest.committed();
             before = model_dump(m);
@@ -366,7 +373,8 @@ classdef modelDumpTest < matlab.unittest.TestCase
             % Two different block values never give the same text.
             m = testCase.fixture();
             texts = strings(1, 0);
-            for value = {1, true, int8(1), 1 + eps, NaN, Inf, {'a b'}, {'a', 'b'}, {'a" "b'}, struct("x", NaN), struct("x", Inf), []}
+            for value = {1, true, int8(1), 1 + eps, NaN, Inf, {'a b'}, {'a', 'b'}, {'a" "b'}, struct("x", NaN), struct("x", Inf), ...
+                    struct("a", 1, "b", 2), struct("a", "1, b 2"), struct(), []}
                 set_param(m + "/lamp", "UserData", value{1});
                 texts(end + 1) = strjoin(model_dump(m), newline); %#ok<AGROW>
             end

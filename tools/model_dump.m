@@ -45,18 +45,8 @@ function lines = model_dump(model)
     end
 
     text = "block " + rel + " : " + type;
-    group = zeros(size(blocks));   % blocks of one group have the same type and the same parameters with the same attributes
-    known = cell(0, 2);
-    for k = 1:numel(blocks)
-        list = get_param(blocks(k), "ObjectParameters");
-        g = find(cellfun(@(t) t == type(k), known(:, 1)) & cellfun(@(l) isequal(l, list), known(:, 2)), 1);
-        if isempty(g)
-            known(end + 1, :) = {type(k), list}; %#ok<AGROW>
-            g = size(known, 1);
-        end
-        group(k) = g;
-    end
-    for g = 1:size(known, 1)
+    group = alike(blocks, type);
+    for g = 1:max([0; group])
         at = find(group == g);
         [names, delegated] = parameters(blocks(at(1)));
         list = names;
@@ -98,7 +88,7 @@ function lines = modelLines(model)
         "LossOfSymbolicDimsSimulationWarning", "RowMajorDimensionSupport", "SignalLoggingSaveFormat", "StreamToWorkspace", ...
         "SymbolicDimMinMaxWarning", "VisualizeSimOutput"];
     lines = strings(0, 1);
-    for name = [setdiff(parameters(model), State), Hidden]
+    for name = union(setdiff(parameters(model), State), Hidden)
         try
             value = get_param(model, name);
         catch ME
@@ -120,6 +110,21 @@ function line = workspaceLine(model)
         line = "workspace Model File: empty";
     else
         error("model_dump:value", "no dump rule for variables of a model workspace from %s", workspace.DataSource);
+    end
+end
+
+function group = alike(objects, type)
+    % Number of the group of each object: same type, same parameters with the same attributes.
+    group = zeros(size(objects));
+    known = cell(0, 2);
+    for k = 1:numel(objects)
+        list = get_param(objects(k), "ObjectParameters");
+        g = find(cellfun(@(t) t == type(k), known(:, 1)) & cellfun(@(l) isequal(l, list), known(:, 2)), 1);
+        if isempty(g)
+            known(end + 1, :) = {type(k), list}; %#ok<AGROW>
+            g = size(known, 1);
+        end
+        group(k) = g;
     end
 end
 
@@ -176,7 +181,7 @@ function text = written(value, where)
             if iscell(item), item = item{1}; end
             if isstring(item), item = char(item); end   % a missing string is an error here
             parts(k) = written(item, where);
-            if ischar(item), parts(k) = """" + replace(parts(k), """", """""") + """"; end
+            if ischar(item), parts(k) = quoted(parts(k)); end
         end
         text = "{" + strjoin(["", parts], " ") + "}";
         if isscalar(value) && isstring(value), text = string(value); end
@@ -186,7 +191,13 @@ function text = written(value, where)
         text = "";
         for k = 1:numel(value)
             if isstruct(value), names = sort(string(fieldnames(value)))'; else, names = string(properties(value))'; end
-            fields = arrayfun(@(name) name + " " + written(value(k).(name), where), names);
+            fields = strings(size(names));
+            for i = 1:numel(names)
+                item = value(k).(names(i));
+                if isstring(item) && isscalar(item), item = char(item); end
+                fields(i) = names(i) + " " + written(item, where);
+                if ischar(item), fields(i) = names(i) + " " + quoted(written(item, where)); end
+            end
             text = text + "(" + strjoin(fields, ", ") + ")";
         end
     elseif isa(value, "Simulink.BlockPath")
@@ -206,6 +217,10 @@ function text = written(value, where)
     else
         error("model_dump:value", "no dump rule for a value of class %s in %s", class(value), where);
     end
+end
+
+function text = quoted(text)
+    text = """" + replace(text, """", """""") + """";
 end
 
 function lines = chartLines(block, rel)
@@ -258,14 +273,15 @@ function lines = portLines(model, blocks, rel)
             family = [family; repmat(f, n, 1)]; %#ok<AGROW>
         end
     end
-    if any(ismember(family, ["LConn", "RConn", "State"]))
-        error("model_dump:type", "no dump rule for the connections of a physical or state port");
-    end
+    unknown = setdiff(family, ["Inport", "Outport", "Enable", "Trigger", "Ifaction", "Reset"]);
+    if ~isempty(unknown), error("model_dump:type", "no dump rule for the connections of a port of kind %s", unknown(1)); end
     other = family ~= "Outport";
     names(other) = names(other) + " (" + family(other) + ")";
     text = strings(size(ports));
-    for f = unique(family)'
-        at = find(family == f);
+    group = alike(ports, family);
+    for g = 1:max([0; group])
+        at = find(group == g);
+        f = family(at(1));
         for setting = parameters(ports(at(1)))
             usual = "";
             if isfield(Usual, setting), usual = Usual.(setting); end
@@ -286,14 +302,24 @@ function lines = portLines(model, blocks, rel)
         line = get_param(ports(k), "Line");
         if line == -1, continue, end
         for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
-            to = "nothing";
-            if dst ~= -1
-                to = extractAfter(string(get_param(dst, "Parent")), model + "/") + "/" + string(get_param(dst, "PortNumber"));
-                if get_param(dst, "PortType") ~= "inport", to = to + " (" + get_param(dst, "PortType") + ")"; end
-            end
+            to = target(model, dst);
             lines(end + 1, 1) = "line " + names(k) + " -> " + to; %#ok<AGROW>
         end
     end
+    for line = reshape(find_system(model, "FindAll", "on", "LookUnderMasks", "all", "MatchFilter", @Simulink.match.allVariants, ...
+            "IncludeCommented", "on", "Type", "line", "SrcPortHandle", -1), 1, [])
+        for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
+            lines(end + 1, 1) = "line nothing in " + extractAfter(string(get_param(line, "Parent")) + "/", "/") + " -> " ...
+                + target(model, dst); %#ok<AGROW>
+        end
+    end
+end
+
+function to = target(model, port)
+    % Block and number of an input port, or nothing.
+    if port == -1, to = "nothing"; return, end
+    to = extractAfter(string(get_param(port, "Parent")), model + "/") + "/" + string(get_param(port, "PortNumber"));
+    if get_param(port, "PortType") ~= "inport", to = to + " (" + get_param(port, "PortType") + ")"; end
 end
 
 function lines = annotationLines(model)
