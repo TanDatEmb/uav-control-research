@@ -16,18 +16,18 @@ function [force, torque] = contactWrench(x, contact)
 %   Home:
 %     via | rigidBodyStep
 %     order | 20
-%     eq | d_i = z + (R\,\mathbf{r}_i)_3 - z_g
-%     eq | v_i = v_z + \left(R\,(\vec{\omega} \times \mathbf{r}_i)\right)_3
+%     eq | d_i = z + (R\,\vec{r}_i)_3 - z_g
+%     eq | v_i = v_z + \left(R\,(\vec{\omega} \times \vec{r}_i)\right)_3
 %     eq | F_i = \max\left(0,\; k\,d_i + c\,s(d_i/d_0)\,v_i\right) \quad (d_i > 0), \qquad s(x) = 3x^2 - 2x^3
-%     eq | \mathbf{F}_{t,i} = -\mu\,F_i\,\frac{\mathbf{v}_t}{\sqrt{\left\|\mathbf{v}_t\right\|^2 + v_s^2}}
-%     text | The force is zero while a foot is above the ground ($d_i \le 0$), so the ground never pulls. The ramp $s$ rises from 0 to 1 over the first $d_0$ of penetration and stays at 1 beyond; it makes the force continuous at touch-down. The feet are spring-damper points at the positions $\mathbf{r}_i$ in the body frame.
+%     eq | \vec{F}_{t,i} = -\mu\,F_i\,\frac{\vec{v}_t}{\sqrt{\left\|\vec{v}_t\right\|^2 + v_s^2}}
+%     text | The force is zero while a foot is above the ground ($d_i \le 0$), so the ground never pulls. The ramp $s$ rises from 0 to 1 over the first $d_0$ of penetration and stays at 1 beyond; it makes the force continuous at touch-down. The feet are spring-damper points at the positions $\vec{r}_i$ in the body frame.
 %     sym | k | stiffness per foot | N/m | p.contact.stiffness_n_m
 %     sym | c | damping per foot | N s/m | p.contact.damping_n_s_m
-%     sym | d_0 | penetration over which damping ramps in | m | p.contact.damping_ramp_depth_m
+%     sym | d_0 | damping ramp depth | m | p.contact.damping_ramp_depth_m
 %     sym | z_g | ground height, NED down positive | m | p.contact.ground_z_ned_m
 %     sym | \mu | sliding friction coefficient | 1 | p.contact.friction_coefficient
-%     sym | v_s | friction regularisation speed | m/s | p.contact.friction_regularization_speed_m_s
-%     sym | \mathbf{r}_i | foot positions, FRD | m | p.contact.contact_pos_frd_m
+%     sym | v_s | friction smoothing speed | m/s | p.contact.friction_regularization_speed_m_s
+%     sym | \vec{r}_i | foot positions, FRD | m | p.contact.contact_pos_frd_m
 %   Doc: docs/project_home.m#plant_contactWrench
     requireVector(x, [13 1], "x");
     if abs(norm(x(7:10)) - 1) > 1e-6

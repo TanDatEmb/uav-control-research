@@ -21,17 +21,17 @@ function [torque_sp, s] = rateControl(rates_sp, rates, angular_accel, landed, sa
 %   Home:
 %     via | rateControlStep
 %     order | 50
-%     eq | \mathbf{e} = \vec{\omega}_{sp} - \vec{\omega}
-%     eq | \vec{\tau} = K P\,\mathbf{e} + \mathbf{i} - K D\,\vec{\alpha} + F\,\vec{\omega}_{sp}
-%     eq | \mathbf{i}^{+} = \mathrm{clamp}\left(\mathbf{i} + \max\left(0,\; 1 - (e/e_0)^2\right) K I\,e\,\Delta t,\; \pm i_{max}\right)
+%     eq | \vec{e} = \vec{\omega}_{sp} - \vec{\omega}
+%     eq | \vec{\tau} = K P\,\vec{e} + \vec{i} - K D\,\vec{\alpha} + F\,\vec{\omega}_{sp}
+%     eq | \vec{i}^{+} = \mathrm{clamp}\left(\vec{i} + \max\left(0,\; 1 - (e/e_0)^2\right) K I\,e\,\Delta t,\; \pm i_{max}\right)
 %     eq | \tau_{yaw}^{+} = \tau_{yaw} + \beta\left(\tau_{yaw,raw} - \tau_{yaw}\right), \qquad \beta = \frac{\Delta t}{\tau_f + \Delta t}, \quad \tau_f = \frac{1}{2\pi f_c}
-%     text | Per axis (roll values shown; pitch and yaw use the MC_PITCHRATE_* and MC_YAWRATE_* names). The integrator is frozen when landed and cut by the saturation flags of the allocator. $\vec{\alpha}$ is the angular acceleration; $e_0$ is a fixed scale of the code, not a parameter.
-%     sym | P | proportional gain | 1 | k.gains.MC_ROLLRATE_P
-%     sym | I | integral gain | 1 | k.gains.MC_ROLLRATE_I
-%     sym | D | derivative gain | 1 | k.gains.MC_ROLLRATE_D
-%     sym | F | feed-forward gain | 1 | k.gains.MC_ROLLRATE_FF
+%     text | The torque is normalised (unit 1) and the rates are in rad/s, so P and F are normalised torque per rad/s, I per rad and D per rad/s^2. Per axis (roll values shown; pitch and yaw use the MC_PITCHRATE_* and MC_YAWRATE_* names). The integrator is frozen when landed and cut by the saturation flags of the allocator. $\vec{\alpha}$ is the angular acceleration; $e_0$ is a fixed scale of the code, not a parameter.
+%     sym | P | proportional gain | s/rad | k.gains.MC_ROLLRATE_P
+%     sym | I | integral gain | 1/rad | k.gains.MC_ROLLRATE_I
+%     sym | D | derivative gain | s^2/rad | k.gains.MC_ROLLRATE_D
+%     sym | F | feed-forward gain | s/rad | k.gains.MC_ROLLRATE_FF
 %     sym | K | overall gain | 1 | k.gains.MC_ROLLRATE_K
-%     sym | i_{max} | integrator limit | 1 | k.gains.MC_RR_INT_LIM
+%     sym | i_{max} | integrator limit (normalised torque) | 1 | k.gains.MC_RR_INT_LIM
 %     sym | f_c | yaw torque low-pass cutoff | Hz | k.gains.MC_YAW_TQ_CUTOFF
 %   Doc: docs/project_home.m#ctrl_rateControl
     checkInputs(rates_sp, rates, angular_accel, landed, sat_pos, sat_neg, s, dt);

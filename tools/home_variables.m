@@ -5,7 +5,7 @@ function result = home_variables(values, root)
     names = string.empty(0, 1);
     texts = string.empty(0, 1);
     [names, texts] = walk(values, string(root), names, texts);
-    result = table(cellstr(names), cellstr(texts), VariableNames=["Name" "Value"]);
+    result = table(categorical(names), categorical(texts), VariableNames=["Name" "Value"]);
 end
 
 function [names, texts] = walk(values, prefix, names, texts)

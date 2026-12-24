@@ -8,11 +8,11 @@ function [q_d, thrust_body] = thrustToAttitude(thr_sp, yaw_sp)
 %   Error id: ctrl:input.
 %   Home:
 %     order | 30
-%     eq | \hat{\mathbf{b}}_z = -\frac{\mathbf{T}}{\left\|\mathbf{T}\right\|}
-%     eq | q_d = q\left(\hat{\mathbf{b}}_z,\; \psi_{sp}\right)
-%     eq | \mathbf{T}_b = \left(0,\; 0,\; -\left\|\mathbf{T}\right\|\right)
-%     text | The thrust vector $\mathbf{T}$ (NED, normalised) fixes the body z axis, the yaw setpoint fixes the rotation about it. The collective thrust is the length of T along body -z.
-%     sym | \mathbf{T} | thrust setpoint vector, NED | 1 | -
+%     eq | \hat{b}_z = -\frac{\vec{T}}{\left\|\vec{T}\right\|}
+%     eq | q_d = q\left(\hat{b}_z,\; \psi_{sp}\right)
+%     eq | \vec{T}_b = \left(0,\; 0,\; -\left\|\vec{T}\right\|\right)
+%     text | The thrust vector $\vec{T}$ (NED, normalised) fixes the body z axis, the yaw setpoint fixes the rotation about it. The collective thrust is the length of T along body -z.
+%     sym | \vec{T} | thrust setpoint vector, NED | 1 | -
 %     sym | \psi_{sp} | yaw setpoint | rad | -
 %     try | q_d = ctrl.thrustToAttitude([0.1; 0; -0.6], 0.3)
 %   Doc: docs/project_home.m#ctrl_thrustToAttitude

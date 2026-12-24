@@ -11,8 +11,8 @@ function dx = rigidBodyDerivative(x, forceBody, torqueBody, params)
 %   Home:
 %     via | rigidBodyStep
 %     order | 10
-%     eq | \dot{\mathbf{p}} = \mathbf{v}
-%     eq | \dot{\mathbf{v}} = g\,\mathbf{e}_3 + \frac{1}{m}\,R(q)\,\mathbf{f}_b
+%     eq | \dot{\vec{p}} = \vec{v}
+%     eq | \dot{\vec{v}} = g\,\vec{e}_3 + \frac{1}{m}\,R(q)\,\vec{f}_b
 %     eq | \dot{q} = \frac{1}{2}\,q \otimes (0, \vec{\omega})
 %     eq | I\,\dot{\vec{\omega}} = \vec{\tau}_b - \vec{\omega} \times (I\,\vec{\omega})
 %     text | Position and velocity are NED, the quaternion turns the body (FRD) into the world, body rates are in FRD (ADR-0001). Gravity acts along down, the other forces are given in the body frame and rotated by $R(q)$.

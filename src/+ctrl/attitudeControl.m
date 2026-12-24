@@ -27,13 +27,13 @@ function [rates_sp, s] = attitudeControl(q, q_sp, yawspeed_ff, s, p, dt)
 %   Error ids: ctrl:input, ctrl:params.
 %   Home:
 %     order | 40
-%     eq | \mathbf{e}_q = 2\,\mathrm{Im}\left(\mathrm{canon}\left(q^{-1} \otimes q_d\right)\right)
-%     eq | \vec{\omega}_{sp} = P \circ \mathbf{e}_q + R(q^{-1} q_{ref})\,\vec{\omega}_{cmd} + \mathrm{clamp}\left(K_{ff}\,R(q^{-1} q_{ref})\,\vec{\omega}_{corr},\; \pm\omega_{ff,max}\right)
+%     eq | \vec{e}_q = 2\,\mathrm{Im}\left(\mathrm{canon}\left(q^{-1} \otimes q_d\right)\right)
+%     eq | \vec{\omega}_{sp} = P \circ \vec{e}_q + R(q^{-1} q_{ref})\,\vec{\omega}_{cmd} + \mathrm{clamp}\left(K_{ff}\,R(q^{-1} q_{ref})\,\vec{\omega}_{corr},\; \pm\omega_{ff,max}\right)
 %     eq | a = (1 + \omega_n\,\Delta t)\,e^{-\omega_n \Delta t}, \qquad b = \Delta t\,e^{-\omega_n \Delta t}
 %     text | Reduced attitude control (tilt first, yaw angle scaled by $w_{yaw}$) with the PX4 v1.18 reference model; the result is clamped to the rate limits. The coefficients $a$ and $b$ are the exact step of the critically damped second-order reference.
 %     sym | P | attitude P gain (roll) | 1/s | k.gains.MC_ROLL_P
 %     sym | w_{yaw} | yaw weight | 1 | k.gains.MC_YAW_WEIGHT
-%     sym | \omega_n | reference model natural frequency | rad/s | k.gains.MC_REF_W_N
+%     sym | \omega_n | reference model frequency | rad/s | k.gains.MC_REF_W_N
 %     sym | K_{ff} | reference feed-forward gain | 1 | k.gains.MC_REF_FF
 %     sym | \omega_{ff,max} | feed-forward limit | deg/s | k.gains.MC_REF_FF_MAX
 %     sym | \omega_{max} | roll rate limit | deg/s | k.gains.MC_ROLLRATE_MAX

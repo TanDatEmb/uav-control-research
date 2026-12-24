@@ -73,9 +73,9 @@ classdef projectHomeTest < matlab.unittest.TestCase
             rows = models.firstFlightSchedule();
             testCase.verifyEqual(height(table), numel(rows));
             testCase.verifyEqual(string(table.Block), reshape([rows.block], [], 1));
-            inGroup = endsWith(string(table.Page), ["g0" "g1" "g2" "g3"]);
-            testCase.verifyFalse(any(isnan(table.Rate_Hz(inGroup))), "A row of a rate group has no rate.");
-            testCase.verifyTrue(all(strlength(string(table.Calls(table.Kind == "function"))) > 0), "A function row has no call.");
+            testCase.verifyFalse(any(ismissing(table.Rate) | string(table.Rate) == ""), "A row has no rate.");
+            testCase.verifyTrue(all(string(table.Calls) ~= ""), "A row has no call.");
+            testCase.verifyFalse(any(contains(string(table.Rate), "NaN")));
         end
 
         function symbolPathsResolve(testCase)

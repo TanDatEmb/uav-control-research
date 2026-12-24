@@ -12,8 +12,8 @@ function body_aero = bodyDrag(rotor_environment, p_body_aero)
 %   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep.
 %   Home:
 %     order | 110
-%     eq | \mathbf{F} = -\frac{1}{2}\,\rho\,\left\|\mathbf{v}_a\right\|\,\mathrm{diag}(C_D A)\,\mathbf{v}_a
-%     text | Quadratic drag of the airframe without rotors, in FRD, with the air velocity $\mathbf{v}_a$ (body velocity minus wind). The torque is zero. The linear rotor drag belongs to the propeller, so nothing counts twice.
+%     eq | \vec{F} = -\frac{1}{2}\,\rho\,\left\|\vec{v}_a\right\|\,\mathrm{diag}(C_D A)\,\vec{v}_a
+%     text | Quadratic drag of the airframe without rotors, in FRD, with the air velocity $\vec{v}_a$ (body velocity minus wind). The torque is zero. The linear rotor drag belongs to the propeller, so nothing counts twice.
 %     sym | C_D A | drag area along the FRD axes | m^2 | p.body_aero_params.drag_area_m2
 %     sym | \rho | air density | kg/m^3 | p.environment.air_density_kg_m3
 %   Doc: docs/project_home.m#aero_bodyDrag

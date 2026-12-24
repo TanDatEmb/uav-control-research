@@ -8,11 +8,11 @@ function B = effectivenessMatrix(p)
 %   Error id: alloc:params.
 %   Home:
 %     order | 60
-%     eq | \mathbf{B}_{1:3,i} = C_T^{CA}\,\left(\mathbf{r}_i \times \mathbf{a}\right) - C_T^{CA} K_M\,\mathbf{a}, \qquad \mathbf{B}_{4:6,i} = C_T^{CA}\,\mathbf{a}, \qquad \mathbf{a} = (0, 0, -1)
+%     eq | B_{1:3,i} = C_T^{CA}\,\left(\vec{r}_i \times \vec{a}\right) - C_T^{CA} K_M\,\vec{a}, \qquad B_{4:6,i} = C_T^{CA}\,\vec{a}, \qquad \vec{a} = (0, 0, -1)
 %     text | One column per rotor i; rows 1 to 3 are the moments Mx My Mz and rows 4 to 6 the forces Fx Fy Fz in FRD. Rotor order and spin signs follow PX4; $K_M$ carries the spin sign. The mixer is the normalised pseudo-inverse of B (alloc.mixMatrix).
-%     sym | \mathbf{r}_i | rotor 0 position, x component (y, z follow the same pattern) | m | p.alloc.CA_ROTOR0_PX
-%     sym | K_M | rotor 0 moment coefficient (torque per thrust) | m | p.alloc.CA_ROTOR0_KM
-%     sym | C_T^{CA} | rotor 0 thrust coefficient of the allocation (PX4 CA_ROTOR0_CT) | 1 | p.alloc.CA_ROTOR0_CT
+%     sym | \vec{r}_i | rotor 0 position x (y, z alike) | m | p.alloc.CA_ROTOR0_PX
+%     sym | K_M | rotor 0 torque per thrust | m | p.alloc.CA_ROTOR0_KM
+%     sym | C_T^{CA} | rotor 0 thrust coefficient | 1 | p.alloc.CA_ROTOR0_CT
 %   Doc: docs/project_home.m#alloc_effectivenessMatrix
     if ~isstruct(p) || ~isscalar(p)
         error("alloc:params", "p must be a scalar struct.");

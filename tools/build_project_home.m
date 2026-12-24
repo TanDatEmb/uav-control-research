@@ -55,8 +55,7 @@ end
 % ---------------------------------------------------------------------------------------------------------------------
 function entries = readEntries(root)
     files = dir(fullfile(root, "src", "**", "*.m"));
-    entries = struct("name", {}, "file", {}, "path", {}, "title", {}, "order", {}, "eq", {}, "text", {}, "sym", {}, "try", {}, ...
-        "anchor", {}, "link", {}, "via", {});
+    entries = [];
     for f = reshape(files, 1, [])
         full = string(fullfile(f.folder, f.name));
         relative = extractAfter(full, root + filesep);
@@ -64,62 +63,23 @@ function entries = readEntries(root)
         if any(parts == "private")
             continue
         end
-        lines = readlines(full);
-        at = find(strip(lines, "right") == "%   Home:", 1);
-        if isempty(at)
-            continue
-        end
         packages = extractAfter(parts(startsWith(parts, "+")), 1);
         name = join([packages; erase(string(f.name), ".m")], ".");
-        e = struct("name", name, "file", string(f.name), "path", full, "title", helpTitle(lines), "order", Inf, ...
-            "eq", string.empty, "text", string.empty, "sym", string.empty(0, 4), "try", string.empty, ...
-            "anchor", replace(name, ".", "_"), "link", "../" + replace(relative, filesep, "/"), "via", string.empty);
-        k = at + 1;
-        docLine = "%   Doc: docs/project_home.m#" + replace(name, ".", "_");
-        while k <= numel(lines) && strip(lines(k), "right") ~= docLine
-            if ~startsWith(lines(k), "%     ") || strip(lines(k)) == "%"
-                error("build_project_home:format", "%s line %d: a Home block holds only lines indented by 5 spaces after the %%, closed by '%s'.", name, k, docLine);
-            end
-            body = strip(extractAfter(lines(k), "%"));
-            key = strip(extractBefore(body, " | "));
-            value = strip(extractAfter(body, " | "));
-            switch key
-                case "order", e.order = str2double(value);
-                case "eq", e.eq(end+1) = value;
-                case "text", e.text(end+1) = value;
-                case "try", e.try(end+1) = value;
-                case "via", e.via(end+1) = value;
-                case "sym"
-                    cells = strip(split(value, " | "));
-                    if numel(cells) ~= 4
-                        error("build_project_home:sym", "%s: a sym line needs 4 fields: %s", name, value);
-                    end
-                    e.sym(end+1, :) = reshape(cells, 1, 4);
-                otherwise
-                    error("build_project_home:key", "%s: unknown Home key '%s'.", name, key);
-            end
-            k = k + 1;
+        e = home_block(full, name);
+        if isempty(e)
+            continue
         end
-        if k > numel(lines)
-            error("build_project_home:format", "%s: the Home block is not closed by '%s'.", name, docLine);
-        end
-        if isempty(e.eq) || isinf(e.order)
-            error("build_project_home:block", "%s: a Home block needs order and at least one eq.", name);
-        end
-        entries(end+1) = e; %#ok<AGROW>
+        e.file = string(f.name);
+        e.path = full;
+        e.anchor = replace(name, ".", "_");
+        e.link = "../" + replace(relative, filesep, "/");
+        if isempty(entries), entries = e; else, entries(end+1) = e; end %#ok<AGROW>
     end
     if numel(unique([entries.order])) ~= numel(entries)
         error("build_project_home:order", "Two Home blocks have the same order, so the page order would depend on the file system.");
     end
     [~, order] = sort([entries.order]);
     entries = entries(order);
-end
-
-function title = helpTitle(lines)
-    first = find(startsWith(lines, "function"), 1);
-    h1 = strip(extractAfter(lines(first + 1), "%"));
-    title = regexprep(h1, "^[A-Z0-9_]+\s+", "");
-    title = regexprep(title, "\.$", "");
 end
 
 function schedule = readSchedule(root)
@@ -164,11 +124,11 @@ function lines = scheduleSection()
     lines = [
         "%%"
         "%[text] ## The model at a glance"
-        "%[text] Four top-level blocks (`scenario`, `flight_stack`, `vehicle`, `logging`) and four rate groups (ADR-0006 D43, D46). The tables are read from `models.loopSetup` and `models.firstFlightSchedule`, so they follow the code."
-        "table([""g0""; ""g1""; ""g2""; ""g3""], [p.dt0; p.dt1; p.dt2; p.dt3], 1 ./ [p.dt0; p.dt1; p.dt2; p.dt3], VariableNames=[""Group"" ""Step_s"" ""Rate_Hz""])"
+        "%[text] The model runs in four rate groups, g0 to g3 (ADR-0006 D46). The table is read from `models.loopSetup`, so it follows the code."
+        "table(categorical([""g0""; ""g1""; ""g2""; ""g3""]), [p.dt0; p.dt1; p.dt2; p.dt3], 1 ./ [p.dt0; p.dt1; p.dt2; p.dt3], VariableNames=[""Group"" ""Step_s"" ""Rate_Hz""])"
         "%%"
         "%[text] ## The schedule"
-        "%[text] One row per block, in the order it executes at a shared hit. `Calls` is the function the row runs."
+        "%[text] One row per block, in the order it executes at a shared hit. `Page` is where the block sits in the model, `Rate` the rate of its group, `Calls` the function the row runs."
         "home_schedule(p)"
         ];
 end
@@ -198,19 +158,7 @@ function [lines, symbolPaths] = functionSection(e, schedule)
     end
     symbolPaths = string.empty;
     if ~isempty(e.sym)
-        lines(end+1, 1) = "%[text:table]"; %#ok<AGROW>
-        lines(end+1, 1) = "%[text] | Symbol | Meaning | Unit |"; %#ok<AGROW>
-        lines(end+1, 1) = "%[text] | --- | --- | --- |"; %#ok<AGROW>
-        for r = 1:size(e.sym, 1)
-            lines(end+1, 1) = "%[text] | $ " + escapeEquation(e.sym(r, 1)) + " $ | " + escapeText(e.sym(r, 2)) + " | " ...
-                + escapeText(e.sym(r, 3)) + " |"; %#ok<AGROW>
-        end
-        lines(end+1, 1) = "%[text:table]"; %#ok<AGROW>
-        rows = strings(0, 1);
-        for r = 1:size(e.sym, 1)
-            rows(end+1, 1) = "    """ + e.sym(r, 2) + """, """ + e.sym(r, 3) + """, """ + e.sym(r, 4) + """;"; %#ok<AGROW>
-        end
-        lines = [lines; "home_symbols(p, k, ["; rows; "    ])"];
+        lines(end+1, 1) = "home_symbols(p, k, """ + e.name + """)"; %#ok<AGROW>
         symbolPaths = reshape(e.sym(:, 4), 1, []);
     end
     for statement = e.try
