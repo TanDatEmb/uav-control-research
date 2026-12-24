@@ -3,16 +3,19 @@ function lines = model_dump(model)
 %   lines = model_dump(model) returns a sorted string column for the loaded model: its settings and configuration, the model
 %   workspace source, one line per block at every level (path, type, parameters), one per MATLAB Function script and per
 %   data item of it, one per port with settings of its own, one per connection (source block/port -> destination
-%   block/port), one per line name, one per area title and one per annotation with a callback.
+%   block/port), one per line name and one per area or annotation that runs code.
 %
 %   Nothing is left out by omission. Every parameter that can be written is in the dump, for a block when it differs from
 %   the default of its type; the exceptions are named one by one in the lists Look, Repeated and State below. Simulink's own
 %   attributes "graphical" and "never-save" do not decide: the solver settings, the element of a bus port and the signal
 %   behind a gauge carry them. A block type, a value or a library link without a rule is an error (model_dump:type, :value,
-%   :link), never a silent gap. So equal dumps mean that only places, sizes, line routes, colours, fonts and annotation
-%   texts can differ, or the C code mappings, which only code generation reads,
-%   or the content of the data dictionary, of which only the name is here. The icon (MaskDisplay), the look of gauges
-%   and the area titles are in the dump. Newlines are written as \n. The model is not changed.
+%   :link), never a silent gap.
+%
+%   So equal dumps mean that only these can differ: places, sizes, line routes, colours, fonts, the drawing of mask icons
+%   and the texts of areas and annotations; the C code mappings, which only code generation reads; and the content of the
+%   data dictionary, of which only the name is in the dump, so a change of that file needs a check of its own. An icon or a
+%   text that can run code (any command but a drawing command, a link to a command, a callback) is in the dump, and so are
+%   the look of gauges and the initialization of masks. Newlines are written as \n. The model is not changed.
     model = string(model);
     Types = ["UnitDelay", "RateTransition", "Constant", "DigitalClock", "Terminator", "SubSystem", "Inport", "Outport", ...
         "From", "Goto", "SliderBlock", "LampBlock", "CustomCallbackButton", "CustomWebBlock", "CustomTuningWebBlock", ...
@@ -70,7 +73,9 @@ function lines = model_dump(model)
     end
     masked = string(get_param(cellstr(blocks), "Mask")) == "on";
     for k = find(masked)', plainMask(blocks(k), rel(k)); end
-    icons = "mask " + rel(masked) + " : " + string(get_param(cellstr(blocks(masked)), "MaskDisplay"));
+    icons = string(get_param(cellstr(blocks), "MaskDisplay"));
+    masked = masked & ~arrayfun(@onlyDraws, icons);
+    icons = "mask " + rel(masked) + " : " + icons(masked);
     lines = [modelLines(model); workspaceLine(model); text; icons; portLines(model, blocks, rel); annotationLines(model)];
     for k = find(kind == "MATLAB Function")'
         lines = [lines; chartLines(blocks(k), rel(k))]; %#ok<AGROW>
@@ -166,11 +171,19 @@ function [names, delegated] = parameters(object)
 end
 
 function plainMask(block, rel)
-    % An icon and initialization code are in the dump; parameters and controls with a callback have no rule.
+    % Initialization code is in the dump; parameters and controls with a callback have no rule.
     mask = get_param(block, "MaskObject");
     if ~isempty(mask.Parameters) || calls(mask.getDialogControls())
         error("model_dump:value", "no dump rule for the parameters or controls of the mask of %s", rel);
     end
+end
+
+function yes = onlyDraws(icon)
+    % True when the drawing of a mask has only drawing commands with literal arguments, so it cannot run other code.
+    rest = regexprep(icon, "(?<![\w\])}.'""])('([^'\n]|'')*'|""([^""\n]|"""")*"")", "0");   % texts; a quote after a value is a transpose
+    rest = regexprep(rest, "%[^\n]*", "");
+    rest = regexprep(rest, "\<(image|text|disp|color|port_label|plot|patch)\>", "");
+    yes = isempty(regexp(rest, "[^\s\d.,;:()\[\]+*/-]", "once"));
 end
 
 function found = calls(controls)
@@ -351,14 +364,11 @@ function to = target(model, port)
 end
 
 function lines = annotationLines(model)
-    % Titles of areas, and the annotations that run code. Other texts are layout.
+    % The areas and annotations that run code: a callback, or a text with a link to a command. Other texts are layout.
     lines = strings(0, 1);
     for h = reshape(find_system(model, "FindAll", "on", "LookUnderMasks", "all", "MatchFilter", @Simulink.match.allVariants, ...
             "IncludeCommented", "on", "Type", "annotation"), 1, [])
         parent = extractAfter(string(get_param(h, "Parent")) + "/", "/");
-        if get_param(h, "AnnotationType") == "area_annotation"
-            lines(end + 1, 1) = "area " + parent + " : " + string(get_param(h, "Name")); %#ok<AGROW>
-        end
         text = "";
         for name = ["ClickFcn", "LoadFcn", "DeleteFcn"]
             code = get_param(h, name);
@@ -366,6 +376,9 @@ function lines = annotationLines(model)
         end
         if get_param(h, "UseDisplayTextAsClickCallback") == "on"
             text = text + " | " + setting("runs its text", get_param(h, "Name"), parent);
+        end
+        for link = string(regexp(get_param(h, "Name"), "(?i)matlab:[^>]*", "match"))
+            text = text + " | " + setting("link", link, parent);
         end
         if text ~= "", lines(end + 1, 1) = "annotation " + parent + text; end %#ok<AGROW>
     end
