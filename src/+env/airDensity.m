@@ -14,6 +14,17 @@ function air_density_kg_m3 = airDensity(altitude_amsl_m, p_env)
 %   ISA uses geopotential altitude; the geometric altitude is used as is, which lowers the density by less than 0.002 %
 %   at 1 km and 0.25 % at 11 km.
 %   L1 range: -2000 m to 11000 m, offset -60 K to 60 K. Error ids: env:input, env:params.
+%   Home:
+%     order | 100
+%     eq | T = T_0 + \Delta T - L\,h
+%     eq | p = p_0\left(\frac{T}{T_0 + \Delta T}\right)^{g_0/(R\,L)}
+%     eq | \rho = \frac{p}{R\,T}
+%     text | Troposphere of ISO 2533:1975 with the whole temperature profile shifted by the offset. $T_0$, $p_0$, $L$, $g_0$ and $R$ are the defining constants of the standard and sit in env.airDensity, not in config/.
+%     sym | h | altitude above mean sea level | m | p.environment.origin_altitude_amsl_m
+%     sym | \Delta T | temperature offset | K | p.environment.temperature_offset_k
+%     sym | \rho_0 | air density at sea level (level isaSeaLevel) | kg/m^3 | p.environment.air_density_kg_m3
+%     try | rho = env.airDensity(p.environment.origin_altitude_amsl_m, p.environment)
+%   Doc: docs/project_home.m#env_airDensity
     % class() and not isa(): isa of an enum class stops the grt build of the model in R2025b (#183).
     if ~strcmp(class(p_env.level.atmosphere), "env.AtmosphereModel") || ~isscalar(p_env.level.atmosphere)
         error("env:params", "p_env.level.atmosphere must be an env.AtmosphereModel member.");

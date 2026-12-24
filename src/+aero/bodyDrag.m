@@ -10,6 +10,13 @@ function body_aero = bodyDrag(rotor_environment, p_body_aero)
 %     quadraticDrag  F = -(1/2) rho |v_a| diag(C_D A) v_a, torque 0. With equal areas the force opposes the air velocity in
 %                    every direction. The linear rotor drag belongs to the propeller (gzFull), so nothing counts twice.
 %   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep.
+%   Home:
+%     order | 110
+%     eq | \vec{F} = -\frac{1}{2}\,\rho\,\left\|\vec{v}_a\right\|\,\mathrm{diag}(C_D A)\,\vec{v}_a
+%     text | Quadratic drag of the airframe without rotors, in FRD, with the air velocity $\vec{v}_a$ (body velocity minus wind). The torque is zero. The linear rotor drag belongs to the propeller, so nothing counts twice.
+%     sym | C_D A | drag area along the FRD axes | m^2 | p.body_aero_params.drag_area_m2
+%     sym | \rho | air density | kg/m^3 | p.environment.air_density_kg_m3
+%   Doc: docs/project_home.m#aero_bodyDrag
     body_aero = struct("force_frd_n", zeros(3, 1), "torque_frd_nm", zeros(3, 1));
     if p_body_aero.level.body_aero == aero.BodyAeroModel.quadraticDrag   % if, not switch: faster on an enum at 4 kHz
         v = rotor_environment.air_velocity_frd_m_s;
