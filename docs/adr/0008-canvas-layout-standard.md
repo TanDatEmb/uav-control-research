@@ -88,7 +88,7 @@ A path counts as a line between two blocks when it runs through Unit Delay, Dela
 
 ## Check against the drawings
 
-A throwaway prototype of the geometric rules A1 to A13 (not in the repo, C3 starts from it: `/home/letandat/Dev/uav-lint-proto`, `run.py` and `faults.py`, Python) reads `target_csv` of the 48 approved pages (91 subsystems, 476 lines). Result: 0 findings apart from the exemptions below, and every seeded fault of A1 to A11 and A13 gives exactly one new finding, of its own rule. Where a rule failed on the drawings the rule was corrected, not the drawing (width 380, terminals 60 and 140, Rate Transition 40, heights as a floor).
+A throwaway prototype of the geometric rules A1 to A13 (not in the repo, C3 starts from it: `~/.cache/uav-lint-proto`, `run.py` and `faults.py`, Python) reads `target_csv` of the 48 approved pages (91 subsystems, 476 lines). Result: 0 findings apart from the exemptions below, and every seeded fault of A1 to A11 and A13 gives exactly one new finding, of its own rule. Where a rule failed on the drawings the rule was corrected, not the drawing (width 380, terminals 60 and 140, Rate Transition 40, heights as a floor).
 
 Not tested there, because the CSV holds no fills, names, tag pairs or branches: A3 tag width, A5 branch point, A12, I1 to I9, K1 to K6, TC, IC and W1 to W6. C3 tests them on the real model.
 
