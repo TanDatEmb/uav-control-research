@@ -71,7 +71,7 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
     written cause in the PR; a new class or a looser value -> stop and ask the Owner.
 
 ## Implementer: advisor review before every push
-1. The tests the tier asks for pass (or `NOT RUN` is stated). See "When to run `check`".
+1. The related tests pass (or `NOT RUN` is stated). See "When to run `check`".
 2. Build the request from `docs/ADVISOR_REVIEW.md` (issue, acceptance criteria, `git diff main...HEAD`, ADRs).
 3. The Advisor reviews the **local** commits, in a separate session, before they are pushed.
 4. Fix or reject each finding with a written reason. One round; a second only after Blocker or Major fixes. Minor
@@ -86,7 +86,7 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 | Advisor | 1 round, a 2nd only after Blocker or Major fixes | same |
 | Mutation | only P3 (executor), P4 (tunable `k`), P5 (assessments); at most 15 sign, order or delay mutants each | none |
 | Codex | once on the final head, never blocking | once if quota allows |
-| `check` | full check by the thread, once, before merge | related tests by the thread; the evening check on `main` covers the rest |
+| `check` | related tests before merge; a full check only as "When to run `check`" asks | same |
 
 ## Pace (ADR-0006 D72, D73)
 - PRs ready for review are reported to the Owner for the 11:00 and 16:30 slots (Asia/Ho_Chi_Minh). While a PR waits, its
@@ -94,20 +94,30 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 - At most 2 MATLAB processes at once on the laptop, all threads together. Check what runs before starting one, and never
   stop a process you did not start.
 
-## When to run `check` (ADR-0006 D70, Owner 2026-12-22)
-1. **Strict PR:** one full check, on the head with the final code, before merge. The Owner's own rerun is optional.
-2. **Light PR:** the related tests only, before merge. Rule 13 (the Owner says "merge") still holds for every PR.
-   **Wiring-free PR** (Owner 2026-12-22): a PR, also a strict one, that adds new files only (functions and their tests)
-   and changes no existing `.m`, config, `icd/` or model file is treated like a light PR: related tests before merge, the
-   evening `main` check (rule 3) covers it. The PR lists the search (e.g. `git grep`) showing that nothing existing calls
-   the new functions. In any doubt, or once a PR wires the function in or changes existing behaviour, rule 1 holds.
-3. **`main`:** one full check each evening after light or wiring-free PRs were merged that day. A failure there gets a fix or a revert,
-   and the Owner approves it; no other PR merges until then.
-4. **Documentation after a passed run** (`*.md`, `docs/`): no new run. If a test reads the changed document, run that test.
-   The PR names the tested SHA and shows with `git diff --stat <tested SHA>..<head>` that only documentation changed.
-5. **Any other change after the pass** (code, tests, config, `icd/`, models, comments included): run again what the tier asks.
-6. **Merging `main` into the branch, or `main` moving on:** no new run if there is no conflict and no file changed on both
-   sides. The next full check covers the combination.
+## When to run `check` (ADR-0006 D70, Owner 2026-12-24)
+The full check takes 1.5 to 2 h. It runs for a change of the run pipeline and before an important decision, not per PR.
+1. **Every PR:** the related tests pass on the head before merge: `check(Mode="affected")`, plus the tests its issue names.
+   Rule 13 (the Owner says "merge") still holds.
+2. **Pipeline change:** anything that can change what a simulation computes, logs or judges: `src/` code that a run calls,
+   `icd/`, `config/`, the data dictionary, any model or controller parameter, the build script and the run tools in `tools/`,
+   the limits and baselines, and an `.slx` change that rule 3 does not cover. It needs a passed full check. PRs that are ready
+   at the same time share one: each merges on rule 1 and its PR says "full check: NOT RUN on this head, runs on `main` with
+   #...", then one full check runs on the head of the branch that holds them all. In doubt it is a pipeline change.
+3. **Layout or UI change of an `.slx`** (place, size, colour, icon, title, line route): no full check if all of these hold, and
+   the PR shows them:
+   - the output of `tools/model_dump.m` is the same before and after the change, both files loaded under the same model name;
+   - the first flight at the L0 levels gives the same log bit for bit;
+   - the related tests pass.
+   `model_dump` holds only the name of the data dictionary: a PR that also touches the dictionary or a parameter is a
+   pipeline change (rule 2). So is a PR with a changed dump.
+4. **Other PRs** (docs, plots, developer tools, new files that nothing existing calls, shown with a `git grep`): rule 1 only.
+5. **Important decision:** a passed full check on the exact tree before a tag or a release (ADR-0007 D1).
+6. **After a failed full check:** a fix or a revert, which the Owner approves; no other PR merges until then.
+7. **When:** plan a full check for the time when the 5-hour usage limit is close, so that it runs while the work waits. Start
+   it detached, with its log and exit code outside `/tmp`. The PR or issue it covers records SHA, test count and duration.
+8. **After a passed run:** no new run for documentation only (`*.md`, `docs/`; a test that reads the changed document runs
+   again), nor for a merge of `main` with no conflict and no file changed on both sides. The PR names the tested SHA and shows
+   the difference with `git diff --stat <tested SHA>..<head>`. Any other change runs again what rules 1 to 3 ask.
 
 ## Labels, milestone and document sync (#113)
 Per issue and PR the overhead is labels, a milestone and one line "docs synced: yes/n/a". Set them with the flags of
@@ -130,7 +140,8 @@ Per issue and PR the overhead is labels, a milestone and one line "docs synced: 
    milestones) until the Owner writes "duyệt".
 
 ## Definition of done (every PR)
-- Strict: full `check` output. Light: output of the related tests. Both run by the thread and pasted with the tested SHA.
+- Output of the related tests, and of the full `check` where "When to run `check`" asks for it on this head, run by the
+  thread and pasted with the tested SHA.
   No MATLAB: `check: NOT RUN`, and the Owner runs it.
 - Advisor review recorded in the PR.
 - Labels and milestone set (same as the issue); "docs synced: yes/n/a" stated.
