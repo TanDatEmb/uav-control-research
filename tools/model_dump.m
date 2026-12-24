@@ -10,7 +10,8 @@ function lines = model_dump(model)
 %   attributes "graphical" and "never-save" do not decide: the solver settings, the element of a bus port and the signal
 %   behind a gauge carry them. A block type, a value or a library link without a rule is an error (model_dump:type, :value,
 %   :link), never a silent gap. So equal dumps mean that only places, sizes, line routes, colours, fonts and annotation
-%   texts can differ, or the C code mappings, which only code generation reads. The icon (MaskDisplay), the look of gauges
+%   texts can differ, or the C code mappings, which only code generation reads,
+%   or the content of the data dictionary, of which only the name is here. The icon (MaskDisplay), the look of gauges
 %   and the area titles are in the dump. Newlines are written as \n. The model is not changed.
     model = string(model);
     Types = ["UnitDelay", "RateTransition", "Constant", "DigitalClock", "Terminator", "SubSystem", "Inport", "Outport", ...
@@ -50,7 +51,7 @@ function lines = model_dump(model)
         at = find(group == g);
         [names, delegated] = parameters(blocks(at(1)));
         list = names;
-        if isfield(Hidden, type(at(1))), list = [list, Hidden.(type(at(1)))]; end %#ok<AGROW>
+        if isfield(Hidden, type(at(1))), list = union(list, Hidden.(type(at(1)))); end
         for name = list
             usual = [];   % no default known: every value that is not empty is written
             if isfield(Usual, name)
@@ -63,7 +64,7 @@ function lines = model_dump(model)
             end
             values = get_param(cellstr(blocks(at)), name);
             for k = reshape(find(~cellfun(@(v) isequal(v, usual) || (isempty(v) && isempty(usual)), values)), 1, [])
-                text(at(k)) = text(at(k)) + " | " + name + " = " + written(values{k}, rel(at(k)));
+                text(at(k)) = text(at(k)) + " | " + setting(name, values{k}, rel(at(k)));
             end
         end
     end
@@ -87,7 +88,26 @@ function lines = modelLines(model)
     Hidden = ["AlgebraicLoopSolver", "BlockIODiagnostic", "ExportedTasksRateTransMsg", "InsertRTBMode", ...
         "LossOfSymbolicDimsSimulationWarning", "RowMajorDimensionSupport", "SignalLoggingSaveFormat", "StreamToWorkspace", ...
         "SymbolicDimMinMaxWarning", "VisualizeSimOutput"];
+    configuration = getActiveConfigSet(model);
+    if ~isa(configuration, "Simulink.ConfigSet")
+        error("model_dump:link", "the configuration set of %s is a reference: its content is elsewhere", model);
+    end
+    % A setting that only a component of the configuration set lists is written too, so the list above need not be complete.
+    known = [string(fieldnames(get_param(model, "ObjectParameters")))', Hidden, "Components"];
     lines = strings(0, 1);
+    parts = reshape(configuration.Components, 1, []);
+    while ~isempty(parts)
+        part = parts(1);
+        parts = [parts(2:end), reshape(part.Components, 1, [])];
+        for name = setdiff(string(part.getProp)', known)
+            try
+                value = get_param(part, name);
+            catch
+                value = 'ignored';   % by the value of another setting, which is in the dump
+            end
+            lines(end + 1, 1) = "model " + class(part) + " " + setting(name, value, "model " + name); %#ok<AGROW>
+        end
+    end
     for name = union(setdiff(parameters(model), State), Hidden)
         try
             value = get_param(model, name);
@@ -95,10 +115,7 @@ function lines = modelLines(model)
             if ~ismember(name, Hidden), rethrow(ME); end
             value = 'ignored';   % by the value of another setting, which is in the dump
         end
-        lines(end + 1, 1) = "model " + name + " = " + written(value, "model " + name); %#ok<AGROW>
-    end
-    if ~isa(getActiveConfigSet(model), "Simulink.ConfigSet")
-        error("model_dump:link", "the configuration set of %s is a reference: its content is elsewhere", model);
+        lines(end + 1, 1) = "model " + setting(name, value, "model " + name); %#ok<AGROW>
     end
 end
 
@@ -131,7 +148,7 @@ end
 function [names, delegated] = parameters(object)
     % The parameters of a model, block or port that can be written and are neither its look nor a repetition;
     % delegated: those that Simulink marks as never-save because it stores them in another form.
-    Look = ["Name", "HiliteAncestors", "Selected", "Position", "Rotation", "Orientation", "ForegroundColor", "BackgroundColor", ...
+    Look = ["Name", "HiliteAncestors", "Selected", "Position", "Rotation", "Orientation", "BlockRotation", "BlockMirror", "ForegroundColor", "BackgroundColor", ...
         "ScreenColor", "DropShadow", "NamePlacement", "NameLocation", "ShowName", "HideAutomaticName", ...
         "AttributesFormatString", "FontName", "FontSize", "FontWeight", "FontAngle", "LabelPosition", "IconDisplay", ...
         "ShowPortLabels", "Location", "Open", "ScrollbarOffset", "ZoomFactor", "ModelBrowserVisibility", "CurrentBlock", ...
@@ -164,6 +181,13 @@ function found = calls(controls)
     end
 end
 
+function text = setting(name, value, where)
+    % "name = text" for a text, "name := value" for any other class; a bar in the value is doubled.
+    sign = " := ";
+    if ischar(value) || (isstring(value) && isscalar(value)), sign = " = "; end
+    text = name + sign + replace(written(value, where), "|", "||");
+end
+
 function text = written(value, where)
     % One text per value, different for different values. A path in a binding leaves out the model.
     if ischar(value) && size(value, 1) <= 1
@@ -179,13 +203,13 @@ function text = written(value, where)
         for k = 1:numel(value)
             item = value(k);
             if iscell(item), item = item{1}; end
-            if isstring(item), item = char(item); end   % a missing string is an error here
+            if isstring(item) && isscalar(item), item = char(item); end   % a missing string is an error here
             parts(k) = written(item, where);
-            if ischar(item), parts(k) = quoted(parts(k)); end
+            if ischar(item) && size(item, 1) <= 1, parts(k) = quoted(parts(k)); end
         end
         text = "{" + strjoin(["", parts], " ") + "}";
         if isscalar(value) && isstring(value), text = string(value); end
-        if min(size(value)) > 1, text = "size " + mat2str(size(value)) + " " + text; end
+        if ~isrow(value), text = "size " + mat2str(size(value)) + " " + text; end
     elseif isstruct(value) || ismember(class(value), ["Simulink.HMI.SignalSpecification", "Simulink.HMI.ParamSourceInfo", ...
             "coder.coverage.CodeCoverageSettings"])
         text = "";
@@ -195,10 +219,15 @@ function text = written(value, where)
             for i = 1:numel(names)
                 item = value(k).(names(i));
                 if isstring(item) && isscalar(item), item = char(item); end
-                fields(i) = names(i) + " " + written(item, where);
-                if ischar(item), fields(i) = names(i) + " " + quoted(written(item, where)); end
+                content = written(item, where);
+                if ischar(item) && size(item, 1) <= 1, content = quoted(content); end
+                fields(i) = names(i) + " " + content;
             end
             text = text + "(" + strjoin(fields, ", ") + ")";
+        end
+        if ~isscalar(value)
+            text = "size " + mat2str(size(value)) + " " + text;
+            if isstruct(value), text = text + " fields " + strjoin(["", sort(string(fieldnames(value)))'], " "); end
         end
     elseif isa(value, "Simulink.BlockPath")
         path = string(value.convertToCell());
@@ -253,7 +282,7 @@ function text = settings(object, known)
     for name = setdiff(string(fieldnames(values))', [Skip, known])
         value = values.(name);
         if ismember(class(value), Parts), value = "(" + settings(value, strings(1, 0)) + ")"; end
-        text = text + name + " = " + written(value, name) + " | ";
+        text = text + setting(name, value, name) + " | ";
     end
 end
 
@@ -282,15 +311,14 @@ function lines = portLines(model, blocks, rel)
     for g = 1:max([0; group])
         at = find(group == g);
         f = family(at(1));
-        for setting = parameters(ports(at(1)))
+        for name = parameters(ports(at(1)))
             usual = "";
-            if isfield(Usual, setting), usual = Usual.(setting); end
-            if setting == "PerturbationForJacobian" && f == "Inport", usual = "auto"; end
+            if isfield(Usual, name), usual = Usual.(name); end
+            if name == "PerturbationForJacobian" && f == "Inport", usual = "auto"; end
             for k = at'
-                value = get_param(ports(k), setting);
+                value = get_param(ports(k), name);
                 if isempty(value), value = ''; end
-                value = written(value, names(k));
-                if value ~= usual, text(k) = text(k) + " | " + setting + " = " + value; end
+                if written(value, names(k)) ~= usual, text(k) = text(k) + " | " + setting(name, value, names(k)); end
             end
         end
     end
@@ -307,7 +335,7 @@ function lines = portLines(model, blocks, rel)
         end
     end
     for line = reshape(find_system(model, "FindAll", "on", "LookUnderMasks", "all", "MatchFilter", @Simulink.match.allVariants, ...
-            "IncludeCommented", "on", "Type", "line", "SrcPortHandle", -1), 1, [])
+            "IncludeCommented", "on", "Type", "line", "SrcPortHandle", -1, "LineParent", -1), 1, [])
         for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
             lines(end + 1, 1) = "line nothing in " + extractAfter(string(get_param(line, "Parent")) + "/", "/") + " -> " ...
                 + target(model, dst); %#ok<AGROW>
@@ -333,11 +361,11 @@ function lines = annotationLines(model)
         end
         text = "";
         for name = ["ClickFcn", "LoadFcn", "DeleteFcn"]
-            code = string(get_param(h, name));
-            if code ~= "", text = text + " | " + name + " = " + code; end
+            code = get_param(h, name);
+            if ~isempty(code), text = text + " | " + setting(name, code, parent); end
         end
         if get_param(h, "UseDisplayTextAsClickCallback") == "on"
-            text = text + " | runs its text " + string(get_param(h, "Name"));
+            text = text + " | " + setting("runs its text", get_param(h, "Name"), parent);
         end
         if text ~= "", lines(end + 1, 1) = "annotation " + parent + text; end %#ok<AGROW>
     end

@@ -39,7 +39,7 @@ classdef modelDumpTest < matlab.unittest.TestCase
                 "Element = other"}}, ...
             "nameWithoutLine", {{@modelDumpTest.nameFreePort, "name "}}, ...
             "lineWithoutSource", {{@(m) add_line(m + "/page", [600 300; 650 300]), "line nothing in page"}}, ...
-            "functionOption", {{@modelDumpTest.saturate, "SaturateOnIntegerOverflow = "}})
+            "functionOption", {{@modelDumpTest.saturate, "SaturateOnIntegerOverflow := "}})
         unknown = struct( ...
             "block", {{@(m) add_block("built-in/Gain", m + "/gain"), "model_dump:type"}}, ...
             "link", {{@(m) add_block("simulink/Sources/Ramp", m + "/ramp"), "model_dump:link"}}, ...
@@ -51,6 +51,8 @@ classdef modelDumpTest < matlab.unittest.TestCase
             "move", {{@(m) modelDumpTest.shift(m, [40 25 40 25]), @(m) get_param(modelDumpTest.first(m, "UnitDelay"), "Position")}}, ...
             "resize", {{@(m) modelDumpTest.shift(m, [0 0 30 20]), @(m) get_param(modelDumpTest.first(m, "UnitDelay"), "Position")}}, ...
             "lineRoute", {{@modelDumpTest.bend, @(m) get_param(modelDumpTest.inputLine(m), "Points")}}, ...
+            "flip", {{@(m) set_param(modelDumpTest.first(m, "UnitDelay"), "Orientation", "left"), ...
+                @(m) get_param(modelDumpTest.first(m, "UnitDelay"), "Orientation")}}, ...
             "areaResize", {{@modelDumpTest.growArea, @(m) get_param(modelDumpTest.area(m), "Position")}})
     end
 
@@ -314,7 +316,23 @@ classdef modelDumpTest < matlab.unittest.TestCase
             modelDumpTest.annotationClick(m);
             before = model_dump(m);
             modelDumpTest.annotationClick(m);
-            testCase.verifyNumElements(model_dump(m), numel(before) + 1);
+            after = model_dump(m);
+            testCase.verifyNumElements(after, numel(before) + 1);
+            testCase.verifyEmpty(modelDumpTest.changed(before, after), "no new text, only one line more");
+        end
+
+        function everyPartOfTheConfigurationIsRead(testCase)
+            % The names come from the parts of the configuration set, not from the list that the dump starts from.
+            m = testCase.fixture();
+            dump = model_dump(m);
+            list = get_param(m, "ObjectParameters");
+            parts = getActiveConfigSet(m).Components;
+            for part = reshape(parts, 1, [])
+                names = setdiff(string(part.getProp)', ["Name", "Description", "Components"]);
+                found = arrayfun(@(name) any(contains(dump, " " + name + [" = ", " := "]) & startsWith(dump, "model ")), names);
+                fixed = arrayfun(@(name) isfield(list, name) && ismember("read-only", string(list.(name).Attributes)), names);
+                testCase.verifyEmpty(names(~found & ~fixed), class(part));
+            end
         end
 
         function theSeedsWorkOnTheCommittedModel(testCase)
@@ -370,15 +388,19 @@ classdef modelDumpTest < matlab.unittest.TestCase
         end
 
         function valuesAreWrittenApart(testCase)
-            % Two different block values never give the same text.
+            % Two different block values never give the same text. (Simulink itself stores every empty value as [].)
             m = testCase.fixture();
             texts = strings(1, 0);
             for value = {1, true, int8(1), 1 + eps, NaN, Inf, {'a b'}, {'a', 'b'}, {'a" "b'}, struct("x", NaN), struct("x", Inf), ...
-                    struct("a", 1, "b", 2), struct("a", "1, b 2"), struct(), []}
+                    struct("a", 1, "b", 2), struct("a", "1, b 2"), struct(), [], ...
+                    '1', '(a 1)', struct("a", 1), struct("e", {{}}), struct("e", []), struct("e", struct("a", {})), {1; 2}, {1, 2}, 'true', '{ "a b"}', ...
+                    struct("a", '{ "x"}'), struct("a", {{'x'}}), struct("a", {1, 2}), struct("a", {1; 2}), 'x | Tag = y'}
                 set_param(m + "/lamp", "UserData", value{1});
                 texts(end + 1) = strjoin(model_dump(m), newline); %#ok<AGROW>
             end
-            testCase.verifyNumElements(unique(texts), numel(texts));
+            [~, first, which] = unique(texts);
+            twins = find(first(which)' ~= 1:numel(texts));   % each has the same text as an earlier value
+            testCase.verifyEmpty(twins, "same text as value " + strjoin(string(first(which(twins))), ", "));
         end
     end
 
