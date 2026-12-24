@@ -95,7 +95,7 @@ Not tested there, because the CSV holds no fills, names, tag pairs or branches: 
 
 | Rule | Exemptions | Named on the drawings (page · item) |
 |---|---|---|
-| A1 | 5 | physics·battery>rotor_group; physics·rotor_group>battery_current_sum; physics·wrench_sum>rigid_body; rotor_group·imbalance>hub_wrench; uav_first_flight·scenario>vehicle; uav_first_flight·settings (left edge 590 against 70) |
+| A1 | 6 | physics·battery>rotor_group; physics·rotor_group>battery_current_sum; physics·wrench_sum>rigid_body; rotor_group·imbalance>hub_wrench; uav_first_flight·scenario>vehicle; uav_first_flight·settings (left edge 590 against 70) |
 | A2 | 3 | monitor·signals:h; monitor·signals:w; rotor_group·esc:h |
 | A4 | 3 | rotor_group·hub_wrench>rotor_wrench_out; rotor_group·motor_electrical>battery_current_a; rotor_group·telemetry>rotor_telemetry_out |
 | A6 | 1 | uav_first_flight·flight_stack>monitor:bends |
