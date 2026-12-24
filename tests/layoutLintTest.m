@@ -35,6 +35,23 @@ classdef layoutLintTest < matlab.unittest.TestCase
             testCase.verifyEqual(counts.count, 1);
         end
 
+        function theTopPageAreasNeedNoRateLabel(testCase)
+            pages = layoutLintTest.clean();
+            pages(1).areas(1).label = "Flight software";     % plain label, as on the approved top page
+            pages(1).path = "fx"; pages(1).top = true;        % a page without a parent is the top page
+            f = layout_lint(pages(1), ImageFolder=layoutLintTest.images(testCase));
+            testCase.verifyFalse(any(f.rule == "K2"), "K2 must not apply to the top page");
+            other = layoutLintTest.clean();
+            other(1).areas(1).label = "Flight software";    % the same label on another page still fails
+            f2 = layout_lint(other(1), ImageFolder=layoutLintTest.images(testCase));
+            testCase.verifyTrue(any(f2.rule == "K2"));
+        end
+
+        function aLineOverTheTopFromFlightStackToMonitorIsExempt(testCase)
+            ex = layout_exemptions();
+            testCase.verifyTrue(any(ex.rule == "W2" & ex.page == "uav_first_flight" & ex.item == "flight_stack>monitor"));
+        end
+
         function aDelayInsideABlockDoesNotBreakALoopOnThePage(testCase)
             for delayed = [true false]
                 pages = layoutLintTest.loopPages(delayed);

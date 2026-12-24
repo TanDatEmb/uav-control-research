@@ -51,8 +51,9 @@ function F = layout_lint_style(p, imageFolder)
             end
         end
     end
-    % K2 areas: label and fill by rate group; the "Used by several blocks" box is exempt (W4)
-    if cls == "flow"
+    % K2 areas: label and fill by rate group; the "Used by several blocks" box is exempt (W4). The areas of the top page
+    % group by role (Flight software, Observe, ...), not by rate: the approved drawing wins (ADR-0008 D6).
+    if cls == "flow" && ~p.top
         for a = p.areas
             if contains(a.label, "Used by several blocks"), continue; end
             tok = regexp(a.label, "^.+  ·  (\d+(?:\.\d+)?) Hz  ·  (\d+(?:\.\d+)?) ms$", "tokens", "once");
