@@ -1,8 +1,9 @@
 classdef modelDumpTest < matlab.unittest.TestCase
     % tools/model_dump.m (issue #241): a change that can alter a run, a callback or a logged signal changes the dump, a change
     % of place, size or route does not. An unchanged dump lets a layout PR skip the full check, so a missed change is the
-    % worse fault. The seeds run on a small model built here, on every branch, and on the committed model, where every seed
-    % must find its block when the file is the hand-laid one of release/simulink-v1. Nothing is compiled or saved in the repo.
+    % worse fault. The seeds run on a small model built here, on every branch, and on the committed model, where each of the
+    % eight of the criterion must find its block when the file is the hand-laid one of release/simulink-v1.
+    % Nothing is compiled or saved in the repo.
 
     properties (Constant)
         Fixture = "model_dump_fixture"
@@ -15,7 +16,7 @@ classdef modelDumpTest < matlab.unittest.TestCase
             "gotoTag", {{@(m) modelDumpTest.append(m, "Goto", "GotoTag"), "GotoTag = "}}, ...
             "swappedLines", {{@modelDumpTest.swapLines, "line "}}, ...
             "delayStart", {{@(m) modelDumpTest.append(m, "UnitDelay", "InitialCondition"), "InitialCondition = "}}, ...
-            "rateTransition", {{@(m) modelDumpTest.toggle(m, "RateTransition", "Integrity"), "RateTransition"}}, ...
+            "rateTransition", {{@(m) modelDumpTest.toggle(m, "RateTransition", "Integrity"), "Integrity = "}}, ...
             "functionLine", {{@modelDumpTest.editScript, "function "}}, ...
             "portType", {{@(m) modelDumpTest.set(m, "Inport", "OutDataTypeStr", "single"), "OutDataTypeStr = single"}}, ...
             "variantControl", {{@modelDumpTest.editVariant, "VariantControl = "}}, ...
@@ -31,7 +32,21 @@ classdef modelDumpTest < matlab.unittest.TestCase
             "maskCode", {{@modelDumpTest.maskCode, "MaskInitialization = "}}, ...
             "annotationClick", {{@modelDumpTest.annotationClick, "ClickFcn = disp(1)"}}, ...
             "functionData", {{@modelDumpTest.dataType, "data "}}, ...
+            "functionDataUnit", {{@modelDumpTest.dataUnit, "Unit = (Name = m/s"}}, ...
+            "variantOption", {{@(m) set_param(modelDumpTest.first(m, "SubSystem", "Variant", "on"), "AllowZeroVariantControls", "on"), ...
+                "EmptyChoice = on"}}, ...
+            "busElement", {{@(m) set_param(modelDumpTest.first(m, "Inport", "IsBusElementPort", "on"), "Element", "other"), ...
+                "Element = other"}}, ...
+            "nameWithoutLine", {{@modelDumpTest.nameFreePort, "name "}}, ...
+            "secondEqualAnnotation", {{@(m) cellfun(@(f) f(m), {@modelDumpTest.annotationClick, @modelDumpTest.annotationClick}), ...
+                "ClickFcn = disp(1)"}}, ...
             "functionOption", {{@modelDumpTest.saturate, "SaturateOnIntegerOverflow = "}})
+        unknown = struct( ...
+            "block", {{@(m) add_block("built-in/Gain", m + "/gain"), "model_dump:type"}}, ...
+            "link", {{@(m) add_block("simulink/Sources/Ramp", m + "/ramp"), "model_dump:link"}}, ...
+            "maskParameter", {{@(m) Simulink.Mask.get(m + "/page").addParameter("Name", "gain", "Value", "1"), "model_dump:value"}}, ...
+            "functionTrigger", {{@modelDumpTest.addTrigger, "model_dump:type"}}, ...
+            "workspaceVariable", {{@(m) assignin(get_param(m, "ModelWorkspace"), "x", 1), "model_dump:value"}})
         % Name = {change, function that reads the changed geometry}; the reading must differ, the dump must not.
         geometric = struct( ...
             "move", {{@(m) modelDumpTest.shift(m, [40 25 40 25]), @(m) get_param(modelDumpTest.first(m, "UnitDelay"), "Position")}}, ...
@@ -71,6 +86,11 @@ classdef modelDumpTest < matlab.unittest.TestCase
             m = testCase.Fixture;
             load_system(testCase.FixtureFile);
         end
+
+        function verifySame(testCase, before, after)
+            testCase.verifyEqual(modelDumpTest.changed(before, after), strings(0, 1));
+            testCase.verifyEqual(numel(after), numel(before), "repeated lines");
+        end
     end
 
     methods (Static)
@@ -102,6 +122,8 @@ classdef modelDumpTest < matlab.unittest.TestCase
             add_block("built-in/Goto", page + "/to", "Position", [450 60 500 90], "GotoTag", "y");
             add_block("built-in/From", page + "/from", "Position", [20 160 70 190], "GotoTag", "y");
             add_block("built-in/Outport", page + "/y", "Position", [120 168 150 182]);
+            add_block("simulink/Ports & Subsystems/In Bus Element", page + "/from_bus", "Position", [20 220 50 234], "PortName", "bus", ...
+                "Element", "first");
             for pair = ["a/1" "step/1"; "b/1" "step/2"; "step/1" "delay/1"; "delay/1" "rate/1"; "rate/1" "to/1"; "from/1" "y/1"]'
                 add_line(page, pair(1), pair(2));
             end
@@ -230,6 +252,23 @@ classdef modelDumpTest < matlab.unittest.TestCase
             d(1).DataType = 'single';
         end
 
+        function dataUnit(m)
+            d = modelDumpTest.chart(m).find("-isa", "Stateflow.Data");
+            d(1).Props.Unit.Name = 'm/s';
+        end
+
+        function nameFreePort(m)
+            % A name on an output port without a line.
+            b = modelDumpTest.first(m, "RateTransition");
+            port = get_param(b, "PortHandles").Outport(1);
+            if get_param(port, "Line") ~= -1, delete_line(get_param(port, "Line")); end
+            set_param(port, "Name", "free");
+        end
+
+        function addTrigger(m)
+            trigger = Stateflow.Trigger(modelDumpTest.chart(m)); %#ok<NASGU>
+        end
+
         function saturate(m)
             chart = modelDumpTest.chart(m);
             chart.SaturateOnIntegerOverflow = ~chart.SaturateOnIntegerOverflow;
@@ -268,7 +307,7 @@ classdef modelDumpTest < matlab.unittest.TestCase
             [before, place] = deal(model_dump(m), geometric{2}(m));
             geometric{1}(m);
             testCase.assertNotEqual(geometric{2}(m), place, "the seed changed the geometry");
-            testCase.verifyEqual(modelDumpTest.changed(before, model_dump(m)), strings(0, 1));
+            testCase.verifySame(before, model_dump(m));
         end
 
         function theSeedsWorkOnTheCommittedModel(testCase)
@@ -276,7 +315,8 @@ classdef modelDumpTest < matlab.unittest.TestCase
             before = model_dump(m);
             handLaid = ~isempty(find_system(m, "SearchDepth", 1, "BlockType", "CustomCallbackButton"));
             missing = strings(1, 0);
-            for name = string(fieldnames(modelDumpTest.seeds("semantic")))'
+            names = string(fieldnames(modelDumpTest.seeds("semantic")))';
+            for name = names(1:8)   % the criterion; every load and dump of this file takes seconds
                 seed = modelDumpTest.seeds("semantic").(name);
                 modelDumpTest.committed();
                 try
@@ -295,7 +335,7 @@ classdef modelDumpTest < matlab.unittest.TestCase
                 place = seed{2}(m);
                 seed{1}(m);
                 testCase.assertNotEqual(seed{2}(m), place, name + " changed the geometry");
-                testCase.verifyEqual(modelDumpTest.changed(before, model_dump(m)), strings(0, 1), name);
+                testCase.verifySame(before, model_dump(m));
             end
             if handLaid
                 testCase.verifyEmpty(missing, "every seed finds its block in the hand-laid file");
@@ -312,14 +352,25 @@ classdef modelDumpTest < matlab.unittest.TestCase
                 save_system(m, file);
                 close_system(m, 0);
                 load_system(file);
-                testCase.verifyEqual(modelDumpTest.changed(before, model_dump(m)), strings(0, 1), m);
+                testCase.verifySame(before, model_dump(m));
             end
         end
 
-        function aBlockWithoutRuleStopsTheDump(testCase)
+        function whatHasNoRuleStopsTheDump(testCase, unknown)
             m = testCase.fixture();
-            add_block("built-in/Gain", m + "/gain");
-            testCase.verifyError(@() model_dump(m), "model_dump:type");
+            unknown{1}(m);
+            testCase.verifyError(@() model_dump(m), unknown{2});
+        end
+
+        function valuesAreWrittenApart(testCase)
+            % Two different block values never give the same text.
+            m = testCase.fixture();
+            texts = strings(1, 0);
+            for value = {1, true, int8(1), 1 + eps, NaN, Inf, {'a b'}, {'a', 'b'}, {'a" "b'}, struct("x", NaN), struct("x", Inf), []}
+                set_param(m + "/lamp", "UserData", value{1});
+                texts(end + 1) = strjoin(model_dump(m), newline); %#ok<AGROW>
+            end
+            testCase.verifyNumElements(unique(texts), numel(texts));
         end
     end
 

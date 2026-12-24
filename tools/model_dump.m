@@ -45,14 +45,23 @@ function lines = model_dump(model)
     end
 
     text = "block " + rel + " : " + type;
-    group = type;   % blocks of one group have the same parameters
-    ports = ismember(type, ["Inport", "Outport"]);
-    group(ports) = group(ports) + string(get_param(cellstr(blocks(ports)), "IsBusElementPort"));
-    for g = unique(group)'
+    group = zeros(size(blocks));   % blocks of one group have the same type and the same parameters with the same attributes
+    known = cell(0, 2);
+    for k = 1:numel(blocks)
+        list = get_param(blocks(k), "ObjectParameters");
+        g = find(cellfun(@(t) t == type(k), known(:, 1)) & cellfun(@(l) isequal(l, list), known(:, 2)), 1);
+        if isempty(g)
+            known(end + 1, :) = {type(k), list}; %#ok<AGROW>
+            g = size(known, 1);
+        end
+        group(k) = g;
+    end
+    for g = 1:size(known, 1)
         at = find(group == g);
         [names, delegated] = parameters(blocks(at(1)));
-        if isfield(Hidden, type(at(1))), names = [names, Hidden.(type(at(1)))]; end %#ok<AGROW>
-        for name = names
+        list = names;
+        if isfield(Hidden, type(at(1))), list = [list, Hidden.(type(at(1)))]; end %#ok<AGROW>
+        for name = list
             usual = [];   % no default known: every value that is not empty is written
             if isfield(Usual, name)
                 usual = Usual.(name);
@@ -69,6 +78,7 @@ function lines = model_dump(model)
         end
     end
     masked = string(get_param(cellstr(blocks), "Mask")) == "on";
+    for k = find(masked)', plainMask(blocks(k), rel(k)); end
     icons = "mask " + rel(masked) + " : " + string(get_param(cellstr(blocks(masked)), "MaskDisplay"));
     lines = [modelLines(model); workspaceLine(model); text; icons; portLines(model, blocks, rel); annotationLines(model)];
     for k = find(kind == "MATLAB Function")'
@@ -79,7 +89,7 @@ end
 
 function lines = modelLines(model)
     % Settings of the model and of its active configuration set.
-    State = ["Name", "Metadata", "Created", "Creator", "ModifiedComment", "ModifiedHistory", "ModifiedByFormat", ...
+    State = ["Name", "Created", "Creator", "ModifiedComment", "ModifiedHistory", "ModifiedByFormat", ...
         "ModifiedDateFormat", "ModelVersionFormat", "LastModifiedBy", "LastModifiedDate", "RTWModifiedTimeStamp", "Dirty", ...
         "Lock", "HiliteAncestors", "CurrentBlock", "Location", "Open", "ScrollbarOffset", "ZoomFactor", ...
         "ModelBrowserVisibility", "ShowGrid", "GridSpacing", "SDINewDataAvailable", "ParameterValuesStruct"];
@@ -90,12 +100,12 @@ function lines = modelLines(model)
     lines = strings(0, 1);
     for name = [setdiff(parameters(model), State), Hidden]
         try
-            text = written(get_param(model, name), "model " + name);
+            value = get_param(model, name);
         catch ME
             if ~ismember(name, Hidden), rethrow(ME); end
-            text = "ignored";   % by the value of another setting, which is in the dump
+            value = 'ignored';   % by the value of another setting, which is in the dump
         end
-        lines(end + 1, 1) = "model " + name + " = " + text; %#ok<AGROW>
+        lines(end + 1, 1) = "model " + name + " = " + written(value, "model " + name); %#ok<AGROW>
     end
     if ~isa(getActiveConfigSet(model), "Simulink.ConfigSet")
         error("model_dump:link", "the configuration set of %s is a reference: its content is elsewhere", model);
@@ -106,8 +116,8 @@ function line = workspaceLine(model)
     workspace = get_param(model, "ModelWorkspace");
     if string(workspace.DataSource) == "MATLAB Code"
         line = "workspace MATLAB Code: " + string(workspace.MATLABCode);
-    elseif isempty(workspace.whos)
-        line = "workspace " + string(workspace.DataSource) + ": empty";
+    elseif string(workspace.DataSource) == "Model File" && isempty(workspace.whos)
+        line = "workspace Model File: empty";
     else
         error("model_dump:value", "no dump rule for variables of a model workspace from %s", workspace.DataSource);
     end
@@ -117,13 +127,13 @@ function [names, delegated] = parameters(object)
     % The parameters of a model, block or port that can be written and are neither its look nor a repetition;
     % delegated: those that Simulink marks as never-save because it stores them in another form.
     Look = ["Name", "HiliteAncestors", "Selected", "Position", "Rotation", "Orientation", "ForegroundColor", "BackgroundColor", ...
-        "ScreenColor", "DropShadow", "IOType", "NamePlacement", "NameLocation", "ShowName", "HideAutomaticName", ...
+        "ScreenColor", "DropShadow", "NamePlacement", "NameLocation", "ShowName", "HideAutomaticName", ...
         "AttributesFormatString", "FontName", "FontSize", "FontWeight", "FontAngle", "LabelPosition", "IconDisplay", ...
         "ShowPortLabels", "Location", "Open", "ScrollbarOffset", "ZoomFactor", "ModelBrowserVisibility", "CurrentBlock", ...
         "PortBlocksUseCompactNotation", "MaskToolTipString", "MaskBlockDVGIcon", "MaskIconFrame", "MaskIconOpaque", ...
         "MaskIconRotate", "MaskPortRotate", "MaskIconUnits"];
-    Repeated = ["MaskDisplay", "MaskObject", "MaskCallbacks", "MaskEnables", "MaskPrompts", "MaskStyles", ...
-        "MaskTunableValues", "MaskValues", "MaskToolTipsDisplay", "MaskVisibilities", "MaskVarAliases", "MaskTabNames", ...
+    Repeated = ["MaskDisplay", "MaskObject", "MaskEnables", "MaskPrompts", "MaskStyles", ...
+        "MaskTunableValues", "MaskToolTipsDisplay", "MaskVisibilities", "MaskVarAliases", "MaskTabNames", ...
         "ParameterValuesStruct", "SourceLibraryInfo", "ReferenceBlock", "LinkStatus", "BlockKeywords", "PropagatedSignals", ...
         "SignalNameFromLabel"];
     list = get_param(object, "ObjectParameters");
@@ -133,28 +143,66 @@ function [names, delegated] = parameters(object)
     delegated = names(arrayfun(@(name) ismember("never-save", string(list.(name).Attributes)), names));
 end
 
+function plainMask(block, rel)
+    % An icon and initialization code are in the dump; parameters and controls with a callback have no rule.
+    mask = get_param(block, "MaskObject");
+    if ~isempty(mask.Parameters) || calls(mask.getDialogControls())
+        error("model_dump:value", "no dump rule for the parameters or controls of the mask of %s", rel);
+    end
+end
+
+function found = calls(controls)
+    found = false;
+    for control = reshape(controls, 1, [])
+        found = found || (isprop(control, "Callback") && ~isempty(control.Callback)) ...
+            || (isprop(control, "DialogControls") && calls(control.DialogControls));
+    end
+end
+
 function text = written(value, where)
-    % One text per value. Bindings of Dashboard blocks name the block without the model.
-    if ischar(value) || isstring(value)
-        text = strjoin(string(value), newline);
+    % One text per value, different for different values. A path in a binding leaves out the model.
+    if ischar(value) && size(value, 1) <= 1
+        text = string(value);
+        if isempty(value), text = ""; end
     elseif isnumeric(value) || islogical(value)
-        text = string(mat2str(double(value), 17));
-    elseif isa(value, "Simulink.BlockPath")
-        text = strjoin(extractAfter(string(value.convertToCell()), "/"), " > ");
-    elseif ismember(class(value), ["Simulink.HMI.SignalSpecification", "Simulink.HMI.ParamSourceInfo", ...
+        text = string(mat2str(reshape(value, size(value, 1), []), 17, "class"));
+        if isa(value, "double"), text = string(mat2str(reshape(value, size(value, 1), []), 17)); end
+        if ~ismatrix(value), text = "size " + mat2str(size(value)) + " " + text; end
+    elseif isstring(value) || ischar(value) || iscell(value)
+        parts = strings(1, numel(value));
+        if ischar(value), value = cellstr(value); parts = strings(1, numel(value)); end
+        for k = 1:numel(value)
+            item = value(k);
+            if iscell(item), item = item{1}; end
+            if isstring(item), item = char(item); end   % a missing string is an error here
+            parts(k) = written(item, where);
+            if ischar(item), parts(k) = """" + replace(parts(k), """", """""") + """"; end
+        end
+        text = "{" + strjoin(["", parts], " ") + "}";
+        if isscalar(value) && isstring(value), text = string(value); end
+        if min(size(value)) > 1, text = "size " + mat2str(size(value)) + " " + text; end
+    elseif isstruct(value) || ismember(class(value), ["Simulink.HMI.SignalSpecification", "Simulink.HMI.ParamSourceInfo", ...
             "coder.coverage.CodeCoverageSettings"])
-        names = string(properties(value))';
-        text = "(" + strjoin(arrayfun(@(name) name + " " + written(value.(name), where), names), ", ") + ")";
+        text = "";
+        for k = 1:numel(value)
+            if isstruct(value), names = sort(string(fieldnames(value)))'; else, names = string(properties(value))'; end
+            fields = arrayfun(@(name) name + " " + written(value(k).(name), where), names);
+            text = text + "(" + strjoin(fields, ", ") + ")";
+        end
+    elseif isa(value, "Simulink.BlockPath")
+        path = string(value.convertToCell());
+        inside = contains(path, "/");
+        path(inside) = extractAfter(path(inside), "/");
+        text = strjoin(["", reshape(path, 1, [])], " > ");
+        if ~isempty(value.SubPath), text = text + " : " + value.SubPath; end
     elseif isa(value, "Simulink.SimulationData.ModelLoggingInfo") && value.LoggingMode == "LogAllAsSpecifiedInModel"
         text = "LogAllAsSpecifiedInModel";
-    elseif isa(value, "simulink.schedule.OrderedSchedule")
-        text = strjoin(string(value.Order.Properties.RowNames)', ", ");
+    elseif isa(value, "simulink.schedule.OrderedSchedule") && isempty(value.Events)
+        order = value.Order;
+        text = strjoin(["", (string(order.Properties.RowNames) + " " + order.Index + " " + string(order.Type) + " " ...
+            + string(order.Trigger))'], ", ");
     elseif isa(value, "slprops.hdlmdlprops")
         text = written(value.mdlProps, where);
-    elseif iscell(value)
-        text = "{" + strjoin(["", cellfun(@(v) written(v, where), reshape(value, 1, []))], "; ") + "}";
-    elseif isstruct(value)
-        text = string(jsonencode(value));
     else
         error("model_dump:value", "no dump rule for a value of class %s in %s", class(value), where);
     end
@@ -163,23 +211,33 @@ end
 function lines = chartLines(block, rel)
     % Script, options and data of a MATLAB Function block.
     chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
-    lines = "function " + rel + " : " + settings(chart) + "Script = " + string(chart.Script);
+    parts = classes(chart.find());
+    other = setdiff(parts, ["Stateflow.EMChart", "Stateflow.Data"]);
+    if ~isempty(other)   % a trigger, a function call, a message
+        error("model_dump:type", "no dump rule for a %s of the MATLAB Function block %s", other(1), rel);
+    end
+    lines = "function " + rel + " : " + settings(chart, "Name") + "Script = " + string(chart.Script);
     for d = reshape(chart.find("-isa", "Stateflow.Data"), 1, [])
-        lines(end + 1, 1) = "data " + rel + "." + string(d.Name) + " : " + settings(d); %#ok<AGROW>
+        lines(end + 1, 1) = "data " + rel + "." + string(d.Name) + " : " + settings(d, "Name"); %#ok<AGROW>
     end
 end
 
-function text = settings(object)
-    % All settings of a Stateflow object, those of the objects that belong to it included.
-    Skip = ["Name", "Path", "Script", "Machine", "Inputs", "Outputs", "Id", "SSIdNumber", "CompiledSize", "CompiledType", ...
+function names = classes(objects)
+    names = strings(1, numel(objects));
+    for k = 1:numel(objects), names(k) = class(objects(k)); end
+end
+
+function text = settings(object, known)
+    % All settings of a Stateflow object but the known ones, those of the objects that belong to it included.
+    Skip = ["Path", "Script", "Machine", "Inputs", "Outputs", "Id", "SSIdNumber", "CompiledSize", "CompiledType", ...
         "OutputState", "Debug", "Dirty", "Iced", "Locked", "hadBreakpoints", "PaperOrientation", "PaperPositionMode", ...
         "PaperPosition", "PaperSize", "PaperUnits", "PaperType", "TiledPaperMargins", "TiledPageScale", "ShowPageBoundaries"];
     Parts = "Stateflow." + ["DataProps", "DataRange", "DataArray", "DataType", "FixptType", "Unit", "SigLoggingInfo"];
     values = get(object);
     text = "";
-    for name = setdiff(string(fieldnames(values))', Skip)
+    for name = setdiff(string(fieldnames(values))', [Skip, known])
         value = values.(name);
-        if ismember(class(value), Parts), value = "(" + settings(value) + ")"; end
+        if ismember(class(value), Parts), value = "(" + settings(value, strings(1, 0)) + ")"; end
         text = text + name + " = " + written(value, name) + " | ";
     end
 end
@@ -189,7 +247,7 @@ function lines = portLines(model, blocks, rel)
     Usual = struct("TestPoint", "off", "MustResolveToSignalObject", "off", "StorageClass", "Auto", "DataLogging", "off", ...
         "DataLoggingNameMode", "SignalName", "DataLoggingDecimateData", "off", "DataLoggingDecimation", "2", ...
         "DataLoggingSampleTime", "-1", "DataLoggingLimitDataPoints", "off", "DataLoggingMaxPoints", "5000", ...
-        "ShowPropagatedSignals", "off", "ShowSigGenPortName", "on", "PerturbationForJacobian", "auto");
+        "ShowPropagatedSignals", "off", "ShowSigGenPortName", "on");
     ports = zeros(0, 1); names = strings(0, 1); family = strings(0, 1);
     for i = 1:numel(blocks)
         handles = get_param(blocks(i), "PortHandles");
@@ -200,6 +258,9 @@ function lines = portLines(model, blocks, rel)
             family = [family; repmat(f, n, 1)]; %#ok<AGROW>
         end
     end
+    if any(ismember(family, ["LConn", "RConn", "State"]))
+        error("model_dump:type", "no dump rule for the connections of a physical or state port");
+    end
     other = family ~= "Outport";
     names(other) = names(other) + " (" + family(other) + ")";
     text = strings(size(ports));
@@ -208,9 +269,10 @@ function lines = portLines(model, blocks, rel)
         for setting = parameters(ports(at(1)))
             usual = "";
             if isfield(Usual, setting), usual = Usual.(setting); end
+            if setting == "PerturbationForJacobian" && f == "Inport", usual = "auto"; end
             for k = at'
                 value = get_param(ports(k), setting);
-                if isempty(value), continue, end
+                if isempty(value), value = ''; end
                 value = written(value, names(k));
                 if value ~= usual, text(k) = text(k) + " | " + setting + " = " + value; end
             end
@@ -218,11 +280,11 @@ function lines = portLines(model, blocks, rel)
     end
     lines = "port " + names(text ~= "") + text(text ~= "");
     for k = find(~other)'
+        if string(get_param(ports(k), "Name")) ~= ""
+            lines(end + 1, 1) = "name " + names(k) + " = " + string(get_param(ports(k), "Name")); %#ok<AGROW>
+        end
         line = get_param(ports(k), "Line");
         if line == -1, continue, end
-        if string(get_param(line, "Name")) ~= ""
-            lines(end + 1, 1) = "name " + names(k) + " = " + string(get_param(line, "Name")); %#ok<AGROW>
-        end
         for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
             to = "nothing";
             if dst ~= -1
