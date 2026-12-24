@@ -262,10 +262,10 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.assertNumElements(player(), 1, "plays on after the call");
             testCase.assertNumElements(view(), 1);
             testCase.verifyEqual(string(view().Visible), "on");
-            for page = ["monitor", "home", "monitor", "home"]
+            for page = ["monitor", "charts", "home"]
                 canvas_action(page, testCase.Model); pause(0.1);
             end
-            testCase.verifyNumElements(player(), 1, "still playing");
+            testCase.assertNumElements(player(), 1, "still playing");
             testCase.verifyGreaterThan(player().TasksExecuted, 0);
             testCase.verifyEqual(videos(), before, "no video written");
             delete(view());
@@ -279,6 +279,7 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             m = testCase.Model; %#ok<NASGU> % used in evalc
             text = evalc("canvas_action('video', m)");
             file = extractAfter(strtrim(string(text)), "Video: ");
+            testCase.verifyTrue(startsWith(file, fullfile(root, "results", "replay_last_run.")), file);
             testCase.verifyEqual(VideoReader(file).NumFrames, 6 * 30);
             testCase.verifyEmpty(player());
         end

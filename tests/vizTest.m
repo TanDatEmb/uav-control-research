@@ -70,8 +70,11 @@ classdef vizTest < matlab.unittest.TestCase
             fig = findall(groot, "Type", "figure", "Tag", "replay3d");
         end
 
-        function n = trailLength(fig)
-            n = max(arrayfun(@(h) numel(h.XData), findall(fig, "Type", "line")));
+        function p = trail(fig)
+            % The points of the longest line, n x 3.
+            lines = findall(fig, "Type", "line");
+            [~, k] = max(arrayfun(@(h) numel(h.XData), lines));
+            p = [lines(k).XData; lines(k).YData; lines(k).ZData].';
         end
 
         function text = readout(fig)
@@ -242,10 +245,10 @@ classdef vizTest < matlab.unittest.TestCase
             testCase.addTeardown(@() vizTest.closeReplay());
             folder = testCase.applyFixture(matlab.unittest.fixtures.WorkingFolderFixture).Folder;
             log = vizTest.syntheticLog(4);
-            clock = tic;
-            [n, written] = viz.replay3d(log, vizTest.fourRotors());
+            begin = tic;
+            [n, written] = viz.replay3d(log, vizTest.fourRotors(), FrameRate = 10);   % 5 samples per frame
             testCase.verifyNumElements(vizTest.player(), 1, "still playing when the call is back");
-            testCase.verifyLessThan(toc(clock), 4, "back before the flight is over");
+            testCase.verifyLessThan(toc(begin), 4, "back before the flight is over");
             testCase.verifyEqual(n, 0); testCase.verifyEqual(written, "");
             fig = vizTest.replayWindow();
             testCase.assertNumElements(fig, 1);
@@ -253,14 +256,19 @@ classdef vizTest < matlab.unittest.TestCase
             while ~isempty(vizTest.player()) && toc(clock) < 30
                 pause(0.05);
                 shown(end + 1, 1) = vizTest.readout(fig); %#ok<AGROW>
-                trail(end + 1, 1) = vizTest.trailLength(fig); %#ok<AGROW>
+                trail(end + 1, 1) = height(vizTest.trail(fig)); %#ok<AGROW>
             end
             testCase.verifyEmpty(vizTest.player(), "the timer is gone at the end");
-            testCase.verifyGreaterThan(toc(clock), 3, "not faster than the flight");
+            testCase.verifyGreaterThanOrEqual(toc(begin), 4, "not faster than the flight");
             testCase.verifyLessThan(toc(clock), 6, "not slower than the flight");
             testCase.verifyGreaterThan(numel(unique(shown)), 5, "frames between the first and the last");
             testCase.verifyGreaterThan(numel(unique(trail)), 5, "the trail grows");
-            testCase.verifyEqual(trail(end), height(log.signals.vehicle_local_position), "the whole trail at the end");
+            pos = log.signals.vehicle_local_position;
+            testCase.verifyEqual(vizTest.trail(fig), [pos.x([1:5:200, 201]), pos.y([1:5:200, 201]), pos.z([1:5:200, 201])], ...
+                "the whole trail at the end, one point per frame and the last one");
+            drawn = findall(fig, "-property", "ZData");
+            testCase.verifyTrue(all(arrayfun(@(h) all(isfinite([h.XData(:); h.YData(:); h.ZData(:)])), drawn)), "arms, rotors and nose are drawn");
+            testCase.verifyEmpty(fig.DeleteFcn, "the window does not keep the log");
             testCase.verifySubstring(vizTest.readout(fig), "t = 4.00 s", "the last frame stays on screen");
             testCase.verifyEmpty(setdiff(string({dir(folder).name}), [".", ".."]), "no file");
         end
@@ -291,6 +299,16 @@ classdef vizTest < matlab.unittest.TestCase
             clock = tic;
             while ~isempty(vizTest.player()) && toc(clock) < 5, pause(0.05); end
             testCase.verifyEmpty(vizTest.player());
+            testCase.verifyEmpty(vizTest.replayWindow().DeleteFcn);
+        end
+
+        function aTimerDeletedByOthersDoesNotBreakTheWindow(testCase)
+            testCase.addTeardown(@() vizTest.closeReplay());
+            viz.replay3d(vizTest.syntheticLog(20), vizTest.fourRotors());
+            fig = vizTest.replayWindow();
+            stop(vizTest.player()); delete(vizTest.player());
+            testCase.verifyWarningFree(@() close(fig));
+            testCase.verifyFalse(isgraphics(fig));
         end
 
         function anErrorBeforeTheFirstFrameLeavesNoWindow(testCase)

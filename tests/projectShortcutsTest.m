@@ -107,6 +107,8 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             before = videos();
             variables = string(evalin("base", "who"));
 
+            testCase.addTeardown(@() delete(timerfindall("Name", "replay3d")));
+            testCase.addTeardown(@() delete(findall(groot, "Type", "figure", "Tag", "replay3d")));   % runs first and ends the timer
             testCase.runShortcut("replay_last_flight");
 
             testCase.verifyEmpty(setdiff(string(evalin("base", "who")), [variables; "ans"]), "no variable left behind");

@@ -53,7 +53,7 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
     points = [position; target(all(isfinite(target), 2), :)];
     lo = min(points, [], 1) - r - margin;
     hi = max(points, [], 1) + r + margin;
-    delete(findall(groot, "Type", "figure", "Tag", "replay3d"));   % one replay at a time
+    endReplays();   % one replay at a time
     fig = figure("Name", "3D replay", "NumberTitle", "off", "Visible", ternary(options.Visible, "on", "off"), "Color", "w", "Position", [100 100 960 720]);
     cleanup = onCleanup(@() closeUnlessPlaying(fig));   % also after an error below
     theme(fig, "light");   % black text on white, also when MATLAB is dark
@@ -136,24 +136,42 @@ function play(fig, show, t0, duration, period)
     clock = tic;
     player = timer("Name", "replay3d", "ExecutionMode", "fixedSpacing", "Period", max(round(period, 3), 0.001), "BusyMode", "drop", ...
         "TimerFcn", @step, "StopFcn", @ended);
+    fig.DeleteFcn = @(~, ~) halt(player);
+    try
+        start(player);
+    catch err
+        delete(player);
+        rethrow(err);
+    end
     fig.Tag = "replay3d";
-    fig.DeleteFcn = @(~, ~) stop(player);
-    start(player);
 
     function step(~, ~)
+        if ~isgraphics(fig), halt(player); return, end   % closed while this call was waiting
         t = min(toc(clock), duration);
         try
             show(t0 + t);   % no drawnow here: it would run other callbacks inside this one, and MATLAB draws by itself when it is free
         catch err
-            stop(player);   % R2025b goes on calling a timer whose callback failed
+            halt(player);   % R2025b goes on calling a timer whose callback failed
             rethrow(err);
         end
-        if t >= duration, stop(player); end
+        if t >= duration, halt(player); end
     end
 
     function ended(~, ~)
         % After the last frame, a closed window or an error in a frame: nothing stays behind but the window.
         if isgraphics(fig), fig.DeleteFcn = ""; end
+        delete(player);
+    end
+end
+
+function halt(player)
+    if isvalid(player), stop(player); end   % its StopFcn deletes it
+end
+
+function endReplays()
+    delete(findall(groot, "Type", "figure", "Tag", "replay3d"));
+    for player = timerfindall("Name", "replay3d")   % none, unless its window went another way
+        halt(player);
         delete(player);
     end
 end
