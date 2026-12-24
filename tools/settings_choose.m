@@ -30,7 +30,7 @@ function settings_choose(m, name, levels)
     try
         fill(m, struct("p", p, "ic", models.tunableIc(ic), "k", models.tunable(k), "chosen_flight", name));
     catch cause
-        try fill(m, before); catch, end   % the first error is the one to show; settings_check stops a run that would not agree
+        try fill(m, before); catch, end   % the first error is the one to show; InitFcn makes the selectors follow p again
         set_param(m, "Dirty", dirty);
         rethrow(cause);
     end

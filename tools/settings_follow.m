@@ -1,9 +1,13 @@
 function settings_follow(p)
 %SETTINGS_FOLLOW Selectors of the Variant Subsystems take the levels in p (ADR-0006 D77 rule 5, issue #201).
-%   The code of the model workspace calls it at every load and reload, settings_choose at every choice. The selectors live in the
-%   dictionary, which stays open when the model closes: without this call a new model would fly the levels chosen before with the
-%   parameters of L0. A dictionary whose only unsaved changes are selectors is taken back to its file first, so no question about
-%   saving it is left over. Without p only this last step runs: the model calls it when it closes.
+%   settings_follow(p) runs at every load and reload of the model workspace and at every choice (tools/settings_choose.m).
+%   settings_follow(model) takes p from the workspace of the open model; InitFcn calls it, so a p or a selector set by hand
+%   never flies the equations of one level with the parameters of another. The variables of a Simulink.SimulationInput act after
+%   it: tools/flight_input.m sets selector and p of such a run from one value. Under Fast Restart InitFcn runs only when the
+%   model compiles, so a selector may change between runs (D77 rule 4).
+%   settings_follow() only takes back a dictionary whose only unsaved changes are selectors; CloseFcn calls it, so no question
+%   about saving is left over. The selectors live in the dictionary, which stays open when the model closes.
+    if nargin > 0 && ~isstruct(p), p = getVariable(get_param(p, "ModelWorkspace"), "p"); end
     dictionary = Simulink.data.dictionary.open("model_data.sldd");
     design = getSection(dictionary, "Design Data");
     rows = unique([models.firstFlightSchedule().level]);
@@ -13,7 +17,11 @@ function settings_follow(p)
         at = cellstr(split(rows(i), "."));
         names(i) = "variant_" + at{end};
     end
-    if nargin > 0, for name = names, getEntry(design, char(name)); end, end   % a missing entry is an error before anything changes
+    if nargin > 0   % a missing entry is an error before anything changes
+        same = false(size(names));
+        for i = 1:numel(names), same(i) = follows(getEntry(design, char(names(i))), level(p, rows(i))); end
+        if all(same), return, end
+    end
     if dictionary.HasUnsavedChanges
         changed = strings(1, 0);
         for section = ["Design Data", "Other Data", "Configurations"]
@@ -24,10 +32,17 @@ function settings_follow(p)
     end
     if nargin < 1, return, end
     for i = 1:numel(rows)
-        at = cellstr(split(rows(i), "."));
         entry = getEntry(design, char(names(i)));
-        old = getValue(entry).Value;
-        new = getfield(p, at{:});
-        if ~isequal(old, new) || string(class(old)) ~= class(new), setValue(entry, Simulink.Parameter(new)); end
+        if ~follows(entry, level(p, rows(i))), setValue(entry, Simulink.Parameter(level(p, rows(i)))); end
     end
+end
+
+function yes = follows(entry, member)
+    value = getValue(entry).Value;
+    yes = isequal(value, member) && string(class(value)) == class(member);
+end
+
+function member = level(p, row)
+    at = cellstr(split(row, "."));
+    member = getfield(p, at{:});
 end

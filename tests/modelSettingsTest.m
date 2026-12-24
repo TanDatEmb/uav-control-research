@@ -67,17 +67,6 @@ classdef modelSettingsTest < matlab.unittest.TestCase
     end
 
     methods
-        function text = failure(testCase, run)
-            % The error of a run with the ones it was caused by, as one text.
-            text = "";
-            try
-                run();
-            catch cause
-                text = string(getReport(cause, "extended", "hyperlinks", "off"));
-            end
-            testCase.assertNotEqual(text, "", "the run must fail");
-        end
-
         function verifyFollows(testCase, levels)
             % Selector, p and the text of the block tell the same.
             now = settings_now(testCase.Model);
@@ -192,19 +181,26 @@ classdef modelSettingsTest < matlab.unittest.TestCase
             end
         end
 
-        function aSelectorThatDiffersFromPStopsTheRun(testCase)
-            % Both ways: a selector set by hand, and p set by hand.
-            run = @() sim(testCase.Model, "ReturnWorkspaceOutputs", "on");
-            entry = getEntry(getSection(Simulink.data.dictionary.open("model_data.sldd"), "Design Data"), "variant_wind");
-            setValue(entry, Simulink.Parameter(env.WindModel.dryden));
-            testCase.verifySubstring(testCase.failure(run), "variant_wind selects dryden, but p has the level steady");
-            setValue(entry, Simulink.Parameter(env.WindModel.steady));
-            testCase.verifyWarningFree(@() settings_check(testCase.Model));
+        function selectorsFollowPAtTheStart(testCase)
+            % p set by hand, then a selector set by hand: both runs fly the level in p, bit for bit like run_flight.
+            cfg = testCase.flight("roll_step");
+            cfg.levels = struct("propeller", propulsion.PropellerModel.gzFull);
+            expected = rmfield(run_flight(cfg, testCase.File), "sim_time_s");
+            testCase.verifyFollows(variant_sets().x500_L0);
+            [p, ic, ~, k] = models.firstFlightSetup(cfg);
             workspace = get_param(testCase.Model, "ModelWorkspace");
-            p = getVariable(workspace, "p");
-            p.propulsion.level.propeller = propulsion.PropellerModel.gzFull;
             assignin(workspace, "p", p);
-            testCase.verifySubstring(testCase.failure(run), "variant_propeller selects gzHover, but p has the level gzFull");
+            assignin(workspace, "ic", models.tunableIc(ic));
+            assignin(workspace, "k", models.tunable(k));
+            entry = getEntry(getSection(Simulink.data.dictionary.open("model_data.sldd"), "Design Data"), "variant_propeller");
+            for byHand = [propulsion.PropellerModel.gzHover, propulsion.PropellerModel.bemt]
+                setValue(entry, Simulink.Parameter(byHand));
+                out = sim(testCase.Model, "ReturnWorkspaceOutputs", "on");
+                testCase.verifyEqual(flight_log(out, p, ic), expected, string(byHand));
+                testCase.verifyEqual(testCase.selector("propeller"), propulsion.PropellerModel.gzFull);
+            end
+            other = Simulink.SimulationInput(testCase.Model).setVariable("variant_propeller", Simulink.Parameter(propulsion.PropellerModel.gzHover));
+            testCase.verifyNotEqual(flight_log(sim(other), p, ic).state, expected.state, "the selector matters in this flight");
         end
 
         function theDialogFillsInAndHandsOver(testCase)
