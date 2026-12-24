@@ -28,18 +28,23 @@ classdef modelTopPageTest < matlab.unittest.TestCase
             "scenario", 1, "vehicle", 2, zeros(0, 2); ...
             "vehicle", 1, "monitor", 2, zeros(0, 2); ...
             "vehicle", 2, "flight_stack", 1, [960 520; 960 670; -20 670; -20 240]}
+        Notes = {"Quadcopter flight simulation", [0 0 930 70]; "Start here", [0 685 475 820]}
         LabelPx = 4.3   % px per character of a port label (ADR-0008 D1)
+        NamePx = 5.75   % px per character in the picture of settings: 137 px measured for 24 characters
     end
 
     properties (TestParameter)
-        block = {"flight_stack", "scenario", "vehicle", "settings", "monitor", "flight_analysis"}
+        % Block, picture, its height in px.
+        icon = struct("flight_stack", {{"flight_stack.svg", 60}}, "scenario", {{"scenario.svg", 72}}, ...
+            "vehicle", {{"vehicle.svg", 90}}, "settings", {{"settings.svg", 36}}, "monitor", {{"monitor.svg", 80}}, ...
+            "flight_analysis", {{"analysis.svg", 90}})
     end
 
     methods (TestClassSetup)
         function loadModel(testCase)
             root = string(fileparts(fileparts(mfilename("fullpath"))));
             for folder = ["src", "tools", "config", "config/vehicle", "config/alloc", "config/ctrl", "config/estimator", ...
-                    "config/profiles", "config/env", "config/power", "models/images"]
+                    "config/profiles", "config/env", "config/power", "config/scenario", "models/images"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
             if bdIsLoaded(testCase.Model), close_system(testCase.Model, 0); end
@@ -54,7 +59,16 @@ classdef modelTopPageTest < matlab.unittest.TestCase
         end
 
         function rgb = fill(h, name)
-            rgb = round(255 * str2num(get_param(h, name))); %#ok<ST2NM> "[r, g, b]"; a colour name gives []
+            rgb = round(255 * sscanf(get_param(h, name), "[%f, %f, %f]"))';   % a colour name gives []
+        end
+    end
+
+    methods (Static)
+        function [box, file] = picture(path)
+            % Box of the image command of a mask, [x y w h] of the block, and its file.
+            token = regexp(string(get_param(path, "MaskDisplay")), "image\('(\w+\.svg)', \[([^\]]*)\]\)", "tokens", "once");
+            assert(numel(token) == 2, "no picture on %s", path);
+            file = token(1); box = double(split(strtrim(token(2))))';
         end
     end
 
@@ -79,6 +93,7 @@ classdef modelTopPageTest < matlab.unittest.TestCase
                 testCase.assertNumElements(h, 1, row{1});
                 testCase.verifyEqual(get_param(h, "Position"), row{2}, row{1});
                 testCase.verifyEqual(modelTopPageTest.fill(h, "BackgroundColor"), row{3}, row{1});
+                testCase.verifyEqual(modelTopPageTest.fill(h, "ForegroundColor"), row{3}, row{1});
             end
         end
 
@@ -98,35 +113,56 @@ classdef modelTopPageTest < matlab.unittest.TestCase
             end
         end
 
-        function notesKeepClear(testCase)
-            % The two texts lie outside the areas and above or beside every line of the page.
+        function notesAreAtTheirPlaces(testCase)
+            % Clear of the areas, of the lines at y = 80 and 670, and of each other.
             found = find_system(testCase.Model, "FindAll", "on", "SearchDepth", 1, "Type", "annotation", "AnnotationType", "note_annotation");
-            testCase.verifyNumElements(found, 2);
-            boxes = [cell2mat(testCase.Areas(:, 2)); -20 80 1020 80; -20 670 960 670];
-            for h = found'
-                at = get_param(h, "Position");
-                hit = boxes(:, 1) < at(3) & boxes(:, 3) > at(1) & boxes(:, 2) <= at(4) & boxes(:, 4) >= at(2);
-                testCase.verifyFalse(any(hit), mat2str(at));
+            testCase.verifyNumElements(found, size(testCase.Notes, 1));
+            for row = testCase.Notes'
+                h = found(contains(string(get_param(found, "Text")), row{1}));
+                testCase.assertNumElements(h, 1, row{1});
+                testCase.verifyEqual(get_param(h, "Position"), row{2}, row{1});
             end
         end
 
-        function iconSitsBetweenTheLabels(testCase, block)
-            % IC: at most 0.6 of the height and 90 px, undistorted, centred between the longest labels.
-            canvas_values(testCase.Model);   % writes the picture of settings at every start
+        function iconSitsBetweenTheLabels(testCase, icon)
+            % IC: at most 0.6 of the height and 90 px, undistorted, centred between the longest labels. Read from the file as saved.
+            names = fieldnames(testCase.icon);
+            block = string(names{cellfun(@(n) isequal(testCase.icon.(n), icon), names)});
             path = testCase.Model + "/" + block;
-            token = regexp(string(get_param(path, "MaskDisplay")), "image\('(\w+\.svg)', \[([^\]]*)\]\)", "tokens", "once");
-            testCase.assertNumElements(token, 2);
-            box = double(split(strtrim(token(2))))';
+            [box, file] = modelTopPageTest.picture(path);
+            testCase.verifyEqual(file, icon{1});
             at = get_param(path, "Position"); w = at(3) - at(1); h = at(4) - at(2);
-            size_ = double(regexp(string(fileread(which(token(1)))), 'viewBox="0 0 (\S+) (\S+)"', "tokens", "once"));
-            testCase.verifyLessThanOrEqual(box(4) * h, min(0.6 * h, 90) + 0.05);
-            testCase.verifyEqual(box(3) * w / (box(4) * h), size_(1) / size_(2), "RelTol", 0.01, "not distorted");
+            shape = double(regexp(string(fileread(which(file))), 'viewBox="0 0 (\S+) (\S+)"', "tokens", "once"));
+            testCase.verifyEqual(box(4) * h, icon{2}, "AbsTol", 0.05);
+            testCase.verifyLessThanOrEqual(icon{2}, min(0.6 * h, 90));
+            testCase.verifyEqual(box(3) * w / (box(4) * h), shape(1) / shape(2), "RelTol", 0.01, "not distorted");
             testCase.verifyEqual(box(2) + box(4) / 2, 0.5, "AbsTol", 0.001, "middle of the height");
-            widest = @(type) max([0; testCase.LabelPx * strlength(string(get_param(find_system(path, "SearchDepth", 1, "BlockType", type), "PortName")))]);
+            widest = @(type) max([0; testCase.LabelPx * strlength(string(get_param(find_system(path, "SearchDepth", 1, ...
+                "LookUnderMasks", "all", "BlockType", type), "PortName")))]);
             low = widest("Inport") + 12; high = w - widest("Outport") - 12;
             testCase.verifyEqual((box(1) + box(3) / 2) * w, (low + high) / 2, "AbsTol", 1, "between the labels");
             testCase.verifyGreaterThanOrEqual(box(1) * w, low);
             testCase.verifyLessThanOrEqual((box(1) + box(3)) * w, high);
+        end
+
+        function settingsTextsStayBesideTheIcon(testCase)
+            % canvas_values writes this picture at every start: the file holds the same one, and the longest names fit.
+            path = testCase.Model + "/settings";
+            saved = get_param(path, "MaskDisplay");
+            canvas_values(testCase.Model);
+            testCase.verifyEqual(get_param(path, "MaskDisplay"), saved);
+            testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), "off");
+            box = modelTopPageTest.picture(path); at = get_param(path, "Position"); w = at(3) - at(1);
+            cases = first_flight_cases();
+            sets = ["custom"; string(fieldnames(variant_sets()))];
+            longest = [max(strlength([cases.name])), max(strlength(sets))] * testCase.NamePx;
+            x = double(string(regexp(saved, "(?<=text\()[\d.]+", "match")));   % Flight, its value, Model, its value
+            testCase.assertNumElements(x, 4);
+            testCase.verifyEqual(x([1 3]), x([2 4]));
+            testCase.verifyGreaterThanOrEqual(x(1) * w - longest(1) / 2, 0, "flight inside the block");
+            testCase.verifyLessThanOrEqual(x(1) * w + longest(1) / 2, box(1) * w, "flight left of the icon");
+            testCase.verifyGreaterThanOrEqual(x(3) * w - longest(2) / 2, (box(1) + box(3)) * w, "model right of the icon");
+            testCase.verifyLessThanOrEqual(x(3) * w + longest(2) / 2, w, "model inside the block");
         end
     end
 end
