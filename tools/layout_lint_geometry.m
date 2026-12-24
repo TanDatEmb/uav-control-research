@@ -127,20 +127,19 @@ function F = layout_lint_geometry(p)
     levels = cell(numel(B), max([1, arrayfun(@(i) size(B(i).outs, 1), subs)]));   % rows (dy) of the items under each output
     for t = terms
         tb = B(t);
-        best = Inf; bi = 0; bk = 0; rawdy = 0;
-        for i = subs
-            d = tb.l - B(i).r;
-            if d < 10 || d > 300, continue; end   % wide on purpose: a gap that is wrong is A4, A7 or A13, not a silent skip
-            for k = 1:size(B(i).outs, 1)
-                dy = yc(tb) - B(i).outs(k, 2);
-                score = dy; if dy < -1, score = 1000 - dy; end   % an item above its port is A5, but still that port's
-                if dy >= -30 && dy <= 80 && score < best
-                    best = score; bi = i; bk = k; rawdy = dy;
-                end
-            end
+        % the output this item hangs on, by the line into it; a Goto after a Unit Delay hangs on the delay's output
+        bi = 0; bk = 0; src = tb.name;
+        for hop = 1:2
+            into = find(string([p.lines.dst]) == src, 1);
+            if isempty(into), break; end
+            L1 = p.lines(into);
+            if L1.src == "" || isempty(idx(L1.src)), break; end
+            if B(idx(L1.src)).type == "SubSystem", bi = idx(L1.src); bk = L1.sp; break; end
+            if B(idx(L1.src)).type ~= "UnitDelay" || tb.type ~= "Goto", break; end
+            src = L1.src;
         end
         if bi == 0, continue; end
-        best = rawdy;
+        best = yc(tb) - B(bi).outs(bk, 2);
         levels{bi, bk}(end + 1) = round(best);   % a Unit Delay and the Goto after it share one row: one item
         sb = B(bi);
         if ~any(abs(round(best * 10) / 10 - [0 25 50 75]) < 0.05)

@@ -4,13 +4,13 @@ function keys = layout_changed(current, base)
     sig = @(b) string(jsonencode(rmfield(b, "name")));
     old = dictionary(string.empty, string.empty);
     for p = base(:)'
-        for b = p.blocks
+        for b = p.blocks(:)'
             old(p.path + "|" + b.name) = sig(b);
         end
     end
     keys = strings(0, 1);
     for p = current(:)'
-        for b = p.blocks
+        for b = p.blocks(:)'
             k = p.path + "|" + b.name;
             if ~isKey(old, k) || old(k) ~= sig(b)
                 keys(end + 1, 1) = k; %#ok<AGROW>

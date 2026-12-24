@@ -130,8 +130,7 @@ function F = layout_lint_wiring(p)
         fromSub = ~isempty(into) && into.src ~= "" && chainStartsAtSub(b.name);
         users = consumers(sinks);
         toSub = ~isempty(users) && all(arrayfun(@(n) isSub(n), users));
-        direct = sinks(~[sinks{:, 3}]', 1);   % what the delay or Rate Transition feeds without a tag in between
-        directSub = ~isempty(direct) && all(arrayfun(@(n) n ~= "" && isSub(n), string(direct)));
+        directSub = ~isempty(sinks) && ~any([sinks{:, 3}]) && all(arrayfun(@(n) n ~= "" && isSub(n), string(sinks(:, 1))));   % no tag, no Goto in between
         if any(b.type == delays)
             if ~(fromSub && toSub)
                 add("W5", b.name, "producer or consumer not a peer here", "on the line between peers");

@@ -104,6 +104,7 @@ classdef layoutLintTest < matlab.unittest.TestCase
             s.W5rt = add("W5", @layoutLintTest.faultW5rt);
             s.A1column = add("A1", @(p) layoutLintTest.shift(p, 1, ["lone", "lone_a", "lone_b"], 40, 0));
             s.A14 = add("A14", @layoutLintTest.faultA14);
+            s.W5rtGoto = add("W5", @layoutLintTest.faultW5rtGoto);
             s.A4low = add("A4", @(p) layoutLintTest.move(p, 1, "vehicle_local_position", -15, 0));   % gap 45: out of the old 50 to 150 window
             s.A13far = add("A13", @(p) layoutLintTest.move(p, 1, "g_torque", 20, 0));                 % gap 160
             s.A6bends = add("A6", @(p) layoutLintTest.points(p, 1, 3, [760 160; 790 160; 790 170; 810 170; 810 160; 820 160]));
@@ -326,6 +327,14 @@ classdef layoutLintTest < matlab.unittest.TestCase
                 outs=[860 160], fill=[1 1 1], border=[0 0 0]));
             pages = layoutLintTest.addLine(pages, 1, layout_item("line", [2080 160; 2110 160; 2110 230; 800 230; 800 160; 825 160], "act", 2, "rt", 1));
             pages = layoutLintTest.addLine(pages, 1, layout_item("line", [860 160; 900 160], "rt", 1, "shape", 2));
+        end
+
+        function pages = faultW5rtGoto(pages)
+            %FAULTW5RTGOTO A Rate Transition on a producer output in front of a Goto does not sit at a consumer input.
+            pages(1).blocks(end + 1) = layout_item("block", "rtg", "RateTransition", [1330 148 1365 172], ins=[1330 160], ...
+                outs=[1365 160], fill=[1 1 1], border=[0 0 0]);
+            pages(1).lines(6) = layout_item("line", [1280 160; 1330 160], "shape", 2, "rtg", 1);
+            pages(1).lines(end + 1) = layout_item("line", [1365 160; 1420 160], "rtg", 1, "g_torque", 1);
         end
 
         function pages = faultA14(pages)
