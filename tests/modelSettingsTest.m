@@ -193,14 +193,18 @@ classdef modelSettingsTest < matlab.unittest.TestCase
         end
 
         function aSelectorThatDiffersFromPStopsTheRun(testCase)
-            % Both ways: a selector set by hand, and a selector of one run only.
+            % Both ways: a selector set by hand, and p set by hand.
+            run = @() sim(testCase.Model, "ReturnWorkspaceOutputs", "on");
             entry = getEntry(getSection(Simulink.data.dictionary.open("model_data.sldd"), "Design Data"), "variant_wind");
-            in = Simulink.SimulationInput(testCase.Model).setVariable("variant_propeller", Simulink.Parameter(propulsion.PropellerModel.gzFull));
-            message = testCase.failure(@() sim(in));
-            testCase.verifySubstring(message, "variant_propeller selects gzFull");
             setValue(entry, Simulink.Parameter(env.WindModel.dryden));
-            message = testCase.failure(@() sim(testCase.Model, "ReturnWorkspaceOutputs", "on"));
-            testCase.verifySubstring(message, "variant_wind selects dryden");
+            testCase.verifySubstring(testCase.failure(run), "variant_wind selects dryden, but p has the level steady");
+            setValue(entry, Simulink.Parameter(env.WindModel.steady));
+            testCase.verifyWarningFree(@() settings_check(testCase.Model));
+            workspace = get_param(testCase.Model, "ModelWorkspace");
+            p = getVariable(workspace, "p");
+            p.propulsion.level.propeller = propulsion.PropellerModel.gzFull;
+            assignin(workspace, "p", p);
+            testCase.verifySubstring(testCase.failure(run), "variant_propeller selects gzHover, but p has the level gzFull");
         end
 
         function theDialogFillsInAndHandsOver(testCase)
