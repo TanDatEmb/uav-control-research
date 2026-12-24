@@ -186,7 +186,7 @@ function yes = onlyDraws(icon)
     Argument = "(?:" + Text + "|" + Number + ")";
     Command = "(?:image|text|disp|color|port_label|plot|patch)\(" + Argument + "(?:," + Argument + ")*\)";
     rest = regexprep(icon, "^(?:[ \t\r\n;,]|%[^\r\n]*(?=[\r\n]|$)|" + Command + ")*$", "", "once");
-    yes = strlength(rest) == 0 && ~contains(icon, "Fcn");
+    yes = strlength(rest) == 0 && ~contains(icon, "Fcn", "IgnoreCase", true);
 end
 
 function found = calls(controls)
@@ -387,11 +387,10 @@ function lines = annotationLines(model)
         if get_param(h, "UseDisplayTextAsClickCallback") == "on"
             text = text + " | " + setting("runs its text", get_param(h, "Name"), parent);
         end
-        code = string(get_param(h, "Name"));
-        Tag = "<a\>(?:[^>""']|""[^""]*""|'[^']*')*>";
-        links = string(regexp(code, Tag, "match", "ignorecase"));
-        if contains(regexprep(code, Tag, "", "ignorecase"), ["matlab", "href", "<a"], "IgnoreCase", true), links = code; end
-        for link = links, text = text + " | " + setting("link", link, parent); end
+        code = get_param(h, "Name");
+        if ~isempty(regexpi(code, "matlab\s*:|href|<a\>", "once"))   % in full: reading HTML here could miss a part
+            text = text + " | " + setting("text with a link", code, parent);
+        end
         if text ~= "", lines(end + 1, 1) = "annotation " + parent + text; end %#ok<AGROW>
     end
 end
