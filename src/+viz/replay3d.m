@@ -42,6 +42,7 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
     t0 = min(tPos(1), tAtt(1));
     duration = max(tPos(end), tAtt(end)) - t0;
     nFrames = max(1, round(duration * options.FrameRate));
+    stride = max(1, floor(size(position, 1) / nFrames));   % the trail needs one point per frame, a flight logs 500 per second
     labels = ["uninitialized", "disarmed", "spoolup", "ready for takeoff", "rampup", "flight"];
     target = column(sp, "position");
     tSp = seconds(sp.Time); tPhase = seconds(phase.Time);
@@ -53,7 +54,8 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
     lo = min(points, [], 1) - r - margin;
     hi = max(points, [], 1) + r + margin;
     delete(findall(groot, "Type", "figure", "Tag", "replay3d"));   % one replay at a time
-    fig = figure("Name", "3D replay", "NumberTitle", "off", "Tag", "replay3d", "Visible", ternary(options.Visible, "on", "off"), "Color", "w", "Position", [100 100 960 720]);
+    fig = figure("Name", "3D replay", "NumberTitle", "off", "Visible", ternary(options.Visible, "on", "off"), "Color", "w", "Position", [100 100 960 720]);
+    cleanup = onCleanup(@() closeUnlessPlaying(fig));   % also after an error below
     theme(fig, "light");   % black text on white, also when MATLAB is dark
     ax = axes(fig);
     hold(ax, "on"); grid(ax, "on"); axis(ax, "equal");
@@ -77,11 +79,10 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
     noseBody = [0.5 * max(vecnorm(hubs, 2, 1)); 0; 0];
     if file == ""
         nFrames = 0; written = "";
-        play(fig, @show, t0, duration);
+        play(fig, @show, t0, duration, 1 / options.FrameRate);
         return
     end
 
-    cleanup = onCleanup(@() close(fig));
     folder = fileparts(file);
     if folder ~= "" && ~isfolder(folder), mkdir(folder); end
     profiles = string({VideoWriter.getProfiles().Name});
@@ -121,7 +122,8 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
         end
         set(rotors, "XData", world(1, :), "YData", world(2, :), "ZData", world(3, :));
         set(nose, "XData", [c(1) tip(1)], "YData", [c(2) tip(2)], "ZData", [c(3) tip(3)]);
-        set(trail, "XData", position(1:iPos, 1), "YData", position(1:iPos, 2), "ZData", position(1:iPos, 3));
+        path = position([1:stride:iPos - 1, iPos], :);
+        set(trail, "XData", path(:, 1), "YData", path(:, 2), "ZData", path(:, 3));
         iSp = nearest(tSp, t);
         set(marker, "XData", target(iSp, 1), "YData", target(iSp, 2), "ZData", target(iSp, 3));
         state = phaseState(nearest(tPhase, t));
@@ -129,23 +131,35 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
     end
 end
 
-function play(fig, show, t0, duration)
+function play(fig, show, t0, duration, period)
     % Show the flight from t0 on by the clock. The pause between two frames is what keeps the other windows alive.
     clock = tic;
-    player = timer("Name", "replay3d", "ExecutionMode", "fixedSpacing", "Period", 0.033, "BusyMode", "drop", "TimerFcn", @step);
-    fig.DeleteFcn = @(~, ~) finish();
+    player = timer("Name", "replay3d", "ExecutionMode", "fixedSpacing", "Period", max(round(period, 3), 0.001), "BusyMode", "drop", ...
+        "TimerFcn", @step, "StopFcn", @ended);
+    fig.Tag = "replay3d";
+    fig.DeleteFcn = @(~, ~) stop(player);
     start(player);
 
     function step(~, ~)
-        if ~isgraphics(fig), return, end
         t = min(toc(clock), duration);
-        show(t0 + t);   % no drawnow here: it would run other callbacks inside this one, and MATLAB draws by itself when it is free
-        if t >= duration, finish(); end
+        try
+            show(t0 + t);   % no drawnow here: it would run other callbacks inside this one, and MATLAB draws by itself when it is free
+        catch err
+            stop(player);   % R2025b goes on calling a timer whose callback failed
+            rethrow(err);
+        end
+        if t >= duration, stop(player); end
     end
 
-    function finish()
-        if isvalid(player), stop(player); delete(player); end
+    function ended(~, ~)
+        % After the last frame, a closed window or an error in a frame: nothing stays behind but the window.
+        if isgraphics(fig), fig.DeleteFcn = ""; end
+        delete(player);
     end
+end
+
+function closeUnlessPlaying(fig)
+    if isgraphics(fig) && fig.Tag ~= "replay3d", close(fig); end
 end
 
 function i = nearest(t, tq)

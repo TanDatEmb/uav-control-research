@@ -247,9 +247,11 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.verifyError(@() canvas_action("analyze", testCase.Model), "canvas_action:tooShort");
         end
 
-        function theReplayLinkPlaysTheLastFlight(testCase)
-            % It writes no video and gives MATLAB back at once.
+        function theReplayLinkPlaysAndAVideoIsWrittenOnRequest(testCase)
+            % #259: the link writes no video and gives MATLAB back at once; the pages open while the replay plays.
             view = @() findall(groot, "Type", "figure", "Tag", "replay3d");
+            player = @() timerfindall("Name", "replay3d");
+            testCase.addTeardown(@() delete(player()));
             testCase.addTeardown(@() delete(view()));
             testCase.addTeardown(@() evalin("base", "clear out"));
             root = fileparts(fileparts(mfilename("fullpath")));
@@ -257,25 +259,48 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             before = videos();
             assignin("base", "out", sim(testCase.Model, "StopTime", "6", "ReturnWorkspaceOutputs", "on"));
             canvas_action("replay", testCase.Model);
-            testCase.verifyNumElements(timerfindall("Name", "replay3d"), 1, "plays on after the call");
-            testCase.verifyNumElements(view(), 1);
+            testCase.assertNumElements(player(), 1, "plays on after the call");
+            testCase.assertNumElements(view(), 1);
+            testCase.verifyEqual(string(view().Visible), "on");
+            for page = ["monitor", "home", "monitor", "home"]
+                canvas_action(page, testCase.Model); pause(0.1);
+            end
+            testCase.verifyNumElements(player(), 1, "still playing");
+            testCase.verifyGreaterThan(player().TasksExecuted, 0);
             testCase.verifyEqual(videos(), before, "no video written");
+            delete(view());
+
+            for f = reshape(before, 1, [])   % the video of an own flight comes back after the test
+                kept = string(tempname);
+                movefile(fullfile(f.folder, f.name), kept);
+                testCase.addTeardown(@() movefile(kept, fullfile(f.folder, f.name)));
+            end
+            testCase.addTeardown(@() arrayfun(@(f) delete(fullfile(f.folder, f.name)), videos()));
+            m = testCase.Model; %#ok<NASGU> % used in evalc
+            text = evalc("canvas_action('video', m)");
+            file = extractAfter(strtrim(string(text)), "Video: ");
+            testCase.verifyEqual(VideoReader(file).NumFrames, 6 * 30);
+            testCase.verifyEmpty(player());
         end
 
         function aPageOpensFittedAlsoAfterTheWindowChangedItsSize(testCase)
-            % #258: the fit used the window size of the last visit to the page.
+            % #258. In a batch session the released code passes too: there the window lays a page out at once. The fault shows
+            % in the desktop only, the measurement is in the issue. This test keeps the fit itself.
             m = testCase.Model;
-            open_system(m);
-            sizes = [60 60 860 660; 60 60 1500 960];
-            fitted = zeros(1, 6);
-            for k = 1:6
-                set_param(m, "Location", sizes(1 + mod(k, 2), :)); pause(0.4);
-                canvas_action("home", m); pause(0.2);
-                canvas_action("monitor", m); pause(0.4);
-                shown = str2double(get_param(m + "/monitor", "ZoomFactor"));
-                set_param(m + "/monitor", "ZoomFactor", "FitSystem"); pause(0.3);
-                fitted(k) = str2double(get_param(m + "/monitor", "ZoomFactor"));
-                testCase.verifyEqual(shown, fitted(k), "AbsTol", 1, "visit " + k);
+            open_system(m); pause(1);
+            studios = DAS.Studio.getAllStudiosSortedByMostRecentlyActive;   % undocumented; "Location" does not reach the canvas
+            sizes = {[60 40 700 500], [60 40 1000 700]};
+            fitted = zeros(1, 4);
+            for k = 1:4
+                studios(1).setStudioPosition(sizes{1 + mod(k, 2)}); pause(0.3);
+                for page = ["home", "monitor"]
+                    canvas_action(page, m); pause(0.3);
+                    path = m + erase("/" + page, "/home");
+                    shown = str2double(get_param(path, "ZoomFactor"));
+                    set_param(path, "ZoomFactor", "FitSystem"); pause(0.2);
+                    fitted(k) = str2double(get_param(path, "ZoomFactor"));
+                    testCase.verifyEqual(shown, fitted(k), "AbsTol", 1, page + ", visit " + k);
+                end
             end
             testCase.verifyGreaterThan(max(fitted) / min(fitted), 1.2, "the window did change its size");
         end
