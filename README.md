@@ -25,6 +25,7 @@ git config core.hooksPath .githooks
 Start MATLAB in the repository folder; it opens the project.
 In the Project Shortcuts tab press "Fly first flight": it flies the full flight on the model and plots it.
 "Fly a case..." lets you pick one of the ten cases, "Run campaign" flies all ten, "3D replay" shows the last flight.
+On a desktop start the project opens the model and, in front of it, the live script [`docs/project_home.m`](docs/project_home.m): every equation and variable of the model, with the values read from `config/`. The "Project home" shortcut opens it again, "Home at start on/off" (or `open_project_home("off")`) turns the opening at start off. Rebuild the page after a change of a help text or the schedule: `build_project_home`.
 
 Without the desktop, the same flight and the ten acceptance cases:
 
