@@ -247,6 +247,21 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.verifyError(@() canvas_action("analyze", testCase.Model), "canvas_action:tooShort");
         end
 
+        function theReplayLinkPlaysTheLastFlight(testCase)
+            % It writes no video and gives MATLAB back at once.
+            view = @() findall(groot, "Type", "figure", "Tag", "replay3d");
+            testCase.addTeardown(@() delete(view()));
+            testCase.addTeardown(@() evalin("base", "clear out"));
+            root = fileparts(fileparts(mfilename("fullpath")));
+            videos = @() dir(fullfile(root, "results", "replay_last_run.*"));
+            before = videos();
+            assignin("base", "out", sim(testCase.Model, "StopTime", "6", "ReturnWorkspaceOutputs", "on"));
+            canvas_action("replay", testCase.Model);
+            testCase.verifyNumElements(timerfindall("Name", "replay3d"), 1, "plays on after the call");
+            testCase.verifyNumElements(view(), 1);
+            testCase.verifyEqual(videos(), before, "no video written");
+        end
+
         function aPageOpensFittedAlsoAfterTheWindowChangedItsSize(testCase)
             % #258: the fit used the window size of the last visit to the page.
             m = testCase.Model;
