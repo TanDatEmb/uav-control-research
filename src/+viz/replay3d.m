@@ -49,6 +49,7 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
     lo = min(points, [], 1) - r - margin;
     hi = max(points, [], 1) + r + margin;
     fig = figure("Visible", ternary(options.Visible, "on", "off"), "Color", "w", "Position", [100 100 960 720]);
+    theme(fig, "light");   % black text on white, also when MATLAB is dark
     cleanup = onCleanup(@() close(fig));
     ax = axes(fig);
     hold(ax, "on"); grid(ax, "on"); axis(ax, "equal");

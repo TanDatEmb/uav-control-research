@@ -68,9 +68,9 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function colourMeansTheRole(testCase)
             % Rule 4 on this branch: software blue, physics orange, experiment green, display grey; helper blocks stay white.
-            colours = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis"], ...
+            colours = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
                 ["[0.870000, 0.930000, 0.980000]", "[0.990000, 0.940000, 0.870000]", "[0.900000, 0.950000, 0.890000]", ...
-                "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]"]);
+                "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]"]);
             for block = testCase.blocks()
                 type = string(get_param(block, "BlockType"));
                 if ismember(type, ["CustomCallbackButton", "CustomTuningWebBlock", "CustomWebBlock", "DashboardScope", "LampBlock"])
