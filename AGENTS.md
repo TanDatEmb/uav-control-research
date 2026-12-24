@@ -111,18 +111,19 @@ The full check takes 1.5 to 2 h. It runs for a change of the run pipeline and be
    - the related tests pass.
    `model_dump` holds only the name of the data dictionary: a PR that also touches the dictionary or a parameter is a
    pipeline change (rule 2). So is a PR with a changed dump.
-4. **Other PRs** (docs, plots, developer tools, new files that nothing existing calls and that hide no existing
-   name, shown with a `git grep`): rule 1 only.
+4. **Other PRs** (docs, plots, developer tools, tests without a looser limit, new files that nothing existing calls and that
+   hide no existing name, shown with a `git grep`): rule 1 only.
 5. **Important decision:** a passed full check on the exact tree before an important decision, such as a tag or a release
    (ADR-0007 D1).
-6. **After a failed full check:** a fix or a revert, which the Owner approves; no other PR merges until then.
+6. **After a failed full check:** a fix or a revert, which the Owner approves; no other PR merges until the failing tests
+   pass on it.
 7. **When:** plan a full check for the time when the 5-hour usage limit is close, so that it runs while the work waits. Start
    it detached, with its log and exit code outside `/tmp` and outside the repo. The PR or issue it covers records SHA, test
    count and duration.
 8. **After a passed run:** no new run for documentation only (`*.md`, `docs/`; a test that reads the changed document runs
    again), nor for a merge of `main` with no conflict and no file changed on both sides. The PR names the tested SHA and shows
-   the difference with `git diff --stat <tested SHA>..<head>`. Any other change runs again what rules 1 to 5 ask. The next
-   full check covers the combination.
+   the difference with `git diff --stat <tested SHA>..<head>`. Any other change runs again what rules 1 to 4 ask. The next
+   full check covers the combination. Rule 5 has no exemption: its run is on the exact tree.
 
 ## Labels, milestone and document sync (#113)
 Per issue and PR the overhead is labels, a milestone and one line "docs synced: yes/n/a". Set them with the flags of
