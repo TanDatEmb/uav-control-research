@@ -35,6 +35,14 @@ classdef layoutLintTest < matlab.unittest.TestCase
             testCase.verifyEqual(counts.count, 1);
         end
 
+        function aBackLineOnlyClearsTheBlocksBetweenItsEnds(testCase)
+            pages = layoutLintTest.clean();
+            tall = layoutLintTest.sub("extra", [2300 70 2680 400], zeros(0, 2), zeros(0, 2), strings(0, 1), strings(0, 1), layout_roles("hex", "#DDEBF7"));
+            pages(1).blocks(end + 1) = tall;   % taller than the row, but right of both ends of the back line
+            f = layout_lint(pages(1), ImageFolder=layoutLintTest.images(testCase));
+            testCase.verifyFalse(any(f.rule == "W1"), "a block beside the line, not between its ends, must not move the row");
+        end
+
         function theTopPageAreasNeedNoRateLabel(testCase)
             pages = layoutLintTest.clean();
             pages(1).areas(1).label = "Flight software";     % plain label, as on the approved top page

@@ -133,6 +133,9 @@ function [ins, outs] = portNames(h)
         names = strings(numel(inner), 1); num = zeros(numel(inner), 1);
         for k = 1:numel(inner)
             names(k) = string(get_param(char(inner(k)), "Name"));
+            if strcmp(get_param(char(inner(k)), "IsBusElementPort"), "on")   % the block shows its PortName
+                names(k) = string(get_param(char(inner(k)), "PortName"));
+            end
             num(k) = str2double(get_param(char(inner(k)), "Port"));
         end
         [~, order] = sort(num);

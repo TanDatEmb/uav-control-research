@@ -305,8 +305,10 @@ function F = layout_lint_wiring(p)
 end
 
 function y = rowBottom(B, x, y2)
+%ROWBOTTOM Bottom of the row of a back line: the two blocks it joins and the functional blocks between them.
     sub = B([B.type] == "SubSystem");
     top = min(x.t, y2.t); bot = max(x.b, y2.b);
-    inRow = sub([sub.t] < bot & [sub.b] > top);
-    y = max([inRow.b, bot]);
+    gapL = min(x.r, y2.r); gapR = max(x.l, y2.l);
+    between = sub([sub.l] >= gapL & [sub.r] <= gapR & [sub.t] < bot & [sub.b] > top);
+    y = max([between.b, bot]);
 end
