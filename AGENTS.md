@@ -97,12 +97,13 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
 ## When to run `check` (ADR-0006 D70, Owner 2026-12-24)
 The full check takes 1.5 to 2 h. It runs for a change of the run pipeline and before an important decision, not per PR.
 1. **Every PR:** the related tests pass on the head before merge: `check(Mode="affected")`, plus the tests its issue names.
-   Rule 13 (the Owner says "merge") still holds.
+   A PR that changes only documentation runs the tests that read the changed files, if any. Rule 13 still holds.
 2. **Pipeline change:** anything that can change what a simulation computes, logs or judges: `src/` code that a run calls,
    `icd/`, `config/`, the data dictionary, any model or controller parameter, the build script and the run tools in `tools/`,
-   the limits and baselines, and an `.slx` change that rule 3 does not cover. It needs a passed full check. PRs that are ready
-   at the same time share one: each merges on rule 1 and its PR says "full check: NOT RUN on this head, runs on `main` with
-   #...", then one full check runs on the head of the branch that holds them all. In doubt it is a pipeline change.
+   the limits and baselines, the gate (`tools/check.m`, the choice of tests), and an `.slx` change that rule 3 does not cover.
+   It merges on rule 1 and also gets a full check, before the merge or after it, alone or shared with other PRs. If after:
+   the PR says "full check: NOT RUN on this head, runs on <branch> with #..., by <thread>", and the run is on a head that holds
+   all these PRs, in the next slot of rule 7 at the latest. In doubt it is a pipeline change.
 3. **Layout or UI change of an `.slx`** (place, size, colour, icon, title, line route): no full check if all of these hold, and
    the PR shows them:
    - the output of `tools/model_dump.m` is the same before and after the change, both files loaded under the same model name;
@@ -110,14 +111,18 @@ The full check takes 1.5 to 2 h. It runs for a change of the run pipeline and be
    - the related tests pass.
    `model_dump` holds only the name of the data dictionary: a PR that also touches the dictionary or a parameter is a
    pipeline change (rule 2). So is a PR with a changed dump.
-4. **Other PRs** (docs, plots, developer tools, new files that nothing existing calls, shown with a `git grep`): rule 1 only.
-5. **Important decision:** a passed full check on the exact tree before a tag or a release (ADR-0007 D1).
+4. **Other PRs** (docs, plots, developer tools, new files that nothing existing calls and that hide no existing
+   name, shown with a `git grep`): rule 1 only.
+5. **Important decision:** a passed full check on the exact tree before an important decision, such as a tag or a release
+   (ADR-0007 D1).
 6. **After a failed full check:** a fix or a revert, which the Owner approves; no other PR merges until then.
 7. **When:** plan a full check for the time when the 5-hour usage limit is close, so that it runs while the work waits. Start
-   it detached, with its log and exit code outside `/tmp`. The PR or issue it covers records SHA, test count and duration.
+   it detached, with its log and exit code outside `/tmp` and outside the repo. The PR or issue it covers records SHA, test
+   count and duration.
 8. **After a passed run:** no new run for documentation only (`*.md`, `docs/`; a test that reads the changed document runs
    again), nor for a merge of `main` with no conflict and no file changed on both sides. The PR names the tested SHA and shows
-   the difference with `git diff --stat <tested SHA>..<head>`. Any other change runs again what rules 1 to 3 ask.
+   the difference with `git diff --stat <tested SHA>..<head>`. Any other change runs again what rules 1 to 5 ask. The next
+   full check covers the combination.
 
 ## Labels, milestone and document sync (#113)
 Per issue and PR the overhead is labels, a milestone and one line "docs synced: yes/n/a". Set them with the flags of
