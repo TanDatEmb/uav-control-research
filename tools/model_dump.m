@@ -1,125 +1,256 @@
 function lines = model_dump(model)
-%MODEL_DUMP Canonical text dump of a Simulink model, for comparing two builds (issues #56, #97).
-%   lines = model_dump(model) returns a sorted string column: the model settings that matter for simulation, the
-%   model workspace source, one line per block at every level (path, block type, key parameters including sample times,
-%   initial conditions and Rate Transition settings; for a MATLAB Function block its script, sample time and data),
-%   one line per logged port, one per connection (source block/port -> destination block/port) and one per line name.
-%   Positions, timestamps and other file metadata are left out, so two builds from the same script give the same
-%   dump. model is a loaded model name.
+%MODEL_DUMP Canonical text dump of a Simulink model, for comparing two files or two builds (issues #56, #97, #241).
+%   lines = model_dump(model) returns a sorted string column for the loaded model: its settings and configuration, the model
+%   workspace source, one line per block at every level (path, type, parameters), one per MATLAB Function script and per
+%   data item of it, one per port with settings of its own, one per connection (source block/port -> destination
+%   block/port), one per line name, one per area title and one per annotation with a callback.
+%
+%   Nothing is left out by omission. Every parameter that can be written is in the dump, for a block when it differs from
+%   the default of its type; the exceptions are named one by one in the lists Look, Repeated and State below. Simulink's own
+%   attributes "graphical" and "never-save" do not decide: the solver settings, the element of a bus port and the signal
+%   behind a gauge carry them. A block type, a value or a library link without a rule is an error (model_dump:type, :value,
+%   :link), never a silent gap. So equal dumps mean that only places, sizes, line routes, colours, fonts and annotation
+%   texts can differ, or the C code mappings, which only code generation reads. The icon (MaskDisplay), the look of gauges
+%   and the area titles are in the dump. Newlines are written as \n. The model is not changed.
     model = string(model);
-    lines = strings(0, 1);
-    for name = ["Solver", "SolverType", "FixedStep", "StopTime", "EnableMultiTasking", "AutoInsertRateTranBlk", ...
-            "DefaultParameterBehavior", "DataDictionary", "EnableAccessToBaseWorkspace", "SignalLogging", ...
-            "SignalLoggingName", "SaveOutput", "SaveTime", "SaveState", "SaveFormat", "AlgebraicLoopMsg", ...
-            "SingleTaskRateTransMsg", "MultiTaskRateTransMsg", "UnconnectedInputMsg", "UnconnectedOutputMsg", ...
-            "UnconnectedLineMsg", "UnitsInconsistencyMsg", "PreLoadFcn", "PostLoadFcn", "InitFcn", "StartFcn", ...
-            "SampleTimeColors", ...
-            "SampleTimeAnnotations", "ShowPortDataTypes", "PortDataTypeDisplayFormat", "ShowPortUnits", ...
-            "ShowLineDimensions", "ShowStorageClass", "ShowDesignRanges", "ShowAllPropagatedSignalLabels", ...
-            "PauseFcn", "ContinueFcn", "StopFcn", "PreSaveFcn", "PostSaveFcn", "CloseFcn"]
-        lines(end + 1) = "model " + name + " = " + string(get_param(model, name)); %#ok<AGROW>
+    Types = ["UnitDelay", "RateTransition", "Constant", "DigitalClock", "Terminator", "SubSystem", "Inport", "Outport", ...
+        "From", "Goto", "SliderBlock", "LampBlock", "CustomCallbackButton", "CustomWebBlock", "CustomTuningWebBlock", ...
+        "DashboardScope"];
+    % Parameters that ObjectParameters does not list, per type.
+    Hidden = struct("CustomCallbackButton", ["ClickFcn", "PressFcn", "Configuration"], "CustomWebBlock", "Configuration", ...
+        "CustomTuningWebBlock", "Configuration");
+    % Defaults of the never-save parameters: asking a built-in block for one of them can crash MATLAB R2025b.
+    Usual = struct("StorageClass", 'Auto', "BusVirtuality", 'inherit', "DataMode", 'inherit', ...
+        "MessageQueueUseDefaultAttributes", 'on', "MessageQueueCapacity", '1', "MessageQueueType", 'LIFO', ...
+        "MessageQueueOverwriting", 'on');
+    blocks = string(find_system(model, "LookUnderMasks", "all", "MatchFilter", @Simulink.match.allVariants, ...
+        "IncludeCommented", "on", "Type", "Block"));
+    type = string(get_param(cellstr(blocks), "BlockType"));
+    kind = strings(size(blocks));   % NONE, or the kind of Stateflow block
+    kind(type == "SubSystem") = string(get_param(cellstr(blocks(type == "SubSystem")), "SFBlockType"));
+    charts = blocks(kind == "MATLAB Function");
+    inside = ismember(string(get_param(cellstr(blocks), "Parent")), charts);   % generated blocks: script and data stand for them
+    blocks = blocks(~inside); type = type(~inside); kind = kind(~inside);
+    rel = extractAfter(blocks, model + "/");
+
+    unknown = find(~ismember(type, Types) | ~ismember(kind, ["", "NONE", "MATLAB Function"]), 1);
+    if ~isempty(unknown)
+        error("model_dump:type", "no dump rule for block %s of type %s %s", rel(unknown), type(unknown), kind(unknown));
     end
-    workspace = get_param(model, "ModelWorkspace");
-    lines(end + 1) = "workspace " + string(workspace.DataSource) + ": " + string(workspace.MATLABCode);
-    keys = struct("UnitDelay", ["InitialCondition", "SampleTime"], ...
-        "RateTransition", ["Integrity", "Deterministic", "X0", "OutPortSampleTime"], ...
-        "Constant", ["Value", "OutDataTypeStr", "SampleTime"], "DigitalClock", "SampleTime", ...
-        "Terminator", strings(1, 0), "SubSystem", "TreatAsAtomicUnit", "Inport", ["Port", "IsBusElementPort"], ...
-        "Outport", ["Port", "IsBusElementPort"], "SliderBlock", strings(1, 0), "LampBlock", strings(1, 0));
-    blocks = string(find_system(model, "LookUnderMasks", "none", "MatchFilter", @Simulink.match.allVariants, ...
-        "Type", "Block"));
-    charts = blocks(arrayfun(@(b) string(get_param(b, "BlockType")) == "SubSystem" ...
-        && string(get_param(b, "SFBlockType")) == "MATLAB Function", blocks));
-    inside = arrayfun(@(b) any(startsWith(b, charts + "/")), blocks);   % the hidden blocks of a MATLAB Function block
-    blocks = blocks(~inside);
-    for block = blocks'
-        type = string(get_param(block, "BlockType"));
-        rel = extractAfter(block, model + "/");
-        if ~isfield(keys, type)
-            error("model_dump:type", "no dump rule for block %s of type %s", rel, type);
-        end
-        text = "block " + rel + " : " + type;
-        for key = keys.(type)
-            text = text + " | " + key + " = " + string(get_param(block, key));
-        end
-        if type == "SliderBlock" || type == "LampBlock"
-            text = text + dashboard(block, type);
-        end
-        if (type == "Inport" || type == "Outport") && string(get_param(block, "IsBusElementPort")) == "on"
-            text = text + " | PortName = " + string(get_param(block, "PortName")) + " | Element = " ...
-                + string(get_param(block, "Element"));
-        end
-        if type == "SubSystem" && string(get_param(block, "Variant")) == "on"
-            for key = ["VariantControlMode", "VariantActivationTime", "AllowZeroVariantControls"]
-                text = text + " | " + key + " = " + string(get_param(block, key));
-            end
-        elseif type == "SubSystem" && string(get_param(block, "VariantControl")) ~= ""
-            text = text + " | VariantControl = " + string(get_param(block, "VariantControl"));
-        end
-        for callback = ["InitFcn", "StartFcn", "StopFcn", "OpenFcn", "LoadFcn", "CopyFcn", "DeleteFcn"]
-            code = string(get_param(block, callback));
-            if code ~= ""
-                text = text + " | " + callback + " = " + code;
-            end
-        end
-        lines(end + 1) = text; %#ok<AGROW>
-        if string(get_param(block, "Mask")) == "on"
-            lines(end + 1) = "mask " + rel + " : " + string(get_param(block, "MaskDisplay")); %#ok<AGROW>
-        end
-        if ismember(block, charts)
-            chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
-            lines(end + 1) = "function " + rel + " : update " + string(chart.ChartUpdate) + " | sample time " ...
-                + string(chart.SampleTime) + " | script " + strjoin(splitlines(string(chart.Script)), " \n "); %#ok<AGROW>
-            for d = reshape(chart.find("-isa", "Stateflow.Data"), 1, [])
-                text = "data " + rel + "." + string(d.Name) + " : " + string(d.Scope) + " | " ...
-                    + string(d.DataType) + " | size " + string(d.Props.Array.Size);
-                if d.Scope == "Parameter"
-                    text = text + " | tunable " + string(d.Tunable);
-                end
-                lines(end + 1) = text; %#ok<AGROW>
-            end
-        end
-        ports = get_param(block, "PortHandles");
-        for k = 1:numel(ports.Outport)
-            port = ports.Outport(k);
-            if get_param(port, "DataLogging") == "on"
-                lines(end + 1) = "log " + rel + "/" + k + " as " + string(get_param(port, "DataLoggingName")); %#ok<AGROW>
-            end
-            for flag = ["ShowPropagatedSignals", "MustResolveToSignalObject"]
-                if get_param(port, flag) == "on"
-                    lines(end + 1) = "port " + rel + "/" + k + " " + flag; %#ok<AGROW>
+    linked = string(get_param(cellstr(blocks), "ReferenceBlock")) ~= "";
+    linked(type == "SubSystem") = linked(type == "SubSystem") ...
+        | string(get_param(cellstr(blocks(type == "SubSystem")), "ReferencedSubsystem")) ~= "";
+    if any(linked)
+        error("model_dump:link", "block %s is a link: its content is in another file", rel(find(linked, 1)));
+    end
+
+    text = "block " + rel + " : " + type;
+    group = type;   % blocks of one group have the same parameters
+    ports = ismember(type, ["Inport", "Outport"]);
+    group(ports) = group(ports) + string(get_param(cellstr(blocks(ports)), "IsBusElementPort"));
+    for g = unique(group)'
+        at = find(group == g);
+        [names, delegated] = parameters(blocks(at(1)));
+        if isfield(Hidden, type(at(1))), names = [names, Hidden.(type(at(1)))]; end %#ok<AGROW>
+        for name = names
+            usual = [];   % no default known: every value that is not empty is written
+            if isfield(Usual, name)
+                usual = Usual.(name);
+            elseif ~ismember(name, [delegated, "ClickFcn", "PressFcn", "Configuration"])
+                try
+                    usual = get_param("built-in/" + type(at(1)), name);
+                catch   % a few are known to blocks in a model only, such as DeleteChildFcn
                 end
             end
-            line = get_param(port, "Line");
-            if line == -1
-                continue
-            end
-            if string(get_param(line, "Name")) ~= ""
-                lines(end + 1) = "name " + rel + "/" + k + " = " + string(get_param(line, "Name")); %#ok<AGROW>
-            end
-            for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
-                lines(end + 1) = "line " + rel + "/" + k + " -> " ...
-                    + extractAfter(string(get_param(dst, "Parent")), model + "/") + "/" ...
-                    + string(get_param(dst, "PortNumber")); %#ok<AGROW>
+            values = get_param(cellstr(blocks(at)), name);
+            for k = reshape(find(~cellfun(@(v) isequal(v, usual) || (isempty(v) && isempty(usual)), values)), 1, [])
+                text(at(k)) = text(at(k)) + " | " + name + " = " + written(values{k}, rel(at(k)));
             end
         end
     end
-    for area = reshape(find_system(model, "MatchFilter", @Simulink.match.allVariants, "FindAll", "on", ...
-            "Type", "annotation", "AnnotationType", "area_annotation"), 1, [])
-        lines(end + 1) = "area " + extractAfter(string(get_param(area, "Parent")), model + "/") + " : " + string(get_param(area, "Name")); %#ok<AGROW>
+    masked = string(get_param(cellstr(blocks), "Mask")) == "on";
+    icons = "mask " + rel(masked) + " : " + string(get_param(cellstr(blocks(masked)), "MaskDisplay"));
+    lines = [modelLines(model); workspaceLine(model); text; icons; portLines(model, blocks, rel); annotationLines(model)];
+    for k = find(kind == "MATLAB Function")'
+        lines = [lines; chartLines(blocks(k), rel(k))]; %#ok<AGROW>
     end
-    lines = sort(lines(:));
+    lines = sort(replace(replace(lines, "\", "\\"), newline, "\n"));
 end
 
-function text = dashboard(block, type)
-    % Binding and range or colours of a Dashboard block.
-    binding = get_param(block, "Binding");
-    path = extractAfter(string(binding.BlockPath.getBlock(1)), "/");
-    if type == "SliderBlock"
-        text = " | " + binding.WksType + " " + binding.VarName + " " + binding.Label + " via " + path + " | Limits = " ...
-            + mat2str(get_param(block, "Limits"));
+function lines = modelLines(model)
+    % Settings of the model and of its active configuration set.
+    State = ["Name", "Metadata", "Created", "Creator", "ModifiedComment", "ModifiedHistory", "ModifiedByFormat", ...
+        "ModifiedDateFormat", "ModelVersionFormat", "LastModifiedBy", "LastModifiedDate", "RTWModifiedTimeStamp", "Dirty", ...
+        "Lock", "HiliteAncestors", "CurrentBlock", "Location", "Open", "ScrollbarOffset", "ZoomFactor", ...
+        "ModelBrowserVisibility", "ShowGrid", "GridSpacing", "SDINewDataAvailable", "ParameterValuesStruct"];
+    % Stored settings that ObjectParameters does not list.
+    Hidden = ["AlgebraicLoopSolver", "BlockIODiagnostic", "ExportedTasksRateTransMsg", "InsertRTBMode", ...
+        "LossOfSymbolicDimsSimulationWarning", "RowMajorDimensionSupport", "SignalLoggingSaveFormat", "StreamToWorkspace", ...
+        "SymbolicDimMinMaxWarning", "VisualizeSimOutput"];
+    lines = strings(0, 1);
+    for name = [setdiff(parameters(model), State), Hidden]
+        try
+            text = written(get_param(model, name), "model " + name);
+        catch ME
+            if ~ismember(name, Hidden), rethrow(ME); end
+            text = "ignored";   % by the value of another setting, which is in the dump
+        end
+        lines(end + 1, 1) = "model " + name + " = " + text; %#ok<AGROW>
+    end
+    if ~isa(getActiveConfigSet(model), "Simulink.ConfigSet")
+        error("model_dump:link", "the configuration set of %s is a reference: its content is elsewhere", model);
+    end
+end
+
+function line = workspaceLine(model)
+    workspace = get_param(model, "ModelWorkspace");
+    if string(workspace.DataSource) == "MATLAB Code"
+        line = "workspace MATLAB Code: " + string(workspace.MATLABCode);
+    elseif isempty(workspace.whos)
+        line = "workspace " + string(workspace.DataSource) + ": empty";
     else
-        text = " | " + path + "/" + binding.OutputPortIndex + " | StateColors = " ...
-            + jsonencode(get_param(block, "StateColors"));
+        error("model_dump:value", "no dump rule for variables of a model workspace from %s", workspace.DataSource);
+    end
+end
+
+function [names, delegated] = parameters(object)
+    % The parameters of a model, block or port that can be written and are neither its look nor a repetition;
+    % delegated: those that Simulink marks as never-save because it stores them in another form.
+    Look = ["Name", "HiliteAncestors", "Selected", "Position", "Rotation", "Orientation", "ForegroundColor", "BackgroundColor", ...
+        "ScreenColor", "DropShadow", "IOType", "NamePlacement", "NameLocation", "ShowName", "HideAutomaticName", ...
+        "AttributesFormatString", "FontName", "FontSize", "FontWeight", "FontAngle", "LabelPosition", "IconDisplay", ...
+        "ShowPortLabels", "Location", "Open", "ScrollbarOffset", "ZoomFactor", "ModelBrowserVisibility", "CurrentBlock", ...
+        "PortBlocksUseCompactNotation", "MaskToolTipString", "MaskBlockDVGIcon", "MaskIconFrame", "MaskIconOpaque", ...
+        "MaskIconRotate", "MaskPortRotate", "MaskIconUnits"];
+    Repeated = ["MaskDisplay", "MaskObject", "MaskCallbacks", "MaskEnables", "MaskPrompts", "MaskStyles", ...
+        "MaskTunableValues", "MaskValues", "MaskToolTipsDisplay", "MaskVisibilities", "MaskVarAliases", "MaskTabNames", ...
+        "ParameterValuesStruct", "SourceLibraryInfo", "ReferenceBlock", "LinkStatus", "BlockKeywords", "PropagatedSignals", ...
+        "SignalNameFromLabel"];
+    list = get_param(object, "ObjectParameters");
+    names = string(fieldnames(list))';
+    fixed = arrayfun(@(name) any(ismember(["read-only", "write-only"], string(list.(name).Attributes))), names);
+    names = setdiff(names(~fixed), [Look, Repeated], "stable");
+    delegated = names(arrayfun(@(name) ismember("never-save", string(list.(name).Attributes)), names));
+end
+
+function text = written(value, where)
+    % One text per value. Bindings of Dashboard blocks name the block without the model.
+    if ischar(value) || isstring(value)
+        text = strjoin(string(value), newline);
+    elseif isnumeric(value) || islogical(value)
+        text = string(mat2str(double(value), 17));
+    elseif isa(value, "Simulink.BlockPath")
+        text = strjoin(extractAfter(string(value.convertToCell()), "/"), " > ");
+    elseif ismember(class(value), ["Simulink.HMI.SignalSpecification", "Simulink.HMI.ParamSourceInfo", ...
+            "coder.coverage.CodeCoverageSettings"])
+        names = string(properties(value))';
+        text = "(" + strjoin(arrayfun(@(name) name + " " + written(value.(name), where), names), ", ") + ")";
+    elseif isa(value, "Simulink.SimulationData.ModelLoggingInfo") && value.LoggingMode == "LogAllAsSpecifiedInModel"
+        text = "LogAllAsSpecifiedInModel";
+    elseif isa(value, "simulink.schedule.OrderedSchedule")
+        text = strjoin(string(value.Order.Properties.RowNames)', ", ");
+    elseif isa(value, "slprops.hdlmdlprops")
+        text = written(value.mdlProps, where);
+    elseif iscell(value)
+        text = "{" + strjoin(["", cellfun(@(v) written(v, where), reshape(value, 1, []))], "; ") + "}";
+    elseif isstruct(value)
+        text = string(jsonencode(value));
+    else
+        error("model_dump:value", "no dump rule for a value of class %s in %s", class(value), where);
+    end
+end
+
+function lines = chartLines(block, rel)
+    % Script, options and data of a MATLAB Function block.
+    chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
+    lines = "function " + rel + " : " + settings(chart) + "Script = " + string(chart.Script);
+    for d = reshape(chart.find("-isa", "Stateflow.Data"), 1, [])
+        lines(end + 1, 1) = "data " + rel + "." + string(d.Name) + " : " + settings(d); %#ok<AGROW>
+    end
+end
+
+function text = settings(object)
+    % All settings of a Stateflow object, those of the objects that belong to it included.
+    Skip = ["Name", "Path", "Script", "Machine", "Inputs", "Outputs", "Id", "SSIdNumber", "CompiledSize", "CompiledType", ...
+        "OutputState", "Debug", "Dirty", "Iced", "Locked", "hadBreakpoints", "PaperOrientation", "PaperPositionMode", ...
+        "PaperPosition", "PaperSize", "PaperUnits", "PaperType", "TiledPaperMargins", "TiledPageScale", "ShowPageBoundaries"];
+    Parts = "Stateflow." + ["DataProps", "DataRange", "DataArray", "DataType", "FixptType", "Unit", "SigLoggingInfo"];
+    values = get(object);
+    text = "";
+    for name = setdiff(string(fieldnames(values))', Skip)
+        value = values.(name);
+        if ismember(class(value), Parts), value = "(" + settings(value) + ")"; end
+        text = text + name + " = " + written(value, name) + " | ";
+    end
+end
+
+function lines = portLines(model, blocks, rel)
+    % Settings of the ports that differ from a new port, the names of the lines and the connections.
+    Usual = struct("TestPoint", "off", "MustResolveToSignalObject", "off", "StorageClass", "Auto", "DataLogging", "off", ...
+        "DataLoggingNameMode", "SignalName", "DataLoggingDecimateData", "off", "DataLoggingDecimation", "2", ...
+        "DataLoggingSampleTime", "-1", "DataLoggingLimitDataPoints", "off", "DataLoggingMaxPoints", "5000", ...
+        "ShowPropagatedSignals", "off", "ShowSigGenPortName", "on", "PerturbationForJacobian", "auto");
+    ports = zeros(0, 1); names = strings(0, 1); family = strings(0, 1);
+    for i = 1:numel(blocks)
+        handles = get_param(blocks(i), "PortHandles");
+        for f = string(fieldnames(handles))'
+            n = numel(handles.(f));
+            ports = [ports; reshape(handles.(f), [], 1)]; %#ok<AGROW>
+            names = [names; rel(i) + "/" + (1:n)']; %#ok<AGROW>
+            family = [family; repmat(f, n, 1)]; %#ok<AGROW>
+        end
+    end
+    other = family ~= "Outport";
+    names(other) = names(other) + " (" + family(other) + ")";
+    text = strings(size(ports));
+    for f = unique(family)'
+        at = find(family == f);
+        for setting = parameters(ports(at(1)))
+            usual = "";
+            if isfield(Usual, setting), usual = Usual.(setting); end
+            for k = at'
+                value = get_param(ports(k), setting);
+                if isempty(value), continue, end
+                value = written(value, names(k));
+                if value ~= usual, text(k) = text(k) + " | " + setting + " = " + value; end
+            end
+        end
+    end
+    lines = "port " + names(text ~= "") + text(text ~= "");
+    for k = find(~other)'
+        line = get_param(ports(k), "Line");
+        if line == -1, continue, end
+        if string(get_param(line, "Name")) ~= ""
+            lines(end + 1, 1) = "name " + names(k) + " = " + string(get_param(line, "Name")); %#ok<AGROW>
+        end
+        for dst = reshape(get_param(line, "DstPortHandle"), 1, [])
+            to = "nothing";
+            if dst ~= -1
+                to = extractAfter(string(get_param(dst, "Parent")), model + "/") + "/" + string(get_param(dst, "PortNumber"));
+                if get_param(dst, "PortType") ~= "inport", to = to + " (" + get_param(dst, "PortType") + ")"; end
+            end
+            lines(end + 1, 1) = "line " + names(k) + " -> " + to; %#ok<AGROW>
+        end
+    end
+end
+
+function lines = annotationLines(model)
+    % Titles of areas, and the annotations that run code. Other texts are layout.
+    lines = strings(0, 1);
+    for h = reshape(find_system(model, "FindAll", "on", "LookUnderMasks", "all", "MatchFilter", @Simulink.match.allVariants, ...
+            "IncludeCommented", "on", "Type", "annotation"), 1, [])
+        parent = extractAfter(string(get_param(h, "Parent")) + "/", "/");
+        if get_param(h, "AnnotationType") == "area_annotation"
+            lines(end + 1, 1) = "area " + parent + " : " + string(get_param(h, "Name")); %#ok<AGROW>
+        end
+        text = "";
+        for name = ["ClickFcn", "LoadFcn", "DeleteFcn"]
+            code = string(get_param(h, name));
+            if code ~= "", text = text + " | " + name + " = " + code; end
+        end
+        if get_param(h, "UseDisplayTextAsClickCallback") == "on"
+            text = text + " | runs its text " + string(get_param(h, "Name"));
+        end
+        if text ~= "", lines(end + 1, 1) = "annotation " + parent + text; end %#ok<AGROW>
     end
 end
