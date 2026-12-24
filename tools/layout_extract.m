@@ -138,7 +138,7 @@ function [ins, outs] = portNames(h)
             end
             num(k) = str2double(get_param(char(inner(k)), "Port"));
         end
-        [~, order] = sort(num);
+        [num, order] = unique(num);   % bus element blocks of one port share its number: one label per port
         if kind == "Inport", ins = names(order); else, outs = names(order); end
     end
 end

@@ -138,7 +138,7 @@ function F = layout_lint_geometry(p)
             if B(idx(L1.src)).type ~= "UnitDelay" || tb.type ~= "Goto", break; end
             src = L1.src;
         end
-        if bi == 0, continue; end
+        if bi == 0 || isnan(bk) || bk < 1 || bk > size(B(bi).outs, 1), continue; end
         best = yc(tb) - B(bi).outs(bk, 2);
         levels{bi, bk}(end + 1) = round(best);   % a Unit Delay and the Goto after it share one row: one item
         sb = B(bi);
