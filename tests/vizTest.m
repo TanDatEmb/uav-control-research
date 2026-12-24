@@ -306,7 +306,9 @@ classdef vizTest < matlab.unittest.TestCase
             testCase.addTeardown(@() vizTest.closeReplay());
             viz.replay3d(vizTest.syntheticLog(20), vizTest.fourRotors());
             fig = vizTest.replayWindow();
-            stop(vizTest.player()); delete(vizTest.player());
+            t = vizTest.player();
+            t.StopFcn = ""; stop(t); delete(t);   % the window still has its DeleteFcn
+            testCase.assertNotEmpty(fig.DeleteFcn);
             testCase.verifyWarningFree(@() close(fig));
             testCase.verifyFalse(isgraphics(fig));
         end
