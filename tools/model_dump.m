@@ -98,7 +98,8 @@ function lines = modelLines(model)
         error("model_dump:link", "the configuration set of %s is a reference: its content is elsewhere", model);
     end
     % A setting that only a component of the configuration set lists is written too, so the list above need not be complete.
-    known = [string(fieldnames(get_param(model, "ObjectParameters")))', Hidden, "Components"];
+    names = union(setdiff(parameters(model), State), Hidden);
+    known = [names, "Components"];
     lines = strings(0, 1);
     parts = reshape(configuration.Components, 1, []);
     while ~isempty(parts)
@@ -107,18 +108,17 @@ function lines = modelLines(model)
         for name = setdiff(string(part.getProp)', known)
             try
                 value = get_param(part, name);
-            catch
-                value = 'ignored';   % by the value of another setting, which is in the dump
+            catch ME
+                value = unread(ME);
             end
             lines(end + 1, 1) = "model " + class(part) + " " + setting(name, value, "model " + name); %#ok<AGROW>
         end
     end
-    for name = union(setdiff(parameters(model), State), Hidden)
+    for name = names
         try
             value = get_param(model, name);
         catch ME
-            if ~ismember(name, Hidden), rethrow(ME); end
-            value = 'ignored';   % by the value of another setting, which is in the dump
+            value = unread(ME);
         end
         lines(end + 1, 1) = "model " + setting(name, value, "model " + name); %#ok<AGROW>
     end
@@ -179,11 +179,14 @@ function plainMask(block, rel)
 end
 
 function yes = onlyDraws(icon)
-    % True when the drawing of a mask has only drawing commands with literal arguments, so it cannot run other code.
-    rest = regexprep(icon, "(?<![\w\])}.'""])('([^'\n]|'')*'|""([^""\n]|"""")*"")", "0");   % texts; a quote after a value is a transpose
-    rest = regexprep(rest, "%[^\n]*", "");
-    rest = regexprep(rest, "\<(image|text|disp|color|port_label|plot|patch)\>", "");
-    yes = isempty(regexp(rest, "[^\s\d.,;:()\[\]+*/-]", "once"));
+    % True when the drawing of a mask is a list of drawing commands with literal arguments, each closed on its line, and
+    % comments: such an icon cannot run other code. Anything else, such as a transpose, does not match and is written.
+    Text = "[ \t]*'(?:[^'\r\n]|'')*'[ \t]*";
+    Number = "(?:[-+*/\d:; \t\[\]]|\.(?!\.))+";
+    Argument = "(?:" + Text + "|" + Number + ")";
+    Command = "(?:image|text|disp|color|port_label|plot|patch)\(" + Argument + "(?:," + Argument + ")*\)";
+    rest = regexprep(icon, "^(?:[ \t\r\n;,]|%[^\r\n]*(?=[\r\n]|$)|" + Command + ")*$", "", "once");
+    yes = strlength(rest) == 0 && ~contains(icon, "Fcn");
 end
 
 function found = calls(controls)
@@ -192,6 +195,12 @@ function found = calls(controls)
         found = found || (isprop(control, "Callback") && ~isempty(control.Callback)) ...
             || (isprop(control, "DialogControls") && calls(control.DialogControls));
     end
+end
+
+function value = unread(ME)
+    % A setting that Simulink ignores because of another one, which is in the dump; any other error stops the dump.
+    if ~ismember(ME.identifier, "Simulink:ConfigSet:IgnoredParam"), rethrow(ME); end
+    value = {'ignored by Simulink'};
 end
 
 function text = setting(name, value, where)
@@ -221,6 +230,7 @@ function text = written(value, where)
             if ischar(item) && size(item, 1) <= 1, parts(k) = quoted(parts(k)); end
         end
         text = "{" + strjoin(["", parts], " ") + "}";
+        if isstring(value), text = "string " + text; end
         if isscalar(value) && isstring(value), text = string(value); end
         if ~isrow(value), text = "size " + mat2str(size(value)) + " " + text; end
     elseif isstruct(value) || ismember(class(value), ["Simulink.HMI.SignalSpecification", "Simulink.HMI.ParamSourceInfo", ...
@@ -377,9 +387,11 @@ function lines = annotationLines(model)
         if get_param(h, "UseDisplayTextAsClickCallback") == "on"
             text = text + " | " + setting("runs its text", get_param(h, "Name"), parent);
         end
-        for link = string(regexp(get_param(h, "Name"), "(?i)matlab:[^>]*", "match"))
-            text = text + " | " + setting("link", link, parent);
-        end
+        code = string(get_param(h, "Name"));
+        Tag = "<a\>(?:[^>""']|""[^""]*""|'[^']*')*>";
+        links = string(regexp(code, Tag, "match", "ignorecase"));
+        if contains(regexprep(code, Tag, "", "ignorecase"), ["matlab", "href", "<a"], "IgnoreCase", true), links = code; end
+        for link = links, text = text + " | " + setting("link", link, parent); end
         if text ~= "", lines(end + 1, 1) = "annotation " + parent + text; end %#ok<AGROW>
     end
 end
