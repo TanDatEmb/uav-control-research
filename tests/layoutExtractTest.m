@@ -63,8 +63,6 @@ classdef layoutExtractTest < matlab.unittest.TestCase
             new_system(n);
             cleanup = onCleanup(@() close_system(n, 0));
             add_block("built-in/Subsystem", n + "/box", "Position", [100 100 300 200]);
-            delete_line(n + "/box", "In1/1", "Out1/1");
-            delete_block(n + "/box/In1");
             add_block("simulink/Sources/In Bus Element", n + "/box/in", "PortName", "vehicle_state", "Element", "speed");
             pages = layout_extract(n);
             box = pages(1).blocks([pages(1).blocks.name] == "box");

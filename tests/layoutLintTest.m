@@ -41,10 +41,10 @@ classdef layoutLintTest < matlab.unittest.TestCase
             pages(1).blocks(end + 1) = tall;   % taller than the row, but right of both ends of the back line
             f = layout_lint(pages(1), ImageFolder=layoutLintTest.images(testCase));
             testCase.verifyFalse(any(f.rule == "W1"), "a block beside the line, not under its span, must not move the row");
-            under = layoutLintTest.sub("under", [1380 70 1620 400], zeros(0, 2), zeros(0, 2), strings(0, 1), strings(0, 1), layout_roles("hex", "#DDEBF7"));
-            pages(1).blocks(end + 1) = under;  % between the two ends and taller than the line: the line cuts it
+            under = layoutLintTest.sub("under", [1700 180 2080 400], zeros(0, 2), zeros(0, 2), strings(0, 1), strings(0, 1), layout_roles("hex", "#DDEBF7"));
+            pages(1).blocks(end + 1) = under;  % hangs under the far end (same column), lower than the line: the line cuts it
             f = layout_lint(pages(1), ImageFolder=layoutLintTest.images(testCase));
-            testCase.verifyTrue(any(f.rule == "W1"), "a block between the ends must move the row");
+            testCase.verifyTrue(any(f.rule == "W1"), "a block under the span must move the row");
         end
 
         function theTopPageAreasNeedNoRateLabel(testCase)
