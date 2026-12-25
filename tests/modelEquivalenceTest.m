@@ -152,6 +152,20 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             name = extractAfter(string(get_param(port, "Parent")), model + "/") + "/" + string(get_param(port, "PortNumber"));
         end
 
+        function port = maker(port)
+            % The output port that makes the signal: where a line starts at a plain subsystem, the one that feeds its Outport.
+            block = string(get_param(port, "Parent"));
+            if string(get_param(block, "BlockType")) ~= "SubSystem" || string(get_param(block, "SFBlockType")) ~= "NONE" ...
+                    || string(get_param(block, "Variant")) == "on" || string(get_param(block, "TreatAsAtomicUnit")) == "on"
+                return
+            end
+            out = find_system(block, "SearchDepth", 1, "LookUnderMasks", "graphical", "MatchFilter", @Simulink.match.allVariants, ...
+                "BlockType", "Outport", "Port", string(get_param(port, "PortNumber")));
+            assert(isscalar(out), "modelEquivalenceTest:maker", "%s/%d has %d Outports.", block, get_param(port, "PortNumber"), numel(out));
+            inner = get_param(get_param(get_param(out{1}, "PortHandles").Inport, "Line"), "SrcPortHandle");
+            port = modelEquivalenceTest.maker(inner);
+        end
+
         function blocks = functions(model)
             % Paths of the MATLAB Function blocks, without the model name, those of the inactive variant choices included.
             blocks = string(find_system(model, "LookUnderMasks", "graphical", "MatchFilter", @Simulink.match.allVariants, ...
@@ -515,7 +529,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 testCase.verifyEqual(string(get_param(block, "SampleTime")), row(3), block);
                 ports = get_param(block, "PortHandles");
                 in = get_param(get_param(ports.Inport(1), "Line"), "SrcPortHandle");
-                testCase.verifyEqual(modelEquivalenceTest.portName(model, in), row(4), block + " input");
+                testCase.verifyEqual(modelEquivalenceTest.portName(model, modelEquivalenceTest.maker(in)), row(4), block + " input");
                 names = modelEquivalenceTest.readers(model, ports.Outport(1));
                 testCase.verifyEqual(strjoin(sort(names), " "), strjoin(sort(split(row(5))), " "), block + " readers");
             end
