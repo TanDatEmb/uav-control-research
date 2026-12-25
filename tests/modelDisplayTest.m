@@ -230,14 +230,27 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             % Owner, 2026-12-25 (#281): a copy behind a Unit Delay or a Rate Transition has the plain name of its signal. The names in
             % the code (inputs of the functions) and the log keys stay.
             clash = testCase.Model + "/vehicle/physics/rotor_group/hub_wrench" + ["", "/momentum", "/reactionOnly"] + "/rotor_speed_rad_s_prev";
-            suffix = regexpPattern("(_prev|_g[0-3])(?![A-Za-z0-9])");   % the one exception: a page that reads the speed of this and of the last step needs two names
+            both = testCase.Model + "/flight_stack/mode_and_mission/vehicle_land_detected_in";
+            suffix = regexpPattern("(_prev|_g[0-3])(?![A-Za-z0-9])");
+            % The exceptions are the names of these four ports: Simulink refuses two ports of one name on a page. The blocks around them show the plain name.
+            testCase.verifyTrue(all(ismember([clash, both], testCase.blocks())), "an exception is not needed any more");
+            for block = [testCase.Model + "/flight_stack/mode_and_mission", fileparts(clash)]
+                label = "port_label('input', 7, 'rotor_speed_rad_s')";
+                if endsWith(block, "mode_and_mission"), label = "port_label('input', 5, 'vehicle_land_detected')"; end
+                testCase.verifySubstring(string(get_param(block, "MaskDisplay")), label, block);
+                testCase.verifyEqual(string(get_param(block, "MaskIconOpaque")), "opaque", block);
+                ports = get_param(block, "PortHandles");
+                testCase.verifyEqual(count(string(get_param(block, "MaskDisplay")), "port_label("), numel([ports.Inport, ports.Outport]), block);
+            end
             found = strings(0, 1);
             for block = testCase.blocks()
                 names = string(get_param(block, "Name"));
                 if ismember(block, clash), names = "rotor_speed_rad_s"; end   % only this name is excepted, not the line behind it
                 type = string(get_param(block, "BlockType"));
                 if ismember(type, ["Inport", "Outport"]) && string(get_param(block, "IsBusElementPort")) == "on"
-                    names = [names, string(get_param(block, "PortName")), split(string(get_param(block, "Element")), ".")']; %#ok<AGROW>
+                    port = string(get_param(block, "PortName"));
+                    if block == both, port = "vehicle_land_detected"; end   % the page has this signal as an input and as an output
+                    names = [names, port, split(string(get_param(block, "Element")), ".")']; %#ok<AGROW>
                 elseif ismember(type, ["Goto", "From"])
                     names(end + 1) = string(get_param(block, "GotoTag")); %#ok<AGROW>
                 elseif type == "SubSystem" && string(get_param(block, "Mask")) == "on"
@@ -251,18 +264,22 @@ classdef modelDisplayTest < matlab.unittest.TestCase
         end
 
         function everyDelayedFunctionInputShowsThePlainName(testCase)
-            % The input of the code is called ..._prev; the mask of the block shows the name of the line.
+            % The input of the code is called ..._prev; the mask of the block shows the name of the line. Simulink would draw its own
+            % label below, so the mask hides those and draws the label of every port of the block.
             checked = 0;
             for block = modelEquivalenceTest.functions(testCase.Model)'
-                chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(testCase.Model + "/" + block));
-                shown = string(get_param(testCase.Model + "/" + block, "MaskDisplay"));
-                if string(get_param(testCase.Model + "/" + block, "Mask")) ~= "on", shown = ""; end
-                for data = reshape(chart.find("-isa", "Stateflow.Data", "Scope", "Input"), 1, [])
-                    if ~endsWith(data.Name, "_prev"), continue, end
-                    label = "port_label('input', " + data.Port + ", '" + regexprep(string(data.Name), "_prev$", "") + "')";
-                    testCase.verifySubstring(shown, label, block);
-                    checked = checked + 1;
-                end
+                path = testCase.Model + "/" + block;
+                chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(path));
+                inputs = reshape(chart.find("-isa", "Stateflow.Data", "Scope", "Input"), 1, []);
+                delayed = endsWith(string({inputs.Name}), "_prev");
+                if ~any(delayed), continue, end
+                testCase.verifyEqual(string({get_param(path, "Mask"), get_param(path, "MaskIconOpaque")}), ["on", "opaque"], block);
+                shown = string(get_param(path, "MaskDisplay"));
+                outputs = reshape(chart.find("-isa", "Stateflow.Data", "Scope", "Output"), 1, []);
+                want = [compose("port_label('input', %d, '%s')", [inputs.Port]', regexprep(string({inputs.Name})', "_prev$", "")); ...
+                    compose("port_label('output', %d, '%s')", [outputs.Port]', string({outputs.Name})')];
+                testCase.verifyEqual(sort(string(regexp(shown, "port_label\([^)]*\)", "match"))'), sort(want), block);
+                checked = checked + nnz(delayed);
             end
             testCase.verifyEqual(checked, 23);
         end
