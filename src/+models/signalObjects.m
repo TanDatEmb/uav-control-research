@@ -22,6 +22,7 @@ function signals = signalObjects()
         "winding_temperature_degc", "degC", "Motor winding temperature, held at levels gzLag and dcMotor"
         "rotor_speed_rad_s", "rad/s", "Rotor speed, 12 slots, NaN after the last rotor"
         "rotor_angle_rad", "rad", "Rotor angle about the thrust axis, 0 to 2 pi; held without imbalance"
+        "rotor_acceleration_rad_s2", "rad/s^2", "Rotor acceleration: change of the speed in this step / time step, NaN after the last rotor"
         "propeller_thrust_n", "N", "Thrust of the propeller along the rotor axis, without ground effect"
         "rotor_thrust_n", "N", "Thrust of each rotor along its axis, with ground effect when switched on"
         "rotor_torque_nm", "N*m", "Aerodynamic torque about the rotor axis, magnitude"
