@@ -101,10 +101,13 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function everyRateGroupSaysItsPeriod(testCase)
             % Rule 4 on this branch: the page has the name of its task, its heading gives the period, filled in from p (rule 9).
-            groups = ["scenario/g0", "scenario/g1", "vehicle/g0", "vehicle/g1", "flight_stack/g1", "flight_stack/g2", "flight_stack/g3"];
+            groups = ["scenario/g0", "scenario/g1", "vehicle/g0", "vehicle/g1"];
+            pages = models.pagePath(groups);
+            stack = ["estimator", "mode_and_mission", "position_loop", "attitude_loop", "rate_loop", "allocation_and_output"];
+            pages = [pages, "flight_stack/" + stack]; groups = [groups, "flight_stack/g" + [1 3 3 2 1 1]];
             p = models.firstFlightSetup();
-            for group = groups
-                page = models.pagePath(testCase.Model + "/" + group);
+            for i = 1:numel(groups)
+                group = groups(i); page = testCase.Model + "/" + pages(i);
                 notes = find_system(page, "SearchDepth", 1, "FindAll", "on", "Type", "annotation");
                 text = strjoin(regexprep(string(get_param(notes, "Text")), "<style.*?</style>|<[^>]*>", ""), " ");
                 testCase.verifySubstring(text, "every " + 1000 * p.("dt" + extractAfter(group, "/g")) + " ms", page);
