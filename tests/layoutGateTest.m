@@ -69,12 +69,20 @@ classdef layoutGateTest < matlab.unittest.TestCase
             testCase.verifyEmpty(s.unlisted);
         end
 
-        function aListedFindingThatIsGoneOrNotOnAMovedBlockIsStale(testCase)
+        function aListedFindingThatIsGoneIsStaleButOneOnAnUnchangedBlockIsNot(testCase)
             F = layoutGateTest.findings(["m/a/x" "A3" "blk"; "m/a/x" "A3" "old"]);
             list = layoutGateTest.list(["m/a/x" "blk" "A3" "246"; "m/a/x" "blk" "A4" "246"; "m/a/x" "gone" "A3" "249"; "m/a/x" "old" "A3" "249"]);
             s = layout_gate("moved", F, "m/a/x|blk", list);
-            testCase.verifyEqual(string(s.stale.item)', ["blk" "gone" "old"]);
-            testCase.verifyEqual(string(s.stale.rule)', ["A4" "A3" "A3"]);
+            testCase.verifyEqual(string(s.stale.item)', ["blk" "gone"], "old still exists, only its block did not change in this PR");
+            testCase.verifyEqual(string(s.stale.rule)', ["A4" "A3"]);
+        end
+
+        function aColonQualifierIsNotABlockName(testCase)
+            F = layoutGateTest.findings(["m/a" "A5" "a:bends"]);
+            s = layout_gate("moved", F, "m/a|bends", layoutGateTest.list(strings(0, 4)));
+            testCase.verifyEmpty(s.unlisted, "bends is a port qualifier of a, not a block");
+            s = layout_gate("moved", F, "m/a|a", layoutGateTest.list(strings(0, 4)));
+            testCase.verifyEqual(height(s.unlisted), 1);
         end
 
         function aListRowNeedsTheRuleOfTheFinding(testCase)
@@ -135,6 +143,7 @@ classdef layoutGateTest < matlab.unittest.TestCase
             for bad = ["0" "-5" "2.5" "NaN" "Inf" "x"]
                 f("i.csv", ["page,item,rule,issue"; "m/a,b,A3," + bad]); testCase.verifyError(read("i.csv", "moved"), "layout_gate:number");
             end
+            f("s.csv", ["page,origin,pr"; "m/a,m/a,1"]); testCase.verifyError(read("s.csv", "pages"), "layout_gate:cycle");
             f("o.csv", ["page,origin,pr"; "m/a,,1"]); testCase.verifyError(read("o.csv", "pages"), "layout_gate:blank");
         end
     end

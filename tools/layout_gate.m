@@ -7,7 +7,7 @@ function r = layout_gate(kind, varargin)
 %                                                 old page can feed several new pages and a new page can have several origins) form one group; a page without a row is alone
 %   t = layout_gate("rises", cur, base, pages)    rows (group, rule, count, allowed) where the findings of a group of pages, together, are more than the baseline allows; moving a block or a page is free, a rise is not
 %   s = layout_gate("moved", F, keys, list)       struct: unlisted = findings on new or moved blocks (KEYS from layout_changed) that no list row names
-%                                                 (page, the exact item of the finding, rule), stale = list rows that name no such finding any more
+%                                                 (page, the exact item of the finding, rule), stale = list rows whose finding does not exist any more
 %   t = layout_gate("added", cur, base)           rows of the list CUR that BASE does not have (page, item, rule)
 %   t = layout_gate("unbacked", added, pagesCur, pagesBase)   added list rows whose page is neither a page nor an origin of a row the page table added
 %   t = layout_gate("issues", list, stateOf)      list rows whose owning issue is not open; STATEOF maps an issue number to "OPEN" or another state
@@ -49,6 +49,7 @@ function t = readTable(file, which)
     for v = vars, assert(all(~ismissing(t.(v)) & strlength(strtrim(t.(v))) > 0), "layout_gate:blank", "%s has an empty %s", file, v); end
     if string(which) == "pages", key = t.page + "|" + t.origin; else, key = t.page + "|" + t.item + "|" + t.rule; end
     assert(numel(unique(key)) == height(t), "layout_gate:repeat", "%s names a row twice", file);
+    if string(which) == "pages", assert(all(t.page ~= t.origin), "layout_gate:cycle", "%s has a page that came from itself", file); end
     num = vars(end);
     assert(all(matches(t.(num), digitsPattern) & double(t.(num)) >= 1), "layout_gate:number", "the %s column of %s must hold positive whole numbers", num, file);
 end
@@ -94,10 +95,11 @@ function s = moved(F, keys, list)
     named = false(height(F), 1);
     used = false(height(list), 1);
     for r = 1:height(F)
-        names = split(F.item(r), [">", ":"]);
+        names = extractBefore(split(F.item(r), ">") + ":", ":");
         onChanged(r) = any(ismember(F.page(r) + "|" + names, keys));
         k = find(list.page == F.page(r) & list.rule == F.rule(r) & list.item == F.item(r), 1);
-        if ~isempty(k) && onChanged(r), named(r) = true; used(k) = true; end
+        if ~isempty(k), used(k) = true; end
+        if ~isempty(k) && onChanged(r), named(r) = true; end
     end
     s.unlisted = F(onChanged & ~named, :);
     s.stale = list(~used, :);

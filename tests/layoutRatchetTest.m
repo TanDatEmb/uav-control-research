@@ -65,8 +65,14 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
             for which = ["moved", "pages"]
                 name = "layout_" + which + ".csv";
                 file = fullfile(tmp, name);
-                [st, ~] = system(sprintf('git -C "%s" show "%s:tests/baselines/%s" > "%s" 2> /dev/null', testCase.Root, base, name, file));
-                if st == 0 && ~isempty(strtrim(fileread(file))), old.(which) = layout_gate("read", file, which); end
+                [st, listed] = system(sprintf('git -C "%s" ls-tree --name-only "%s" -- "tests/baselines/%s"', testCase.Root, base, name));
+                testCase.assertEqual(st, 0, "git ls-tree failed: " + string(listed));
+                if strlength(strtrim(string(listed))) > 0
+                    [st, text] = system(sprintf('git -C "%s" show "%s:tests/baselines/%s"', testCase.Root, base, name));
+                    testCase.assertEqual(st, 0, "git show failed: " + string(text));
+                    writelines(string(text), file);
+                    old.(which) = layout_gate("read", file, which);
+                end
             end
             cur = struct("moved", layout_gate("read", fullfile(testCase.Root, "tests", "baselines", "layout_moved.csv"), "moved"), ...
                 "pages", layout_gate("read", fullfile(testCase.Root, "tests", "baselines", "layout_pages.csv"), "pages"));
@@ -84,6 +90,12 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
             testCase.verifyEmpty(bad, "entries of tests/baselines/layout_moved.csv whose owning issue is not open:" + newline + strjoin(bad.page + " " + bad.item + " " + bad.rule + " #" + bad.issue, newline));
         end
 
+        function theIssueAnswerOfGhIsParsed(testCase)
+            testCase.verifyEqual(layoutRatchetTest.parseIssue('{"state":"OPEN","url":"https://github.com/o/r/issues/5"}'), "OPEN");
+            testCase.verifyEqual(layoutRatchetTest.parseIssue('{"state":"CLOSED","url":"https://github.com/o/r/issues/5"}'), "CLOSED");
+            testCase.verifyEqual(layoutRatchetTest.parseIssue('{"state":"OPEN","url":"https://github.com/o/r/pull/5"}'), "PULL REQUEST");
+        end
+
         function aFindingOnAChangedBlockIsFound(testCase)
             % end to end: change one block in a copy of the pages, layout_changed names it, and the matching marks its finding
             F = testCase.Findings; P = reshape(testCase.Pages, 1, []);
@@ -98,7 +110,7 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
                 keys = layout_changed(P, base);
                 testCase.verifyNotEmpty(keys, "layout_changed named no changed block for " + F.page(r) + " " + F.item(r));
                 testCase.verifyTrue(~isempty(layout_gate("moved", F(r, :), keys, layout_gate("empty", "moved")).unlisted), "the finding on " + F.item(r) + " is not matched by its changed block");
-                testCase.verifyFalse(any(~isempty(layout_gate("moved", F, layout_changed(P, P), layout_gate("empty", "moved")).unlisted)), "nothing changed, nothing may match");
+                testCase.verifyEmpty(layout_gate("moved", F, layout_changed(P, P), layout_gate("empty", "moved")).unlisted, "nothing changed, nothing may match");
                 hitRows = hitRows + 1;
                 if hitRows == 3, break; end
             end
@@ -106,13 +118,17 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Static, Access = private)
+    methods (Static, Access = {?layoutRatchetTest})
         function state = issueState(n)
-            [st, out] = system(sprintf('cd "%s" && gh issue view %d --json state,url --jq ".state + \" \" + .url"', fileparts(fileparts(mfilename("fullpath"))), n));
+            [st, out] = system(sprintf('cd "%s" && gh issue view %d --json state,url', fileparts(fileparts(mfilename("fullpath"))), n));
             assert(st == 0, "gh could not read issue %d: %s", n, strtrim(out));
-            parts = split(strtrim(string(out)), " ");
-            state = parts(1);
-            if contains(parts(end), "/pull/"), state = "PULL REQUEST"; end
+            state = layoutRatchetTest.parseIssue(out);
+        end
+
+        function state = parseIssue(json)
+            info = jsondecode(char(json));
+            state = string(info.state);
+            if contains(string(info.url), "/pull/"), state = "PULL REQUEST"; end
         end
     end
 end
