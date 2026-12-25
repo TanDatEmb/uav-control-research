@@ -46,6 +46,25 @@ classdef poolTest < matlab.unittest.TestCase
             testCase.verifyFalse(isfolder(fullfile(testCase.Repo, "slprj")));
         end
 
+        function coderSkipComesBackFromTheWorkers(testCase)
+            % Issue #111: a test skipped for want of a Coder licence is listed, not failed, also when it ran on a worker;
+            % the worker takes UCR_NO_CODER from the client at this call.
+            old = getenv("UCR_NO_CODER");
+            testCase.addTeardown(@() setenv("UCR_NO_CODER", old));
+            setenv("UCR_NO_CODER", "1");
+            testCase.plantTest("coderTest", "[ok, why] = coder_license(""matlab""); assumeTrue(testCase, ok, why);");
+            testCase.plantTest("otherTest", "assumeFail(testCase, ""something else"");");
+            report = testCase.runQuiet(2);
+            testCase.verifyEqual(report.workers, 2);
+            testCase.verifyEqual(report.skipped.name, "coderTest/testOne");
+            [~, prefix] = coder_license("prefix");
+            testCase.verifyEqual(report.skipped.reason, prefix + "UCR_NO_CODER=1");
+            testCase.verifyEqual(report.n_failed, 1, "only the other incomplete test fails");
+            setenv("UCR_NO_CODER", "");
+            report = testCase.runQuiet(2);
+            testCase.verifyEqual(report.n_skipped, 0, "the next call sees the client's value again");
+        end
+
         function lostWorkerFailsTheGate(testCase)
             % The lost worker is the only fault. Its death can take the pool and so other files with it.
             testCase.plantTest("dyingTest", "system(sprintf('kill -9 %d', feature('getpid')));");

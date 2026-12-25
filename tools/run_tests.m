@@ -11,8 +11,10 @@ function report = run_tests(root, options)
 %   The run in worker processes has its own test, tools/dev/poolTest.m: "buildtool pool" after a change here.
 %   report fields:
 %     n_total   tests in the suite          n_run   tests run      n_failed   failed or incomplete tests
+%     n_skipped tests skipped for want of a Coder licence (issue #111): not failed, listed in skipped
+%     skipped   table: name, file, reason (the text coder_license gives); any other incomplete test is failed
 %     workers   worker processes used       problems   string column, faults of the run itself (a lost worker)
-%     tests     table: name, file, failed (failed or incomplete), duration_s
+%     tests     table: name, file, failed (failed or incomplete), duration_s, skipped (reason, "" when not skipped)
 %     selection result of affected_tests ([] in full mode)
     arguments
         root (1,1) string
@@ -28,8 +30,9 @@ function report = run_tests(root, options)
     LongestFirst = ["firstFlightAcceptanceTest", "modelEquivalenceTest", "plantGroundContactTest", "modelBuildTest"];
 
     suite = testsuite(fullfile(root, "tests"), "IncludeSubfolders", true);
-    report = struct("n_total", numel(suite), "n_run", 0, "n_failed", 0, "workers", 1, "problems", strings(0, 1), ...
-        "tests", emptyTests(), "selection", []);
+    report = struct("n_total", numel(suite), "n_run", 0, "n_failed", 0, "n_skipped", 0, "workers", 1, ...
+        "problems", strings(0, 1), "tests", emptyTests(), "selection", [], ...
+        "skipped", table(strings(0, 1), strings(0, 1), strings(0, 1), 'VariableNames', {'name', 'file', 'reason'}));
     if isempty(suite)
         return
     end
@@ -53,11 +56,11 @@ function report = run_tests(root, options)
         workers = test_workers(numel(unique(file(~alone))));
     end
     if workers < 2 || all(alone)
-        parts = {resultTable(run(testrunner("textoutput"), suite))};
+        parts = {resultTable(run(recordingRunner(), suite))};
     else
         [parts, report.workers] = runOnWorkers(root, suite(~alone), file(~alone), workers, LongestFirst);
         if any(alone)
-            parts{end + 1} = resultTable(run(testrunner("textoutput"), suite(alone)));
+            parts{end + 1} = resultTable(run(recordingRunner(), suite(alone)));
         end
     end
     % Every selected test ran exactly once, whatever the workers did.
@@ -65,6 +68,9 @@ function report = run_tests(root, options)
     report.tests = tests;
     report.n_run = height(tests);
     report.n_failed = nnz(tests.failed);
+    skipped = tests(tests.skipped ~= "", :);
+    report.skipped = table(skipped.name, skipped.file, skipped.skipped, 'VariableNames', {'name', 'file', 'reason'});
+    report.n_skipped = height(skipped);
     printSlowest(tests);
 end
 
@@ -110,6 +116,7 @@ function closePool(pool, temporaryFolder)
 end
 
 function prepareWorkers(root, clientPath, base)
+    noCoder = getenv("UCR_NO_CODER");
     % Same path and folder as this session and a cache folder of its own, kept between runs so the next one starts
     % warm. MATLAB opens the session's project on every worker when the pool starts (build_dictionary does nothing
     % there): close it, the path is enough.
@@ -120,24 +127,62 @@ function prepareWorkers(root, clientPath, base)
         end
         path(clientPath);
         cd(root);
+        setenv("UCR_NO_CODER", noCoder);   % as the client has it now, not as it was when the worker started
         own = char(fullfile(base, "workers", "w" + spmdIndex));
         Simulink.fileGenControl("set", "CacheFolder", own, "CodeGenFolder", own, "createDir", true);
     end
 end
 
 function tests = runFile(suite)
-    tests = resultTable(run(testrunner("textoutput"), suite));
+    tests = resultTable(run(recordingRunner(), suite));
+end
+
+function runner = recordingRunner()
+    % The text of a failed assumption is in the result only when the runner records diagnostics.
+    runner = testrunner("textoutput");
+    runner.addPlugin(matlab.unittest.plugins.DiagnosticsRecordingPlugin);
 end
 
 function tests = resultTable(results)
+    % failed: a failure, or an incomplete test unless it was skipped for want of a Coder licence (reason in skipped).
     results = results(:);
-    tests = table(string({results.Name}'), [results.Failed]' | [results.Incomplete]', [results.Duration]', ...
-        'VariableNames', {'name', 'failed', 'duration_s'});
+    skipped = strings(numel(results), 1);
+    for k = 1:numel(results)
+        if results(k).Incomplete && ~results(k).Failed
+            skipped(k) = licenceReason(results(k));
+        end
+    end
+    tests = table(string({results.Name}'), ([results.Failed]' | [results.Incomplete]') & skipped == "", ...
+        [results.Duration]', skipped, 'VariableNames', {'name', 'failed', 'duration_s', 'skipped'});
+end
+
+function reason = licenceReason(result)
+    % The reason of a test that filtered itself only by coder_license assumptions, else "". Every assumption that
+    % failed must carry the prefix: one other reason makes the test a failure.
+    reason = "";
+    if ~isfield(result.Details, "DiagnosticRecord")
+        return
+    end
+    [~, prefix] = coder_license("prefix");
+    texts = strings(0, 1);
+    for record = reshape(result.Details.DiagnosticRecord, 1, [])
+        if record.Event == "AssumptionFailed"
+            diagnostic = string({record.TestDiagnosticResults.DiagnosticText});
+            if isempty(diagnostic)
+                diagnostic = "";
+            end
+            texts = [texts; reshape(diagnostic, [], 1)]; %#ok<AGROW>
+        end
+    end
+    % A bare prefix without a product is no reason either.
+    if ~isempty(texts) && all(startsWith(texts, prefix) & strlength(strtrim(erase(texts, prefix))) > 0)
+        reason = strjoin(unique(texts), "; ");
+    end
 end
 
 function tests = emptyTests()
-    tests = table(strings(0, 1), strings(0, 1), false(0, 1), zeros(0, 1), ...
-        'VariableNames', {'name', 'file', 'failed', 'duration_s'});
+    tests = table(strings(0, 1), strings(0, 1), false(0, 1), zeros(0, 1), strings(0, 1), ...
+        'VariableNames', {'name', 'file', 'failed', 'duration_s', 'skipped'});
 end
 
 function file = testFile(root, test)
