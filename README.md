@@ -5,7 +5,7 @@ Open the model, click "Fly in real time" and watch a quadcopter take off, hold, 
 
 ![The flight monitor: attitude, height, motor speeds, position, power and sliders for the controller](docs/assets/simulink_monitor_flight.png)
 
-[Fly it](#fly-it) · [Guide](docs/SIMULINK_GUIDE.md) · [What it models](#what-it-models) · [How it is built](#how-it-is-built) · [Docs](#documentation) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+[Fly it](#fly-it) · [Guide](docs/SIMULINK_GUIDE.md) · [What it models](#what-it-models) · [How it is built](#how-it-is-built) · [Docs](#documentation) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 Needs MATLAB and Simulink **R2025b** (that exact release). Reference vehicle: the PX4 gz x500.
 
