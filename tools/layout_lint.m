@@ -68,7 +68,7 @@ function w = pageWarnings(pages)
 end
 
 function rows = copyMarkers(p)
-%COPYMARKERS I10: a shown name (line, port, tag, block) with a copy or delay marker _prev or _g0 to _g3 (ADR-0008, ADR-0006 D78).
+%COPYMARKERS I10: a shown name (line, port, port label, tag, block) with a copy or delay marker _prev or _g0 to _g3 (ADR-0008, ADR-0006 D78).
     rows = cell(0, 5);
     marker = "(^|_)g[0-3](_|$)|_prev(_|$)";
     seen = strings(0, 1);

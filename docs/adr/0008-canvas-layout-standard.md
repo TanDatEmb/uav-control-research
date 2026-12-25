@@ -1,7 +1,7 @@
 # ADR-0008: Canvas layout standard of the frozen model
 
 Status: **Proposed**; becomes accepted when the Owner merges it (decision issue #238, item C1 of Simulink v1.1). The Owner approved the
-plan on 2026-12-24 ("Duyệt v1.1") and its rules A1 to A13 (A14 added by C3), I1 to I10, K1 to K6 and W1 to W6 (W5 as revised) in chat the same day.
+plan on 2026-12-24 ("Duyệt v1.1") and its rules A1 to A13 (A14 added by C3), I1 to I9 (I10 added by #278, Owner, 2026-12-25), K1 to K6 and W1 to W6 (W5 as revised) in chat the same day.
 The wording and the numbers marked "drawing" are the Implementer's and open to the Owner's review.
 Scope: where blocks, lines, tags and dots sit, how they are coloured and labelled, and how a script decides each rule, on
 `models/uav_first_flight.slx` of `release/simulink-v1` (ADR-0006 D80). Rows are the target state; the lint (C3, #242) tests each row
@@ -51,7 +51,7 @@ with one seeded fault. Source: plan sections 14 to 21 (Claude Doc, 2026-12-24); 
 | I7 | A constant is a Constant block named as its parameter field (last name of the path), whose `Value` is that workspace name and not a literal. No block parameter reads an `ic.*` field except the initial condition of a state block. That the Constant sits on the lowest page that holds all its readers is checked by the reviewer, not the lint. | `jc_0645` (related); own | a Constant with a literal value; `ic.rotor` read |
 | I8 | Per subsystem on a flow page: the Inports are exactly the signals its inner blocks read and do not make; the Outports are exactly the signals made inside and read outside or logged. The lint checks the half inside one page (an Inport read by nothing, a From without a Goto, an Outport undriven); "made inside and read outside" is the reviewer's. | `jc_0171` b, `db_0081` (related, titles only, unverified); own | an Inport nothing reads |
 | I9 | Covered by W1 and W2 (D6): the forward chain estimator, mode, position, attitude, rate, allocation runs by lines between neighbours, the fan-out topics by tags. | own | none (W1, W2) |
-| I10 | A shown name carries no marker of a copy or a delay: no line, port, tag, Goto, From, Rate Transition or clock block name has a part `_prev` or `_g0` to `_g3` (the regular expression `(^|_)g[0-3](_\|$)\|_prev(_\|$)`). A delayed or rate-changed signal keeps the name of its signal; the Unit Delay or Rate Transition block on the line shows the change. Log names, bus names, MATLAB Function arguments and state fields are not shown names and may keep a suffix (ADR-0007). Named exceptions are rows of the exemption list. | own | a line named `x_prev` |
+| I10 | No name shown on the canvas carries a marker of a copy or a delay (Owner, 2026-12-25, #278): no line, port, port label, tag, or block name (Goto, From, Rate Transition, clock, any other) has a part `_prev` or a part `g0` to `g3` set off by underscores or the ends of the name (`x_prev`, `x_g1`, `g1_x`, `x_prev_y`). A delayed or rate-changed signal keeps the name of its signal; the Unit Delay or Rate Transition block on the line shows the change. Log names, bus names, MATLAB Function arguments and state fields are not shown names and may keep a suffix (ADR-0007). Named exceptions are rows of the exemption list. | own | a port label `x_prev` |
 
 | Block of `flight_stack` | Function rows inside (I2) |
 |---|---|
