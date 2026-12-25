@@ -91,13 +91,16 @@ function item = readBlock(path)
     for k = 1:numel(ports.Inport), ins(k, :) = get_param(ports.Inport(k), "Position"); end
     outs = zeros(numel(ports.Outport), 2);
     for k = 1:numel(ports.Outport), outs(k, :) = get_param(ports.Outport(k), "Position"); end
-    tag = ""; tagVis = ""; value = ""; code = ""; icon = ""; iconBox = zeros(0, 4); footer = "";
+    portName = ""; tag = ""; tagVis = ""; value = ""; code = ""; icon = ""; iconBox = zeros(0, 4); footer = "";
     inLabels = strings(0, 1); outLabels = strings(0, 1);
     if any(type == ["Goto", "From"])
         tag = string(get_param(h, "GotoTag"));
     end
     if type == "Goto"
         tagVis = string(get_param(h, "TagVisibility"));
+    end
+    if any(type == ["Inport", "Outport"]) && string(get_param(h, "IsBusElementPort")) == "on"
+        portName = string(get_param(h, "PortName"));
     end
     if type == "Constant"
         value = string(get_param(h, "Value"));
@@ -120,7 +123,7 @@ function item = readBlock(path)
     item = layout_item("block", string(get_param(h, "Name")), type, get_param(h, "Position"), ins=ins, outs=outs, ...
         fill=colorOf(get_param(h, "BackgroundColor")), border=colorOf(get_param(h, "ForegroundColor")), ...
         showName=string(get_param(h, "ShowName")) == "on", nameBelow=string(get_param(h, "NamePlacement")) == "normal", tag=tag, tagVis=tagVis, icon=icon, iconBox=iconBox, ...
-        footer=footer, inLabels=inLabels, outLabels=outLabels, code=code, value=value);
+        footer=footer, inLabels=inLabels, outLabels=outLabels, code=code, value=value, portName=portName);
 end
 
 function [ins, outs] = portNames(h)
