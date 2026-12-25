@@ -14,6 +14,7 @@ function soak_flight(outFile, maxMinutes, intervalS, tableMinutes, wrapNoise)
     cd(root);
     if isempty(matlab.project.rootProject), openProject(root); end
     m = "uav_first_flight";
+    cleanup = onCleanup(@() closeAll(m)); %#ok<NASGU> % whatever happens: stop, no save, close
     load_system(fullfile(root, "models", m + ".slx"));
     ws = get_param(m, "ModelWorkspace");
     [~, ~, cfg] = models.firstFlightSetup();   % the cfg of the model itself
@@ -83,4 +84,10 @@ function mb = cgroupMem()
         mb = str2double(strtrim(fileread("/sys/fs/cgroup" + string(line{1}) + "/memory.current"))) / 1048576;
     catch
     end
+end
+
+function closeAll(m)
+    % Stops the run, closes the model without saving (the file on disk is never written) and ends the diary.
+    try, if bdIsLoaded(m), set_param(m, "SimulationCommand", "stop"); set_param(m, "Dirty", "off"); close_system(m, 0); end, catch, end
+    try, sldiagviewer.diary("off"); catch, end
 end
