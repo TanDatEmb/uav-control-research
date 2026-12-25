@@ -198,12 +198,11 @@ function F = layout_lint_wiring(p, holders, pages)
                 groups = zeros(numel(labels), 1);
                 for q = 1:numel(labels)
                     [~, g] = layout_signals(labels(q));
-                    if side == "in" && fedByDelay(pages, p.path, B(i).name, q, 0)
-                        g = 8;   % a previous-step value is the input that a Unit Delay feeds, whatever the name says (ADR-0008 I3)
-                    end
                     if isnan(g)
                         add("I3", B(i).name + ":" + labels(q), "not in tools/layout_signals.m", "a listed signal");
                         g = 0;
+                    elseif side == "in" && fedByDelay(pages, p.path, B(i).name, q, 0)
+                        g = 8;   % a previous-step value is the input that a Unit Delay feeds, whatever the name says (ADR-0008 I3)
                     end
                     groups(q) = g;
                 end
@@ -347,18 +346,25 @@ function yes = fedByDelay(pages, path, block, port, depth)
         case "RateTransition"
             yes = fedByDelay(pages, path, b.name, 1, depth + 1);
         case "From"
+            if b.tag == "", return; end
             g = pg.blocks([pg.blocks.type] == "Goto" & [pg.blocks.tag] == b.tag);
             yes = ~isempty(g) && fedByDelay(pages, path, g(1).name, 1, depth + 1);
         case "Inport"
             cut = find(char(path) == '/', 1, "last");
             if isempty(cut), return; end
-            shown = b.portName; if shown == "", shown = b.name; end
+            shown = portSignal(b);
             parentPath = extractBefore(path, cut);
             parent = pages(find([pages.path] == parentPath, 1));
             if isempty(parent), return; end
             owner = parent.blocks(find([parent.blocks.name] == extractAfter(path, cut), 1));
             if isempty(owner), return; end
-            idx = find(owner.inLabels == shown, 1);
+            % two ports of one name (a signal and its delayed copy now carry the same name): the n-th Inport of that name is the n-th port
+            earlier = 0;
+            for o = pg.blocks(1:find(names == b.name, 1) - 1)
+                if o.type == "Inport" && portSignal(o) == shown, earlier = earlier + 1; end
+            end
+            cand = find(owner.inLabels == shown);
+            idx = cand(min(earlier + 1, numel(cand)));
             if ~isempty(idx), yes = fedByDelay(pages, parentPath, owner.name, idx, depth + 1); end
     end
 end

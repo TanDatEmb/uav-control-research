@@ -83,6 +83,25 @@ classdef layoutLintTest < matlab.unittest.TestCase
             end
         end
 
+        function aDelayFedPortBeforeALowerGroupAndAnUnlistedNameAreStillFindings(testCase)
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
+            w = [1 1 1]; k = [0 0 0];
+            for feeder = ["UnitDelay", "Delay", "Memory"]
+                d = layout_item("block", "d", feeder, [100 100 140 120], ins=[100 110], outs=[140 110], fill=w, border=k);
+                for labels = [["thrust_sp"; "vehicle_local_position"], ["thrust_sp"; "not_a_signal"]]
+                    s = layoutLintTest.sub("s", [500 100 880 220], [500 130; 500 190], [880 160], labels, "actuator_motors", w);
+                    lines = layout_item("line", [140 110; 500 130], "d", 1, "s", 1);
+                    f3 = layout_lint(layout_item("page", "fx/flight_stack", [d s], lines, none), ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+                    got = string(f3.item(f3.rule == "I3"))';
+                    if labels(2) == "not_a_signal"
+                        testCase.verifyEqual(got, "s:not_a_signal", feeder + ": an unlisted name is a finding on a delay-fed port too");
+                    else
+                        testCase.verifyEqual(got, "s:in", feeder + ": group 8 before group 2");
+                    end
+                end
+            end
+        end
+
         function aDelayOnTheParentPageCountsThroughThePortOfThePage(testCase)
             none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
             w = [1 1 1]; k = [0 0 0];
@@ -231,7 +250,7 @@ classdef layoutLintTest < matlab.unittest.TestCase
                     ["vehicle_attitude_setpoint"; "vehicle_local_position"]), ...
                 box("shape", 900, 70, 1280, 190, [900 100; 900 160], [1280 100; 1280 160], ...
                     ["vehicle_attitude_setpoint"; "vehicle_angular_velocity"], ["rates_sp"; "torque_sp"]), ...
-                box("act", 1700, 70, 2080, 190, [1700 160; 1700 100], [2080 100; 2080 160], ["torque_sp"; "rates_sp"], ...
+                box("act", 1700, 70, 2080, 190, [1700 100; 1700 160], [2080 100; 2080 160], ["rates_sp"; "unallocated_torque"], ...
                     ["actuator_motors"; "vehicle_angular_velocity"]), ...
                 box("lone", 380, 330, 760, 450, [380 360], [760 360; 760 420], "vehicle_local_position", strings(0, 1)), ...
                 layout_item("block", "gains", "Constant", [380 480 470 510], outs=[470 495], fill=blue, border=black, ...
@@ -254,9 +273,9 @@ classdef layoutLintTest < matlab.unittest.TestCase
                 ln([760 100; 900 100], "sense", 1, "shape", 1), ...                                  % 2
                 ln([760 160; 820 160], "sense", 2, "vehicle_local_position", 1), ...                 % 3
                 ln([1280 100; 1340 100], "shape", 1, "delay", 1), ...                                % 4
-                ln([1375 100; 1700 100], "delay", 1, "act", 2), ...                                  % 5
+                ln([1375 100; 1700 100], "delay", 1, "act", 1), ...                                  % 5
                 ln([1280 160; 1420 160], "shape", 2, "g_torque", 1), ...                             % 6
-                ln([1660 160; 1700 160], "f_torque", 1, "act", 1), ...                               % 7
+                ln([1660 160; 1700 160], "f_torque", 1, "act", 2), ...                               % 7
                 ln([2080 100; 2140 100], "act", 1, "actuator_motors", 1), ...                        % 8
                 ln([2080 160; 2140 160], "act", 2, "delay2", 1), ...                                 % 9
                 ln([2175 160; 2200 160; 2200 230; 880 230; 880 160; 900 160], "delay2", 1, "shape", 2), ...   % 10 back line
