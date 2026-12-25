@@ -156,6 +156,9 @@ function F = layout_lint_wiring(p, holders, pages)
         end
     end
     keep = ~ismember(types, breakers);
+    if isfield(p, "top") && p.top   % the top page shows no delay: a subsystem with a Unit Delay at one of its ports breaks the loop (Owner, 2026-12-25)
+        keep = keep & ~(types == "SubSystem" & arrayfun(@(n) delayAtItsPort(pages, p.path, n), names));
+    end
     live = names(keep);
     sel = ismember(from, live) & ismember(to, live);
     if any(sel)
@@ -333,6 +336,22 @@ function y = rowBottom(B, x, y2)
     spanL = min(x.l, y2.l); spanR = max(x.r, y2.r);
     inRow = sub([sub.r] > spanL & [sub.l] < spanR & [sub.t] < bot & [sub.b] > top);
     y = max([inRow.b, bot]);
+end
+
+function yes = delayAtItsPort(pages, parent, name)
+%DELAYATITSPORT True when the page of the subsystem NAME of page PARENT has a Unit Delay straight after an Inport or straight before an Outport.
+    yes = false;
+    at = find([pages.path] == parent + "/" + name, 1);
+    if isempty(at), return, end
+    inner = pages(at);
+    if isempty(inner.blocks) || isempty(inner.lines), return, end
+    kinds = containers.Map(cellstr([inner.blocks.name]), cellstr([inner.blocks.type]));
+    for L = reshape(inner.lines, 1, [])
+        if L.src == "" || L.dst == "" || ~isKey(kinds, char(L.src)) || ~isKey(kinds, char(L.dst)), continue, end
+        if (kinds(char(L.dst)) == "UnitDelay" && kinds(char(L.src)) == "Inport") || (kinds(char(L.src)) == "UnitDelay" && kinds(char(L.dst)) == "Outport")
+            yes = true; return
+        end
+    end
 end
 
 function body = bodyOf(code)
