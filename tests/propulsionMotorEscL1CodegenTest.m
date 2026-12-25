@@ -10,7 +10,8 @@ classdef propulsionMotorEscL1CodegenTest < matlab.unittest.TestCase
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "src")));
-            testCase.assumeTrue(license("test", "MATLAB_Coder") == 1 && ~isempty(which("codegen")), "MATLAB Coder needed");
+            [licensed, why] = coder_license("matlab");
+            testCase.assumeTrue(licensed, why);
         end
     end
 

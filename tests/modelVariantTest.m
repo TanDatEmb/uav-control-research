@@ -84,8 +84,8 @@ classdef modelVariantTest < matlab.unittest.TestCase
         function grtCodeIsGeneratedForEveryChoice(testCase)
             % Code only, for the whole model (#183: isa of an enum class stopped Coder). The code holds the condition of every
             % choice, and the tunable values k are a field of the parameter struct (#98).
-            testCase.assumeTrue(license("test", "MATLAB_Coder") == 1, "MATLAB Coder needed");
-            testCase.assumeTrue(license("test", "Real-Time_Workshop") == 1 && license("checkout", "Real-Time_Workshop"), "Simulink Coder needed");
+            [licensed, why] = coder_license("simulink");
+            testCase.assumeTrue(licensed, why);
             modelEquivalenceTest.close();
             testCase.addTeardown(@() modelEquivalenceTest.close());   % without the changed target
             load_system(testCase.File);

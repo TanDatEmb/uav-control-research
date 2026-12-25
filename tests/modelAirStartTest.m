@@ -80,7 +80,8 @@ classdef modelAirStartTest < matlab.unittest.TestCase
 
         function setpointFunctionsGenerate(testCase)
             % MEX of both timeline functions against MATLAB, on and around the step at 0.5 s.
-            testCase.assumeTrue(license("test", "MATLAB_Coder") == 1 && ~isempty(which("codegen")), "MATLAB Coder needed");
+            [licensed, why] = coder_license("matlab");
+            testCase.assumeTrue(licensed, why);
             folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
             testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(folder));
             cfg = modelAirStartTest.air(2);
