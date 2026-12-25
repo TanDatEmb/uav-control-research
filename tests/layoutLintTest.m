@@ -137,13 +137,15 @@ classdef layoutLintTest < matlab.unittest.TestCase
 
         function aDelayInFrontOfItsReaderFedByATagNeedsAReaderOfTheCurrentValue(testCase)
             % producer p1 -> Goto g (tag x); From f1 -> reader r1 (current value); From f2 -> Unit Delay d -> reader r2 (delayed value)
-            for variant = ["accepted", "noCurrentReader", "loopWithoutDelay", "loopThroughDelay"]
+            for variant = ["accepted", "noCurrentReader", "tagFromAnInport", "readerBehindATransition", "loopWithoutDelay", "loopThroughDelay"]
                 pages = layoutLintTest.tagDelayPage(variant);
                 f = layout_lint(pages, ImageFolder="", Exemptions=layoutLintTest.noExemptions());
                 got = f(f.rule == "W5", :);
                 switch variant
                     case "accepted", testCase.verifyEmpty(got, "a delay before its reader, fed by a From, with a reader of the current value");
                     case "noCurrentReader", testCase.verifyEqual(string(got.item)', "d", "no reader of the current value: the delay is a finding");
+                    case "tagFromAnInport", testCase.verifyEqual(string(got.item)', "d", "the tag is not made by a functional block of this page");
+                    case "readerBehindATransition", testCase.verifyTrue(any(string(got.item) == "d"), "a Rate Transition is not a reader of the current value");
                     case "loopWithoutDelay", testCase.verifyEqual(string(got.measured)', "cycle without a delay", "a loop through current readers only");
                     case "loopThroughDelay", testCase.verifyEmpty(got, "the loop closes through the delay");
                 end
@@ -338,6 +340,14 @@ classdef layoutLintTest < matlab.unittest.TestCase
                 case "noCurrentReader"
                     blocks(ismember([blocks.name], ["f1" "r1"])) = [];
                     lines = [ln("p1", 1, "g", 1), ln("f2", 1, "d", 1), ln("d", 1, "r2", 1)];
+                case "tagFromAnInport"
+                    ip = layout_item("block", "ip", "Inport", [10 150 20 170], outs=[20 160], fill=w, border=k);
+                    blocks = [ip, blocks(2:end)];
+                    lines(1) = ln("ip", 1, "g", 1);
+                case "readerBehindATransition"
+                    rt = layout_item("block", "rt", "RateTransition", [220 300 260 320], ins=[220 310], outs=[260 310], fill=w, border=k);
+                    blocks = [blocks, rt]; blocks = blocks(~ismember([blocks.name], "r1"));
+                    lines = [ln("p1", 1, "g", 1), ln("f1", 1, "rt", 1), ln("f2", 1, "d", 1), ln("d", 1, "r2", 1)];
                 case "loopWithoutDelay"
                     lines = [lines, ln("r1", 1, "p1", 1)];
                 case "loopThroughDelay"
