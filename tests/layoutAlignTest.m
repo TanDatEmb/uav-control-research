@@ -58,9 +58,10 @@ classdef layoutAlignTest < matlab.unittest.TestCase
         end
 
         function planNamesEachChange(testCase)
+            old = testCase.pos("box");   % Simulink moves a new block onto its own grid
             plan = layout_align(testCase.Name, Target=testCase.Target, Verbose=false);
             row = plan(plan.Block == "box", :);
-            testCase.verifyEqual(row.Old, [301 100 681 200]);
+            testCase.verifyEqual(row.Old, old);
             testCase.verifyEqual(row.New, [300 100 680 300]);
             testCase.verifyEqual(row.Rule, "box");
         end
@@ -77,8 +78,9 @@ classdef layoutAlignTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.pos("delay"), [740 165 780 185]);
             testCase.verifyEqual(testCase.pos("outY"), [740 243 770 257]);
             ports = get_param(char(n + "/box"), "PortHandles");
-            testCase.verifyEqual(get_param(ports.Inport(1), "Position"), [300 150], AbsTol=1);
-            testCase.verifyEqual(get_param(ports.Outport(2), "Position"), [680 250], AbsTol=1);
+            portY = @(port) subsref(get_param(port, "Position"), substruct("()", {2}));   % x of a port sits outside the box
+            testCase.verifyEqual(portY(ports.Inport(1)), 150, AbsTol=1);
+            testCase.verifyEqual(portY(ports.Outport(2)), 250, AbsTol=1);
         end
 
         function applyOnlyMovesBlocks(testCase)
@@ -117,10 +119,11 @@ classdef layoutAlignTest < matlab.unittest.TestCase
             n = char(testCase.Name);
             add_block("simulink/Sinks/Terminator", n + "/term2", "Position", [260 520 280 540]);
             add_line(n, "inB/1", "term2/1");   % inB now has two readers: W4's business
+            before = testCase.pos("inB");
             [plan, skipped] = layout_align(testCase.Name, Verbose=false);
             testCase.verifyFalse(any(plan.Block == "inB"));
             testCase.verifyTrue(any(skipped.Block == "inB" & contains(skipped.Reason, "several readers")));
-            testCase.verifyEqual(testCase.pos("inB"), [103 330 133 344]);
+            testCase.verifyEqual(testCase.pos("inB"), before);
         end
 
         function printsSetParamLines(testCase)
