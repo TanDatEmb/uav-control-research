@@ -14,7 +14,7 @@ function file = build_first_flight_model(folder, schedule)
 %   order and with the same delays. Layers (ADR-0006 D43 to D47, #97): top level, one subsystem per rate group, blocks.
 %   All subsystems are virtual, so they do not change the execution order, but for the Variant Subsystems of the swappable
 %   parts (a row with a level, ADR-0006 D77, #152) and their choices.
-%     scenario      mass_properties_l0; g0: clock_g0, external_wrench_events (constant wrench plus events);
+%     scenario      mass_properties; g0: clock_g0, external_wrench_events (constant wrench plus events);
 %                   g1: clock_g1, wind_noise (column of the noise table k.wind_white_noise).
 %     vehicle       g0 0.25 ms: x_delay (state x_k), air_density, rotor_environment_step, battery (reads
 %                   battery_current_total_a of the previous step from battery_current_delay), battery_current_sum, body_aero,
@@ -264,8 +264,10 @@ function block = addPort(path, direction, signal, type)
     % Bus lines cross a boundary through bus element ports, other lines through Inport and Outport (ADR-0006 D78).
     if startsWith(type, "Bus: ")
         block = signal + "_" + lower(direction);
+        port = signal;
+        if getSimulinkBlockHandle(path + "/" + signal) > 0, port = signal + "_port"; end   % a block and a port cannot share a name
         add_block("simulink/Ports & Subsystems/" + direction + " Bus Element", path + "/" + block, "CreateNewPort", "on", ...
-            "PortName", signal, "Element", "");
+            "PortName", port, "Element", "");
     else
         block = signal;
         add_block("built-in/" + direction + "port", path + "/" + block);
