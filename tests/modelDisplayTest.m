@@ -234,14 +234,12 @@ classdef modelDisplayTest < matlab.unittest.TestCase
         function noNameShowsACopySuffix(testCase)
             % Owner, 2026-12-25 (#281): a copy behind a Unit Delay or a Rate Transition has the plain name of its signal. The names in
             % the code (inputs of the functions) and the log keys stay.
-            clash = testCase.Model + "/vehicle/physics/rotor_group/hub_wrench" + ["", "/momentum", "/reactionOnly"] + "/rotor_speed_rad_s_prev";
             both = testCase.Model + "/flight_stack/mode_and_mission/vehicle_land_detected_in";
             suffix = regexpPattern("(_prev|_g[0-3])(?![A-Za-z0-9])");
-            % The exceptions are the names of these four ports: Simulink refuses two ports of one name on a page. The blocks around them show the plain name.
-            testCase.verifyTrue(all(ismember([clash, both], testCase.blocks())), "an exception is not needed any more");
-            for block = [testCase.Model + "/flight_stack/mode_and_mission", fileparts(clash)]
-                label = "port_label('input', 7, 'rotor_speed_rad_s')";
-                if endsWith(block, "mode_and_mission"), label = "port_label('input', 5, 'vehicle_land_detected')"; end
+            % The exception is the name of this port: Simulink refuses two ports of one name on a page. The block around it shows the plain name.
+            testCase.verifyTrue(ismember(both, testCase.blocks()), "the exception is not needed any more");
+            for block = testCase.Model + "/flight_stack/mode_and_mission"
+                label = "port_label('input', 5, 'vehicle_land_detected')";
                 testCase.verifySubstring(string(get_param(block, "MaskDisplay")), label, block);
                 testCase.verifyEqual(string({get_param(block, "Mask"), get_param(block, "MaskIconOpaque")}), ["on", "opaque"], block);
                 ports = get_param(block, "PortHandles");
@@ -250,7 +248,6 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             found = strings(0, 1);
             for block = testCase.blocks()
                 names = string(get_param(block, "Name"));
-                if ismember(block, clash), names = "rotor_speed_rad_s"; end   % only this name is excepted, not the line behind it
                 type = string(get_param(block, "BlockType"));
                 if ismember(type, ["Inport", "Outport"]) && string(get_param(block, "IsBusElementPort")) == "on"
                     port = string(get_param(block, "PortName"));
@@ -286,7 +283,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 testCase.verifyEqual(sort(string(regexp(shown, "port_label\([^)]*\)", "match"))'), sort(want), block);
                 checked = checked + nnz(delayed);
             end
-            testCase.verifyEqual(checked, 23);
+            testCase.verifyEqual(checked, 21);
         end
 
         function signalObjectsAreComplete(testCase)
