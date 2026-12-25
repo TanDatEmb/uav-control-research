@@ -234,8 +234,23 @@ classdef layoutLintTest < matlab.unittest.TestCase
         function aDelayInsideABlockDoesNotBreakALoopOnThePage(testCase)
             for delayed = [true false]
                 pages = layoutLintTest.loopPages(delayed);
+                pages(1).top = false;   % the top page alone looks inside a block for its delay (below, #247)
                 f = layout_lint(pages, ImageFolder="", Exemptions=table(strings(0, 1), strings(0, 1), strings(0, 1), VariableNames=["rule", "page", "item"]));
                 testCase.verifyEqual(nnz(f.rule == "W5" & f.page == "t"), 1, "a block is atomic: delayed=" + string(delayed));
+            end
+        end
+
+        function theTopPageLooksInsideASubsystemForItsDelay(testCase)
+            % The top page shows no delay block: its loop is closed by a Unit Delay at a port inside a subsystem (Owner, 2026-12-25).
+            % Another page needs the delay on the page itself; a top-page loop with no delay inside still fails.
+            for delayed = [true false]
+                pages = layoutLintTest.loopPages(delayed);
+                pages(1).top = true;
+                f = layout_lint(pages, ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+                testCase.verifyEqual(nnz(f.rule == "W5" & f.page == "t" & f.measured == "cycle without a delay"), double(~delayed), "top page, delay inside: " + string(delayed));
+                pages(1).top = false;
+                f = layout_lint(pages, ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+                testCase.verifyEqual(nnz(f.rule == "W5" & f.page == "t" & f.measured == "cycle without a delay"), 1, "other page: the delay inside does not count: " + string(delayed));
             end
         end
 
