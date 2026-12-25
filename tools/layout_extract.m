@@ -101,6 +101,8 @@ function item = readBlock(path)
     end
     if any(type == ["Inport", "Outport"]) && string(get_param(h, "IsBusElementPort")) == "on"
         portName = string(get_param(h, "PortName"));
+        element = string(get_param(h, "Element"));   % the signal of a bus element port is its Element; PortName is the port's own name
+        if element ~= "", portName = element; end
     end
     if type == "Constant"
         value = string(get_param(h, "Value"));
