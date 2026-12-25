@@ -59,6 +59,22 @@ classdef layoutLintTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(f2.rule == "K2"));
         end
 
+        function theRotorGroupFunctionAreasNeedNoRateLabel(testCase)
+            % the approved drawing labels the three areas of rotor_group by function (ADR-0008 D6, #293); nothing else is exempt
+            pages = layoutLintTest.clean();
+            pages(1).path = "uav_first_flight/vehicle/physics/rotor_group";
+            for label = ["1  Drive: command to shaft speed", "2  Air: speed to thrust and torque", "3  Forces at the hubs, telemetry"]
+                pages(1).areas(1).label = label;
+                f = layout_lint(pages(1), ImageFolder=layoutLintTest.images(testCase));
+                testCase.verifyFalse(any(f.rule == "K2"), "the function area " + label);
+            end
+            pages(1).areas(1).label = "1  Drive: command to shaft speed";
+            wrong = pages; wrong(1).areas(1).label = "1  Drive: command to shaft speed ";
+            testCase.verifyTrue(any(layout_lint(wrong(1), ImageFolder=layoutLintTest.images(testCase)).rule == "K2"), "a changed label still fails");
+            other = pages; other(1).path = "uav_first_flight/vehicle/physics";
+            testCase.verifyTrue(any(layout_lint(other(1), ImageFolder=layoutLintTest.images(testCase)).rule == "K2"), "the same label on another page fails");
+        end
+
         function aLineOverTheTopFromFlightStackToMonitorIsExempt(testCase)
             ex = layout_exemptions();
             testCase.verifyTrue(any(ex.rule == "W2" & ex.page == "uav_first_flight" & ex.item == "flight_stack>monitor"));
