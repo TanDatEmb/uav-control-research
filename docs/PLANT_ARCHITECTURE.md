@@ -316,7 +316,7 @@ omega_dot_i = (omega_k+1 - omega_k) / dt   (step average, so the body receives e
 Size at x500 values: a 100 rad/s step at tau 12.5 ms gives a peak 0.256 N m per rotor, 3.2 x the hover drag torque 0.081 N m: it dominates yaw transients. gz applies it at 1/10 (rotorVelocitySlowdownSim 10): 0.026 N m.
 Yaw: the torque per unit of rotor speed change is 2 k_Q omega_h (1 + s / 6.6 rad/s) instead of 2 k_Q omega_h, so the part of J_r is the larger one above 6.6 rad/s. In a reduced yaw model with the
 PX4 default gains and gzLag, the overshoot of a 10 deg yaw step falls from 40 % to 20 % and the rise time grows from 0.45 to 0.57 s. Gyroscopic: 0.074 N m per rotor at p = 3 rad/s, but the net is -J_r (body_rates x a) sum(s_i omega_i): 4.8e-3 N m at p = 3 rad/s for sum(s_i omega_i) = 50 rad/s. L1 leaves gz parity on purpose.
-In code: `propulsion.hubWrench` (block `hub_wrench`, selector `variant_rotor_body`) takes the speeds after and before the step (`rotor_speed_delay`), the body rates of x_k and J_r = `p_propulsion.motor.rotor_inertia_kg_m2`,
+In code: `propulsion.hubWrench` (block `hub_wrench`, selector `variant_rotor_body`) takes the speed after the step and its change over the step / dt (`rotor_acceleration_rad_s2` of `motor_mechanical`), the body rates of x_k and J_r = `p_propulsion.motor.rotor_inertia_kg_m2`,
 the value the motor L1 uses. The speeds are relative to the body and the body inertia includes the rotors at rest. The moment is held over the step, so the gyroscopic part has a first-order error (1.2e-4 relative after 1 s
 at 0.25 ms). `linearize_hover` adds the acceleration torque to the rates.
 Acceptance tests, preconditions and estimate: #87.

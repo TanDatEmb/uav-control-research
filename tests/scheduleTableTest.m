@@ -17,9 +17,9 @@ classdef scheduleTableTest < matlab.unittest.TestCase
     end
 
     methods (Static)
-        function [control, achieved, unallocated_torque, sat_pos, sat_neg] = allocatorWithYawFlags(torque_sp, thrust_sp, p, pos, neg)
+        function [control, achieved, sat_pos, sat_neg, unallocated_torque] = allocatorWithYawFlags(torque_sp, thrust_sp, p, pos, neg)
             % Called from a changed row of the table (public, because run_loop evaluates the call).
-            [control, achieved, unallocated_torque] = models.controlAllocatorStep(torque_sp, thrust_sp, p);
+            [control, achieved, ~, ~, unallocated_torque] = models.controlAllocatorStep(torque_sp, thrust_sp, p.M, p.alloc);
             sat_pos = [false; false; pos];
             sat_neg = [false; false; neg];
         end
