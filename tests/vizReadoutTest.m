@@ -13,6 +13,10 @@ classdef vizReadoutTest < matlab.unittest.TestCase
     end
 
     methods (Static)
+        function v = sampleAt(view, t, roll)
+            v = view; v(1) = t; v(19) = roll;
+        end
+
         function in = sample()
             % 30 deg of roll, 2 m high, climbing, target 3 m high and 1 m north.
             in.position = struct("timestamp", uint64(5e6), "x", 0.123, "y", -0.001, "z", -2, "vx", 3, "vy", 4, "vz", -0.5);
@@ -90,6 +94,31 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             scene = ancestor(findall(fig, "Type", "hgtransform"), "axes");
             testCase.verifyGreaterThan(scene.XLim(2), 8, "a far target stays in the picture");
             testCase.verifyLessThan(scene.ZLim(1), -6);
+        end
+
+        function aPacedRunDrawsOnlyWhatItCanAfford(testCase)
+            % After "start" a sample is skipped when the run is behind real time or the last drawing is under 1/30 s back;
+            % "finish" shows the last one. Without "start" every sample is drawn (#249).
+            fig = viz.liveView("open", [], [0.1 -0.1 0.1 -0.1; 0.1 -0.1 -0.1 0.1; 0 0 0 0], [1 1 -1 -1], 10000);
+            testCase.addTeardown(@() delete(fig));
+            [~, view] = vizReadoutTest.readout(vizReadoutTest.sample());
+            earth = findall(fig, "Type", "patch", "FaceColor", [0.80 0.72 0.62]);
+            shown = @() asind(earth.YData(end));
+            at = @(t, roll) vizReadoutTest.sampleAt(view, t, roll);
+            viz.liveView("draw", at(0, 10)); viz.liveView("draw", at(0.001, 20));
+            testCase.verifyEqual(shown(), 20, "AbsTol", 1e-6, "no start: every sample is drawn");
+            viz.liveView("start");
+            viz.liveView("draw", at(0, 10));
+            testCase.verifyEqual(shown(), 10, "AbsTol", 1e-6, "the first sample of a run is drawn");
+            viz.liveView("draw", at(0.01, 20));
+            testCase.verifyEqual(shown(), 10, "AbsTol", 1e-6, "under 1/30 s of simulated time after the last drawing");
+            pause(0.3);
+            viz.liveView("draw", at(0.05, 30));
+            testCase.verifyEqual(shown(), 10, "AbsTol", 1e-6, "behind real time by 0.25 s: skipped");
+            viz.liveView("finish");
+            testCase.verifyEqual(shown(), 30, "AbsTol", 1e-6, "the last sample is shown at the end");
+            viz.liveView("draw", at(0.1, 5));
+            testCase.verifyEqual(shown(), 5, "AbsTol", 1e-6, "finish ends the throttle");
         end
 
         function analysisOfAFlight(testCase)

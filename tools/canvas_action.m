@@ -18,9 +18,10 @@ function canvas_action(what, m)
             set_param(m, "SimulationCommand", "start");
         case "view", openView(m);
         case "listen"   % at the start of each run, set by openView
+            viz.liveView("start");
             listener = add_exec_event_listener(m + "/monitor/signals/flight_readout", "PostOutputs", ...
                 @(block, ~) viz.liveView("draw", double(block.OutputPort(21).Data)));
-        case "done", listener = []; keepClean(m, "EnablePacing", "off", "StartFcn", "", "StopFcn", "");
+        case "done", listener = []; viz.liveView("finish"); keepClean(m, "EnablePacing", "off", "StartFcn", "", "StopFcn", "");
         case "fast"
             canvas_action("done", m);
             set_param(m, "SimulationCommand", "start");
