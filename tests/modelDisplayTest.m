@@ -68,23 +68,33 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function colourMeansTheRole(testCase)
             % Rule 4 on this branch: software blue, physics orange, experiment green, display grey; helper blocks stay white.
-            % The blocks of the top page have the fills of ADR-0008 K1; the pages below keep the first ones until each is laid out.
+            % The top page and the flight software have the colours of ADR-0008 (K1, K4, TC); the other pages keep the first ones
+            % until each is laid out.
+            exact = @(hex) string(sprintf("[%.6f, %.6f, %.6f]", sscanf(extractAfter(hex, 1), "%2x") / 255));
             colours = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
-                ["[0.870000, 0.930000, 0.980000]", "[0.990000, 0.940000, 0.870000]", "[0.900000, 0.950000, 0.890000]", ...
+                [exact("#DDEBF7"), "[0.990000, 0.940000, 0.870000]", "[0.900000, 0.950000, 0.890000]", ...
                 "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]"]);
             top = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
                 ["#DDEBF7", "#FBE5D6", "#E2F0D9", "#EDEDED", "#EDEDED", "#EDEDED"]);
+            tags = dictionary(["trajectory_setpoint", "vehicle_attitude_setpoint", "thrust_sp_prev", ...            % setpoints
+                "vehicle_local_position", "vehicle_acceleration", "vehicle_attitude", "vehicle_angular_velocity", ...   % estimates
+                "actuator_armed", "vehicle_land_detected_prev", "sat_pos_prev"], ...                                    % status flags
+                [repmat("#BDD7EE", 1, 3), repmat("#C6E0B4", 1, 4), repmat("#FFE699", 1, 3)]);
+            truth = testCase.Model + "/flight_stack/" + ["estimator", "estimator/estimator"];   % K4: reads the truth (ADR-0004); truth_publisher follows with its page
+            testCase.assertTrue(all(ismember(truth, testCase.blocks())), "the estimator is not where this test looks");
             for block = testCase.blocks()
                 type = string(get_param(block, "BlockType"));
                 if ismember(type, ["CustomCallbackButton", "CustomTuningWebBlock", "CustomWebBlock", "DashboardScope", "LampBlock"])
                     continue   % Dashboard blocks have their own look
                 end
-                testCase.verifyEqual(string(get_param(block, "ForegroundColor")), "black", block);
+                border = "black";
+                if ismember(block, truth), border = exact("#C0504D"); end
+                testCase.verifyEqual(string(get_param(block, "ForegroundColor")), border, block);
                 parts = split(block, "/");
                 if type == "SubSystem" && ~testCase.inVariant(block)
                     expected = colours(parts(2));
                     if numel(parts) == 2
-                        expected = string(sprintf("[%.6f, %.6f, %.6f]", sscanf(extractAfter(top(parts(2)), 1), "%2x") / 255));
+                        expected = exact(top(parts(2)));
                     end
                 elseif ismember(type, ["Inport", "Outport"]) && string(get_param(block, "IsBusElementPort")) == "on"
                     expected = "black";   % the look of a bus element port in the library
@@ -92,6 +102,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                     continue   % inside a choice
                 elseif ismember(type, ["Goto", "From"])
                     expected = "[0.930000, 0.950000, 0.970000]";   % a named tag: light, so that it reads as a wire
+                    if parts(2) == "flight_stack", expected = exact(tags(string(get_param(block, "GotoTag")))); end
                 else
                     expected = "white";
                 end
@@ -101,10 +112,13 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function everyRateGroupSaysItsPeriod(testCase)
             % Rule 4 on this branch: the page has the name of its task, its heading gives the period, filled in from p (rule 9).
-            groups = ["scenario/g0", "scenario/g1", "vehicle/g0", "vehicle/g1", "flight_stack/g1", "flight_stack/g2", "flight_stack/g3"];
+            groups = ["scenario/g0", "scenario/g1", "vehicle/g0", "vehicle/g1"];
+            pages = models.pagePath(groups);
+            stack = ["estimator", "mode_and_mission", "position_loop", "attitude_loop", "rate_loop", "allocation_and_output"];
+            pages = [pages, "flight_stack/" + stack]; groups = [groups, "flight_stack/g" + [1 3 3 2 1 1]];
             p = models.firstFlightSetup();
-            for group = groups
-                page = models.pagePath(testCase.Model + "/" + group);
+            for i = 1:numel(groups)
+                group = groups(i); page = testCase.Model + "/" + pages(i);
                 notes = find_system(page, "SearchDepth", 1, "FindAll", "on", "Type", "annotation");
                 text = strjoin(regexprep(string(get_param(notes, "Text")), "<style.*?</style>|<[^>]*>", ""), " ");
                 testCase.verifySubstring(text, "every " + 1000 * p.("dt" + extractAfter(group, "/g")) + " ms", page);

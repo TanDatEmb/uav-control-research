@@ -116,6 +116,28 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             end
         end
 
+        function everyDashboardBlockIsBoundToABlockThatExists(testCase)
+            % A binding keeps the old path when its block moves, and the control then goes dead without an error (#245).
+            blocks = string(find_system(testCase.Model, "LookUnderMasks", "all", "MatchFilter", @Simulink.match.allVariants, "Type", "Block"));
+            bound = strings(0, 1);
+            for block = blocks'
+                if ~isfield(get_param(block, "ObjectParameters"), "Binding"), continue, end
+                sources = get_param(block, "Binding");
+                if ~iscell(sources), sources = {sources}; end
+                for source = reshape(sources(~cellfun(@isempty, sources)), 1, [])
+                    path = string(source{1}.BlockPath.getBlock(1));
+                    testCase.verifyTrue(ismember(path, blocks), block + " is bound to " + path);
+                    bound(end + 1, 1) = extractAfter(block, testCase.Model + "/"); %#ok<AGROW>
+                end
+            end
+            expected = "monitor/" + [testCase.Panel.sliders(:, 1); testCase.Panel.lamps(:, 1); "armed"];
+            testCase.verifyEmpty(setdiff(expected, bound), "no binding found");
+            for row = testCase.Panel.sliders'
+                source = get_param(testCase.Model + "/monitor/" + row(1), "Binding");
+                testCase.verifyEqual(string(source.BlockPath.getBlock(1)), testCase.Model + "/" + row(5), row(1));
+            end
+        end
+
         function theArmedLampReadsTheReadout(testCase)
             % armed is a value of the monitor, not a logged flag: viz.flightReadout is tested in tests/vizReadoutTest.m.
             b = testCase.Model + "/monitor/armed";

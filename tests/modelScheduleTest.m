@@ -53,7 +53,9 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             % What the loaded model has different from the rows, one line of text each; empty when they agree.
             found = strings(0, 1);
             rows = rows([rows.inModel]);
-            for k = 1:numel(rows), rows(k).scope = models.pagePath(rows(k).scope); end
+            for k = 1:numel(rows)   % the page of each block: a rate group can have several
+                rows(k).scope = extractBefore(models.pagePath(rows(k).scope + "/" + rows(k).block), "/" + rows(k).block + textBoundary("end"));
+            end
             expected = strings(0, 1);
             for row = rows
                 expected = [expected; modelScheduleTest.paths(row)]; %#ok<AGROW>
@@ -71,7 +73,7 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             if ~isempty(found), return, end   % the lines around a missing block have no reader to name
 
             for row = rows
-                rate = "p.dt" + regexp(models.pagePath(row.scope, "table"), "(?<=/g)\d", "match", "once");
+                rate = "p.dt" + regexp(models.pagePath(row.scope + "/" + row.block, "table"), "(?<=/g)\d", "match", "once");
                 path = model + "/" + row.scope + "/" + row.block;
                 switch row.kind
                     case "function"
