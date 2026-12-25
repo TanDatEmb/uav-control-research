@@ -42,6 +42,7 @@ classdef layoutAlignTest < matlab.unittest.TestCase
             add_line(n, "box/1", "term/1");
             add_line(n, "box/1", "delay/1");
             add_line(n, "box/2", "outY/1");
+            set_param(n, "Dirty", "off");   % so that a dry run that dirties the model shows
         end
     end
 
@@ -97,8 +98,12 @@ classdef layoutAlignTest < matlab.unittest.TestCase
 
         function withoutTargetOnlyTagsMove(testCase)
             plan = layout_align(testCase.Name, Verbose=false);
+            testCase.verifyGreaterThan(height(plan), 0);
             testCase.verifyFalse(any(plan.Rule == "box"));
             testCase.verifyTrue(all(ismember(plan.Rule, ["level", "pitch"])));
+            layout_align(testCase.Name, Apply=true, Verbose=false);
+            testCase.verifyEqual(testCase.pos("box"), [300 100 680 200]);   % the box stays
+            testCase.verifyEqual(testCase.pos("inA"), [230 118 260 132]);   % port y of a 100 px box with two ports: 125
         end
 
         function edgesStayOnTheGrid(testCase)
@@ -107,6 +112,7 @@ classdef layoutAlignTest < matlab.unittest.TestCase
                 p = testCase.pos(name);
                 testCase.verifyEqual(mod(p([1 3]), 5), [0 0], name);
             end
+            testCase.verifyEqual(mod(testCase.pos("box"), 5), [0 0 0 0]);
         end
 
         function namesWhatItCannotPlace(testCase)
@@ -117,13 +123,76 @@ classdef layoutAlignTest < matlab.unittest.TestCase
 
         function tagWithTwoReadersStays(testCase)
             n = char(testCase.Name);
-            add_block("simulink/Sinks/Terminator", n + "/term2", "Position", [260 520 280 540]);
-            add_line(n, "inB/1", "term2/1");   % inB now has two readers: W4's business
+            testCase.addChain("box3", [400 560 780 660]);
+            add_line(n, "inB/1", "box3/1");   % inB now has two functional readers: W4's business
             before = testCase.pos("inB");
-            [plan, skipped] = layout_align(testCase.Name, Verbose=false);
+            [plan, skipped] = layout_align(testCase.Name, Apply=true, Verbose=false);
             testCase.verifyFalse(any(plan.Block == "inB"));
-            testCase.verifyTrue(any(skipped.Block == "inB" & contains(skipped.Reason, "several readers")));
+            testCase.verifyEqual(skipped.Block(skipped.Block == "inB"), "inB");   % named once, not once per reader
+            testCase.verifyTrue(contains(skipped.Reason(skipped.Block == "inB"), "several readers"));
             testCase.verifyEqual(testCase.pos("inB"), before);
+        end
+
+        function fromBeforeRateTransitionFollowsIt(testCase)
+            n = char(testCase.Name);
+            testCase.addChain("box3", [400 560 780 660]);
+            add_block("simulink/Signal Routing/From", n + "/fromC", "GotoTag", "c", "Position", [10 600 70 614]);
+            add_block("simulink/Signal Attributes/Rate Transition", n + "/rt", "Position", [150 590 190 610]);
+            add_line(n, "fromC/1", "rt/1");
+            add_line(n, "rt/1", "box3/1");
+            layout_align(testCase.Name, Apply=true, Verbose=false);
+            testCase.verifyEqual(testCase.pos("rt"), [320 600 360 620]);
+            testCase.verifyEqual(testCase.pos("fromC"), [220 603 280 617]);
+        end
+
+        function lineToABlockKeepsTheFirstSlotFree(testCase)
+            n = char(testCase.Name);
+            testCase.addChain("box3", [400 560 780 660]);
+            testCase.addChain("box4", [900 560 1280 660]);
+            add_block("simulink/Sinks/Terminator", n + "/tt", "Position", [820 700 840 720]);
+            add_line(n, "box3/1", "box4/1");
+            add_line(n, "box3/1", "tt/1");
+            layout_align(testCase.Name, Apply=true, Verbose=false);
+            testCase.verifyEqual(testCase.pos("tt"), [840 625 860 645]);   % port y 610, the line keeps slot 0
+        end
+
+        function itemsSitTwentyFiveTopToTop(testCase)
+            n = char(testCase.Name);
+            add_block("simulink/Sinks/Terminator", n + "/dot", "Position", [900 450 910 460]);   % 10 px high, outY is 14
+            add_line(n, "box/2", "dot/1");
+            % The plan, not the model: Simulink itself moves a 10 px Terminator by 2 px after set_param.
+            plan = layout_align(testCase.Name, Target=testCase.Target, Verbose=false);
+            dot = plan.New(plan.Block == "dot", :);
+            outY = plan.New(plan.Block == "outY", :);
+            testCase.verifyEqual(dot(2) - outY(2), 25);   % top to top, whatever the heights
+        end
+
+        function fifthItemHasNoSlot(testCase)
+            n = char(testCase.Name);
+            for k = 1:4
+                add_block("simulink/Sinks/Terminator", n + "/t" + k, "Position", [900 450+30*k 920 470+30*k]);
+                add_line(n, "box/2", "t" + k + "/1");
+            end
+            [~, skipped] = layout_align(testCase.Name, Verbose=false);   % outY and four more: five items
+            testCase.verifyEqual(sum(skipped.Reason == "no free slot on the output"), 1);
+        end
+
+        function tagWidthLandsOnTheGrid(testCase)
+            set_param(char(testCase.Name + "/inA"), "Position", [100 40 122 54]);
+            layout_align(testCase.Name, Target=testCase.Target, Apply=true, Verbose=false);
+            testCase.verifyEqual(testCase.pos("inA"), [240 143 260 157]);
+        end
+
+        function maskedPageIsRead(testCase)
+            n = char(testCase.Name);
+            Simulink.Mask.create(n + "/box");
+            plan = layout_align(n + "/box", Verbose=false);
+            testCase.verifyEqual(height(plan), 0);
+        end
+
+        function targetPageOptionPicksTheRows(testCase)
+            plan = layout_align(testCase.Name, Target=testCase.Target, TargetPage="other_page", Verbose=false);
+            testCase.verifyEqual(plan.New(plan.Block == "box", :), [0 0 50 50]);
         end
 
         function printsSetParamLines(testCase)
@@ -136,10 +205,21 @@ classdef layoutAlignTest < matlab.unittest.TestCase
         function badArgumentsError(testCase)
             testCase.verifyError(@() layout_align("no_such_model"), "layout_align:page");
             testCase.verifyError(@() layout_align(testCase.Name, Target="missing.csv"), "layout_align:target");
+            testCase.verifyError(@() layout_align(testCase.Name, Target=testCase.Target, TargetPage="nothing"), "layout_align:target");
+            testCase.verifyError(@() layout_align(testCase.Name + "/inA"), "layout_align:page");
         end
     end
 
     methods
+        function addChain(testCase, name, position)
+            % A subsystem with one input and one output joined inside.
+            n = char(testCase.Name);
+            add_block("built-in/Subsystem", n + "/" + name, "Position", position);
+            add_block("simulink/Sources/In1", n + "/" + name + "/i");
+            add_block("simulink/Sinks/Out1", n + "/" + name + "/o");
+            add_line(n + "/" + name, "i/1", "o/1");
+        end
+
         function p = pos(testCase, name)
             p = get_param(char(testCase.Name + "/" + name), "Position");
         end
