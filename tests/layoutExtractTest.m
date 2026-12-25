@@ -67,10 +67,11 @@ classdef layoutExtractTest < matlab.unittest.TestCase
             pages = layout_extract(n);
             box = pages(1).blocks([pages(1).blocks.name] == "box");
             testCase.verifyEqual(box.inLabels, "vehicle_state");
-            add_block("simulink/Sources/In Bus Element", n + "/box/in2", "PortName", "vehicle_state", "Element", "heading");
+            add_block("simulink/Sources/In Bus Element", n + "/box/in2", "Element", "heading");
+            add_block("simulink/Sources/In Bus Element", n + "/box/in3", "Element", "yaw");   % in2 and in3 share port 2
             box = layout_extract(n).blocks;
             box = box([box.name] == "box");
-            testCase.verifyEqual(box.inLabels, "vehicle_state", "two elements of one bus port are one label");
+            testCase.verifyEqual(box.inLabels, ["vehicle_state"; "InBus"], "two elements of one bus port are one label");
         end
 
         function refusesAFlowPageWithoutLines(testCase)
