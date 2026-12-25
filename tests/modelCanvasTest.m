@@ -194,7 +194,7 @@ classdef modelCanvasTest < matlab.unittest.TestCase
         end
 
         function everyReadoutInputGetsItsSignal(testCase)
-            % The input of a readout has the name of the bus element that feeds it, through one Rate Transition.
+            % The input of a readout has the name of the bus element that feeds it, through one Rate Transition. Only the code calls a delayed one ..._prev (#281).
             scope = testCase.Model + "/monitor/signals";
             for block = scope + ["/flight_readout", "/chart_readout"]
                 chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
@@ -207,7 +207,7 @@ classdef modelCanvasTest < matlab.unittest.TestCase
                     from = get_param(get_param(ports(k), "Line"), "SrcBlockHandle");
                     testCase.assertEqual(string(get_param(from, "BlockType")), "RateTransition");
                     from = get_param(get_param(get_param(from, "PortHandles").Inport, "Line"), "SrcBlockHandle");
-                    testCase.verifyEqual(string(get_param(from, "Element")), inputs(k), block);
+                    testCase.verifyEqual(string(get_param(from, "Element")), erase(inputs(k), "_prev" + textBoundary("end")), block);
                 end
             end
         end

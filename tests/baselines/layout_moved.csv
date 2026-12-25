@@ -1,5 +1,6 @@
 page,item,rule,issue
-uav_first_flight/flight_stack,actuator_outputs_prev_data,I1,247
+uav_first_flight,flight_stack>monitor x flight_stack>vehicle,A14,247
+uav_first_flight,flight_stack>vehicle,A11,247
 uav_first_flight/flight_stack,cmd_delay,W5,247
 uav_first_flight/flight_stack,estimator>attitude_loop,W6,246
 uav_first_flight/flight_stack,estimator>position_loop,W6,246
@@ -11,11 +12,9 @@ uav_first_flight/flight_stack,position_loop>attitude_loop,W6,246
 uav_first_flight/flight_stack,position_loop>rate_loop,W6,246
 uav_first_flight/flight_stack,rate_loop>mode_and_mission,W6,246
 uav_first_flight/flight_stack/allocation_and_output,control_allocator,I5,276
-uav_first_flight/flight_stack/allocation_and_output,control_allocator:control,I3,276
 uav_first_flight/flight_stack/allocation_and_output,control_allocator:out,I3,276
 uav_first_flight/flight_stack/allocation_and_output,output_stage,I5,276
 uav_first_flight/flight_stack/allocation_and_output,output_stage,I6,246
-uav_first_flight/flight_stack/allocation_and_output,output_stage:control,I3,276
 uav_first_flight/flight_stack/attitude_loop,mc_att_control,I5,276
 uav_first_flight/flight_stack/attitude_loop,mc_att_control,I6,246
 uav_first_flight/flight_stack/attitude_loop,mc_att_control,I7,276
@@ -28,24 +27,133 @@ uav_first_flight/flight_stack/mode_and_mission,flight_sequencer,I4,276
 uav_first_flight/flight_stack/mode_and_mission,flight_sequencer,I5,276
 uav_first_flight/flight_stack/mode_and_mission,flight_sequencer,I6,246
 uav_first_flight/flight_stack/mode_and_mission,flight_sequencer,I7,276
-uav_first_flight/flight_stack/mode_and_mission,goto_vehicle_local_position,I1,246
 uav_first_flight/flight_stack/mode_and_mission,land_detector,I5,276
 uav_first_flight/flight_stack/mode_and_mission,land_detector,I6,246
 uav_first_flight/flight_stack/mode_and_mission,land_detector,I7,276
 uav_first_flight/flight_stack/mode_and_mission,land_detector:in,I3,276
-uav_first_flight/flight_stack/position_loop,goto_vehicle_local_position,I1,246
 uav_first_flight/flight_stack/position_loop,mc_pos_control,I4,276
 uav_first_flight/flight_stack/position_loop,mc_pos_control,I5,276
 uav_first_flight/flight_stack/position_loop,mc_pos_control,I6,246
 uav_first_flight/flight_stack/position_loop,mc_pos_control,I7,276
 uav_first_flight/flight_stack/position_loop,mc_pos_control:in,I3,276
-uav_first_flight/flight_stack/position_loop,mc_pos_control:speed_up_m_s,I3,276
 uav_first_flight/flight_stack/position_loop,takeoff,I5,276
 uav_first_flight/flight_stack/position_loop,takeoff,I6,246
 uav_first_flight/flight_stack/position_loop,takeoff,I7,276
 uav_first_flight/flight_stack/position_loop,takeoff:in,I3,276
-uav_first_flight/flight_stack/position_loop,takeoff:speed_up_m_s,I3,276
 uav_first_flight/flight_stack/rate_loop,mc_rate_control,I5,276
 uav_first_flight/flight_stack/rate_loop,mc_rate_control,I6,246
 uav_first_flight/flight_stack/rate_loop,mc_rate_control,I7,276
 uav_first_flight/flight_stack/rate_loop,mc_rate_control:in,I3,276
+uav_first_flight/vehicle,physics,IC,248
+uav_first_flight/vehicle,physics,K1,248
+uav_first_flight/vehicle,physics:column,A1,248
+uav_first_flight/vehicle,physics:h,A2,248
+uav_first_flight/vehicle,physics:out1,A9,248
+uav_first_flight/vehicle,physics:out2,A9,248
+uav_first_flight/vehicle,physics:out3,A9,248
+uav_first_flight/vehicle,physics:out4,A9,248
+uav_first_flight/vehicle,physics:out5,A9,248
+uav_first_flight/vehicle,physics:w,A2,248
+uav_first_flight/vehicle,physics>power_bus_data,A4,248
+uav_first_flight/vehicle,physics>rotor_telemetry_data,A4,248
+uav_first_flight/vehicle,physics>state_of_charge_data,A4,248
+uav_first_flight/vehicle,physics>wind_and_truth,W6,248
+uav_first_flight/vehicle,wind_and_truth,A8,248
+uav_first_flight/vehicle,wind_and_truth,IC,248
+uav_first_flight/vehicle,wind_and_truth,K1,248
+uav_first_flight/vehicle,wind_and_truth:h,A2,248
+uav_first_flight/vehicle,wind_and_truth:w,A2,248
+uav_first_flight/vehicle,wind_and_truth>physics,W2,248
+uav_first_flight/vehicle,wind_and_truth>vehicle_angular_velocity_groundtruth_out,A4,248
+uav_first_flight/vehicle,wind_and_truth>vehicle_attitude_groundtruth_out,A4,248
+uav_first_flight/vehicle,wind_and_truth>vehicle_local_position_groundtruth_out,A4,248
+uav_first_flight/vehicle/physics,battery,A8,248
+uav_first_flight/vehicle/physics,battery,IC,248
+uav_first_flight/vehicle/physics,battery,K1,248
+uav_first_flight/vehicle/physics,battery:column,A1,248
+uav_first_flight/vehicle/physics,battery:w,A2,248
+uav_first_flight/vehicle/physics,battery>rotor_group,W2,248
+uav_first_flight/vehicle/physics,battery>rotor_group x battery>state_of_charge,A14,248
+uav_first_flight/vehicle/physics,battery>state_of_charge,A4,248
+uav_first_flight/vehicle/physics,battery_current_sum>battery,W6,248
+uav_first_flight/vehicle/physics,battery_current_sum>battery_current_delay,A7,248
+uav_first_flight/vehicle/physics,rotor_environment_step>rotor_group,W6,248
+uav_first_flight/vehicle/physics,rotor_group,A8,248
+uav_first_flight/vehicle/physics,rotor_group,IC,248
+uav_first_flight/vehicle/physics,rotor_group,K1,248
+uav_first_flight/vehicle/physics,rotor_group:column,A1,248
+uav_first_flight/vehicle/physics,rotor_group:h,A2,248
+uav_first_flight/vehicle/physics,rotor_group:out1,A9,248
+uav_first_flight/vehicle/physics,rotor_group:out2,A9,248
+uav_first_flight/vehicle/physics,rotor_group:w,A2,248
+uav_first_flight/vehicle/physics,rotor_group>battery_current_sum,W2,248
+uav_first_flight/vehicle/physics,rotor_group>battery_current_sum x rotor_group>goto_rotor_wrench,A14,248
+uav_first_flight/vehicle/physics,rotor_group>battery_current_sum x rotor_group>rotor_telemetry_out,A14,248
+uav_first_flight/vehicle/physics,rotor_group>rotor_telemetry_out,A4,248
+uav_first_flight/vehicle/physics,rotor_group>wrench_sum,W6,248
+uav_first_flight/vehicle/physics/battery,idealSource,A8,252
+uav_first_flight/vehicle/physics/battery,idealSource,IC,252
+uav_first_flight/vehicle/physics/battery,idealSource,K1,252
+uav_first_flight/vehicle/physics/battery,rint,A8,252
+uav_first_flight/vehicle/physics/battery,rint,IC,252
+uav_first_flight/vehicle/physics/battery,rint,K1,252
+uav_first_flight/vehicle/physics/battery,thevenin,A8,252
+uav_first_flight/vehicle/physics/battery,thevenin,IC,252
+uav_first_flight/vehicle/physics/battery,thevenin,K1,252
+uav_first_flight/vehicle/physics/rotor_group,esc,A8,251
+uav_first_flight/vehicle/physics/rotor_group,esc,IC,251
+uav_first_flight/vehicle/physics/rotor_group,esc,K1,251
+uav_first_flight/vehicle/physics/rotor_group,esc:column,A1,251
+uav_first_flight/vehicle/physics/rotor_group,esc:w,A2,251
+uav_first_flight/vehicle/physics/rotor_group,esc>motor_electrical,W2,251
+uav_first_flight/vehicle/physics/rotor_group,esc>motor_mechanical,W6,251
+uav_first_flight/vehicle/physics/rotor_group,esc>telemetry,W6,251
+uav_first_flight/vehicle/physics/rotor_group,goto_esc_duty,A5,251
+uav_first_flight/vehicle/physics/rotor_group,ground_effect>goto_rotor_thrust_n,A13,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical,A8,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical,IC,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical,K1,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical:column,A1,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical:w,A2,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical>goto_motor_current_a,A13,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical>goto_winding_temperature_degc,A13,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical>motor_mechanical,A1,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical>motor_mechanical,A11,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical>motor_mechanical x motor_electrical>battery_current_a,A14,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical>motor_mechanical x motor_electrical>goto_battery_current_a,A14,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical>motor_mechanical x motor_electrical>goto_motor_current_a,A14,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical>motor_mechanical x motor_electrical>goto_winding_temperature_degc,A14,251
+uav_first_flight/vehicle/physics/rotor_group,motor_electrical>telemetry,W6,251
+uav_first_flight/vehicle/physics/rotor_group,motor_mechanical,A8,251
+uav_first_flight/vehicle/physics/rotor_group,motor_mechanical,IC,251
+uav_first_flight/vehicle/physics/rotor_group,motor_mechanical,K1,251
+uav_first_flight/vehicle/physics/rotor_group,motor_mechanical:w,A2,251
+uav_first_flight/vehicle/physics/rotor_group,motor_mechanical>esc,W6,251
+uav_first_flight/vehicle/physics/rotor_group,motor_mechanical>hub_wrench,W6,251
+uav_first_flight/vehicle/physics/rotor_group,motor_mechanical>imbalance,W6,251
+uav_first_flight/vehicle/physics/rotor_group,motor_mechanical>motor_electrical,W1,251
+uav_first_flight/vehicle/physics/rotor_group,motor_mechanical>propeller_aero,W6,251
+uav_first_flight/vehicle/physics/rotor_group,motor_mechanical>telemetry,W6,251
+uav_first_flight/vehicle/physics/rotor_group,motor_mechanical>vortex_ring,W6,251
+uav_first_flight/vehicle/physics/rotor_group,propeller_aero>ground_effect x propeller_aero>goto_propeller_level_valid,A14,251
+uav_first_flight/vehicle/physics/rotor_group,propeller_aero>ground_effect x propeller_aero>goto_rotor_drag_frd_n,A14,251
+uav_first_flight/vehicle/physics/rotor_group,propeller_aero>ground_effect x propeller_aero>goto_rotor_rolling_frd_nm,A14,251
+uav_first_flight/vehicle/physics/rotor_group,propeller_aero>ground_effect x propeller_aero>goto_rotor_torque_nm,A14,251
+uav_first_flight/vehicle/physics/rotor_group,propeller_aero>motor_mechanical,W6,251
+uav_first_flight/vehicle/physics/rotor_group,vortex_ring>goto_propeller_model_valid,A13,251
+uav_first_flight/vehicle/physics/rotor_group/esc,governor,IC,251
+uav_first_flight/vehicle/physics/rotor_group/esc,governor,K1,251
+uav_first_flight/vehicle/physics/rotor_group/esc,passThrough,IC,251
+uav_first_flight/vehicle/physics/rotor_group/esc,passThrough,K1,251
+uav_first_flight/vehicle/physics/rotor_group/motor_electrical,dcMotor,IC,251
+uav_first_flight/vehicle/physics/rotor_group/motor_electrical,dcMotor,K1,251
+uav_first_flight/vehicle/physics/rotor_group/motor_electrical,gzLag,IC,251
+uav_first_flight/vehicle/physics/rotor_group/motor_electrical,gzLag,K1,251
+uav_first_flight/vehicle/physics/rotor_group/motor_mechanical,dcMotor,IC,251
+uav_first_flight/vehicle/physics/rotor_group/motor_mechanical,dcMotor,K1,251
+uav_first_flight/vehicle/physics/rotor_group/motor_mechanical,gzLag,IC,251
+uav_first_flight/vehicle/physics/rotor_group/motor_mechanical,gzLag,K1,251
+uav_first_flight/vehicle/wind_and_truth,from_x_k_truth_publisher_1:width,A3,252
+uav_first_flight/vehicle/wind_and_truth,from_x_k_truth_publisher_1>truth_publisher,A3,252
+uav_first_flight/vehicle/wind_and_truth,from_x_k_wind_1:width,A3,252
+uav_first_flight/vehicle/wind_and_truth,from_x_k_wind_1>wind,A3,252
