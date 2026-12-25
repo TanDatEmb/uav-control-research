@@ -2,7 +2,8 @@ function canvas_action(what, m)
 %CANVAS_ACTION Buttons and links on the canvas of the model: monitor, charts, home (pages, fitted to the window), watch (real time
 %   with the 3D view, for one run: "done" at its end gives the model its own speed back), fast (full speed), settings (its dialog), guide, mission, vehicle, gains (open the
 %   file with these values), analyze (all charts and numbers of the last flight in one window), replay (the last
-%   flight in 3D, also written as a video to results/).
+%   flight in 3D, in real time), video (the same flight as a video in results/, from the command line; it takes about as
+%   long as the flight and MATLAB waits for it).
     persistent listener %#ok<PUSE> % kept alive for the run
     if nargin < 2, m = bdroot; end
     m = string(m);
@@ -30,7 +31,10 @@ function canvas_action(what, m)
         case "guide", open(fullfile(root, "docs", "SIMULINK_GUIDE.md"));
         case "replay"
             [log, p] = lastFlight(m);
-            [~, file] = viz.replay3d(log, p.rotor, fullfile(root, "results", "replay_last_run.mp4"), Visible = true);
+            viz.replay3d(log, p.rotor, Visible = true);
+        case "video"
+            [log, p] = lastFlight(m);
+            [~, file] = viz.replay3d(log, p.rotor, fullfile(root, "results", "replay_last_run.mp4"));
             fprintf("Video: %s\n", file);
         case "analyze"
             [log, p] = lastFlight(m);
@@ -70,5 +74,6 @@ end
 
 function page(s)
     open_system(s);
+    drawnow   % without it, or with "nocallbacks", the fit uses the window size of the last visit to this page
     set_param(s, "ZoomFactor", "FitSystem");
 end

@@ -247,6 +247,48 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.verifyError(@() canvas_action("analyze", testCase.Model), "canvas_action:tooShort");
         end
 
+        function theReplayLinkPlaysAndAVideoIsWrittenOnRequest(testCase)
+            % #259: the link writes no video and gives MATLAB back at once; the pages open while the replay plays.
+            view = @() findall(groot, "Type", "figure", "Tag", "replay3d");
+            player = @() timerfindall("Name", "replay3d");
+            testCase.addTeardown(@() delete(player()));
+            testCase.addTeardown(@() delete(view()));
+            testCase.addTeardown(@() evalin("base", "clear out"));
+            root = fileparts(fileparts(mfilename("fullpath")));
+            videos = @() dir(fullfile(root, "results", "replay_last_run.*"));
+            before = videos();
+            assignin("base", "out", sim(testCase.Model, "StopTime", "6", "ReturnWorkspaceOutputs", "on"));
+            canvas_action("replay", testCase.Model);
+            testCase.assertNumElements(player(), 1, "plays on after the call");
+            testCase.assertNumElements(view(), 1);
+            testCase.verifyEqual(string(view().Visible), "on");
+            for page = ["monitor", "charts", "home"]
+                canvas_action(page, testCase.Model); pause(0.1);
+            end
+            % Other pages neither stop nor break the replay: it gets to its last frame, however slow the machine is.
+            clock = tic;
+            while ~isempty(player()) && toc(clock) < 120, pause(0.05); end
+            testCase.verifyEmpty(player(), "the timer is gone at the end");
+            testCase.assertNumElements(view(), 1, "the window stays");
+            readout = strjoin(string(get(findall(view(), "Type", "text"), "String")));
+            testCase.verifySubstring(readout, "t = 6.00 s", "played to the end");
+            testCase.verifyEqual(videos(), before, "no video written");
+            delete(view());
+
+            for f = reshape(before, 1, [])   % the video of an own flight comes back after the test
+                kept = string(tempname);
+                movefile(fullfile(f.folder, f.name), kept);
+                testCase.addTeardown(@() movefile(kept, fullfile(f.folder, f.name)));
+            end
+            testCase.addTeardown(@() arrayfun(@(f) delete(fullfile(f.folder, f.name)), videos()));
+            m = testCase.Model; %#ok<NASGU> % used in evalc
+            text = evalc("canvas_action('video', m)");
+            file = extractAfter(strtrim(string(text)), "Video: ");
+            testCase.verifyTrue(startsWith(file, fullfile(root, "results", "replay_last_run.")), file);
+            testCase.verifyEqual(VideoReader(file).NumFrames, 6 * 30);
+            testCase.verifyEmpty(player());
+        end
+
         function everyButtonAndLinkHasAnAction(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
             known = string(regexp(fileread(fullfile(root, "tools", "canvas_action.m")), '(?<=case ")\w+', "match"));

@@ -51,7 +51,8 @@ Both leave the model unchanged: pacing and the 3D view last for one run and are 
   Each motor has its own chart with its speed and, dashed, the commanded speed.
 - **After the flight:** link "analyse the log" opens all charts and numbers of the last flight in one window.
   It reads the variable `out` that the Run button or the links leave in the workspace, so a flight from a project shortcut does not count.
-- **Replay:** link "replay it in 3D" shows the same flight again in the 3D window.
+- **Replay:** link "replay it in 3D" plays the same flight again in its own 3D window, in real time. MATLAB stays free meanwhile; close the window to end it.
+  For a video run `canvas_action("video", "uav_first_flight")`: it writes `results/replay_last_run` and keeps MATLAB busy for about as long as the flight.
 - **Outside Simulink:** the "Plot last flight" and "3D replay" shortcuts show the last flight flown from a shortcut; they do not see a run made with the Run button or the canvas links.
 
 ## Change the flight
