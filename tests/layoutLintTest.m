@@ -72,6 +72,43 @@ classdef layoutLintTest < matlab.unittest.TestCase
             end
         end
 
+        function aLongSignalNameWidensTheGapOfAnOutputItemAndNoMore(testCase)
+            % A4 and A7 (output side): base 60, or more up to 5*ceil((5*L+20)/5)+30 for L characters of the longest line name (10 -> 100).
+            for case_ = {"A4", "vehicle_local_position"; "A7", "delay"}'
+                [rule, name] = case_{:};
+                for L = [0 10]
+                    room = 5 * ceil((5 * L + 20) / 5) + 30;
+                    for gap = [45 60 65 room room + 5]   % below the base, the base, just over it, the limit, just over the limit; room 50 for no name: only 60 fits
+                        base = layoutLintTest.clean();
+                        base(1).lines(1).name = string(repmat('x', 1, L));
+                        pages = layoutLintTest.move(base, 1, name, gap - 60, 0);
+                        f = layout_lint(pages, ImageFolder="", Exemptions=table(strings(0, 1), strings(0, 1), strings(0, 1), VariableNames=["rule", "page", "item"]));
+                        found = any(f.rule == rule);
+                        want = ~(gap == 60 || (gap > 60 && gap <= room));
+                        testCase.verifyEqual(found, want, sprintf("%s L=%d gap=%d (room %d)", rule, L, gap, room));
+                    end
+                end
+            end
+        end
+
+        function aLongSignalNameWidensTheGapOfARateTransitionBeforeAReader(testCase)
+            % A7 (input side): base 40, or more up to the same limit; A3 (tag) stays exactly 40.
+            for L = [0 10]
+                room = 5 * ceil((5 * L + 20) / 5) + 30;
+                base = layoutLintTest.faultW5rt(layoutLintTest.clean());
+                base(1).lines(end).name = string(repmat('x', 1, L));
+                for gap = [35 40 45 room room + 5]
+                    pages = layoutLintTest.shift(base, 1, "rt", 40 - gap, 0);
+                    f = layout_lint(pages, ImageFolder="", Exemptions=table(strings(0, 1), strings(0, 1), strings(0, 1), VariableNames=["rule", "page", "item"]));
+                    testCase.verifyEqual(any(f.rule == "A7"), ~(gap == 40 || (gap > 40 && gap <= room)), sprintf("A7 input L=%d gap=%d (room %d)", L, gap, room));
+                end
+            end
+            plain = layoutLintTest.move(layoutLintTest.clean(), 1, "trajectory_setpoint", -5, 0);   % a tag 5 px further left than 40
+            plain(1).lines(1).name = "xxxxxxxxxx";
+            f = layout_lint(plain, ImageFolder="", Exemptions=table(strings(0, 1), strings(0, 1), strings(0, 1), VariableNames=["rule", "page", "item"]));
+            testCase.verifyTrue(any(f.rule == "A3"), "a tag keeps the fixed 40 px");
+        end
+
         function changedBlocksAreFoundAgainstABase(testCase)
             base = layoutLintTest.clean();
             testCase.verifyEmpty(layout_changed(base, base));
