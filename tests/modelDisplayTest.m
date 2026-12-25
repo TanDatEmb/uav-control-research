@@ -68,13 +68,9 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function colourMeansTheRole(testCase)
             % Rule 4 on this branch: software blue, physics orange, experiment green, display grey; helper blocks stay white.
-            % The top page, the flight software and the vehicle have the colours of ADR-0008 (K1, K4, TC);
-            % the rest keeps the first ones until each page is laid out.
+            % All pages have the colours of ADR-0008 (K1, K4, TC).
             exact = @(hex) string(sprintf("[%.6f, %.6f, %.6f]", sscanf(extractAfter(hex, 1), "%2x") / 255));
             colours = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
-                [exact("#DDEBF7"), exact("#FBE5D6"), "[0.900000, 0.950000, 0.890000]", ...
-                "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]"]);
-            top = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
                 ["#DDEBF7", "#FBE5D6", "#E2F0D9", "#EDEDED", "#EDEDED", "#EDEDED"]);
             electrical = ["battery", "battery_current_sum", "esc", "motor_electrical"];   % K1: physics by its domain, the rest mechanical
             air = ["wind", "air_density", "rotor_environment_step", "body_aero", "propeller_aero", "ground_effect", "vortex_ring"];
@@ -96,10 +92,8 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 testCase.verifyEqual(string(get_param(block, "ForegroundColor")), border, block);
                 parts = split(block, "/");
                 if type == "SubSystem" && ~testCase.inVariant(block)
-                    expected = colours(parts(2));
-                    if numel(parts) == 2
-                        expected = exact(top(parts(2)));
-                    elseif parts(2) == "vehicle" && ismember(parts(end), electrical)
+                    expected = exact(colours(parts(2)));
+                    if parts(2) == "vehicle" && ismember(parts(end), electrical)
                         expected = exact("#FFF2CC");
                     elseif parts(2) == "vehicle" && ismember(parts(end), air)
                         expected = exact("#F2EBDD");
@@ -109,10 +103,12 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 elseif type == "SubSystem"
                     continue   % inside a choice
                 elseif ismember(type, ["Goto", "From"])
-                    expected = "[0.930000, 0.950000, 0.970000]";   % a named tag: light, so that it reads as a wire
-                    if parts(2) == "flight_stack", expected = exact(tags(string(get_param(block, "GotoTag")))); end
-                    if parts(2) == "vehicle"   % physics and truth, but for these
-                        expected = exact("#EAD1DC"); tag = string(get_param(block, "GotoTag"));
+                    tag = string(get_param(block, "GotoTag"));
+                    if parts(2) ~= "vehicle" && isKey(tags, tag)
+                        expected = exact(tags(tag));
+                    else   % physics and truth, but for these
+                        testCase.verifyTrue(parts(2) == "vehicle" || tag == "rotor_telemetry", block);
+                        expected = exact("#EAD1DC");
                         if tag == "mass_properties", expected = exact("#D9D9D9"); end
                         if ismember(tag, ["propeller_level_valid", "propeller_model_valid"]), expected = exact("#FFE699"); end
                     end

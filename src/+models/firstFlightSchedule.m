@@ -26,7 +26,7 @@ function rows = firstFlightSchedule()
         "condition", {}, "fallback", {}, "enabled", {}, "inModel", {}, "level", {}, "icon", {});
 
     % scenario and constants
-    constant("scenario", "mass_properties_l0", ["mass_properties", "Bus: MassProperties"], "p.mass_properties");
+    constant("scenario", "mass_properties", ["mass_properties", "Bus: MassProperties"], "p.mass_properties");
 
     % delays: input, output, type, initial value
     delay("vehicle/g0", "x_delay", "x_next", "x_k", "", "ic.x0");
