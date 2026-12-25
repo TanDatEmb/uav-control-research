@@ -2,12 +2,35 @@ function fig = liveView(action, view, hubs, spin, max_rpm)
 %LIVEVIEW Window with the vehicle in 3D, the artificial horizon, height and motors while the model runs.
 %   viz.liveView("open", [], hubs, spin, max_rpm) opens or resets it (hubs 3xN in FRD, m); viz.liveView("draw", view) shows one
 %   sample of viz.flightReadout. MATLAB graphics only, no toolbox. Without a window "draw" does nothing.
+%   viz.liveView("start") begins a paced run: from then on a sample is drawn only when the run is not behind real time by more
+%   than 50 ms and the last drawing is at least 1/30 s of simulated time back; the others only extend the trail.
+%   viz.liveView("finish") shows the last sample at the end of the run. A drawing costs about 10 ms of wall time that pacing
+%   does not take back, so drawing every sample lost 4.7 s in a 10 s flight (#249).
     persistent h
     fig = [];
+    if action == "start"
+        if ~isempty(h) && isgraphics(h.fig), h.armed = true; h.clock = []; h.drawn = -Inf; h.last = []; end   % the clock starts at the first sample, not at the compile
+        return
+    end
+    if action == "finish"   % the end of the run: the last sample is always shown
+        if ~isempty(h) && isgraphics(h.fig) && h.armed && ~isempty(h.last) && h.last(1) > h.drawn
+            h.trail(end, :) = []; h.time(end) = []; h.height(end, :) = [];
+            h.armed = false;
+            fig = viz.liveView("draw", h.last);
+        end
+        if ~isempty(h) && isgraphics(h.fig), h.armed = false; end
+        return
+    end
     if action == "draw"
         if isempty(h) || ~isgraphics(h.fig), return, end
-        draw(h, view);
+        h.last = view;
         h.trail(end + 1, :) = view(2:4)'; h.time(end + 1) = view(1); h.height(end + 1, :) = [-view(4), -view(11)];
+        if h.armed && isempty(h.clock), h.clock = tic; h.t0 = view(1); end
+        if h.armed
+            if toc(h.clock) - (view(1) - h.t0) > 0.05 || view(1) - h.drawn < 1 / 30, return, end
+            h.drawn = view(1);
+        end
+        draw(h, view);
         n = numel(h.time);
         set(h.path, "XData", h.trail(:, 1), "YData", h.trail(:, 2), "ZData", h.trail(:, 3));
         set(h.heightLine, "XData", h.time, "YData", h.height(:, 1)); set(h.targetLine, "XData", h.time, "YData", h.height(:, 2));
@@ -18,11 +41,14 @@ function fig = liveView(action, view, hubs, spin, max_rpm)
     end
     if ~isempty(h) && isgraphics(h.fig), delete(h.fig); end
     h = build(hubs, spin, max_rpm);
+    warm = zeros(21, 1); warm(5) = 1;   % a first drawing before the run: the first one costs 2 s (graphics start-up), which a paced run cannot take back
+    draw(h, warm); drawnow;
     fig = h.fig;
 end
 
 function h = build(hubs, spin, max_rpm)
     navy = [0.97 0.97 0.98]; panel = [1 1 1]; white = [0.24 0.29 0.35];   % paper, plot area, ink
+    h.armed = false; h.clock = []; h.t0 = 0; h.last = []; h.drawn = -Inf;   % viz.liveView("start") arms the throttle
     h.hubs = hubs; h.trail = zeros(0, 3); h.time = zeros(1, 0); h.height = zeros(0, 2);
     h.fig = figure("Name", "Flight view", "NumberTitle", "off", "Color", navy, "MenuBar", "none", "ToolBar", "none", ...
         "Position", [80 80 1200 680], "InvertHardcopy", "off");

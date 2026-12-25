@@ -221,7 +221,7 @@ function F = layout_lint_wiring(p, holders, pages)
         if ~contains(p.path, "/scenario") && contains(b.code + " " + b.value, "k.air")
             add("I4", b.name, "reads k.air", "only scenario blocks read the experiment series");
         end
-        if b.code ~= "" && ~isempty(regexp(b.code, "[(,]\s*(p|k)\s*[,)]", "once"))
+        if b.code ~= "" && ~isempty(regexp(bodyOf(b.code), "[(,]\s*(p|k)\s*[,)]", "once"))
             add("I5", b.name, "passes p or k whole", "a field such as k.gains");
         end
         if b.type == "SubSystem" && b.code ~= ""
@@ -333,6 +333,12 @@ function y = rowBottom(B, x, y2)
     spanL = min(x.l, y2.l); spanR = max(x.r, y2.r);
     inRow = sub([sub.r] > spanL & [sub.l] < spanR & [sub.t] < bot & [sub.b] > top);
     y = max([inRow.b, bot]);
+end
+
+function body = bodyOf(code)
+%BODYOF The script without its "function" line: there p, ic and k are arguments by necessity (I5 looks at what the body passes on).
+    lines = splitlines(code);
+    body = join(lines(~startsWith(strtrim(lines), "function" + whitespacePattern)), newline);
 end
 
 function s = portSignal(b)
