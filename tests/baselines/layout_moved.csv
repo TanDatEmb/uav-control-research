@@ -11,9 +11,7 @@ uav_first_flight/flight_stack,position_loop>rate_loop,W6,246
 uav_first_flight/flight_stack,rate_loop>mode_and_mission,W6,246
 uav_first_flight/flight_stack/allocation_and_output,control_allocator,I5,276
 uav_first_flight/flight_stack/allocation_and_output,control_allocator:out,I3,276
-uav_first_flight/flight_stack/allocation_and_output,output_stage,I5,276
 uav_first_flight/flight_stack/allocation_and_output,output_stage,I6,246
-uav_first_flight/flight_stack/attitude_loop,mc_att_control,I5,276
 uav_first_flight/flight_stack/attitude_loop,mc_att_control,I6,246
 uav_first_flight/flight_stack/attitude_loop,mc_att_control,I7,276
 uav_first_flight/flight_stack/attitude_loop,mc_att_control:in,I3,276
@@ -36,7 +34,6 @@ uav_first_flight/flight_stack/position_loop,mc_pos_control,I5,276
 uav_first_flight/flight_stack/position_loop,mc_pos_control,I6,246
 uav_first_flight/flight_stack/position_loop,mc_pos_control,I7,276
 uav_first_flight/flight_stack/position_loop,mc_pos_control:in,I3,276
-uav_first_flight/flight_stack/position_loop,takeoff,I5,276
 uav_first_flight/flight_stack/position_loop,takeoff,I6,246
 uav_first_flight/flight_stack/position_loop,takeoff,I7,276
 uav_first_flight/flight_stack/position_loop,takeoff:in,I3,276
