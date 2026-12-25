@@ -81,9 +81,12 @@ function [plan, skipped] = layout_align(page, options)
     boxedFirst = [handles(ismember(handles, state.boxed)), handles(~ismember(handles, state.boxed))];
     for h = boxedFirst
         if ~isequal(state.old(h), state.new(h))
-            path = strrep(strrep(getfullname(h), "'", "''"), newline, "' newline '");
+            path = "'" + strrep(strrep(getfullname(h), "'", "''"), newline, "' newline '") + "'";
+            if contains(path, "newline")
+                path = "[" + path + "]";
+            end
             if options.Verbose
-                fprintf("set_param('%s', 'Position', %s)\n", path, mat2str(state.new(h)));
+                fprintf("set_param(%s, 'Position', %s)\n", path, mat2str(state.new(h)));
             end
             if options.Apply
                 set_param(h, "Position", state.new(h));
@@ -150,7 +153,10 @@ end
 function [state, skipped] = placeInputs(state, skipped, anchor, inputTags)
     % Sources of the inputs of a block that are tags: level with the port, 40 px left. A Rate Transition is an anchor too.
     if get_param(anchor, "Orientation") ~= "right"
-        skipped(end + 1, :) = {string(get_param(anchor, "Name")), "orientation is not right"};
+        name = string(get_param(anchor, "Name"));
+        if ~any(skipped.Block == name)
+            skipped(end + 1, :) = {name, "orientation is not right"};
+        end
         return
     end
     ports = get_param(anchor, "PortHandles");
@@ -164,7 +170,7 @@ function [state, skipped] = placeInputs(state, skipped, anchor, inputTags)
             continue
         end
         srcPort = get_param(line, "SrcPortHandle");
-        if numel(get_param(get_param(srcPort, "Line"), "DstBlockHandle")) > 1
+        if ~ismember(src, state.boxed) && numel(get_param(get_param(srcPort, "Line"), "DstBlockHandle")) > 1
             name = string(get_param(src, "Name"));
             if ~any(skipped.Block == name & contains(skipped.Reason, "several readers"))
                 skipped(end + 1, :) = {name, "read by several readers (W4)"}; %#ok<AGROW>
@@ -191,7 +197,10 @@ function [state, skipped] = placeOutputs(state, skipped, anchor, outputTags)
     % Items read from the outputs of a block: 25 px apart top to top, the first level with the port (0 px), or from 25 px
     % under it when the output also continues by line to a block; 60 px right of the block.
     if get_param(anchor, "Orientation") ~= "right"
-        skipped(end + 1, :) = {string(get_param(anchor, "Name")), "orientation is not right"};
+        name = string(get_param(anchor, "Name"));
+        if ~any(skipped.Block == name)
+            skipped(end + 1, :) = {name, "orientation is not right"};
+        end
         return
     end
     ports = get_param(anchor, "PortHandles");
@@ -201,6 +210,7 @@ function [state, skipped] = placeOutputs(state, skipped, anchor, outputTags)
             continue
         end
         dst = unique(reshape(get_param(line, "DstBlockHandle"), 1, []), "stable");
+        dst = dst(dst ~= -1);   % a dangling branch reads nothing
         isItem = false(size(dst));
         for d = 1:numel(dst)
             isItem(d) = isKey(state.new, dst(d)) && ismember(string(get_param(dst(d), "BlockType")), outputTags) ...

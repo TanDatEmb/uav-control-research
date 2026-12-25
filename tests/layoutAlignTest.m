@@ -185,9 +185,18 @@ classdef layoutAlignTest < matlab.unittest.TestCase
 
         function maskedPageIsRead(testCase)
             n = char(testCase.Name);
+            add_block("simulink/Math Operations/Gain", n + "/box/g", "Position", [300 100 380 140]);
+            add_block("simulink/Sources/In1", n + "/box/x", "Position", [10 200 40 214]);
+            add_line(n + "/box", "x/1", "g/1");
             Simulink.Mask.create(n + "/box");
             plan = layout_align(n + "/box", Verbose=false);
-            testCase.verifyEqual(height(plan), 0);
+            testCase.verifyEqual(plan.New(plan.Block == "x", :), [230 113 260 127]);   % level with the port of g at y = 120
+        end
+
+        function nonRightBlockIsNamedOnce(testCase)
+            set_param(char(testCase.Name + "/box"), "Orientation", "left");
+            [~, skipped] = layout_align(testCase.Name, Verbose=false);
+            testCase.verifyEqual(skipped.Reason(skipped.Block == "box"), "orientation is not right");
         end
 
         function targetPageOptionPicksTheRows(testCase)
