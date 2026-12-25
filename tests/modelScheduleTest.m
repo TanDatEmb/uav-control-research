@@ -6,6 +6,9 @@ classdef modelScheduleTest < matlab.unittest.TestCase
 
     properties (Constant)
         Model = "uav_first_flight"
+        % The rotor speed delay of the table stands in front of each input that reads it (#281): the block of the table, and its repeats.
+        Delay = "vehicle/physics/rotor_group/rotor_speed_delay"
+        Repeats = "vehicle/physics/rotor_group/rotor_speed_delay_" + ["motor_electrical"; "hub_wrench"]
     end
 
     properties (TestParameter)
@@ -26,6 +29,8 @@ classdef modelScheduleTest < matlab.unittest.TestCase
                 "rate: flight_stack/g1/cmd_delay"}}, ...
             "wrongStart", {{@(m) set_param(m + models.pagePath("/vehicle/g0/force_delay"), "InitialCondition", "ic.torque"), ...
                 "start value: vehicle/g0/force_delay"}}, ...
+            "wrongStartOfARepeatedDelay", {{@(m) set_param(m + "/" + modelScheduleTest.Repeats(2), "InitialCondition", "0"), ...
+                "repeated delay: vehicle/g0/rotor_group/rotor_speed_delay_hub_wrench"}}, ...
             "swappedInputs", {{@modelScheduleTest.swapInputs, "readers of rotor_thrust_n"}})
     end
 
@@ -53,8 +58,10 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             % What the loaded model has different from the rows, one line of text each; empty when they agree.
             found = strings(0, 1);
             rows = rows([rows.inModel]);
-            for k = 1:numel(rows)   % the page of each block: a rate group can have several
-                rows(k).scope = extractBefore(models.pagePath(rows(k).scope + "/" + rows(k).block), "/" + rows(k).block + textBoundary("end"));
+            for k = 1:numel(rows)   % the page and the name of each block: a rate group can have several pages
+                parts = split(models.pagePath(rows(k).scope + "/" + rows(k).block), "/");
+                rows(k).scope = strjoin(parts(1:end - 1), "/");
+                rows(k).block = parts(end);
             end
             expected = strings(0, 1);
             for row = rows
@@ -67,11 +74,19 @@ classdef modelScheduleTest < matlab.unittest.TestCase
                 inside = arrayfun(@(b) any(startsWith(b, actual + "/")), blocks);   % of a MATLAB Function block
                 actual = [actual; blocks(~inside)]; %#ok<AGROW>
             end
+            repeats = modelScheduleTest.Repeats;
+            expected = [expected; repeats];
             missing = setdiff(expected, actual);
             extra = setdiff(actual, [expected; "monitor/signals/" + ["flight_readout"; "chart_readout"]]);   % the display only observes
             found = [found; "missing: " + missing(:); "not in the schedule: " + extra(:)];
             if ~isempty(found), return, end   % the lines around a missing block have no reader to name
 
+            for name = ["InitialCondition", "SampleTime"]
+                for repeat = repeats'
+                    want = string(get_param(model + "/" + modelScheduleTest.Delay, name));
+                    found = [found; modelScheduleTest.compare(model + "/" + repeat, name, want, "repeated delay")]; %#ok<AGROW>
+                end
+            end
             for row = rows
                 rate = "p.dt" + regexp(models.pagePath(row.scope + "/" + row.block, "table"), "(?<=/g)\d", "match", "once");
                 path = model + "/" + row.scope + "/" + row.block;
@@ -104,6 +119,14 @@ classdef modelScheduleTest < matlab.unittest.TestCase
                         want = [want, reader.scope + "/" + reader.block + "/" + at]; %#ok<AGROW>
                     end
                     have = modelEquivalenceTest.readers(model, ports(q));
+                    if any(want == modelScheduleTest.Delay + "/1"), want = [want, repeats' + "/1"]; end %#ok<AGROW>
+                    if row.scope + "/" + row.block == modelScheduleTest.Delay
+                        for repeat = repeats'
+                            more = modelEquivalenceTest.readers(model, get_param(model + "/" + repeat, "PortHandles").Outport);
+                            if isempty(more), found(end + 1, 1) = "repeated delay: " + repeat + " has no reader"; end %#ok<AGROW>
+                            have = [have(:); more(:)];
+                        end
+                    end
                     if ~isequal(sort(have(:)), sort(want(:)))
                         found(end + 1, 1) = "readers of " + signal + ": " + strjoin(sort(have), " ") + " instead of " ...
                             + strjoin(sort(want), " "); %#ok<AGROW>

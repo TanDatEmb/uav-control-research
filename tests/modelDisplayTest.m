@@ -68,17 +68,17 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function colourMeansTheRole(testCase)
             % Rule 4 on this branch: software blue, physics orange, experiment green, display grey; helper blocks stay white.
-            % The top page and the flight software have the colours of ADR-0008 (K1, K4, TC); the other pages keep the first ones
-            % until each is laid out.
+            % The top page and the flight software have the colours of ADR-0008 (K1, K4, TC), the vehicle pages those of the tags (TC);
+            % the rest keeps the first ones until each page is laid out.
             exact = @(hex) string(sprintf("[%.6f, %.6f, %.6f]", sscanf(extractAfter(hex, 1), "%2x") / 255));
             colours = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
                 [exact("#DDEBF7"), "[0.990000, 0.940000, 0.870000]", "[0.900000, 0.950000, 0.890000]", ...
                 "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]"]);
             top = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
                 ["#DDEBF7", "#FBE5D6", "#E2F0D9", "#EDEDED", "#EDEDED", "#EDEDED"]);
-            tags = dictionary(["trajectory_setpoint", "vehicle_attitude_setpoint", "thrust_sp_prev", ...            % setpoints
+            tags = dictionary(["trajectory_setpoint", "vehicle_attitude_setpoint", "thrust_sp", ...                 % setpoints
                 "vehicle_local_position", "vehicle_acceleration", "vehicle_attitude", "vehicle_angular_velocity", ...   % estimates
-                "actuator_armed", "vehicle_land_detected_prev", "sat_pos_prev"], ...                                    % status flags
+                "actuator_armed", "vehicle_land_detected", "sat_pos"], ...                                              % status flags
                 [repmat("#BDD7EE", 1, 3), repmat("#C6E0B4", 1, 4), repmat("#FFE699", 1, 3)]);
             truth = testCase.Model + "/flight_stack/" + ["estimator", "estimator/estimator"];   % K4: reads the truth (ADR-0004); truth_publisher follows with its page
             testCase.assertTrue(all(ismember(truth, testCase.blocks())), "the estimator is not where this test looks");
@@ -103,6 +103,11 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 elseif ismember(type, ["Goto", "From"])
                     expected = "[0.930000, 0.950000, 0.970000]";   % a named tag: light, so that it reads as a wire
                     if parts(2) == "flight_stack", expected = exact(tags(string(get_param(block, "GotoTag")))); end
+                    if parts(2) == "vehicle"   % physics and truth, but for these
+                        expected = exact("#EAD1DC"); tag = string(get_param(block, "GotoTag"));
+                        if tag == "mass_properties", expected = exact("#D9D9D9"); end
+                        if ismember(tag, ["propeller_level_valid", "propeller_model_valid"]), expected = exact("#FFE699"); end
+                    end
                 else
                     expected = "white";
                 end
@@ -216,13 +221,72 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
                     name = string(get_param(port, "Name"));
                     isBus = string(get_param(port, "CompiledBusType")) ~= "NOT_BUS";
-                    expected = producer && ~isBus && ~endsWith(name, "_prev");
+                    isCopy = type == "UnitDelay" && name ~= "x_k";   % a delayed copy has the name of its signal; x_k is the delay of x_next
+                    expected = producer && ~isBus && ~isCopy;
                     testCase.verifyEqual(string(get_param(port, "MustResolveToSignalObject")) == "on", expected, ...
                         block + "/" + get_param(port, "PortNumber"));
                     if expected, resolved(end + 1, 1) = name; end %#ok<AGROW>
                 end
             end
             testCase.verifyEqual(sort(resolved), sort(objects), "one line per signal object");
+        end
+
+        function noNameShowsACopySuffix(testCase)
+            % Owner, 2026-12-25 (#281): a copy behind a Unit Delay or a Rate Transition has the plain name of its signal. The names in
+            % the code (inputs of the functions) and the log keys stay.
+            clash = testCase.Model + "/vehicle/physics/rotor_group/hub_wrench" + ["", "/momentum", "/reactionOnly"] + "/rotor_speed_rad_s_prev";
+            both = testCase.Model + "/flight_stack/mode_and_mission/vehicle_land_detected_in";
+            suffix = regexpPattern("(_prev|_g[0-3])(?![A-Za-z0-9])");
+            % The exceptions are the names of these four ports: Simulink refuses two ports of one name on a page. The blocks around them show the plain name.
+            testCase.verifyTrue(all(ismember([clash, both], testCase.blocks())), "an exception is not needed any more");
+            for block = [testCase.Model + "/flight_stack/mode_and_mission", fileparts(clash)]
+                label = "port_label('input', 7, 'rotor_speed_rad_s')";
+                if endsWith(block, "mode_and_mission"), label = "port_label('input', 5, 'vehicle_land_detected')"; end
+                testCase.verifySubstring(string(get_param(block, "MaskDisplay")), label, block);
+                testCase.verifyEqual(string({get_param(block, "Mask"), get_param(block, "MaskIconOpaque")}), ["on", "opaque"], block);
+                ports = get_param(block, "PortHandles");
+                testCase.verifyEqual(count(string(get_param(block, "MaskDisplay")), "port_label("), numel([ports.Inport, ports.Outport]), block);
+            end
+            found = strings(0, 1);
+            for block = testCase.blocks()
+                names = string(get_param(block, "Name"));
+                if ismember(block, clash), names = "rotor_speed_rad_s"; end   % only this name is excepted, not the line behind it
+                type = string(get_param(block, "BlockType"));
+                if ismember(type, ["Inport", "Outport"]) && string(get_param(block, "IsBusElementPort")) == "on"
+                    port = string(get_param(block, "PortName"));
+                    if block == both, port = "vehicle_land_detected"; end   % the page has this signal as an input and as an output
+                    names = [names, port, split(string(get_param(block, "Element")), ".")']; %#ok<AGROW>
+                elseif ismember(type, ["Goto", "From"])
+                    names(end + 1) = string(get_param(block, "GotoTag")); %#ok<AGROW>
+                elseif type == "SubSystem" && string(get_param(block, "Mask")) == "on"
+                    names = [names, string(regexp(get_param(block, "MaskDisplay"), "'[^']*'", "match"))]; %#ok<AGROW>
+                end
+                for port = reshape(get_param(block, "PortHandles").Outport, 1, []), names(end + 1) = string(get_param(port, "Name")); end %#ok<AGROW>
+                bad = names(contains(names, suffix));
+                found = [found; block + ": " + bad(:)]; %#ok<AGROW>
+            end
+            testCase.verifyEmpty(found, strjoin(found, newline));
+        end
+
+        function everyDelayedFunctionInputShowsThePlainName(testCase)
+            % The input of the code is called ..._prev; the mask of the block shows the name of the line. Simulink would draw its own
+            % label below, so the mask hides those and draws the label of every port of the block.
+            checked = 0;
+            for block = modelEquivalenceTest.functions(testCase.Model)'
+                path = testCase.Model + "/" + block;
+                chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(path));
+                inputs = reshape(chart.find("-isa", "Stateflow.Data", "Scope", "Input"), 1, []);
+                delayed = endsWith(string({inputs.Name}), "_prev");
+                if ~any(delayed), continue, end
+                testCase.verifyEqual(string({get_param(path, "Mask"), get_param(path, "MaskIconOpaque")}), ["on", "opaque"], block);
+                shown = string(get_param(path, "MaskDisplay"));
+                outputs = reshape(chart.find("-isa", "Stateflow.Data", "Scope", "Output"), 1, []);
+                want = [compose("port_label('input', %d, '%s')", [inputs.Port]', regexprep(string({inputs.Name})', "_prev$", "")); ...
+                    compose("port_label('output', %d, '%s')", [outputs.Port]', string({outputs.Name})')];
+                testCase.verifyEqual(sort(string(regexp(shown, "port_label\([^)]*\)", "match"))'), sort(want), block);
+                checked = checked + nnz(delayed);
+            end
+            testCase.verifyEqual(checked, 23);
         end
 
         function signalObjectsAreComplete(testCase)
@@ -250,7 +314,13 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
                     if string(get_param(port, "DataLogging")) == "on"
                         name = string(get_param(port, "Name"));
-                        testCase.verifyEqual(string(get_param(port, "DataLoggingName")), name, block);
+                        key = string(get_param(port, "DataLoggingName"));
+                        if key ~= name, testCase.verifyEqual(string(get_param(port, "DataLoggingNameMode")), "Custom", block); end
+                        if endsWith(block, "/vehicle/physics/rt_actuator_outputs")   % the log keeps its key (ADR-0007), the line shows the plain name
+                            testCase.verifyEqual([name, key], ["actuator_outputs", "actuator_outputs_prev_g0"], block);
+                            name = key;
+                        end
+                        testCase.verifyEqual(key, name, block);
                         testCase.verifyFalse(testCase.isSubsystem(block) || string(get_param(block, "BlockType")) == "Inport", ...
                             block + " does not make the line");
                         logged(end + 1) = name; %#ok<AGROW>
