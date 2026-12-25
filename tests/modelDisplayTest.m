@@ -68,20 +68,24 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function colourMeansTheRole(testCase)
             % Rule 4 on this branch: software blue, physics orange, experiment green, display grey; helper blocks stay white.
-            % The top page and the flight software have the colours of ADR-0008 (K1, K4, TC), the vehicle pages those of the tags (TC);
+            % The top page, the flight software and the vehicle have the colours of ADR-0008 (K1, K4, TC);
             % the rest keeps the first ones until each page is laid out.
             exact = @(hex) string(sprintf("[%.6f, %.6f, %.6f]", sscanf(extractAfter(hex, 1), "%2x") / 255));
             colours = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
-                [exact("#DDEBF7"), "[0.990000, 0.940000, 0.870000]", "[0.900000, 0.950000, 0.890000]", ...
+                [exact("#DDEBF7"), exact("#FBE5D6"), "[0.900000, 0.950000, 0.890000]", ...
                 "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]"]);
             top = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
                 ["#DDEBF7", "#FBE5D6", "#E2F0D9", "#EDEDED", "#EDEDED", "#EDEDED"]);
+            electrical = ["battery", "battery_current_sum", "esc", "motor_electrical"];   % K1: physics by its domain, the rest mechanical
+            air = ["wind", "air_density", "rotor_environment_step", "body_aero", "propeller_aero", "ground_effect", "vortex_ring"];
             tags = dictionary(["trajectory_setpoint", "vehicle_attitude_setpoint", "thrust_sp", ...                 % setpoints
                 "vehicle_local_position", "vehicle_acceleration", "vehicle_attitude", "vehicle_angular_velocity", ...   % estimates
                 "actuator_armed", "vehicle_land_detected", "sat_pos"], ...                                              % status flags
                 [repmat("#BDD7EE", 1, 3), repmat("#C6E0B4", 1, 4), repmat("#FFE699", 1, 3)]);
-            truth = testCase.Model + "/flight_stack/" + ["estimator", "estimator/estimator"];   % K4: reads the truth (ADR-0004); truth_publisher follows with its page
-            testCase.assertTrue(all(ismember(truth, testCase.blocks())), "the estimator is not where this test looks");
+            truth = testCase.Model + "/" + ["flight_stack/estimator", "flight_stack/estimator/estimator", "vehicle/wind_and_truth/truth_publisher"];   % K4: the one path of the truth (ADR-0004)
+            testCase.assertTrue(all(ismember(truth, testCase.blocks())), "the truth path is not where this test looks");
+            below = testCase.blocks(); below = regexprep(below(startsWith(below, testCase.Model + "/vehicle/")), ".*/", "");
+            testCase.assertTrue(all(ismember([electrical, air], below)), "a block with a domain colour is not on the vehicle pages");
             for block = testCase.blocks()
                 type = string(get_param(block, "BlockType"));
                 if ismember(type, ["CustomCallbackButton", "CustomTuningWebBlock", "CustomWebBlock", "DashboardScope", "LampBlock"])
@@ -95,6 +99,10 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                     expected = colours(parts(2));
                     if numel(parts) == 2
                         expected = exact(top(parts(2)));
+                    elseif parts(2) == "vehicle" && ismember(parts(end), electrical)
+                        expected = exact("#FFF2CC");
+                    elseif parts(2) == "vehicle" && ismember(parts(end), air)
+                        expected = exact("#F2EBDD");
                     end
                 elseif ismember(type, ["Inport", "Outport"]) && string(get_param(block, "IsBusElementPort")) == "on"
                     expected = "black";   % the look of a bus element port in the library
@@ -127,6 +135,29 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 notes = find_system(page, "SearchDepth", 1, "FindAll", "on", "Type", "annotation");
                 text = strjoin(regexprep(string(get_param(notes, "Text")), "<style.*?</style>|<[^>]*>", ""), " ");
                 testCase.verifySubstring(text, "every " + 1000 * p.("dt" + extractAfter(group, "/g")) + " ms", page);
+            end
+        end
+
+        function areasOfTheFlightSoftwareShowTheirRate(testCase)
+            % K2 of ADR-0008: one area round each block of the flight software; label and colour come from its rate (#246).
+            p = models.firstFlightSetup(); page = testCase.Model + "/flight_stack";
+            names = ["Estimator", "Mode and mission", "Position loop", "Attitude loop", "Rate loop", "Allocation and output"];
+            blocks = ["estimator", "mode_and_mission", "position_loop", "attitude_loop", "rate_loop", "allocation_and_output"];
+            steps = [p.dt1, p.dt3, p.dt3, p.dt2, p.dt1, p.dt1];
+            fills = dictionary([p.dt1, p.dt2, p.dt3], ["#CCE2F7", "#DBEAFA", "#E8F2FC"]);
+            areas = find_system(page, "SearchDepth", 1, "FindAll", "on", "Type", "annotation", "AnnotationType", "area_annotation");
+            testCase.assertNumElements(areas, 6);
+            texts = string(get_param(areas, "Text"));
+            for i = 1:6
+                label = names(i) + sprintf("  %s  %g Hz  %s  %g ms", char(183), 1 / steps(i), char(183), 1000 * steps(i));
+                area = areas(texts == label);
+                testCase.assertNumElements(area, 1, label);
+                testCase.verifyEqual(string(get_param(area, "BackgroundColor")), string(sprintf("[%.6f, %.6f, %.6f]", ...
+                    sscanf(extractAfter(fills(steps(i)), 1), "%2x") / 255)), label);
+                a = get_param(area, "Position"); b = get_param(page + "/" + blocks(i), "Position");
+                testCase.verifyTrue(all(a(1:2) < b(1:2)) && all(a(3:4) > b(3:4)), label + " holds its block");
+                gap = cell2mat(get_param(areas(areas ~= area), "Position"));
+                testCase.verifyTrue(all(gap(:, 1) >= a(3) | gap(:, 3) <= a(1) | gap(:, 2) >= a(4) | gap(:, 4) <= a(2)), label + " overlaps no other area");
             end
         end
 
