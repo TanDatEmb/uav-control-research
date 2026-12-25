@@ -77,8 +77,8 @@ classdef layoutLintTest < matlab.unittest.TestCase
 
         function theFunctionLineMayTakePAndKButTheBodyMayNotPassThemOn(testCase)
             % I5: "function y = shape_block(u, p)" needs p as an argument; "y = f(p, k.gains)" in the body is the finding (#276).
-            head = "function y = shape_block(u, p)" + newline;
-            cases = {head + "y = f(k.gains, p.dt2);", 0; head + "y = f(p, k.gains, p.dt2);", 1};
+            head = "function y = shape_block(u, p, k)" + newline;
+            cases = {head + "y = f(k.gains, p.dt2);", 0; head + "y = f(p, k.gains, p.dt2);", 1; head + "y = f(k, p.dt2);", 1};
             for c = 1:size(cases, 1)
                 pages = layoutLintTest.edit(layoutLintTest.clean(), 1, "shape", code=cases{c, 1});
                 f = layout_lint(pages(1), ImageFolder=layoutLintTest.images(testCase), Exemptions=layoutLintTest.noExemptions());

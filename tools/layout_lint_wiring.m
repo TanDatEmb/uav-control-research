@@ -338,7 +338,7 @@ end
 function body = bodyOf(code)
 %BODYOF The script without its "function" line: there p, ic and k are arguments by necessity (I5 looks at what the body passes on).
     lines = splitlines(code);
-    body = join(lines(~startsWith(strtrim(lines), "function")), newline);
+    body = join(lines(~startsWith(strtrim(lines), "function" + whitespacePattern)), newline);
 end
 
 function s = portSignal(b)
