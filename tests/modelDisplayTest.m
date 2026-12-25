@@ -68,9 +68,12 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function colourMeansTheRole(testCase)
             % Rule 4 on this branch: software blue, physics orange, experiment green, display grey; helper blocks stay white.
+            % The blocks of the top page have the fills of ADR-0008 K1; the pages below keep the first ones until each is laid out.
             colours = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
                 ["[0.870000, 0.930000, 0.980000]", "[0.990000, 0.940000, 0.870000]", "[0.900000, 0.950000, 0.890000]", ...
                 "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]"]);
+            top = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
+                ["#DDEBF7", "#FBE5D6", "#E2F0D9", "#EDEDED", "#EDEDED", "#EDEDED"]);
             for block = testCase.blocks()
                 type = string(get_param(block, "BlockType"));
                 if ismember(type, ["CustomCallbackButton", "CustomTuningWebBlock", "CustomWebBlock", "DashboardScope", "LampBlock"])
@@ -80,7 +83,9 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 parts = split(block, "/");
                 if type == "SubSystem" && ~testCase.inVariant(block)
                     expected = colours(parts(2));
-                    if numel(parts) == 2 && parts(2) == "vehicle", expected = "white"; end   % its picture has a white ground
+                    if numel(parts) == 2
+                        expected = string(sprintf("[%.6f, %.6f, %.6f]", sscanf(extractAfter(top(parts(2)), 1), "%2x") / 255));
+                    end
                 elseif ismember(type, ["Inport", "Outport"]) && string(get_param(block, "IsBusElementPort")) == "on"
                     expected = "black";   % the look of a bus element port in the library
                 elseif type == "SubSystem"
