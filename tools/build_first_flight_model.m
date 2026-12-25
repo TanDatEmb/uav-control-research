@@ -265,7 +265,7 @@ function block = addPort(path, direction, signal, type)
     if startsWith(type, "Bus: ")
         block = signal + "_" + lower(direction);
         port = signal;
-        if getSimulinkBlockHandle(path + "/" + signal) > 0, port = block; end   % the block that makes the signal has its name
+        if getSimulinkBlockHandle(path + "/" + signal) > 0, port = signal + "_port"; end   % a block and a port cannot share a name
         add_block("simulink/Ports & Subsystems/" + direction + " Bus Element", path + "/" + block, "CreateNewPort", "on", ...
             "PortName", port, "Element", "");
     else
