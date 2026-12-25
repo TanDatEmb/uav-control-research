@@ -199,8 +199,8 @@ function check(root, options)
     fprintf("[5/5] tests .................. %s (%d run)\n", status(failures(before+1:end)), nRun);
     if nTotal > 0 && report.n_skipped > 0
         % Skipped for want of a Coder licence (coder_license): not a failure, but never silent.
-        fprintf("      skipped: %d tests, %s\n", report.n_skipped, strjoin(unique(report.skipped.reason), "; "));
-        fprintf("      %s\n", report.skipped.name);
+        fprintf("      skipped: %d tests (a missing Coder licence is not a failure)\n", report.n_skipped);
+        fprintf("        %s: %s\n", [report.skipped.name, report.skipped.reason]');
     end
     if options.Mode == "affected" && nTotal > 0
         reason = "changed files: " + numel(report.selection.changed);

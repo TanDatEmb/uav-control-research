@@ -13,8 +13,9 @@ function [ok, reason] = coder_license(product)
     end
     prefix = "no Coder licence: ";
     ok = true;
-    reason = prefix;
+    reason = "";   % only a failed condition carries the prefix, so a reused reason can never read as a skip
     if product == "prefix"
+        reason = prefix;
         return
     end
     if getenv("UCR_NO_CODER") == "1"

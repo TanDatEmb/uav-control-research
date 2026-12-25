@@ -38,7 +38,8 @@ classdef checkGateTest < matlab.unittest.TestCase
             "incomplete", "assumeFail(testCase);");
         otherReason = struct( ...
             "noText", "assumeFail(testCase, ""something else"");", ...
-            "containsPrefixInside", "assumeFail(testCase, ""not a no Coder licence: skip"");");
+            "containsPrefixInside", "assumeFail(testCase, ""not a no Coder licence: skip"");", ...
+            "barePrefix", "assumeFail(testCase, ""no Coder licence: "");");
     end
 
     methods (TestClassSetup)
@@ -135,7 +136,8 @@ classdef checkGateTest < matlab.unittest.TestCase
             testCase.verifyEqual(errId, "");
             testCase.verifySubstring(out, "CHECK PASSED");
             [~, prefix] = coder_license("prefix");
-            testCase.verifySubstring(out, "skipped: 1 tests, " + prefix + "UCR_NO_CODER=1");
+            testCase.verifySubstring(out, "skipped: 1 tests");
+            testCase.verifySubstring(out, "coderTest/testAssumes: " + prefix + "UCR_NO_CODER=1");
             testCase.verifySubstring(out, "coderTest/testAssumes");
         end
 
@@ -151,6 +153,24 @@ classdef checkGateTest < matlab.unittest.TestCase
             testCase.noCoder();
             testCase.plantAssuming("failingTest", "verifyTrue(testCase, false);");
             testCase.verifyOneProblem("1 of 2 tests failed or incomplete");
+        end
+
+        function failureBeforeACoderSkipStillFails(testCase)
+            % A test that fails and is then filtered by the licence assumption is failed and incomplete: failed wins.
+            testCase.noCoder();
+            testCase.plantAssuming("bothTest", [ ...
+                "verifyTrue(testCase, false);"
+                "[ok, why] = coder_license(""matlab""); assumeTrue(testCase, ok, why);"]);
+            testCase.verifyOneProblem("1 of 2 tests failed or incomplete");
+        end
+
+        function aLicensedQueryGivesNoReason(testCase)
+            old = getenv("UCR_NO_CODER");
+            setenv("UCR_NO_CODER", "");
+            testCase.addTeardown(@() setenv("UCR_NO_CODER", old));
+            [ok, reason] = coder_license("matlab");
+            testCase.assumeTrue(ok, "MATLAB Coder is not licensed here");
+            testCase.verifyEqual(reason, "");
         end
 
         function noSkipLineWhenNothingIsSkipped(testCase)

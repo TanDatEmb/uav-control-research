@@ -116,6 +116,7 @@ function closePool(pool, temporaryFolder)
 end
 
 function prepareWorkers(root, clientPath, base)
+    noCoder = getenv("UCR_NO_CODER");
     % Same path and folder as this session and a cache folder of its own, kept between runs so the next one starts
     % warm. MATLAB opens the session's project on every worker when the pool starts (build_dictionary does nothing
     % there): close it, the path is enough.
@@ -126,6 +127,7 @@ function prepareWorkers(root, clientPath, base)
         end
         path(clientPath);
         cd(root);
+        setenv("UCR_NO_CODER", noCoder);   % as the client has it now, not as it was when the worker started
         own = char(fullfile(base, "workers", "w" + spmdIndex));
         Simulink.fileGenControl("set", "CacheFolder", own, "CodeGenFolder", own, "createDir", true);
     end
@@ -165,11 +167,15 @@ function reason = licenceReason(result)
     texts = strings(0, 1);
     for record = reshape(result.Details.DiagnosticRecord, 1, [])
         if record.Event == "AssumptionFailed"
-            diagnostic = [record.TestDiagnosticResults.DiagnosticText];
-            texts(end + 1, 1) = strjoin(string(diagnostic), " "); %#ok<AGROW>
+            diagnostic = string({record.TestDiagnosticResults.DiagnosticText});
+            if isempty(diagnostic)
+                diagnostic = "";
+            end
+            texts = [texts; reshape(diagnostic, [], 1)]; %#ok<AGROW>
         end
     end
-    if ~isempty(texts) && all(startsWith(texts, prefix))
+    % A bare prefix without a product is no reason either.
+    if ~isempty(texts) && all(startsWith(texts, prefix) & strlength(strtrim(erase(texts, prefix))) > 0)
         reason = strjoin(unique(texts), "; ");
     end
 end
