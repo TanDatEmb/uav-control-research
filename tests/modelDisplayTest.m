@@ -84,6 +84,8 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 [repmat("#BDD7EE", 1, 3), repmat("#C6E0B4", 1, 4), repmat("#FFE699", 1, 3)]);
             truth = testCase.Model + "/" + ["flight_stack/estimator", "flight_stack/estimator/estimator", "vehicle/wind_and_truth/truth_publisher"];   % K4: the one path of the truth (ADR-0004)
             testCase.assertTrue(all(ismember(truth, testCase.blocks())), "the truth path is not where this test looks");
+            below = testCase.blocks(); below = regexprep(below(startsWith(below, testCase.Model + "/vehicle/")), ".*/", "");
+            testCase.assertTrue(all(ismember([electrical, air], below)), "a block with a domain colour is not on the vehicle pages");
             for block = testCase.blocks()
                 type = string(get_param(block, "BlockType"));
                 if ismember(type, ["CustomCallbackButton", "CustomTuningWebBlock", "CustomWebBlock", "DashboardScope", "LampBlock"])
@@ -154,6 +156,8 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                     sscanf(extractAfter(fills(steps(i)), 1), "%2x") / 255)), label);
                 a = get_param(area, "Position"); b = get_param(page + "/" + blocks(i), "Position");
                 testCase.verifyTrue(all(a(1:2) < b(1:2)) && all(a(3:4) > b(3:4)), label + " holds its block");
+                gap = cell2mat(get_param(areas(areas ~= area), "Position"));
+                testCase.verifyTrue(all(gap(:, 1) >= a(3) | gap(:, 3) <= a(1) | gap(:, 2) >= a(4) | gap(:, 4) <= a(2)), label + " overlaps no other area");
             end
         end
 

@@ -28,7 +28,7 @@ classdef modelTopPageTest < matlab.unittest.TestCase
             "scenario", 1, "vehicle", 2, zeros(0, 2); ...
             "vehicle", 1, "monitor", 2, zeros(0, 2); ...
             "vehicle", 2, "flight_stack", 1, [960 520; 960 670; -20 670; -20 240]}
-        Notes = {"Quadcopter flight simulation", [0 0 930 70]; "How to read the lines", [1040 0 1520 70]; "Start here", [0 685 475 820]}
+        Notes = {"Quadcopter flight simulation", [0 0 930 70]; "How to read the lines", [1040 0 1520 56]; "Start here", [0 685 475 820]}
         LabelPx = 4.3   % px per character of a port label (ADR-0008 D1)
         NamePx = 5.75   % px per character in the picture of settings: 137 px measured for 24 characters
     end
