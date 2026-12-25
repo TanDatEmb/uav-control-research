@@ -39,12 +39,12 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
         function newOrChangedBlocksAreClean(testCase)
             ref = string(getenv("UCR_RATCHET_BASE"));
             if ref == "", ref = "origin/release/simulink-v1"; end
-            [st, base] = system(sprintf('git -C "%s" merge-base -- "%s" HEAD', testCase.Root, ref));
+            [st, base] = system(sprintf('git --no-pager -C "%s" merge-base -- "%s" HEAD', testCase.Root, ref));
             testCase.assertEqual(st, 0, "cannot find the base " + ref + ": " + string(base));
             base = strtrim(string(base));
             tmp = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             file = fullfile(tmp, "uav_first_flight.slx");
-            [st, msg] = system(sprintf('git -C "%s" show "%s:models/uav_first_flight.slx" > "%s"', testCase.Root, base, file));
+            [st, msg] = system(sprintf('git --no-pager -C "%s" show "%s:models/uav_first_flight.slx" > "%s"', testCase.Root, base, file));
             testCase.assertEqual(st, 0, "cannot read models/uav_first_flight.slx at " + base + ": " + string(msg));
             keys = layout_changed(testCase.Pages, layout_extract(file));
             list = layout_gate("read", fullfile(testCase.Root, "tests", "baselines", "layout_moved.csv"), "moved");
@@ -57,7 +57,7 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
         function theListOnlyShrinks(testCase)
             ref = string(getenv("UCR_RATCHET_BASE"));
             if ref == "", ref = "origin/release/simulink-v1"; end
-            [st, base] = system(sprintf('git -C "%s" merge-base -- "%s" HEAD', testCase.Root, ref));
+            [st, base] = system(sprintf('git --no-pager -C "%s" merge-base -- "%s" HEAD', testCase.Root, ref));
             testCase.assertEqual(st, 0, "cannot find the base " + ref + ": " + string(base));
             base = strtrim(string(base));
             tmp = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
@@ -65,10 +65,10 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
             for which = ["moved", "pages"]
                 name = "layout_" + which + ".csv";
                 file = fullfile(tmp, name);
-                [st, listed] = system(sprintf('git -C "%s" ls-tree --name-only "%s" -- "tests/baselines/%s"', testCase.Root, base, name));
+                [st, listed] = system(sprintf('git --no-pager -C "%s" ls-tree --name-only "%s" -- "tests/baselines/%s"', testCase.Root, base, name));
                 testCase.assertEqual(st, 0, "git ls-tree failed: " + string(listed));
                 if strlength(strtrim(string(listed))) > 0
-                    [st, text] = system(sprintf('git -C "%s" show "%s:tests/baselines/%s"', testCase.Root, base, name));
+                    [st, text] = system(sprintf('git --no-pager -C "%s" show "%s:tests/baselines/%s"', testCase.Root, base, name));
                     testCase.assertEqual(st, 0, "git show failed: " + string(text));
                     writelines(string(text), file);
                     old.(which) = layout_gate("read", file, which);
