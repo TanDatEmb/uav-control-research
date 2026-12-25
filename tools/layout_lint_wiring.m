@@ -1,8 +1,9 @@
-function F = layout_lint_wiring(p)
+function F = layout_lint_wiring(p, holders)
 %LAYOUT_LINT_WIRING Rules W1 to W6 and I1, I3 to I8 of ADR-0008 on one page (issue #242). Called by layout_lint.
 %   F is an Nx4 cell array {rule, item, measured, expected}. I2 needs every page and lives in layout_lint.
 %   A path counts as a line between two blocks when it runs through Unit Delay, Delay or Rate Transition blocks
 %   only; Goto and From pairs of one tag are the tag path (ADR-0008 "Line, tag or dot").
+    if nargin < 2, holders = strings(0, 1); end
     F = cell(0, 4);
     B = p.blocks;
     if isempty(B) || p.cls ~= "flow", return; end
@@ -178,9 +179,9 @@ function F = layout_lint_wiring(p)
     end
     for L = p.lines
         if L.name == "" || L.src == "" && L.dst == "", continue; end
-        if L.src ~= "" && byName(L.src).type == "Inport" && byName(L.src).name ~= L.name
+        if L.src ~= "" && byName(L.src).type == "Inport" && portSignal(byName(L.src)) ~= L.name
             add("I1", L.src, "port " + L.src + " signal " + L.name, "one name");
-        elseif L.dst ~= "" && byName(L.dst).type == "Outport" && byName(L.dst).name ~= L.name
+        elseif L.dst ~= "" && byName(L.dst).type == "Outport" && portSignal(byName(L.dst)) ~= L.name
             add("I1", L.dst, "port " + L.dst + " signal " + L.name, "one name");
         elseif L.dst ~= "" && byName(L.dst).type == "Goto" && byName(L.dst).tag ~= L.name
             add("I1", L.dst, "tag " + byName(L.dst).tag + " signal " + L.name, "one name");
@@ -211,7 +212,9 @@ function F = layout_lint_wiring(p)
     end
 
     % I4 to I7 on the text a block reads
+    % A block whose own page holds a block with a script is a container (ADR-0008 I2): it reads nothing itself; the function block inside does.
     for b = B
+        if b.type == "SubSystem" && any(holders == p.path + "/" + b.name), b.code = ""; end
         if ~contains(p.path, "/scenario") && contains(b.code + " " + b.value, "k.air")
             add("I4", b.name, "reads k.air", "only scenario blocks read the experiment series");
         end
@@ -311,4 +314,10 @@ function y = rowBottom(B, x, y2)
     spanL = min(x.l, y2.l); spanR = max(x.r, y2.r);
     inRow = sub([sub.r] > spanL & [sub.l] < spanR & [sub.t] < bot & [sub.b] > top);
     y = max([inRow.b, bot]);
+end
+
+function s = portSignal(b)
+%PORTSIGNAL The name of the signal a port shows: the PortName of a bus element port (its block name cannot be the same), else the block name.
+    s = b.name;
+    if b.portName ~= "", s = b.portName; end
 end

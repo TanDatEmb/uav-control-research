@@ -21,7 +21,7 @@ classdef layoutGateTest < matlab.unittest.TestCase
             cur = layoutGateTest.counts(["m/a" "A3" 1; "m/a/x" "A3" 2; "m/a/y" "A3" 3]);
             pages = layoutGateTest.pages(["m/a/x" "m/a" "271"; "m/a/y" "m/a" "271"]);
             t = layout_gate("rises", cur, base, pages);
-            testCase.verifyEqual([string(t.origin) string(t.rule) string(t.count) string(t.allowed)], ["m/a" "A3" "6" "5"]);
+            testCase.verifyEqual([string(t.group) string(t.rule) string(t.count) string(t.allowed)], ["m/a" "A3" "6" "5"]);
         end
 
         function aNewRuleOnAMovedPageFailsEvenIfTheOriginHadOthers(testCase)
@@ -31,20 +31,20 @@ classdef layoutGateTest < matlab.unittest.TestCase
             testCase.verifyEqual(height(layout_gate("rises", cur, base, pages)), 1);
         end
 
-        function aPageWithoutARowIsItsOwnOrigin(testCase)
-            pages = layoutGateTest.pages(["m/a/x" "m/a" "271"]);
-            testCase.verifyEqual(layout_gate("origin", pages, "m/b"), "m/b");
-            testCase.verifyEqual(layout_gate("origin", pages, "m/a/x"), "m/a");
+        function aPageWithoutARowIsAloneAndTheOthersFormGroups(testCase)
+            pages = layoutGateTest.pages(["m/a/x" "m/a" "271"; "m/b/y" "m/b" "271"; "m/b/y" "m/a" "271"; "m/a/x/z" "m/a/x" "246"]);
+            testCase.verifyEqual(layout_gate("group", pages, "m/c"), "m/c");
+            for p = ["m/a" "m/a/x" "m/a/x/z" "m/b" "m/b/y"], testCase.verifyEqual(layout_gate("group", pages, p), "m/a", p + " is one group with m/a"); end
         end
 
-        function aChainOfMovesReachesTheFirstPage(testCase)
-            pages = layoutGateTest.pages(["m/a/x" "m/a" "271"; "m/a/x/z" "m/a/x" "246"]);
-            testCase.verifyEqual(layout_gate("origin", pages, "m/a/x/z"), "m/a");
-        end
-
-        function aCycleInThePageTableIsAnError(testCase)
-            pages = layoutGateTest.pages(["m/a" "m/b" "1"; "m/b" "m/a" "2"]);
-            testCase.verifyError(@() layout_gate("origin", pages, "m/a"), "layout_gate:cycle");
+        function oneOldPageFeedingTwoGroupsIsOneGroupAndASumOverAllOfThem(testCase)
+            base = layoutGateTest.counts(["m/rate" "A3" 3; "m/pos" "A3" 3]);
+            pages = layoutGateTest.pages(["m/est" "m/rate" "271"; "m/mode" "m/pos" "271"; "m/stack" "m/rate" "271"; "m/stack" "m/pos" "271"]);
+            cur = layoutGateTest.counts(["m/est" "A3" 2; "m/mode" "A3" 2; "m/stack" "A3" 2]);
+            testCase.verifyEmpty(layout_gate("rises", cur, base, pages), "6 findings before, 6 after, spread over the group");
+            cur = layoutGateTest.counts(["m/est" "A3" 2; "m/mode" "A3" 2; "m/stack" "A3" 3]);
+            t = layout_gate("rises", cur, base, pages);
+            testCase.verifyEqual([string(t.group) string(t.count) string(t.allowed)], ["m/est" "7" "6"]);
         end
 
         function anUnlistedFindingOnAMovedBlockFails(testCase)
@@ -56,17 +56,25 @@ classdef layoutGateTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(s.unlisted.item), "other");
         end
 
+        function aListRowNamesOneFindingNotEveryFindingOfABlock(testCase)
+            F = layoutGateTest.findings(["m/a" "A11" "a>b"; "m/a" "A11" "a>c"; "m/a" "A5" "a:h"]);
+            keys = ["m/a|a"; "m/a|b"; "m/a|c"];
+            s = layout_gate("moved", F, keys, layoutGateTest.list(["m/a" "a>b" "A11" "246"]));
+            testCase.verifyEqual(string(s.unlisted.item)', ["a>c" "a:h"], "a>b is listed; a>c and a:h are new findings on the listed block a");
+        end
+
         function aFindingOnABlockThatDidNotMoveIsNotThisGatesBusiness(testCase)
             F = layoutGateTest.findings(["m/a" "A3" "old"]);
             s = layout_gate("moved", F, "m/a|new", layoutGateTest.list(strings(0, 4)));
             testCase.verifyEmpty(s.unlisted);
         end
 
-        function aListedFindingThatIsGoneIsStale(testCase)
-            F = layoutGateTest.findings(["m/a/x" "A3" "blk"]);
-            list = layoutGateTest.list(["m/a/x" "blk" "A3" "246"; "m/a/x" "blk" "A4" "246"; "m/a/x" "gone" "A3" "249"]);
+        function aListedFindingThatIsGoneOrNotOnAMovedBlockIsStale(testCase)
+            F = layoutGateTest.findings(["m/a/x" "A3" "blk"; "m/a/x" "A3" "old"]);
+            list = layoutGateTest.list(["m/a/x" "blk" "A3" "246"; "m/a/x" "blk" "A4" "246"; "m/a/x" "gone" "A3" "249"; "m/a/x" "old" "A3" "249"]);
             s = layout_gate("moved", F, "m/a/x|blk", list);
-            testCase.verifyEqual(string(s.stale.rule)', ["A4" "A3"]);
+            testCase.verifyEqual(string(s.stale.item)', ["blk" "gone" "old"]);
+            testCase.verifyEqual(string(s.stale.rule)', ["A4" "A3" "A3"]);
         end
 
         function aListRowNeedsTheRuleOfTheFinding(testCase)
@@ -75,31 +83,65 @@ classdef layoutGateTest < matlab.unittest.TestCase
             testCase.verifyEqual(height(s.unlisted), 1);
         end
 
+        function emptyTablesGateNothingAndFailNothing(testCase)
+            none = layout_gate("empty", "moved");
+            testCase.verifyEmpty(layout_gate("moved", layoutGateTest.findings(strings(0, 3)), strings(0, 1), none).unlisted);
+            testCase.verifyEmpty(layout_gate("rises", layoutGateTest.counts(strings(0, 3)), layoutGateTest.counts(strings(0, 3)), layout_gate("empty", "pages")));
+        end
+
         function anEntryWithoutAnOpenIssueIsAnError(testCase)
-            list = layoutGateTest.list(["m/a/x" "blk" "A3" "246"; "m/a/x" "b2" "A3" "249"]);
-            state = @(n) layoutGateTest.stateOf(n);
-            t = layout_gate("issues", list, state);
-            testCase.verifyEqual(string(t.issue), "249");
+            list = layoutGateTest.list(["m/a/x" "blk" "A3" "246"; "m/a/x" "b2" "A3" "249"; "m/a/x" "b3" "A3" "249"]);
+            seen = containers.Map("KeyType", "double", "ValueType", "double");
+            t = layout_gate("issues", list, @(n) layoutGateTest.look(seen, n));
+            testCase.verifyEqual(string(t.issue)', ["249" "249"]);
+            testCase.verifyEqual(seen(249), 1, "one lookup per issue number, not per row");
+            testCase.verifyError(@() layout_gate("issues", layoutGateTest.list(["m/a" "b" "A3" "0"]), @(n) "OPEN"), "layout_gate:number");
+            testCase.verifyEqual(height(layout_gate("issues", layoutGateTest.list(["m/a" "b" "A3" "246"]), @(n) "UNKNOWN")), 1, "an unknown state is not open");
+        end
+
+        function theListGrowsOnlyOnPagesTheSamePrMoved(testCase)
+            old = layoutGateTest.list(["m/a" "x" "A3" "246"]);
+            cur = layoutGateTest.list(["m/a" "x" "A3" "246"; "m/a/n" "y" "A3" "246"; "m/z" "w" "A3" "246"; "m/b" "v" "A3" "246"]);
+            pagesOld = layoutGateTest.pages(strings(0, 3));
+            pagesCur = layoutGateTest.pages(["m/a/n" "m/a" "271"; "m/q" "m/b" "271"]);
+            added = layout_gate("added", cur, old);
+            testCase.verifyEqual(string(added.item)', ["y" "w" "v"]);
+            bad = layout_gate("unbacked", added, pagesCur, pagesOld);
+            testCase.verifyEqual(string(bad.item), "w", "y is on a new page, v on the origin of one; w on neither");
         end
 
         function theTablesOnDiskReadAsTables(testCase)
             folder = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             writelines(["page,origin,pr"; "m/a/x,m/a,271"], fullfile(folder, "p.csv"));
-            writelines("page,block,rule,issue", fullfile(folder, "m.csv"));
+            writelines("page,item,rule,issue", fullfile(folder, "m.csv"));
             p = layout_gate("read", fullfile(folder, "p.csv"), "pages");
             testCase.verifyEqual([p.page p.origin p.pr], ["m/a/x" "m/a" "271"]);
             m = layout_gate("read", fullfile(folder, "m.csv"), "moved");
             testCase.verifyEqual(height(m), 0);
-            testCase.verifyEqual(string(m.Properties.VariableNames), ["page" "block" "rule" "issue"]);
-            writelines(["page,origin,pr"; "m/a,m/b,1"; "m/a,m/c,2"], fullfile(folder, "d.csv"));
-            testCase.verifyError(@() layout_gate("read", fullfile(folder, "d.csv"), "pages"), "layout_gate:repeat");
-            writelines(["page,block,rule,issue"; "m/a,b,A3,"], fullfile(folder, "n.csv"));
-            testCase.verifyError(@() layout_gate("read", fullfile(folder, "n.csv"), "moved"), "layout_gate:issue");
+            testCase.verifyEqual(string(m.Properties.VariableNames), ["page" "item" "rule" "issue"]);
+        end
+
+        function aBadTableIsAnError(testCase)
+            folder = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+            f = @(name, lines) writelines(lines, fullfile(folder, name));
+            read = @(name, which) @() layout_gate("read", fullfile(folder, name), which);
+            testCase.verifyError(read("nothere.csv", "moved"), "layout_gate:missing");
+            f("e.csv", ""); testCase.verifyError(read("e.csv", "moved"), "layout_gate:empty");
+            f("c.csv", ["page,block,rule,issue"; "m/a,b,A3,1"]); testCase.verifyError(read("c.csv", "moved"), "layout_gate:columns");
+            testCase.verifyError(@() layout_gate("read", fullfile(folder, "c.csv"), "mved"), "layout_gate:kind");
+            f("d.csv", ["page,origin,pr"; "m/a,m/b,1"; "m/a,m/b,2"]); testCase.verifyError(read("d.csv", "pages"), "layout_gate:repeat");
+            f("r.csv", ["page,item,rule,issue"; "m/a,b,A3,1"; "m/a,b,A3,2"]); testCase.verifyError(read("r.csv", "moved"), "layout_gate:repeat");
+            f("n.csv", ["page,item,rule,issue"; "m/a,b,A3,"]); testCase.verifyError(read("n.csv", "moved"), "layout_gate:blank");
+            for bad = ["0" "-5" "2.5" "NaN" "Inf" "x"]
+                f("i.csv", ["page,item,rule,issue"; "m/a,b,A3," + bad]); testCase.verifyError(read("i.csv", "moved"), "layout_gate:number");
+            end
+            f("o.csv", ["page,origin,pr"; "m/a,,1"]); testCase.verifyError(read("o.csv", "pages"), "layout_gate:blank");
         end
     end
 
     methods (Static, Access = private)
-        function s = stateOf(n)
+        function s = look(seen, n)
+            if isKey(seen, n), seen(n) = seen(n) + 1; else, seen(n) = 1; end %#ok<NASGU>
             s = "OPEN"; if n == 249, s = "CLOSED"; end
         end
         function t = counts(rows)
@@ -113,7 +155,7 @@ classdef layoutGateTest < matlab.unittest.TestCase
         end
         function t = list(rows)
             if isempty(rows), rows = strings(0, 4); end
-            t = table(rows(:, 1), rows(:, 2), rows(:, 3), rows(:, 4), VariableNames=["page", "block", "rule", "issue"]);
+            t = table(rows(:, 1), rows(:, 2), rows(:, 3), rows(:, 4), VariableNames=["page", "item", "rule", "issue"]);
         end
     end
 end

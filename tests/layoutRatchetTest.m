@@ -32,8 +32,8 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
             testCase.assertEqual(numel(unique(base.page + "|" + base.rule)), height(base), "baseline has a repeated (page, rule)");
             cur = layout_counts(testCase.Findings);
             rose = layout_gate("rises", cur, base, pages);
-            testCase.verifyEmpty(rose, "findings above the baseline, an old page and the pages that came from it together (origin, rule, count, allowed):" + newline + ...
-                strjoin(rose.origin + " " + rose.rule + " " + string(rose.count) + " > " + string(rose.allowed), newline));
+            testCase.verifyEmpty(rose, "findings above the baseline, a group of pages: an old page and the pages joined with it by layout_pages.csv, together (group, rule, count, allowed):" + newline + ...
+                strjoin(rose.group + " " + rose.rule + " " + string(rose.count) + " > " + string(rose.allowed), newline));
         end
 
         function newOrChangedBlocksAreClean(testCase)
@@ -51,7 +51,28 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
             m = layout_gate("moved", testCase.Findings, keys, list);
             bad = m.unlisted;
             testCase.verifyEmpty(bad, "findings on blocks that are new or moved against " + ref + " (merge base " + base + ") and not on tests/baselines/layout_moved.csv:" + newline + strjoin(bad.page + " " + bad.rule + " " + bad.item, newline));
-            testCase.verifyEmpty(m.stale, "entries of tests/baselines/layout_moved.csv without a finding any more: remove them (the list may only shrink):" + newline + strjoin(m.stale.page + " " + m.stale.block + " " + m.stale.rule + " #" + m.stale.issue, newline));
+            testCase.verifyEmpty(m.stale, "entries of tests/baselines/layout_moved.csv without a finding any more: remove them (the list may only shrink):" + newline + strjoin(m.stale.page + " " + m.stale.item + " " + m.stale.rule + " #" + m.stale.issue, newline));
+        end
+
+        function theListOnlyShrinks(testCase)
+            ref = string(getenv("UCR_RATCHET_BASE"));
+            if ref == "", ref = "origin/release/simulink-v1"; end
+            [st, base] = system(sprintf('git -C "%s" merge-base -- "%s" HEAD', testCase.Root, ref));
+            testCase.assertEqual(st, 0, "cannot find the base " + ref + ": " + string(base));
+            base = strtrim(string(base));
+            tmp = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+            old = struct("moved", layout_gate("empty", "moved"), "pages", layout_gate("empty", "pages"));
+            for which = ["moved", "pages"]
+                name = "layout_" + which + ".csv";
+                file = fullfile(tmp, name);
+                [st, ~] = system(sprintf('git -C "%s" show "%s:tests/baselines/%s" > "%s" 2> /dev/null', testCase.Root, base, name, file));
+                if st == 0 && ~isempty(strtrim(fileread(file))), old.(which) = layout_gate("read", file, which); end
+            end
+            cur = struct("moved", layout_gate("read", fullfile(testCase.Root, "tests", "baselines", "layout_moved.csv"), "moved"), ...
+                "pages", layout_gate("read", fullfile(testCase.Root, "tests", "baselines", "layout_pages.csv"), "pages"));
+            added = layout_gate("added", cur.moved, old.moved);
+            bad = layout_gate("unbacked", added, cur.pages, old.pages);
+            testCase.verifyEmpty(bad, "rows added to tests/baselines/layout_moved.csv whose page is not a new page, or an origin of one, in layout_pages.csv of the same PR (the list may only shrink):" + newline + strjoin(bad.page + " " + bad.item + " " + bad.rule + " #" + bad.issue, newline));
         end
 
         function everyListedFindingHasAnOpenOwningIssue(testCase)
@@ -60,7 +81,7 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
             [st, ~] = system("gh --version");
             testCase.assertEqual(st, 0, "gh is needed to see whether the owning issues are open");
             bad = layout_gate("issues", list, @(n) layoutRatchetTest.issueState(n));
-            testCase.verifyEmpty(bad, "entries of tests/baselines/layout_moved.csv whose owning issue is not open:" + newline + strjoin(bad.page + " " + bad.block + " " + bad.rule + " #" + bad.issue, newline));
+            testCase.verifyEmpty(bad, "entries of tests/baselines/layout_moved.csv whose owning issue is not open:" + newline + strjoin(bad.page + " " + bad.item + " " + bad.rule + " #" + bad.issue, newline));
         end
 
         function aFindingOnAChangedBlockIsFound(testCase)
@@ -76,8 +97,8 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
                 base = P; base(pi).blocks(bi).l = base(pi).blocks(bi).l + 10;
                 keys = layout_changed(P, base);
                 testCase.verifyNotEmpty(keys, "layout_changed named no changed block for " + F.page(r) + " " + F.item(r));
-                testCase.verifyTrue(~isempty(layout_gate("moved", F(r, :), keys, layout_gate("read", "", "moved")).unlisted), "the finding on " + F.item(r) + " is not matched by its changed block");
-                testCase.verifyFalse(any(~isempty(layout_gate("moved", F, layout_changed(P, P), layout_gate("read", "", "moved")).unlisted)), "nothing changed, nothing may match");
+                testCase.verifyTrue(~isempty(layout_gate("moved", F(r, :), keys, layout_gate("empty", "moved")).unlisted), "the finding on " + F.item(r) + " is not matched by its changed block");
+                testCase.verifyFalse(any(~isempty(layout_gate("moved", F, layout_changed(P, P), layout_gate("empty", "moved")).unlisted)), "nothing changed, nothing may match");
                 hitRows = hitRows + 1;
                 if hitRows == 3, break; end
             end
@@ -87,8 +108,11 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
 
     methods (Static, Access = private)
         function state = issueState(n)
-            [st, out] = system(sprintf('gh issue view %d --json state --jq .state', n));
-            state = "UNKNOWN"; if st == 0, state = strtrim(string(out)); end
+            [st, out] = system(sprintf('cd "%s" && gh issue view %d --json state,url --jq ".state + \" \" + .url"', fileparts(fileparts(mfilename("fullpath"))), n));
+            assert(st == 0, "gh could not read issue %d: %s", n, strtrim(out));
+            parts = split(strtrim(string(out)), " ");
+            state = parts(1);
+            if contains(parts(end), "/pull/"), state = "PULL REQUEST"; end
         end
     end
 end
