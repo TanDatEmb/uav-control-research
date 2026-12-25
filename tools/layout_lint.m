@@ -26,7 +26,7 @@ function [findings, warnings] = layout_lint(source, options)
     end
     rows = cell(0, 5);
     for p = pages(:)'
-        parts = {layout_lint_geometry(p), layout_lint_style(p, options.ImageFolder), layout_lint_wiring(p, holders)};
+        parts = {layout_lint_geometry(p), layout_lint_style(p, options.ImageFolder), layout_lint_wiring(p, holders, pages)};
         for k = 1:numel(parts)
             f = parts{k};
             for r = 1:size(f, 1)

@@ -1,9 +1,10 @@
-function F = layout_lint_wiring(p, holders)
+function F = layout_lint_wiring(p, holders, pages)
 %LAYOUT_LINT_WIRING Rules W1 to W6 and I1, I3 to I8 of ADR-0008 on one page (issue #242). Called by layout_lint.
 %   F is an Nx4 cell array {rule, item, measured, expected}. I2 needs every page and lives in layout_lint.
 %   A path counts as a line between two blocks when it runs through Unit Delay, Delay or Rate Transition blocks
 %   only; Goto and From pairs of one tag are the tag path (ADR-0008 "Line, tag or dot").
     if nargin < 2, holders = strings(0, 1); end
+    if nargin < 3, pages = p; end
     F = cell(0, 4);
     B = p.blocks;
     if isempty(B) || p.cls ~= "flow", return; end
@@ -200,6 +201,8 @@ function F = layout_lint_wiring(p, holders)
                     if isnan(g)
                         add("I3", B(i).name + ":" + labels(q), "not in tools/layout_signals.m", "a listed signal");
                         g = 0;
+                    elseif side == "in" && fedByDelay(pages, p.path, B(i).name, q, 0)
+                        g = 8;   % a previous-step value is the input that a Unit Delay feeds, whatever the name says (ADR-0008 I3)
                     end
                     groups(q) = g;
                 end
@@ -320,4 +323,47 @@ function s = portSignal(b)
 %PORTSIGNAL The name of the signal a port shows: the PortName of a bus element port (its block name cannot be the same), else the block name.
     s = b.name;
     if b.portName ~= "", s = b.portName; end
+end
+
+function yes = fedByDelay(pages, path, block, port, depth)
+%FEDBYDELAY True when the line into input PORT of BLOCK on page PATH comes from a Unit Delay, Delay or Memory block, through Goto and From pairs of one tag,
+%   Rate Transition blocks and ports of pages (the delay may sit on a page above).
+    yes = false;
+    if depth > 12, return; end
+    at = find([pages.path] == path, 1);
+    if isempty(at), return; end
+    pg = pages(at);
+    lines = pg.lines;
+    k = find([lines.dst] == block & [lines.dp] == port, 1);
+    if isempty(k), return; end
+    src = lines(k).src;
+    names = [pg.blocks.name];
+    b = pg.blocks(find(names == src, 1));
+    if isempty(b), return; end
+    switch b.type
+        case {"UnitDelay", "Delay", "Memory"}
+            yes = true;
+        case "RateTransition"
+            yes = fedByDelay(pages, path, b.name, 1, depth + 1);
+        case "From"
+            if b.tag == "", return; end
+            g = pg.blocks([pg.blocks.type] == "Goto" & [pg.blocks.tag] == b.tag);
+            yes = ~isempty(g) && fedByDelay(pages, path, g(1).name, 1, depth + 1);
+        case "Inport"
+            cut = find(char(path) == '/', 1, "last");
+            if isempty(cut), return; end
+            shown = portSignal(b);
+            parentPath = extractBefore(path, cut);
+            parent = pages(find([pages.path] == parentPath, 1));
+            if isempty(parent), return; end
+            owner = parent.blocks(find([parent.blocks.name] == extractAfter(path, cut), 1));
+            if isempty(owner), return; end
+            % two ports of one name (a signal and its delayed copy now carry the same name): the n-th Inport of that name is the n-th port
+            earlier = 0;
+            for m = 1:find(names == b.name, 1) - 1
+                if pg.blocks(m).type == "Inport" && portSignal(pg.blocks(m)) == shown, earlier = earlier + 1; end
+            end
+            cand = find(owner.inLabels == shown);
+            if earlier + 1 <= numel(cand), yes = fedByDelay(pages, parentPath, owner.name, cand(earlier + 1), depth + 1); end
+    end
 end

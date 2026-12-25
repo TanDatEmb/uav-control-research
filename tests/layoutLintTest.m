@@ -64,6 +64,77 @@ classdef layoutLintTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(ex.rule == "W2" & ex.page == "uav_first_flight" & ex.item == "flight_stack>monitor"));
         end
 
+        function aPortFedByADelayIsInGroupEightWhateverItsName(testCase)
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
+            w = [1 1 1]; k = [0 0 0];
+            for feeder = ["UnitDelay", "Gain"]
+                d = layout_item("block", "d", feeder, [100 100 140 120], ins=[100 110], outs=[140 110], fill=w, border=k);
+                g = layout_item("block", "g", "Goto", [200 100 260 120], ins=[200 110], fill=w, border=k, tag="thrust_sp");
+                f = layout_item("block", "f", "From", [300 100 360 120], outs=[360 110], fill=w, border=k, tag="thrust_sp");
+                s = layoutLintTest.sub("s", [500 100 880 220], [500 130; 500 190], [880 160], ["vehicle_local_position"; "thrust_sp"], "actuator_motors", w);
+                lines = [layout_item("line", [140 110; 200 110], "d", 1, "g", 1), layout_item("line", [360 110; 500 190], "f", 1, "s", 2)];
+                f3 = layout_lint(layout_item("page", "fx/flight_stack", [d g f s], lines, none), ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+                got = f3(f3.rule == "I3", :);
+                if feeder == "UnitDelay"
+                    testCase.verifyEmpty(got, "thrust_sp comes from a delay: group 8 after group 2");
+                else
+                    testCase.verifyEqual(string(got.item)', "s:in", "thrust_sp comes from a Gain: group 1 after group 2");
+                end
+            end
+        end
+
+        function aDelayFedPortBeforeALowerGroupAndAnUnlistedNameAreStillFindings(testCase)
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
+            w = [1 1 1]; k = [0 0 0];
+            for feeder = ["UnitDelay", "Delay", "Memory"]
+                d = layout_item("block", "d", feeder, [100 100 140 120], ins=[100 110], outs=[140 110], fill=w, border=k);
+                for labels = [["thrust_sp"; "vehicle_local_position"], ["not_a_signal"; "vehicle_local_position"]]
+                    s = layoutLintTest.sub("s", [500 100 880 220], [500 130; 500 190], [880 160], labels, "actuator_motors", w);
+                    lines = layout_item("line", [140 110; 500 130], "d", 1, "s", 1);
+                    f3 = layout_lint(layout_item("page", "fx/flight_stack", [d s], lines, none), ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+                    got = string(f3.item(f3.rule == "I3"))';
+                    if labels(1) == "not_a_signal"
+                        testCase.verifyEqual(got, "s:not_a_signal", feeder + ": an unlisted name is a finding on a delay-fed port too");
+                    else
+                        testCase.verifyEqual(got, "s:in", feeder + ": group 8 before group 2");
+                    end
+                end
+            end
+        end
+
+        function twoPortsOfOneNameAreToldApartByTheirOrder(testCase)
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
+            w = [1 1 1]; k = [0 0 0];
+            d = layout_item("block", "d", "UnitDelay", [100 100 140 120], ins=[100 110], outs=[140 110], fill=w, border=k);
+            % the box has the signal twice: port 1 plain, port 2 delayed, then vehicle_local_position (group 2); only the delayed one is group 8
+            labels = ["thrust_sp"; "thrust_sp"; "vehicle_local_position"];
+            box = layoutLintTest.sub("box", [500 100 880 260], [500 130; 500 170; 500 210], [880 160], labels, "actuator_motors", w);
+            outer = layout_item("page", "fx/flight_stack", [d box], layout_item("line", [140 110; 500 170], "d", 1, "box", 2), none);
+            i1 = layout_item("block", "a", "Inport", [10 10 20 20], outs=[20 15], fill=w, border=k, portName="thrust_sp");
+            i2 = layout_item("block", "b", "Inport", [10 40 20 50], outs=[20 45], fill=w, border=k, portName="thrust_sp");
+            i3 = layout_item("block", "c", "Inport", [10 70 20 80], outs=[20 75], fill=w, border=k, portName="vehicle_local_position");
+            s = layoutLintTest.sub("s", [500 100 880 260], [500 130; 500 170; 500 210], [880 160], labels, "actuator_motors", w);
+            ln = @(y, src, port) layout_item("line", [20 y; 500 130 + 40 * (port - 1)], src, 1, "s", port);
+            inner = layout_item("page", "fx/flight_stack/box", [i1 i2 i3 s], [ln(15, "a", 1) ln(45, "b", 2) ln(75, "c", 3)], none);
+            f3 = layout_lint([outer inner], ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+            testCase.verifyEqual(string(f3.item(f3.rule == "I3" & f3.page == "fx/flight_stack"))', "box:in", "port 2 is delayed: 1, 8, 2 is not ascending");
+            testCase.verifyEqual(string(f3.item(f3.rule == "I3" & f3.page == "fx/flight_stack/box"))', "s:in", "inside, the second Inport carries the delayed signal up from the page above: the order is the same");
+        end
+
+        function aDelayOnTheParentPageCountsThroughThePortOfThePage(testCase)
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
+            w = [1 1 1]; k = [0 0 0];
+            d = layout_item("block", "d", "UnitDelay", [100 100 140 120], ins=[100 110], outs=[140 110], fill=w, border=k);
+            box = layoutLintTest.sub("box", [500 100 880 220], [500 130; 500 190], [880 160], ["vehicle_local_position"; "thrust_sp"], "actuator_motors", w);
+            outer = layout_item("page", "fx/flight_stack", [d box], [layout_item("line", [140 110; 500 190], "d", 1, "box", 2)], none);
+            i1 = layout_item("block", "vehicle_local_position", "Inport", [10 10 20 20], outs=[20 15], fill=w, border=k);
+            i2 = layout_item("block", "thrust_sp", "Inport", [10 40 20 50], outs=[20 45], fill=w, border=k);
+            s = layoutLintTest.sub("s", [500 100 880 220], [500 130; 500 190], [880 160], ["vehicle_local_position"; "thrust_sp"], "actuator_motors", w);
+            inner = layout_item("page", "fx/flight_stack/box", [i1 i2 s], [layout_item("line", [20 15; 500 130], "vehicle_local_position", 1, "s", 1), layout_item("line", [20 45; 500 190], "thrust_sp", 1, "s", 2)], none);
+            f3 = layout_lint([outer inner], ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+            testCase.verifyEmpty(f3(f3.rule == "I3", :), "the delay is on the page above, two levels to the port");
+        end
+
         function aContainerReadsNothingTheFunctionBlockInsideReadsIt(testCase)
             code = "y = f(p, k.air, ic.x, k.gains); persistent s;";
             fn = layout_item("block", "fn", "SubSystem", [100 100 480 220], fill=[1 1 1], border=[0 0 0], code=code);
@@ -198,7 +269,7 @@ classdef layoutLintTest < matlab.unittest.TestCase
                     ["vehicle_attitude_setpoint"; "vehicle_local_position"]), ...
                 box("shape", 900, 70, 1280, 190, [900 100; 900 160], [1280 100; 1280 160], ...
                     ["vehicle_attitude_setpoint"; "vehicle_angular_velocity"], ["rates_sp"; "torque_sp"]), ...
-                box("act", 1700, 70, 2080, 190, [1700 100; 1700 160], [2080 100; 2080 160], ["rates_sp"; "torque_sp"], ...
+                box("act", 1700, 70, 2080, 190, [1700 100; 1700 160], [2080 100; 2080 160], ["rates_sp"; "unallocated_torque"], ...
                     ["actuator_motors"; "vehicle_angular_velocity"]), ...
                 box("lone", 380, 330, 760, 450, [380 360], [760 360; 760 420], "vehicle_local_position", strings(0, 1)), ...
                 layout_item("block", "gains", "Constant", [380 480 470 510], outs=[470 495], fill=blue, border=black, ...
