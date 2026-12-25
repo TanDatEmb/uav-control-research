@@ -68,20 +68,22 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function colourMeansTheRole(testCase)
             % Rule 4 on this branch: software blue, physics orange, experiment green, display grey; helper blocks stay white.
-            % The top page and the flight software have the colours of ADR-0008 (K1, K4, TC), the vehicle pages those of the tags (TC);
+            % The top page, the flight software and the vehicle have the colours of ADR-0008 (K1, K4, TC);
             % the rest keeps the first ones until each page is laid out.
             exact = @(hex) string(sprintf("[%.6f, %.6f, %.6f]", sscanf(extractAfter(hex, 1), "%2x") / 255));
             colours = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
-                [exact("#DDEBF7"), "[0.990000, 0.940000, 0.870000]", "[0.900000, 0.950000, 0.890000]", ...
+                [exact("#DDEBF7"), exact("#FBE5D6"), "[0.900000, 0.950000, 0.890000]", ...
                 "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]", "[0.930000, 0.930000, 0.950000]"]);
             top = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
                 ["#DDEBF7", "#FBE5D6", "#E2F0D9", "#EDEDED", "#EDEDED", "#EDEDED"]);
+            electrical = ["battery", "battery_current_sum", "esc", "motor_electrical"];   % K1: physics by its domain, the rest mechanical
+            air = ["wind", "air_density", "rotor_environment_step", "body_aero", "propeller_aero", "ground_effect", "vortex_ring"];
             tags = dictionary(["trajectory_setpoint", "vehicle_attitude_setpoint", "thrust_sp", ...                 % setpoints
                 "vehicle_local_position", "vehicle_acceleration", "vehicle_attitude", "vehicle_angular_velocity", ...   % estimates
                 "actuator_armed", "vehicle_land_detected", "sat_pos"], ...                                              % status flags
                 [repmat("#BDD7EE", 1, 3), repmat("#C6E0B4", 1, 4), repmat("#FFE699", 1, 3)]);
-            truth = testCase.Model + "/flight_stack/" + ["estimator", "estimator/estimator"];   % K4: reads the truth (ADR-0004); truth_publisher follows with its page
-            testCase.assertTrue(all(ismember(truth, testCase.blocks())), "the estimator is not where this test looks");
+            truth = testCase.Model + "/" + ["flight_stack/estimator", "flight_stack/estimator/estimator", "vehicle/wind_and_truth/truth_publisher"];   % K4: the one path of the truth (ADR-0004)
+            testCase.assertTrue(all(ismember(truth, testCase.blocks())), "the truth path is not where this test looks");
             for block = testCase.blocks()
                 type = string(get_param(block, "BlockType"));
                 if ismember(type, ["CustomCallbackButton", "CustomTuningWebBlock", "CustomWebBlock", "DashboardScope", "LampBlock"])
@@ -95,6 +97,10 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                     expected = colours(parts(2));
                     if numel(parts) == 2
                         expected = exact(top(parts(2)));
+                    elseif parts(2) == "vehicle" && ismember(parts(end), electrical)
+                        expected = exact("#FFF2CC");
+                    elseif parts(2) == "vehicle" && ismember(parts(end), air)
+                        expected = exact("#F2EBDD");
                     end
                 elseif ismember(type, ["Inport", "Outport"]) && string(get_param(block, "IsBusElementPort")) == "on"
                     expected = "black";   % the look of a bus element port in the library
