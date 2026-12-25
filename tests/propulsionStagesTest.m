@@ -204,6 +204,10 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
                 testCase.verifyGreaterThan(acceleration(1), 0, motor);
                 testCase.verifyLessThan(acceleration(2), 0, motor);
                 testCase.verifyTrue(all(isnan(acceleration(5:12))), motor);
+                for badStep = [0, -dt, NaN]
+                    testCase.verifyError(@() propulsion.motorMechanicalStep(reference, duty, zeros(12, 1), s, power, pr, pp, badStep), ...
+                        "propulsion:input", motor);
+                end
             end
         end
 
