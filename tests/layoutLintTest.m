@@ -86,6 +86,15 @@ classdef layoutLintTest < matlab.unittest.TestCase
             end
         end
 
+        function theLabelsOfAFunctionBlockAreItsArgumentsAndKeepTheirNames(testCase)
+            % I10 (#278): a label with _prev on a block with code is an argument of the function; on a block without code it is a finding.
+            for code = ["", "y = f(k.gains, p.dt2); persistent s;"]
+                pages = layoutLintTest.edit(layoutLintTest.clean(), 1, "lone", inLabels="vehicle_local_posit_g1", code=code);
+                f = layout_lint(pages(1), ImageFolder=layoutLintTest.images(testCase), Exemptions=layoutLintTest.noExemptions());
+                testCase.verifyEqual(nnz(f.rule == "I10"), double(code == ""), "code='" + code + "'");
+            end
+        end
+
         function aLineOverTheTopFromFlightStackToMonitorIsExempt(testCase)
             ex = layout_exemptions();
             testCase.verifyTrue(any(ex.rule == "W2" & ex.page == "uav_first_flight" & ex.item == "flight_stack>monitor"));
@@ -280,6 +289,7 @@ classdef layoutLintTest < matlab.unittest.TestCase
             s.K4 = add("K4", @(p) layoutLintTest.edit(p, 1, "act", border=layout_roles("hex", "#C0504D")));
             s.K5 = add("K5", @(p) layoutLintTest.edit(p, 1, "lone", fill=[1 1 1]));
             s.TC = add("TC", @(p) layoutLintTest.edit(p, 1, "g_torque", fill=layout_roles("hex", "#EAD1DC")));
+            s.I10 = add("I10", @(p) layoutLintTest.edit(p, 1, "lone", inLabels="vehicle_local_posit_g1"));
             s.IC = add("IC", @(p) layoutLintTest.edit(p, 1, "lone", icon="gone.svg"));
             s.W1 = add("W1", @layoutLintTest.faultW1);
             s.W1back = add("W1", @(p) layoutLintTest.points(p, 1, 10, [2175 160; 2200 160; 2200 180; 880 180; 880 160; 900 160]));
