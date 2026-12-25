@@ -86,6 +86,15 @@ classdef layoutLintTest < matlab.unittest.TestCase
             end
         end
 
+        function theLabelsOfAFunctionBlockAreItsArgumentsAndKeepTheirNames(testCase)
+            % I10 (#278): a label with _prev on a block with code is an argument of the function; on a block without code it is a finding.
+            for code = ["", "y = f(k.gains, p.dt2); persistent s;"]
+                pages = layoutLintTest.edit(layoutLintTest.clean(), 1, "lone", inLabels="vehicle_local_posit_g1", code=code);
+                f = layout_lint(pages(1), ImageFolder=layoutLintTest.images(testCase), Exemptions=layoutLintTest.noExemptions());
+                testCase.verifyEqual(nnz(f.rule == "I10"), double(code == ""), "code='" + code + "'");
+            end
+        end
+
         function aLineOverTheTopFromFlightStackToMonitorIsExempt(testCase)
             ex = layout_exemptions();
             testCase.verifyTrue(any(ex.rule == "W2" & ex.page == "uav_first_flight" & ex.item == "flight_stack>monitor"));
