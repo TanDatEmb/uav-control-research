@@ -364,8 +364,8 @@ classdef forEachRotorSpikeTest < matlab.unittest.TestCase
             % exercised by every other test). What the code must show with DefaultParameterBehavior Inlined:
             % p_rotor is partitioned (a constant table indexed by the iteration, values distinct per rotor) and
             % p_propulsion is folded (no field, enum or dead L0 constant left; the L1 constant is).
-            testCase.assumeTrue(license("test", "MATLAB_Coder") == 1, "MATLAB Coder needed");
-            testCase.assumeTrue(license("test", "Real-Time_Workshop") == 1 && license("checkout", "Real-Time_Workshop"), "Simulink Coder needed");
+            [licensed, why] = coder_license("simulink");
+            testCase.assumeTrue(licensed, why);
             pr = forEachRotorSpikeTest.defaultRotors();
             for i = 1:forEachRotorSpikeTest.RotorCount
                 pr(i).thrust_scale = 1 + 0.1 * i;

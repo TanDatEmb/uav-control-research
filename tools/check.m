@@ -9,6 +9,8 @@ function check(root, options)
 %   (4) truth separation, (5) tests.
 %   Step 3 runs the build task dictionary (tools/repo_build_plan.m), which skips when nothing changed. The model file of
 %   this branch is edited directly and never compared with a build (issue #199): tests/modelScheduleTest.m reads it.
+%   Step 5 lists the tests skipped for want of a MATLAB Coder or Simulink Coder licence (tools/coder_license.m) with
+%   their reason; they do not fail the check. Any other incomplete test fails it.
 %   Step 5 runs the tests in worker processes when Parallel Computing Toolbox is there and memory allows
 %   (tools/run_tests.m), else in this session.
 %   Errors out when any step fails, so `matlab -batch` returns a non-zero exit code.
@@ -188,6 +190,11 @@ function check(root, options)
         end
     end
     fprintf("[5/5] tests .................. %s (%d run)\n", status(failures(before+1:end)), nRun);
+    if nTotal > 0 && report.n_skipped > 0
+        % Skipped for want of a Coder licence (coder_license): not a failure, but never silent.
+        fprintf("      skipped: %d tests (a missing Coder licence is not a failure)\n", report.n_skipped);
+        fprintf("        %s: %s\n", [report.skipped.name, report.skipped.reason]');
+    end
     if options.Mode == "affected" && nTotal > 0
         reason = "changed files: " + numel(report.selection.changed);
         if report.selection.all
