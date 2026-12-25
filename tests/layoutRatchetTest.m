@@ -27,15 +27,13 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
     methods (Test)
         function countsStayUnderTheBaseline(testCase)
             base = readtable(fullfile(testCase.Root, "tests", "baselines", "layout_lint.csv"), TextType="string");
+            pages = layout_gate("read", fullfile(testCase.Root, "tests", "baselines", "layout_pages.csv"), "pages");
             testCase.assertTrue(all(isfinite(base.count) & base.count >= 0 & base.count == round(base.count)), "baseline counts must be whole numbers");
             testCase.assertEqual(numel(unique(base.page + "|" + base.rule)), height(base), "baseline has a repeated (page, rule)");
             cur = layout_counts(testCase.Findings);
-            key = @(t) t.page + "|" + t.rule;
-            [~, ia, ib] = intersect(key(cur), key(base));
-            allowed = zeros(height(cur), 1);
-            allowed(ia) = base.count(ib);
-            rose = cur(cur.count > allowed, :);
-            testCase.verifyEmpty(rose, "findings above the baseline (page, rule, count):" + newline + strjoin(rose.page + " " + rose.rule + " " + string(rose.count), newline));
+            rose = layout_gate("rises", cur, base, pages);
+            testCase.verifyEmpty(rose, "findings above the baseline, an old page and the pages that came from it together (origin, rule, count, allowed):" + newline + ...
+                strjoin(rose.origin + " " + rose.rule + " " + string(rose.count) + " > " + string(rose.allowed), newline));
         end
 
         function newOrChangedBlocksAreClean(testCase)
@@ -49,9 +47,20 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
             [st, msg] = system(sprintf('git -C "%s" show "%s:models/uav_first_flight.slx" > "%s"', testCase.Root, base, file));
             testCase.assertEqual(st, 0, "cannot read models/uav_first_flight.slx at " + base + ": " + string(msg));
             keys = layout_changed(testCase.Pages, layout_extract(file));
-            hit = layoutRatchetTest.onKeys(testCase.Findings, keys);
-            bad = testCase.Findings(hit, :);
-            testCase.verifyEmpty(bad, "findings on blocks that are new or changed against " + ref + " (merge base " + base + "):" + newline + strjoin(bad.page + " " + bad.rule + " " + bad.item, newline));
+            list = layout_gate("read", fullfile(testCase.Root, "tests", "baselines", "layout_moved.csv"), "moved");
+            m = layout_gate("moved", testCase.Findings, keys, list);
+            bad = m.unlisted;
+            testCase.verifyEmpty(bad, "findings on blocks that are new or moved against " + ref + " (merge base " + base + ") and not on tests/baselines/layout_moved.csv:" + newline + strjoin(bad.page + " " + bad.rule + " " + bad.item, newline));
+            testCase.verifyEmpty(m.stale, "entries of tests/baselines/layout_moved.csv without a finding any more: remove them (the list may only shrink):" + newline + strjoin(m.stale.page + " " + m.stale.block + " " + m.stale.rule + " #" + m.stale.issue, newline));
+        end
+
+        function everyListedFindingHasAnOpenOwningIssue(testCase)
+            list = layout_gate("read", fullfile(testCase.Root, "tests", "baselines", "layout_moved.csv"), "moved");
+            if isempty(list), return; end
+            [st, ~] = system("gh --version");
+            testCase.assertEqual(st, 0, "gh is needed to see whether the owning issues are open");
+            bad = layout_gate("issues", list, @(n) layoutRatchetTest.issueState(n));
+            testCase.verifyEmpty(bad, "entries of tests/baselines/layout_moved.csv whose owning issue is not open:" + newline + strjoin(bad.page + " " + bad.block + " " + bad.rule + " #" + bad.issue, newline));
         end
 
         function aFindingOnAChangedBlockIsFound(testCase)
@@ -67,8 +76,8 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
                 base = P; base(pi).blocks(bi).l = base(pi).blocks(bi).l + 10;
                 keys = layout_changed(P, base);
                 testCase.verifyNotEmpty(keys, "layout_changed named no changed block for " + F.page(r) + " " + F.item(r));
-                testCase.verifyTrue(layoutRatchetTest.onKeys(F(r, :), keys), "the finding on " + F.item(r) + " is not matched by its changed block");
-                testCase.verifyFalse(any(layoutRatchetTest.onKeys(F, layout_changed(P, P))), "nothing changed, nothing may match");
+                testCase.verifyTrue(~isempty(layout_gate("moved", F(r, :), keys, layout_gate("read", "", "moved")).unlisted), "the finding on " + F.item(r) + " is not matched by its changed block");
+                testCase.verifyFalse(any(~isempty(layout_gate("moved", F, layout_changed(P, P), layout_gate("read", "", "moved")).unlisted)), "nothing changed, nothing may match");
                 hitRows = hitRows + 1;
                 if hitRows == 3, break; end
             end
@@ -77,12 +86,9 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
     end
 
     methods (Static, Access = private)
-        function hit = onKeys(F, keys)
-            hit = false(height(F), 1);
-            for r = 1:height(F)
-                names = split(F.item(r), [">", ":"]);
-                hit(r) = any(ismember(F.page(r) + "|" + names, keys));
-            end
+        function state = issueState(n)
+            [st, out] = system(sprintf('gh issue view %d --json state --jq .state', n));
+            state = "UNKNOWN"; if st == 0, state = strtrim(string(out)); end
         end
     end
 end
