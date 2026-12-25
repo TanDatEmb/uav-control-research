@@ -57,6 +57,35 @@ classdef vizTest < matlab.unittest.TestCase
             end
         end
 
+        function pRotor = fourRotors()
+            pRotor = struct("position_frd_m", {[0.2; 0.2; 0], [-0.2; -0.2; 0], [0.2; -0.2; 0], [-0.2; 0.2; 0]}, ...
+                "spin_dir", {1, 1, -1, -1});
+        end
+
+        function t = player()
+            t = timerfindall("Name", "replay3d");
+        end
+
+        function fig = replayWindow()
+            fig = findall(groot, "Type", "figure", "Tag", "replay3d");
+        end
+
+        function p = trail(fig)
+            % The points of the longest line, n x 3.
+            lines = findall(fig, "Type", "line");
+            [~, k] = max(arrayfun(@(h) numel(h.XData), lines));
+            p = [lines(k).XData; lines(k).YData; lines(k).ZData].';
+        end
+
+        function text = readout(fig)
+            text = strjoin(string(get(findall(fig, "Type", "text"), "String")));
+        end
+
+        function closeReplay()
+            delete(findall(groot, "Type", "figure", "Tag", "replay3d"));
+            delete(vizTest.player());
+        end
+
         function closeFigures(result)
             if isfield(result, "figure") && isvalid(result.figure), close(result.figure); end
         end
@@ -208,6 +237,109 @@ classdef vizTest < matlab.unittest.TestCase
             testCase.verifyEqual(n, 30, "the duration counts from the first logged time");
             reader = VideoReader(file);
             testCase.verifyGreaterThan(nnz(read(reader, 1) < 250), 500, "drawn from the first frame on");
+        end
+
+        function replayPlaysInRealTimeAndLeavesMatlabFree(testCase)
+            % Without a file nothing is written and the call returns before the flight is over (#259: the desktop offered to
+            % force quit). The playback lasts as long as the flight, also when frames are skipped.
+            testCase.addTeardown(@() vizTest.closeReplay());
+            folder = testCase.applyFixture(matlab.unittest.fixtures.WorkingFolderFixture).Folder;
+            log = vizTest.syntheticLog(4);
+            begin = tic;
+            [n, written] = viz.replay3d(log, vizTest.fourRotors(), FrameRate = 10);   % 5 samples per frame
+            testCase.verifyNumElements(vizTest.player(), 1, "still playing when the call is back");
+            testCase.verifyLessThan(toc(begin), 4, "back before the flight is over");
+            testCase.verifyEqual(n, 0); testCase.verifyEqual(written, "");
+            fig = vizTest.replayWindow();
+            testCase.assertNumElements(fig, 1);
+            shown = strings(0, 1); trail = zeros(0, 1); clock = tic;
+            while ~isempty(vizTest.player()) && toc(clock) < 30
+                pause(0.05);
+                shown(end + 1, 1) = vizTest.readout(fig); %#ok<AGROW>
+                trail(end + 1, 1) = height(vizTest.trail(fig)); %#ok<AGROW>
+            end
+            testCase.verifyEmpty(vizTest.player(), "the timer is gone at the end");
+            testCase.verifyGreaterThanOrEqual(toc(begin), 4, "not faster than the flight");
+            testCase.verifyLessThan(toc(clock), 6, "not slower than the flight");
+            testCase.verifyGreaterThan(numel(unique(shown)), 5, "frames between the first and the last");
+            testCase.verifyGreaterThan(numel(unique(trail)), 5, "the trail grows");
+            pos = log.signals.vehicle_local_position;
+            testCase.verifyEqual(vizTest.trail(fig), [pos.x([1:5:200, 201]), pos.y([1:5:200, 201]), pos.z([1:5:200, 201])], ...
+                "the whole trail at the end, one point per frame and the last one");
+            drawn = findall(fig, "-property", "ZData");
+            testCase.verifyTrue(all(arrayfun(@(h) all(isfinite([h.XData(:); h.YData(:); h.ZData(:)])), drawn)), "arms, rotors and nose are drawn");
+            testCase.verifyEmpty(fig.DeleteFcn, "the window does not keep the log");
+            testCase.verifySubstring(vizTest.readout(fig), "t = 4.00 s", "the last frame stays on screen");
+            testCase.verifyEmpty(setdiff(string({dir(folder).name}), [".", ".."]), "no file");
+        end
+
+        function aStandstillDoesNotSkipTheFlight(testCase)
+            % #259: MATLAB stood still for 12 s and more after the replay opened. The bound holds on a machine of any speed:
+            % the flight moves with the clock, and by 1 s at most over the standstill.
+            testCase.addTeardown(@() vizTest.closeReplay());
+            log = vizTest.syntheticLog(60); rotors = vizTest.fourRotors();
+            standstill = 4; begin = tic;
+            viz.replay3d(log, rotors);
+            fig = vizTest.replayWindow();
+            t = vizTest.player();
+            before = t.TasksExecuted;
+            java.lang.Thread.sleep(1000 * standstill);   % one call: no callback runs meanwhile
+            clock = tic;
+            while isvalid(t) && t.TasksExecuted < before + 2 && toc(clock) < 120, pause(0.05); end
+            testCase.assertTrue(isvalid(t), "still playing");
+            testCase.assertGreaterThanOrEqual(t.TasksExecuted, before + 2, "a frame after the standstill");
+            shown = str2double(extractBetween(vizTest.readout(fig), "t = ", " s"));
+            testCase.verifyGreaterThan(shown, 0);
+            testCase.verifyLessThanOrEqual(shown, toc(begin) - standstill + 1 + 0.01);
+        end
+
+        function closingOrRestartingTheReplayEndsIt(testCase)
+            testCase.addTeardown(@() vizTest.closeReplay());
+            log = vizTest.syntheticLog(20);
+            viz.replay3d(log, vizTest.fourRotors());
+            old = {vizTest.replayWindow(), vizTest.player()};
+            viz.replay3d(log, vizTest.fourRotors());
+            pause(0.5);
+            testCase.verifyFalse(isgraphics(old{1}), "the second replay replaces the first");
+            testCase.verifyFalse(isvalid(old{2}));
+            fig = vizTest.replayWindow();
+            testCase.assertNumElements(fig, 1);
+            testCase.assertNumElements(vizTest.player(), 1);
+            testCase.verifyEqual(string(vizTest.player().Running), "on");
+            testCase.verifyGreaterThan(vizTest.player().TasksExecuted, 0);
+            close(fig);
+            pause(0.2);
+            testCase.verifyEmpty(vizTest.player(), "closing the window ends the playback");
+        end
+
+        function anErrorInAFrameLeavesNoTimer(testCase)
+            testCase.addTeardown(@() vizTest.closeReplay());
+            viz.replay3d(vizTest.syntheticLog(20), vizTest.fourRotors());
+            clf(vizTest.replayWindow());   % the next frame has nothing to draw on
+            clock = tic;
+            while ~isempty(vizTest.player()) && toc(clock) < 5, pause(0.05); end
+            testCase.verifyEmpty(vizTest.player());
+            testCase.verifyEmpty(vizTest.replayWindow().DeleteFcn);
+        end
+
+        function aTimerDeletedByOthersDoesNotBreakTheWindow(testCase)
+            testCase.addTeardown(@() vizTest.closeReplay());
+            viz.replay3d(vizTest.syntheticLog(20), vizTest.fourRotors());
+            fig = vizTest.replayWindow();
+            t = vizTest.player();
+            t.StopFcn = ""; stop(t); delete(t);   % the window still has its DeleteFcn
+            onDelete = fig.DeleteFcn;
+            onDelete(fig, []);   % called here: MATLAB only prints the error of a callback
+            close(fig);
+            testCase.verifyFalse(isgraphics(fig));
+        end
+
+        function anErrorBeforeTheFirstFrameLeavesNoWindow(testCase)
+            before = findall(groot, "Type", "figure");
+            pRotor = struct("position_frd_m", {[0.2; 0.2; 0], [-0.2; -0.2; 0]}, "spin_dir", {[1 1 1], 1});   % 4 colours for 2 rotors
+            testCase.verifyError(@() viz.replay3d(vizTest.syntheticLog(1), pRotor), ?MException);
+            testCase.verifyEmpty(setdiff(findall(groot, "Type", "figure"), before));
+            testCase.verifyEmpty(vizTest.player());
         end
 
         function replayRejectsAMissingSignalAndEmptyGeometry(testCase)

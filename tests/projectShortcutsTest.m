@@ -99,7 +99,6 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             testCase.assertEqual(flight.log.time_s(end), 4, "AbsTol", 1e-9);
             testCase.assertNumElements(drawn(), 1);
             close(drawn());
-            flight.name = "projectShortcutsTest";   % its own video file
             assignin("base", "last_flight", flight);
 
             testCase.runShortcut("plot_last_flight");
@@ -107,19 +106,18 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             testCase.assertNumElements(drawn(), 1);
             testCase.verifyNumElements(findall(drawn(), "Type", "axes"), 9);
 
-            pattern = fullfile(testCase.Root, "results", "replay_projectShortcutsTest.*");
-            delete(pattern);   % of an interrupted run
-            testCase.addTeardown(@() delete(pattern));
+            videos = @() dir(fullfile(testCase.Root, "results", "replay_*"));
+            before = videos();
             variables = string(evalin("base", "who"));
 
-            text = testCase.runShortcut("replay_last_flight");
+            testCase.addTeardown(@() delete(timerfindall("Name", "replay3d")));
+            testCase.addTeardown(@() delete(findall(groot, "Type", "figure", "Tag", "replay3d")));   % runs first and ends the timer
+            testCase.runShortcut("replay_last_flight");
 
             testCase.verifyEmpty(setdiff(string(evalin("base", "who")), [variables; "ans"]), "no variable left behind");
-            video = dir(pattern);
-            testCase.assertNumElements(video, 1);
-            file = fullfile(video.folder, video.name);
-            testCase.verifySubstring(text, file);
-            testCase.verifyEqual(VideoReader(file).NumFrames, 4 * 30);
+            testCase.verifyNumElements(timerfindall("Name", "replay3d"), 1, "plays on after the shortcut");
+            testCase.verifyNumElements(findall(drawn(), "Tag", "replay3d"), 1);
+            testCase.verifyEqual(videos(), before, "a video only on request");
         end
 
         function aCancelledDialogKeepsTheLastFlight(testCase)
