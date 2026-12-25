@@ -1,7 +1,7 @@
 classdef modelTopPageTest < matlab.unittest.TestCase
     % The top page of models/uav_first_flight.slx against its approved drawing (page 01, issue #244, ADR-0008): places, line
-    % routes, fills and icons. Until flight_stack swaps its two outputs and cmd_delay comes to this page (#247), the lines out of
-    % flight_stack bend and cross once. Reads the file only, nothing is saved.
+    % routes, fills and icons. No delay block on this page (Owner, 2026-12-25): cmd_delay breaks the loop one level down, at the output of
+    % flight_stack. Reads the file only, nothing is saved.
 
     properties (Constant)
         Model = "uav_first_flight"
@@ -23,12 +23,12 @@ classdef modelTopPageTest < matlab.unittest.TestCase
             "Observe", [1040 100 1520 820], [245 245 248]}
         % Source block and port, destination block and port, corner points of the line between its two ends.
         Lines = { ...
-            "flight_stack", 1, "vehicle", 1, [500 200; 500 280]; ...
-            "flight_stack", 2, "monitor", 1, [450 280; 450 80; 1020 80; 1020 200]; ...
+            "flight_stack", 2, "vehicle", 1, zeros(0, 2); ...
+            "flight_stack", 1, "monitor", 1, [450 200; 450 80; 1020 80; 1020 200]; ...
             "scenario", 1, "vehicle", 2, zeros(0, 2); ...
             "vehicle", 1, "monitor", 2, zeros(0, 2); ...
             "vehicle", 2, "flight_stack", 1, [960 520; 960 670; -20 670; -20 240]}
-        Notes = {"Quadcopter flight simulation", [0 0 930 70]; "Start here", [0 685 475 820]}
+        Notes = {"Quadcopter flight simulation", [0 0 930 70]; "How to read the lines", [1040 0 1520 56]; "Start here", [0 685 475 820]}
         LabelPx = 4.3   % px per character of a port label (ADR-0008 D1)
         NamePx = 5.75   % px per character in the picture of settings: 137 px measured for 24 characters
     end

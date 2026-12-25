@@ -24,7 +24,8 @@ function canvas_values(m)
     end
     for b = reshape(string(find_system(m, "SearchDepth", 2, "BlockType", "DashboardScope")), 1, []), set_param(b, "TimeSpan", string(p.n_steps * p.dt0)); end
     if p.battery_params.level.battery == power.BatteryModel.idealSource, pack = "constant source"; else, pack = p.battery_params.cells_in_series + " cells in series"; end
-    values = dictionary(["dt0" "dt1" "dt2" "dt3"], compose("%g", 1000 * [p.dt0 p.dt1 p.dt2 p.dt3]));
+    steps = [p.dt0 p.dt1 p.dt2 p.dt3];
+    values = dictionary(["dt", "hz"]' + (0:3), compose("%g", [1000 * steps; 1 ./ steps]));   % step in ms and rate in Hz of each group
     values("mass") = sprintf("%.2f", p.mass_properties.mass_kg); values("battery") = pack;
     % At the simplest level current and charge are constants, not results.
     off = ["Current", "Charge"]; off = off([p.propulsion.level.motor == propulsion.MotorModel.gzLag, p.battery_params.level.battery == power.BatteryModel.idealSource]);
