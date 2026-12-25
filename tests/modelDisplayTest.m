@@ -130,6 +130,27 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             end
         end
 
+        function areasOfTheFlightSoftwareShowTheirRate(testCase)
+            % K2 of ADR-0008: one area round each block of the flight software; label and colour come from its rate (#246).
+            p = models.firstFlightSetup(); page = testCase.Model + "/flight_stack";
+            names = ["Estimator", "Mode and mission", "Position loop", "Attitude loop", "Rate loop", "Allocation and output"];
+            blocks = ["estimator", "mode_and_mission", "position_loop", "attitude_loop", "rate_loop", "allocation_and_output"];
+            steps = [p.dt1, p.dt3, p.dt3, p.dt2, p.dt1, p.dt1];
+            fills = dictionary([p.dt1, p.dt2, p.dt3], ["#CCE2F7", "#DBEAFA", "#E8F2FC"]);
+            areas = find_system(page, "SearchDepth", 1, "FindAll", "on", "Type", "annotation", "AnnotationType", "area_annotation");
+            testCase.assertNumElements(areas, 6);
+            texts = string(get_param(areas, "Text"));
+            for i = 1:6
+                label = names(i) + sprintf("  %s  %g Hz  %s  %g ms", char(183), 1 / steps(i), char(183), 1000 * steps(i));
+                area = areas(texts == label);
+                testCase.assertNumElements(area, 1, label);
+                testCase.verifyEqual(string(get_param(area, "BackgroundColor")), string(sprintf("[%.6f, %.6f, %.6f]", ...
+                    sscanf(extractAfter(fills(steps(i)), 1), "%2x") / 255)), label);
+                a = get_param(area, "Position"); b = get_param(page + "/" + blocks(i), "Position");
+                testCase.verifyTrue(all(a(1:2) < b(1:2)) && all(a(3:4) > b(3:4)), label + " holds its block");
+            end
+        end
+
         function noBlocksOverlap(testCase)
             % Blocks of one page lie apart, on every level.
             blocks = testCase.blocks();
