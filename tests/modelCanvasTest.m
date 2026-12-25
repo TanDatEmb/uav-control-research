@@ -194,7 +194,7 @@ classdef modelCanvasTest < matlab.unittest.TestCase
         end
 
         function everyReadoutInputGetsItsSignal(testCase)
-            % The input of a readout has the name of the bus element that feeds it, through one Rate Transition. Only the code calls a delayed one ..._prev (#281).
+            % The input of a readout has the name of the bus element that feeds it, through one Rate Transition and, when both readouts read it, a tag. Only the code calls a delayed one ..._prev (#281).
             scope = testCase.Model + "/monitor/signals";
             for block = scope + ["/flight_readout", "/chart_readout"]
                 chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
@@ -205,6 +205,11 @@ classdef modelCanvasTest < matlab.unittest.TestCase
                 testCase.assertEqual(numel(inputs), numel(ports));
                 for k = 1:numel(ports)
                     from = get_param(get_param(ports(k), "Line"), "SrcBlockHandle");
+                    if string(get_param(from, "BlockType")) == "From"   % read by both readouts: the tag starts at the Rate Transition
+                        goto = find_system(scope, "SearchDepth", 1, "BlockType", "Goto", "GotoTag", get_param(from, "GotoTag"));
+                        testCase.assertNumElements(goto, 1);
+                        from = get_param(get_param(get_param(goto{1}, "PortHandles").Inport, "Line"), "SrcBlockHandle");
+                    end
                     testCase.assertEqual(string(get_param(from, "BlockType")), "RateTransition");
                     from = get_param(get_param(get_param(from, "PortHandles").Inport, "Line"), "SrcBlockHandle");
                     testCase.verifyEqual(string(get_param(from, "Element")), erase(inputs(k), "_prev" + textBoundary("end")), block);
