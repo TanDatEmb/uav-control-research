@@ -68,8 +68,8 @@ classdef modelDisplayTest < matlab.unittest.TestCase
 
         function colourMeansTheRole(testCase)
             % Rule 4 on this branch: software blue, physics orange, experiment green, display grey; helper blocks stay white.
-            % The top page and the flight software have the colours of ADR-0008 (K1, K4, TC); the other pages keep the first ones
-            % until each is laid out.
+            % The top page and the flight software have the colours of ADR-0008 (K1, K4, TC), the vehicle pages those of the tags (TC);
+            % the rest keeps the first ones until each page is laid out.
             exact = @(hex) string(sprintf("[%.6f, %.6f, %.6f]", sscanf(extractAfter(hex, 1), "%2x") / 255));
             colours = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
                 [exact("#DDEBF7"), "[0.990000, 0.940000, 0.870000]", "[0.900000, 0.950000, 0.890000]", ...
@@ -103,6 +103,11 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 elseif ismember(type, ["Goto", "From"])
                     expected = "[0.930000, 0.950000, 0.970000]";   % a named tag: light, so that it reads as a wire
                     if parts(2) == "flight_stack", expected = exact(tags(string(get_param(block, "GotoTag")))); end
+                    if parts(2) == "vehicle"   % physics and truth, but for these
+                        expected = exact("#EAD1DC"); tag = string(get_param(block, "GotoTag"));
+                        if tag == "mass_properties", expected = exact("#D9D9D9"); end
+                        if ismember(tag, ["propeller_level_valid", "propeller_model_valid"]), expected = exact("#FFE699"); end
+                    end
                 else
                     expected = "white";
                 end
@@ -238,7 +243,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 label = "port_label('input', 7, 'rotor_speed_rad_s')";
                 if endsWith(block, "mode_and_mission"), label = "port_label('input', 5, 'vehicle_land_detected')"; end
                 testCase.verifySubstring(string(get_param(block, "MaskDisplay")), label, block);
-                testCase.verifyEqual(string(get_param(block, "MaskIconOpaque")), "opaque", block);
+                testCase.verifyEqual(string({get_param(block, "Mask"), get_param(block, "MaskIconOpaque")}), ["on", "opaque"], block);
                 ports = get_param(block, "PortHandles");
                 testCase.verifyEqual(count(string(get_param(block, "MaskDisplay")), "port_label("), numel([ports.Inport, ports.Outport]), block);
             end

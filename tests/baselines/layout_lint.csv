@@ -34,7 +34,7 @@ uav_first_flight/flight_stack/rate_loop,I6,1
 uav_first_flight/flight_stack/rate_loop,I7,1
 uav_first_flight/monitor,A8,1
 uav_first_flight/monitor,K1,1
-uav_first_flight/monitor/signals,A14,32
+uav_first_flight/monitor/signals,A14,30
 uav_first_flight/monitor/signals,A2,4
 uav_first_flight/monitor/signals,A4,61
 uav_first_flight/monitor/signals,A7,12
