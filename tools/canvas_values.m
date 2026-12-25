@@ -41,7 +41,7 @@ function canvas_values(m)
     [levels, flight] = settings_now(m);
     field = @(x, label, value) "color('gray'); text(" + x + ", 0.7, '" + label + "', 'horizontalAlignment', 'center');" + newline + ...
         "color('black'); text(" + x + ", 0.34, '" + value + "', 'horizontalAlignment', 'center');" + newline;
-    display = "image('settings.svg', [0.03 0.1 0.208 0.8])" + newline + field(0.47, "Flight", flight) + field(0.82, "Model", settings_name(levels));
+    display = "image('settings.svg', [0.4244 0.275 0.1513 0.45])" + newline + field(0.212, "Flight", flight) + field(0.788, "Model", settings_name(levels));
     if string(get_param(m + "/settings", "MaskDisplay")) ~= display, set_param(m + "/settings", "MaskDisplay", display); end
 end
 
