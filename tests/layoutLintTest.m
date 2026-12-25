@@ -135,6 +135,21 @@ classdef layoutLintTest < matlab.unittest.TestCase
             testCase.verifyEmpty(f3(f3.rule == "I3", :), "the delay is on the page above, two levels to the port");
         end
 
+        function aDelayInFrontOfItsReaderFedByATagNeedsAReaderOfTheCurrentValue(testCase)
+            % producer p1 -> Goto g (tag x); From f1 -> reader r1 (current value); From f2 -> Unit Delay d -> reader r2 (delayed value)
+            for variant = ["accepted", "noCurrentReader", "loopWithoutDelay", "loopThroughDelay"]
+                pages = layoutLintTest.tagDelayPage(variant);
+                f = layout_lint(pages, ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+                got = f(f.rule == "W5", :);
+                switch variant
+                    case "accepted", testCase.verifyEmpty(got, "a delay before its reader, fed by a From, with a reader of the current value");
+                    case "noCurrentReader", testCase.verifyEqual(string(got.item)', "d", "no reader of the current value: the delay is a finding");
+                    case "loopWithoutDelay", testCase.verifyEqual(string(got.measured)', "cycle without a delay", "a loop through current readers only");
+                    case "loopThroughDelay", testCase.verifyEmpty(got, "the loop closes through the delay");
+                end
+            end
+        end
+
         function aContainerReadsNothingTheFunctionBlockInsideReadsIt(testCase)
             code = "y = f(p, k.air, ic.x, k.gains); persistent s;";
             fn = layout_item("block", "fn", "SubSystem", [100 100 480 220], fill=[1 1 1], border=[0 0 0], code=code);
@@ -305,6 +320,30 @@ classdef layoutLintTest < matlab.unittest.TestCase
             % the same blocks as a page of the flight software: the I2 and I3 rules look at that path
             p2 = p1; p2.path = "fx/flight_stack/position_loop";
             pages = [p1, p2];
+        end
+
+        function pages = tagDelayPage(variant)
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
+            w = [1 1 1]; k = [0 0 0];
+            p1 = layoutLintTest.sub("p1", [100 100 480 220], [100 160], [480 160], "u", "x", w);
+            g = layout_item("block", "g", "Goto", [560 150 620 170], ins=[560 160], fill=w, border=k, tag="x");
+            f1 = layout_item("block", "f1", "From", [100 300 160 320], outs=[160 310], fill=w, border=k, tag="x");
+            r1 = layoutLintTest.sub("r1", [300 280 680 400], [300 310], [680 340], "x", "y", w);
+            f2 = layout_item("block", "f2", "From", [100 500 160 520], outs=[160 510], fill=w, border=k, tag="x");
+            d = layout_item("block", "d", "UnitDelay", [200 500 240 520], ins=[200 510], outs=[240 510], fill=w, border=k);
+            r2 = layoutLintTest.sub("r2", [300 480 680 600], [300 510], [680 540], "x", "z", w);
+            ln = @(a, sp, b, dp) layout_item("line", [0 0; 1 1], a, sp, b, dp);
+            blocks = [p1 g f1 r1 f2 d r2]; lines = [ln("p1", 1, "g", 1), ln("f1", 1, "r1", 1), ln("f2", 1, "d", 1), ln("d", 1, "r2", 1)];
+            switch variant
+                case "noCurrentReader"
+                    blocks(ismember([blocks.name], ["f1" "r1"])) = [];
+                    lines = [ln("p1", 1, "g", 1), ln("f2", 1, "d", 1), ln("d", 1, "r2", 1)];
+                case "loopWithoutDelay"
+                    lines = [lines, ln("r1", 1, "p1", 1)];
+                case "loopThroughDelay"
+                    lines = [lines, ln("r2", 1, "p1", 1)];
+            end
+            pages = layout_item("page", "fx/stack", blocks, lines, none);
         end
 
         function b = sub(name, box, ins, outs, inLabels, outLabels, fill)
