@@ -50,6 +50,8 @@ Run the quality gate before you open a PR (there is no CI, see [AGENTS.md](AGENT
 ```bash
 matlab -batch "addpath('tools'); check('Mode','affected')"   # only the tests that your branch affects
 matlab -batch "addpath('tools'); check"                      # everything; takes over an hour
+
+The code-generation tests need a MATLAB Coder licence (Simulink Coder for two of them); without it `check` skips them, lists each with its reason and still passes.
 ```
 
 ## What it models
