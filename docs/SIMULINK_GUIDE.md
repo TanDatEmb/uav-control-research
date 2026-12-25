@@ -100,6 +100,9 @@ Closing the model takes the choice out of `model_data.sldd` too. If MATLAB ever 
 - "the physics" opens `vehicle/physics`, one level below `vehicle`; "the flight software" opens `flight_stack`.
 - Every MATLAB Function block calls one function in `src/`; the model only wires them.
 - Every line that crosses a block boundary has a name, with a unit in its signal object.
+- One rule for lines and tags on every page: a line joins two neighbours, a tag `[name]` carries a signal farther or to several readers.
+  A signal that goes back always passes a `1/z` block (Unit Delay); the top page has none, its loops pass theirs one level down.
+- The colour of a page area or its heading gives the rate; the colour of a tag gives the kind of signal: blue setpoint, green estimate, yellow status, pink physics, grey parameter.
 
 ## Check and edit
 

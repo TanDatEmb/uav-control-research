@@ -63,6 +63,7 @@ function t = T0()
             "rotor_thrust_n", "physics", "9"
             "rotor_torque_nm", "physics", "9"
             "rotor_angle_rad", "physics", "9"
+            "rotor_acceleration_rad_s2", "physics", "9"
             "rotor_drag_frd_n", "physics", "9"
             "rotor_rolling_frd_nm", "physics", "9"
             "rotor_wrench", "physics", "9"
