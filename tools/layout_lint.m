@@ -20,9 +20,13 @@ function [findings, warnings] = layout_lint(source, options)
     else
         pages = layout_extract(source);
     end
+    holders = strings(0, 1);   % pages that hold a block with a script: the block of that name is a container, not a function block
+    for p = pages(:)'
+        if any(arrayfun(@(b) b.code ~= "", p.blocks)), holders(end + 1, 1) = p.path; end %#ok<AGROW>
+    end
     rows = cell(0, 5);
     for p = pages(:)'
-        parts = {layout_lint_geometry(p), layout_lint_style(p, options.ImageFolder), layout_lint_wiring(p)};
+        parts = {layout_lint_geometry(p), layout_lint_style(p, options.ImageFolder), layout_lint_wiring(p, holders)};
         for k = 1:numel(parts)
             f = parts{k};
             for r = 1:size(f, 1)

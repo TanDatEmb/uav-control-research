@@ -64,6 +64,49 @@ classdef layoutLintTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(ex.rule == "W2" & ex.page == "uav_first_flight" & ex.item == "flight_stack>monitor"));
         end
 
+        function aContainerReadsNothingTheFunctionBlockInsideReadsIt(testCase)
+            code = "y = f(p, k.air, ic.x, k.gains); persistent s;";
+            fn = layout_item("block", "fn", "SubSystem", [100 100 480 220], fill=[1 1 1], border=[0 0 0], code=code);
+            box = layout_item("block", "box", "SubSystem", [100 100 480 220], fill=[1 1 1], border=[0 0 0], code=code);
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
+            inner = layout_item("page", "t/box", fn, repmat(layout_item("line", [0 0; 1 1], "", 1, "", 1), 1, 0), none);
+            outer = layout_item("page", "t", box, repmat(layout_item("line", [0 0; 1 1], "", 1, "", 1), 1, 0), none);
+            nothing = table(strings(0, 1), strings(0, 1), strings(0, 1), VariableNames=["rule", "page", "item"]);
+            for rule = ["I4" "I5" "I6" "I7"]
+                f = layout_lint([outer inner], ImageFolder="", Exemptions=nothing);
+                got = f(f.rule == rule, :);
+                testCase.verifyEqual(string(got.item)', "fn", "rule " + rule + ": the function block counts, the container does not");
+                f = layout_lint(outer, ImageFolder="", Exemptions=nothing);
+                got = f(f.rule == rule, :);
+                testCase.verifyEqual(string(got.item)', "box", "rule " + rule + ": a block with a script and no page under it is a function block");
+            end
+        end
+
+        function theBlackDotOfABusElementPortIsNotAK3Finding(testCase)
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
+            nolines = repmat(layout_item("line", [0 0; 1 1], "", 1, "", 1), 1, 0);
+            dot = layout_item("block", "dot", "Outport", [100 100 110 110], fill=[0 0 0], border=[0 0 0]);
+            big = layout_item("block", "big", "Outport", [100 200 130 214], fill=[0 0 0], border=[0 0 0]);
+            f = layout_lint(layout_item("page", "t", [dot big], nolines, none), ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+            testCase.verifyEqual(string(f.item(f.rule == "K3"))', "big");
+        end
+
+        function aBusElementPortShowsItsPortNameForI1(testCase)
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
+            a = layoutLintTest.sub("a", [100 100 480 220], zeros(0, 2), [480 160], strings(0, 1), "y", [1 1 1]);
+            for portName = ["y" "other" ""]
+                port = layout_item("block", "y_out", "Outport", [540 155 550 165], ins=[540 160], fill=[0 0 0], border=[0 0 0], portName=portName);
+                ln = layout_item("line", [480 160; 540 160], "a", 1, "y_out", 1, name="y");
+                f = layout_lint(layout_item("page", "t", [a port], ln, none), ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+                testCase.verifyEqual(nnz(f.rule == "I1"), double(portName ~= "y"), "portName='" + portName + "'");
+            end
+        end
+
+        function theMovedFlightStackSelfLineIsExempt(testCase)
+            ex = layout_exemptions();
+            testCase.verifyTrue(any(ex.rule == "W2" & ex.page == "uav_first_flight/flight_stack" & ex.item == "mode_and_mission>mode_and_mission"));
+        end
+
         function aDelayInsideABlockDoesNotBreakALoopOnThePage(testCase)
             for delayed = [true false]
                 pages = layoutLintTest.loopPages(delayed);
@@ -142,6 +185,10 @@ classdef layoutLintTest < matlab.unittest.TestCase
 
     % ---- the fixture ----------------------------------------------------------------------------------------
     methods (Static)
+        function t = noExemptions()
+            t = table(strings(0, 1), strings(0, 1), strings(0, 1), VariableNames=["rule", "page", "item"]);
+        end
+
         function pages = clean()
             blue = layout_roles("hex", "#DDEBF7"); tagBlue = layout_roles("hex", "#BDD7EE");
             black = [0 0 0]; white = [1 1 1];
