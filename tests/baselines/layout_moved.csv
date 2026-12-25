@@ -170,7 +170,6 @@ uav_first_flight/vehicle/physics/rotor_group/motor_electrical/dcMotor,motor_elec
 uav_first_flight/vehicle/physics/rotor_group/motor_electrical/dcMotor,motor_electrical_step:out2,A9,251
 uav_first_flight/vehicle/physics/rotor_group/motor_electrical/dcMotor,motor_electrical_step:out3,A9,251
 uav_first_flight/vehicle/physics/rotor_group/motor_electrical/dcMotor,motor_electrical_step:w,A2,251
-uav_first_flight/vehicle/physics/rotor_group/motor_electrical/dcMotor,motor_electrical_step>shaft_ref_rad_s,A4,251
 uav_first_flight/vehicle/physics/rotor_group/motor_electrical/gzLag,motor_electrical_step,I7,251
 uav_first_flight/vehicle/physics/rotor_group/motor_electrical/gzLag,motor_electrical_step,IC,251
 uav_first_flight/vehicle/physics/rotor_group/motor_electrical/gzLag,motor_electrical_step:h,A2,251
@@ -178,7 +177,6 @@ uav_first_flight/vehicle/physics/rotor_group/motor_electrical/gzLag,motor_electr
 uav_first_flight/vehicle/physics/rotor_group/motor_electrical/gzLag,motor_electrical_step:out2,A9,251
 uav_first_flight/vehicle/physics/rotor_group/motor_electrical/gzLag,motor_electrical_step:out3,A9,251
 uav_first_flight/vehicle/physics/rotor_group/motor_electrical/gzLag,motor_electrical_step:w,A2,251
-uav_first_flight/vehicle/physics/rotor_group/motor_electrical/gzLag,motor_electrical_step>shaft_ref_rad_s,A4,251
 uav_first_flight/vehicle/physics/rotor_group/motor_mechanical,dcMotor,IC,251
 uav_first_flight/vehicle/physics/rotor_group/motor_mechanical,gzLag,IC,251
 uav_first_flight/vehicle/physics/rotor_group/motor_mechanical/dcMotor,motor_mechanical_step,I7,251
@@ -194,10 +192,6 @@ uav_first_flight/vehicle/physics/rotor_group/propeller_aero/advanceRatioTable,pr
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/advanceRatioTable,propeller_aero_step:out3,A9,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/advanceRatioTable,propeller_aero_step:out4,A9,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/advanceRatioTable,propeller_aero_step:w,A2,251
-uav_first_flight/vehicle/physics/rotor_group/propeller_aero/advanceRatioTable,propeller_aero_step>propeller_thrust_n,A4,251
-uav_first_flight/vehicle/physics/rotor_group/propeller_aero/advanceRatioTable,propeller_aero_step>rotor_drag_frd_n,A4,251
-uav_first_flight/vehicle/physics/rotor_group/propeller_aero/advanceRatioTable,propeller_aero_step>rotor_rolling_frd_nm,A4,251
-uav_first_flight/vehicle/physics/rotor_group/propeller_aero/advanceRatioTable,propeller_aero_step>rotor_torque_nm,A4,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/advanceRatioTable,rotor_environment>propeller_aero_step,A3,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/advanceRatioTable,rotor_speed_rad_s>propeller_aero_step,A3,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/bemt,propeller_aero_step,IC,251
@@ -207,7 +201,6 @@ uav_first_flight/vehicle/physics/rotor_group/propeller_aero/bemt,propeller_aero_
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/bemt,propeller_aero_step:out3,A9,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/bemt,propeller_aero_step:out4,A9,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/bemt,propeller_aero_step:w,A2,251
-uav_first_flight/vehicle/physics/rotor_group/propeller_aero/bemt,propeller_aero_step>propeller_thrust_n,A4,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/bemt,rotor_environment>propeller_aero_step,A3,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/bemt,rotor_speed_rad_s>propeller_aero_step,A3,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzFull,propeller_aero_step,IC,251
@@ -217,8 +210,6 @@ uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzFull,propeller_aer
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzFull,propeller_aero_step:out3,A9,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzFull,propeller_aero_step:out4,A9,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzFull,propeller_aero_step:w,A2,251
-uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzFull,propeller_aero_step>propeller_thrust_n,A4,251
-uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzFull,propeller_aero_step>rotor_torque_nm,A4,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzFull,rotor_environment>propeller_aero_step,A3,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzFull,rotor_speed_rad_s>propeller_aero_step,A3,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzHover,propeller_aero_step,IC,251
@@ -228,8 +219,6 @@ uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzHover,propeller_ae
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzHover,propeller_aero_step:out3,A9,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzHover,propeller_aero_step:out4,A9,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzHover,propeller_aero_step:w,A2,251
-uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzHover,propeller_aero_step>propeller_thrust_n,A4,251
-uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzHover,propeller_aero_step>rotor_torque_nm,A4,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzHover,rotor_environment>propeller_aero_step,A3,251
 uav_first_flight/vehicle/physics/rotor_group/propeller_aero/gzHover,rotor_speed_rad_s>propeller_aero_step,A3,251
 uav_first_flight/vehicle/wind_and_truth,from_x_k_truth_publisher_1:width,A3,252
@@ -247,7 +236,6 @@ uav_first_flight/vehicle/wind_and_truth,truth_publisher>vehicle_attitude_groundt
 uav_first_flight/vehicle/wind_and_truth,truth_publisher>vehicle_local_position_groundtruth_out,A4,252
 uav_first_flight/vehicle/wind_and_truth,wind,A8,252
 uav_first_flight/vehicle/wind_and_truth,wind:w,A2,252
-uav_first_flight/vehicle/wind_and_truth,wind>wind_ned_m_s,A4,252
 uav_first_flight/vehicle/wind_and_truth,wind_white_noise>wind,A3,252
 uav_first_flight/vehicle/wind_and_truth/wind,dryden,A8,252
 uav_first_flight/vehicle/wind_and_truth/wind,dryden,IC,252
