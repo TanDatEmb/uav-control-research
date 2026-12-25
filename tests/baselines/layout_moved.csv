@@ -25,6 +25,16 @@ uav_first_flight/flight_stack/position_loop,takeoff,I6,246
 uav_first_flight/flight_stack/position_loop,takeoff,I7,276
 uav_first_flight/flight_stack/rate_loop,mc_rate_control,I6,246
 uav_first_flight/flight_stack/rate_loop,mc_rate_control,I7,276
+uav_first_flight/scenario,clock_and_wind_noise,A8,253
+uav_first_flight/scenario,clock_and_wind_noise,IC,253
+uav_first_flight/scenario,clock_and_wind_noise,K1,253
+uav_first_flight/scenario,clock_and_wind_noise:w,A2,253
+uav_first_flight/scenario,clock_and_wind_noise>time_inner_loop_s_out,A4,253
+uav_first_flight/scenario,clock_and_wind_noise>wind_white_noise_out,A4,253
+uav_first_flight/scenario/clock_and_wind_noise,wind_noise,I6,253
+uav_first_flight/scenario/clock_and_wind_noise,wind_noise,IC,253
+uav_first_flight/scenario/clock_and_wind_noise,wind_noise,K1,253
+uav_first_flight/scenario/clock_and_wind_noise,wind_noise>wind_white_noise,A4,253
 uav_first_flight/vehicle/physics,battery_current_sum>battery,W6,248
 uav_first_flight/vehicle/physics,body_aero>wrench_sum,W6,248
 uav_first_flight/vehicle/physics,rotor_environment_step>rotor_group,W6,248
