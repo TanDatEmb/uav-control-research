@@ -41,7 +41,7 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
         function newOrChangedBlocksAreClean(testCase)
             ref = string(getenv("UCR_RATCHET_BASE"));
             if ref == "", ref = "origin/release/simulink-v1"; end
-            [st, base] = system(sprintf('git -C "%s" merge-base "%s" HEAD', testCase.Root, ref));
+            [st, base] = system(sprintf('git -C "%s" merge-base -- "%s" HEAD', testCase.Root, ref));
             testCase.assertEqual(st, 0, "cannot find the base " + ref + ": " + string(base));
             base = strtrim(string(base));
             tmp = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
@@ -50,19 +50,29 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
             testCase.assertEqual(st, 0, "cannot read models/uav_first_flight.slx at " + base + ": " + string(msg));
             keys = layout_changed(testCase.Pages, layout_extract(file));
             hit = layoutRatchetTest.onKeys(testCase.Findings, keys);
-            testCase.verifyEmpty(testCase.Findings(hit, :), "findings on blocks that are new or changed against " + ref + " (merge base " + base + ")");
+            bad = testCase.Findings(hit, :);
+            testCase.verifyEmpty(bad, "findings on blocks that are new or changed against " + ref + " (merge base " + base + "):" + newline + strjoin(bad.page + " " + bad.rule + " " + bad.item, newline));
         end
 
         function aFindingOnAChangedBlockIsFound(testCase)
-            % the matching of newOrChangedBlocksAreClean must see a finding on a key it is given, whatever the item form
-            F = testCase.Findings;
-            testCase.assertNotEmpty(F, "the release file has no finding to match");
-            for r = [1, height(F)]
-                names = split(F.item(r), [">", ":"]);
-                keys = F.page(r) + "|" + names(1);
-                testCase.verifyTrue(layoutRatchetTest.onKeys(F(r, :), keys), "no match for " + F.page(r) + " " + F.item(r));
+            % end to end: change one block in a copy of the pages, layout_changed names it, and the matching marks its finding
+            F = testCase.Findings; P = reshape(testCase.Pages, 1, []);
+            hitRows = 0;
+            for r = 1:height(F)
+                if contains(F.item(r), [">", ":"]), continue; end   % a finding on one block, named by the item as is
+                pi = find([P.path] == F.page(r), 1);
+                if isempty(pi), continue; end
+                bi = find([P(pi).blocks.name] == F.item(r), 1);
+                if isempty(bi), continue; end
+                base = P; base(pi).blocks(bi).l = base(pi).blocks(bi).l + 10;
+                keys = layout_changed(P, base);
+                testCase.verifyNotEmpty(keys, "layout_changed named no changed block for " + F.page(r) + " " + F.item(r));
+                testCase.verifyTrue(layoutRatchetTest.onKeys(F(r, :), keys), "the finding on " + F.item(r) + " is not matched by its changed block");
+                testCase.verifyFalse(any(layoutRatchetTest.onKeys(F, layout_changed(P, P))), "nothing changed, nothing may match");
+                hitRows = hitRows + 1;
+                if hitRows == 3, break; end
             end
-            testCase.verifyFalse(any(layoutRatchetTest.onKeys(F, strings(0, 1))), "an empty key set must match nothing");
+            testCase.assertGreaterThan(hitRows, 0, "no finding on a single block to try the matching on");
         end
     end
 
