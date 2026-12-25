@@ -134,7 +134,7 @@ function F = layout_lint_wiring(p, holders, pages)
         toSub = ~isempty(users) && all(arrayfun(@(n) isSub(n), users));
         directSub = ~isempty(sinks) && ~any([sinks{:, 3}]) && all(arrayfun(@(n) n ~= "" && isSub(n), string(sinks(:, 1))));   % no tag, no Goto in between
         if any(b.type == delays)
-            if ~(fromSub && toSub)
+            if ~(fromSub && toSub) && ~tagFedBeforeItsReader(into, toSub && directSub)
                 add("W5", b.name, "producer or consumer not a peer here", "on the line between peers");
             end
         elseif b.type == "RateTransition" && ~inBox(i)
@@ -268,6 +268,22 @@ function F = layout_lint_wiring(p, holders, pages)
         n = strings(0, 1);
         for q = 1:size(sinks, 1)
             if sinks{q, 1} ~= "" && byName(sinks{q, 1}).type ~= "Goto", n(end + 1, 1) = sinks{q, 1}; end %#ok<AGROW>
+        end
+    end
+    function tf = tagFedBeforeItsReader(into, directReader)
+        % A delay straight in front of its reader, fed by a From of the signal's tag, when the page also has a reader of the current value.
+        % It cannot sit before the Goto: the tag would then carry the delayed and the current value under one name (#281, Owner 2026-12-25).
+        tf = false;
+        if ~directReader || ~isscalar(into) || into.src == "" || byName(into.src).type ~= "From", return; end
+        tag = byName(into.src).tag;
+        if tag == "", return; end
+        producers = find(types == "Goto" & [B.tag] == tag);   % the tag is made on this page by a functional block
+        if isempty(producers) || ~any(arrayfun(@(g) chainStartsAtSub(B(g).name), producers)), return; end
+        for f = find(types == "From" & [B.tag] == tag & names ~= into.src)
+            for q = 1:numel(p.lines)
+                L = p.lines(q);
+                if L.src == B(f).name && L.dst ~= "" && ~any(byName(L.dst).type == [carry, "Goto", "Terminator"]), tf = true; return; end
+            end
         end
     end
     function tf = chainStartsAtSub(name)
