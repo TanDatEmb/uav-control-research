@@ -19,7 +19,7 @@ Roles (owner / implementer / advisor / review bot): `AGENTS.md`, ADR-0001 D16.
 | `alloc` control allocation | unassigned | `VehicleTorqueSetpoint`, `VehicleThrustSetpoint` | `ActuatorMotors` | 2 ms | B-matrix from geometry, motor-out case |
 | `logger` logging and metrics | unassigned | all buses incl. truth topics | result files, metrics | any | metric reproducibility |
 | `eval` metrics over logged buses (`src/+eval/`) | TanDatEmb | logged buses incl. truth topics (D10 allow-list) | metrics: rise, overshoot, settle, touchdown, saturation | none (post-processing) | a synthetic second-order step with known rise, overshoot and settle (#57) |
-| `viz` plots and 3D replay after the run (`src/+viz/`, ADR-0006 D63, D64) | TanDatEmb | logged estimate, setpoint and actuator topics only (no truth topic) | figures (PNG, PDF), replay video (MP4) | none (post-processing) | fixed 9-panel layout from a synthetic log, no truth topic read |
+| `viz` plots and 3D replay after the run (`src/+viz/`, ADR-0006 D63, D64) | TanDatEmb | logged estimate, setpoint and actuator topics only (no truth topic) | figures (PNG, PDF), replay window, replay video on request (MP4 or AVI) | none (post-processing) | fixed 9-panel layout from a synthetic log, no truth topic read |
 | `models` top-level `.slx` (`models/uav_first_flight.slx`, built by `tools/build_first_flight_model.m`; on `release/simulink-v1` edited directly, ADR-0006 D80) and the loop setup shared with `tools/run_loop.m` (`src/+models/loopSetup.m`) | TanDatEmb | all buses | logged buses | 0.25 ms base; rate groups 2 ms, 4 ms, 20 ms | compiles, no algebraic loops, matches `tools/run_loop.m` (#56) |
 
 Folders without a row (ADR-0006 D56, D65, D66), created with their first content:
