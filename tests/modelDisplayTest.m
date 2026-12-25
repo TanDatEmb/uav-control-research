@@ -106,7 +106,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                     tag = string(get_param(block, "GotoTag"));
                     if parts(2) ~= "vehicle" && isKey(tags, tag)
                         expected = exact(tags(tag));
-                    else   % physics and truth, but for these
+                    else   % physics, but for these
                         testCase.verifyTrue(parts(2) == "vehicle" || tag == "rotor_telemetry", block);
                         expected = exact("#EAD1DC");
                         if tag == "mass_properties", expected = exact("#D9D9D9"); end

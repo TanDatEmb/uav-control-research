@@ -194,7 +194,7 @@ classdef modelCanvasTest < matlab.unittest.TestCase
         end
 
         function everyReadoutInputGetsItsSignal(testCase)
-            % The input of a readout has the name of the bus element that feeds it, through one Rate Transition and, for both readouts, a tag. Only the code calls a delayed one ..._prev (#281).
+            % The input of a readout has the name of the bus element that feeds it, through one Rate Transition and, when both readouts read it, a tag. Only the code calls a delayed one ..._prev (#281).
             scope = testCase.Model + "/monitor/signals";
             for block = scope + ["/flight_readout", "/chart_readout"]
                 chart = sfroot().find("-isa", "Stateflow.EMChart", "Path", char(block));
