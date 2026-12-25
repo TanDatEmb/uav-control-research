@@ -122,6 +122,7 @@ classdef layoutLintTest < matlab.unittest.TestCase
             s.K4 = add("K4", @(p) layoutLintTest.edit(p, 1, "act", border=layout_roles("hex", "#C0504D")));
             s.K5 = add("K5", @(p) layoutLintTest.edit(p, 1, "lone", fill=[1 1 1]));
             s.TC = add("TC", @(p) layoutLintTest.edit(p, 1, "g_torque", fill=layout_roles("hex", "#EAD1DC")));
+            s.I10 = add("I10", @(p) layoutLintTest.edit(p, 1, "lone", inLabels="vehicle_local_posit_g1"));
             s.IC = add("IC", @(p) layoutLintTest.edit(p, 1, "lone", icon="gone.svg"));
             s.W1 = add("W1", @layoutLintTest.faultW1);
             s.W1back = add("W1", @(p) layoutLintTest.points(p, 1, 10, [2175 160; 2200 160; 2200 180; 880 180; 880 160; 900 160]));

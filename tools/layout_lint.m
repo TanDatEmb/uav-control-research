@@ -67,6 +67,31 @@ function w = pageWarnings(pages)
     w = convertvars(w, 1:5, "string");
 end
 
+function rows = copyMarkers(p)
+%COPYMARKERS I10: a shown name (line, port, tag, block) with a copy or delay marker _prev or _g0 to _g3 (ADR-0008, ADR-0006 D78).
+    rows = cell(0, 5);
+    marker = "(^|_)g[0-3](_|$)|_prev(_|$)";
+    seen = strings(0, 1);
+    shown = strings(0, 2);   % kind, name
+    for b = reshape(p.blocks, 1, [])
+        shown = [shown; ["block", b.name]; ["tag", b.tag]]; %#ok<AGROW>
+        if isfield(b, "portName"), shown = [shown; ["port", b.portName]]; end %#ok<AGROW>   % bus element ports (release/simulink-v1)
+        for n = [reshape(b.inLabels, 1, []), reshape(b.outLabels, 1, [])]
+            shown = [shown; ["label", n]]; %#ok<AGROW>
+        end
+    end
+    for L = reshape(p.lines, 1, [])
+        shown = [shown; ["line", L.name]]; %#ok<AGROW>
+    end
+    for k = 1:size(shown, 1)
+        n = shown(k, 2);
+        if strlength(n) > 0 && ~isempty(regexp(n, marker, "once")) && ~any(seen == shown(k, 1) + "|" + n)
+            seen(end + 1, 1) = shown(k, 1) + "|" + n; %#ok<AGROW>
+            rows(end + 1, :) = {p.path, "I10", n, shown(k, 1) + " " + n, "no _prev or _g0 to _g3"}; %#ok<AGROW>
+        end
+    end
+end
+
 function rows = modelRules(pages)
 %MODELRULES The rules that look at more than one page: I2 (what flight_stack holds, ADR-0008 table).
     rows = cell(0, 5);
@@ -88,6 +113,7 @@ function rows = modelRules(pages)
                 rows(end + 1, :) = {p.path, "I2", n, "flight_stack holds " + strjoin(subs, ","), strjoin(six, ",")}; %#ok<AGROW>
             end
         end
+        rows = [rows; copyMarkers(p)];
         inStack = find(segs == "flight_stack", 1);
         if ~isempty(inStack) && numel(segs) > inStack
             home = segs(inStack + 1);
