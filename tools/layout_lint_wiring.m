@@ -360,11 +360,10 @@ function yes = fedByDelay(pages, path, block, port, depth)
             if isempty(owner), return; end
             % two ports of one name (a signal and its delayed copy now carry the same name): the n-th Inport of that name is the n-th port
             earlier = 0;
-            for o = pg.blocks(1:find(names == b.name, 1) - 1)
-                if o.type == "Inport" && portSignal(o) == shown, earlier = earlier + 1; end
+            for m = 1:find(names == b.name, 1) - 1
+                if pg.blocks(m).type == "Inport" && portSignal(pg.blocks(m)) == shown, earlier = earlier + 1; end
             end
             cand = find(owner.inLabels == shown);
-            idx = cand(min(earlier + 1, numel(cand)));
-            if ~isempty(idx), yes = fedByDelay(pages, parentPath, owner.name, idx, depth + 1); end
+            if earlier + 1 <= numel(cand), yes = fedByDelay(pages, parentPath, owner.name, cand(earlier + 1), depth + 1); end
     end
 end
