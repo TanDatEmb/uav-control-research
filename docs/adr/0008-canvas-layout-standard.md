@@ -4,7 +4,7 @@ Status: **Proposed**; becomes accepted when the Owner merges it (decision issue 
 plan on 2026-12-24 ("Duyệt v1.1") and its rules A1 to A13 (A14 added by C3), I1 to I9 (I10 added by #278, Owner, 2026-12-25), K1 to K6 and W1 to W6 (W5 as revised) in chat the same day.
 The wording and the numbers marked "drawing" are the Implementer's and open to the Owner's review.
 Scope: where blocks, lines, tags and dots sit, how they are coloured and labelled, and how a script decides each rule, on
-`models/uav_first_flight.slx` of `release/simulink-v1` (ADR-0006 D80). Rows are the target state; the lint (C3, #242) tests each row
+`models/uav_first_flight.slx` of `release/1.1` (ADR-0006 D80). Rows are the target state; the lint (C3, #242) tests each row
 with one seeded fault. Source: plan sections 14 to 21 (Claude Doc, 2026-12-24); the sizes and colours come from `layout/v2_drawings/target_csv` and its drawing scripts (48 pages, approved 2026-12-24; the files are not part of the repo). Where a plan rule and the drawing differ, the drawing wins (D6).
 
 ## How to read a page
@@ -127,6 +127,6 @@ Not tested there, because the CSV holds no fills, names, tag pairs or branches: 
 | W2 | 3 | uav_first_flight·flight_stack>monitor; uav_first_flight/flight_stack·mode_and_mission>mode_and_mission; uav_first_flight/vehicle·physics>physics |
 | I10 | 1 | mode_and_mission·vehicle_land_detected_prev (until #276 removes it) |
 
-36 exemptions in all, counted from `tools/layout_exemptions.m` on `release/simulink-v1` (A1 6, A2 3, A4 3, A6 1, A8 1, A11 13, A13 2, K2 3, W2 3, I10 1); the 29 of the geometry rules are used on the 48 drawings, the K2, W2 and I10 rows are tested on the release file (the drawing check runs none of them). The lint of C3 (#242) measured them on the 48 drawings after it read the line tables; an earlier count of 21 came from an empty line table and was wrong. C3's lint, not the prototype, is the test of these rules.
+36 exemptions in all, counted from `tools/layout_exemptions.m` on `release/1.1` (A1 6, A2 3, A4 3, A6 1, A8 1, A11 13, A13 2, K2 3, W2 3, I10 1); the 29 of the geometry rules are used on the 48 drawings, the K2, W2 and I10 rows are tested on the release file (the drawing check runs none of them). The lint of C3 (#242) measured them on the 48 drawings after it read the line tables; an earlier count of 21 came from an empty line table and was wrong. C3's lint, not the prototype, is the test of these rules.
 
 Text widths (6 px, 4.3 px) and the 30 px tag padding are the drawing's, not Simulink's; C3 compares them with the real model. Port order inside a group and the signal-name table of I3 and TC are written by C3 from the six-block table of §17 and reviewed by the Owner. The C0 report of `simulink-v1.0.0` (#237; 110 checks, 91 passed, 18 warnings, 1 failed `jc_0794`) shows that `jc_0171` a runs and warns on the release file (pairs among `position_loop`, `attitude_loop`, `rate_loop`, `flight_sequencer`, `land_detector`), so W1 and W6 name a live check. It has no result for `jc_0171` b or for `na_0011` (no Goto or From check appears in it), and the W4 box does not exist in that file, so `jc_0171` b and `na_0011` a, b, c stay **unverified** until a PR adds the box and a report run shows whether they fire.

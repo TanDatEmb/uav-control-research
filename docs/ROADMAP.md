@@ -21,7 +21,7 @@ Section names are the GitHub milestone titles; the full issue list of each miles
 Order follows the PX4 flight stack: vehicle and sensors, estimation, commander and modes, then experiments. When a
 milestone passes, the Owner approves a version tag; First flight gets `v0.1.0`. The tag message names the head SHA and the
 test count of the full `check` that ran on it.
-Frozen models are tagged `simulink-vX.Y.Z` on `release/simulink-vX`; `main` keeps `vX.Y.Z`. MAJOR, MINOR and PATCH rules: ADR-0007.
+Frozen models are tagged `simulink-vX.Y.Z` on `release/X.Y`, the stable branch of that minor version; `main` keeps `vX.Y.Z`. MAJOR, MINOR and PATCH rules: ADR-0007.
 Old to new (2026-12-22): the tooling issues of First flight (ADR-0006 bundles P6, P7) are now Simulation platform, and P3, P4 and P8 are Simulink v1 (until 2026-12-23: Simulink model);
 M4 "Basic autopilot" and M5 "PX4-style structure" have new names; failure injection moved from M6 to M5. The numbers M2 to M6
 keep their meaning, so "M3", "M4", "M5" and "M6" in the ADRs, `icd/` and `config/` stay valid.
@@ -79,7 +79,7 @@ One Simulink model that a researcher reads and tunes block by block. The core ma
 In order: decisions (#151), one schedule table and the hierarchy of small blocks (#97), Variant Subsystems (#152), shortcut groups
 that load vehicle, environment, mission and controller sets (#102), one parameter source with Fast Restart and the Dashboard
 (#98), live scripts (#102).
-Then the file is frozen on `release/simulink-v1` (ADR-0006 D80, #199) and finished there by direct edits: layout, description
+Then the file is frozen on `release/1.1` (ADR-0006 D80, #199) and finished there by direct edits: layout, description
 and icons (#200), one settings block (#201), scopes (#202), one walkthrough "Getting started" (#102); acceptance and tag #203.
 Accept:
 - The top canvas shows `scenario`, `flight_stack`, `vehicle` and `logging` on `main` (five blocks on the release branch, ADR-0006 D43); no block combines two physical steps (D76).

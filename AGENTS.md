@@ -42,7 +42,7 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
    Algorithms live in `src/` as code (functions / System objects); models only wire them.
    A model built by a script (e.g. `tools/build_first_flight_model.m`) is changed only through that script and a
    rebuild; never edit its `.slx` by hand or as text.
-   Exception, on `release/simulink-v1` and PRs that target it (ADR-0006 D80): `models/uav_first_flight.slx` is edited in
+   Exception, on `release/1.1` and PRs that target it (ADR-0006 D80): `models/uav_first_flight.slx` is edited in
    the Simulink window or by MATLAB commands on the file, never as text, and never rebuilt. Every change of the file goes
    through a PR, including a merge of `main`. Open a draft PR before the first edit: only one PR at a time may change the
    file, and the thread that opened it is the only editor until it is merged or closed.
