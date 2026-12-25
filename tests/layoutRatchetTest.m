@@ -76,12 +76,15 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
             end
             cur = struct("moved", layout_gate("read", fullfile(testCase.Root, "tests", "baselines", "layout_moved.csv"), "moved"), ...
                 "pages", layout_gate("read", fullfile(testCase.Root, "tests", "baselines", "layout_pages.csv"), "pages"));
-            file = fullfile(tmp, "uav_first_flight.slx");
-            [st, msg] = system(sprintf('git --no-pager -C "%s" show "%s:models/uav_first_flight.slx" > "%s"', testCase.Root, base, file));
-            testCase.assertEqual(st, 0, "cannot read models/uav_first_flight.slx at " + base + ": " + string(msg));
-            baseFindings = layout_lint(layout_extract(file), ImageFolder=fullfile(testCase.Root, "models", "images"));
             added = layout_gate("added", cur.moved, old.moved);
-            bad = layout_gate("unbacked", added, cur.pages, old.pages, baseFindings);
+            bad = layout_gate("unbacked", added, cur.pages, old.pages);
+            if ~isempty(bad)   % the base model says which of these rows only carry a finding it already had
+                file = fullfile(tmp, "uav_first_flight.slx");
+                [st, msg] = system(sprintf('git --no-pager -C "%s" show "%s:models/uav_first_flight.slx" > "%s"', testCase.Root, base, file));
+                testCase.assertEqual(st, 0, "cannot read models/uav_first_flight.slx at " + base + ": " + string(msg));
+                baseFindings = layout_lint(layout_extract(file), ImageFolder=fullfile(testCase.Root, "models", "images"));
+                bad = layout_gate("unbacked", added, cur.pages, old.pages, baseFindings);
+            end
             testCase.verifyEmpty(bad, "rows added to tests/baselines/layout_moved.csv whose page is not a new page, or an origin of one, in layout_pages.csv of the same PR, and whose finding the base model does not have (the list may only shrink):" + newline + strjoin(bad.page + " " + bad.item + " " + bad.rule + " #" + bad.issue, newline));
         end
 
@@ -101,7 +104,7 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
         end
 
         function anAnswerThatIsNotTheIssueIsAnError(testCase)
-            for bad = ["", "no issue found", "{""state"":""OPEN""}", "[1 2]"]
+            for bad = ["", "no issue found", "{""state"":""OPEN""}", "[1, 2]", "{""state"":null,""url"":null}", "[{""state"":""OPEN"",""url"":""u""},{""state"":""OPEN"",""url"":""u""}]"]
                 testCase.verifyError(@() layoutRatchetTest.parseIssue(char(bad)), "layoutRatchetTest:gh");
             end
         end
@@ -138,7 +141,8 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
         function state = parseIssue(json)
             try
                 info = jsondecode(char(json));
-                assert(isstruct(info) && isfield(info, "state") && isfield(info, "url"));
+                assert(isstruct(info) && isscalar(info) && isfield(info, "state") && isfield(info, "url") ...
+                    && ischar(info.state) && ~isempty(info.state) && ischar(info.url) && ~isempty(info.url));
             catch
                 error("layoutRatchetTest:gh", "gh did not answer with the state and url of the issue: %s", strtrim(string(json)));
             end
