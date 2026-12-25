@@ -59,7 +59,7 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
     no license keys, no employer or third-party proprietary data or parameters.
 12. No new top-level folder, tool or dependency without an issue. No add-on product (beyond MATLAB and Simulink) in
     `src/`, the model or `check`; dev jobs and test oracles that need one live under `tools/dev/` (ADR-0006 D39 to D41;
-    the existing codegen tests are an exception until #111).
+    the codegen tests are the one exception: gates where Coder is licensed, skipped with a reason where it is not, D39).
     Keep docs short; no summary or report files nobody asked for.
 13. One shared GitHub account, so this is a rule, not a lock: an agent merges a PR **only after the Owner
     says "merge" in chat for that PR** (ask, then wait). One message may say "merge" for several PRs if it names each

@@ -36,6 +36,9 @@ classdef checkGateTest < matlab.unittest.TestCase
         unfinishedTest = struct( ...
             "failed", "verifyTrue(testCase, false);", ...
             "incomplete", "assumeFail(testCase);");
+        otherReason = struct( ...
+            "noText", "assumeFail(testCase, ""something else"");", ...
+            "containsPrefixInside", "assumeFail(testCase, ""not a no Coder licence: skip"");");
     end
 
     methods (TestClassSetup)
@@ -122,6 +125,51 @@ classdef checkGateTest < matlab.unittest.TestCase
             testCase.verifyOneProblem("1 of 2 tests failed or incomplete");
         end
 
+        function codersSkipIsListedNotFailed(testCase)
+            % Issue #111 criterion 2: with the licence query forced to false, the test is skipped with its reason,
+            % check passes and says so.
+            testCase.noCoder();
+            testCase.plantAssuming("coderTest", "[ok, why] = coder_license(""matlab""); assumeTrue(testCase, ok, why);");
+            testCase.git("add -A -f");
+            [out, errId] = testCase.runStaged();
+            testCase.verifyEqual(errId, "");
+            testCase.verifySubstring(out, "CHECK PASSED");
+            [~, prefix] = coder_license("prefix");
+            testCase.verifySubstring(out, "skipped: 1 tests, " + prefix + "UCR_NO_CODER=1");
+            testCase.verifySubstring(out, "coderTest/testAssumes");
+        end
+
+        function otherAssumptionStillFailsWithoutCoder(testCase, otherReason)
+            % Criterion 3: only the text of coder_license skips; another reason, or one that merely contains the text, fails.
+            testCase.noCoder();
+            testCase.plantAssuming("otherTest", otherReason);
+            testCase.verifyOneProblem("1 of 2 tests failed or incomplete");
+        end
+
+        function failedTestStillFailsWithoutCoder(testCase)
+            % Criterion 4, as far as a laptop without the licence can show it: skipping touches no failed test.
+            testCase.noCoder();
+            testCase.plantAssuming("failingTest", "verifyTrue(testCase, false);");
+            testCase.verifyOneProblem("1 of 2 tests failed or incomplete");
+        end
+
+        function noSkipLineWhenNothingIsSkipped(testCase)
+            testCase.git("add -A -f");
+            out = evalc("check(testCase.Repo)");
+            testCase.verifyFalse(contains(out, "skipped:"));
+        end
+
+        function skippedTestsAreInTheReport(testCase)
+            testCase.noCoder();
+            testCase.plantAssuming("coderTest", "[ok, why] = coder_license(""simulink""); assumeTrue(testCase, ok, why);");
+            testCase.git("add -A -f");
+            report = run_tests(testCase.Repo, "Workers", 1);
+            testCase.verifyEqual(report.n_skipped, 1);
+            testCase.verifyEqual(report.n_failed, 0);
+            [~, prefix] = coder_license("prefix");
+            testCase.verifyEqual(report.skipped.reason, prefix + "UCR_NO_CODER=1");
+        end
+
         function untrackedTestsFail(testCase)
             testCase.git("add -A -f");
             testCase.git("rm -q --cached tests/dummyTest.m");
@@ -160,6 +208,22 @@ classdef checkGateTest < matlab.unittest.TestCase
     end
 
     methods
+        function noCoder(testCase)
+            old = getenv("UCR_NO_CODER");
+            setenv("UCR_NO_CODER", "1");
+            testCase.addTeardown(@() setenv("UCR_NO_CODER", old));
+        end
+
+        function plantAssuming(testCase, name, body)
+            testCase.plant("tests/" + name + ".m", [ ...
+                "function tests = " + name
+                "tests = functiontests(localfunctions);"
+                "end"
+                "function testAssumes(testCase)"
+                body
+                "end"]);
+        end
+
         function verifyOneProblem(testCase, message)
             testCase.git("add -A -f");
             [out, errId] = testCase.runStaged();

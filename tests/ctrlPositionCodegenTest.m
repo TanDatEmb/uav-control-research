@@ -9,7 +9,8 @@ classdef ctrlPositionCodegenTest < matlab.unittest.TestCase
             for folder = ["src", "config/ctrl"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
-            testCase.assumeTrue(license("test", "MATLAB_Coder") == 1 && ~isempty(which("codegen")), "MATLAB Coder needed");
+            [licensed, why] = coder_license("matlab");
+            testCase.assumeTrue(licensed, why);
         end
     end
 
