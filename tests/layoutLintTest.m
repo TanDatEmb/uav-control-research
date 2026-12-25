@@ -64,6 +64,39 @@ classdef layoutLintTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(ex.rule == "W2" & ex.page == "uav_first_flight" & ex.item == "flight_stack>monitor"));
         end
 
+        function aPortFedByADelayIsInGroupEightWhateverItsName(testCase)
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
+            w = [1 1 1]; k = [0 0 0];
+            for feeder = ["UnitDelay", "Gain"]
+                d = layout_item("block", "d", feeder, [100 100 140 120], ins=[100 110], outs=[140 110], fill=w, border=k);
+                g = layout_item("block", "g", "Goto", [200 100 260 120], ins=[200 110], fill=w, border=k, tag="thrust_sp");
+                f = layout_item("block", "f", "From", [300 100 360 120], outs=[360 110], fill=w, border=k, tag="thrust_sp");
+                s = layoutLintTest.sub("s", [500 100 880 220], [500 130; 500 190], [880 160], ["vehicle_local_position"; "thrust_sp"], "actuator_motors", w);
+                lines = [layout_item("line", [140 110; 200 110], "d", 1, "g", 1), layout_item("line", [360 110; 500 190], "f", 1, "s", 2)];
+                f3 = layout_lint(layout_item("page", "fx/flight_stack", [d g f s], lines, none), ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+                got = f3(f3.rule == "I3", :);
+                if feeder == "UnitDelay"
+                    testCase.verifyEmpty(got, "thrust_sp comes from a delay: group 8 after group 2");
+                else
+                    testCase.verifyEqual(string(got.item)', "s:in", "thrust_sp comes from a Gain: group 1 after group 2");
+                end
+            end
+        end
+
+        function aDelayOnTheParentPageCountsThroughThePortOfThePage(testCase)
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
+            w = [1 1 1]; k = [0 0 0];
+            d = layout_item("block", "d", "UnitDelay", [100 100 140 120], ins=[100 110], outs=[140 110], fill=w, border=k);
+            box = layoutLintTest.sub("box", [500 100 880 220], [500 130; 500 190], [880 160], ["vehicle_local_position"; "thrust_sp"], "actuator_motors", w);
+            outer = layout_item("page", "fx/flight_stack", [d box], [layout_item("line", [140 110; 500 190], "d", 1, "box", 2)], none);
+            i1 = layout_item("block", "vehicle_local_position", "Inport", [10 10 20 20], outs=[20 15], fill=w, border=k);
+            i2 = layout_item("block", "thrust_sp", "Inport", [10 40 20 50], outs=[20 45], fill=w, border=k);
+            s = layoutLintTest.sub("s", [500 100 880 220], [500 130; 500 190], [880 160], ["vehicle_local_position"; "thrust_sp"], "actuator_motors", w);
+            inner = layout_item("page", "fx/flight_stack/box", [i1 i2 s], [layout_item("line", [20 15; 500 130], "vehicle_local_position", 1, "s", 1), layout_item("line", [20 45; 500 190], "thrust_sp", 1, "s", 2)], none);
+            f3 = layout_lint([outer inner], ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+            testCase.verifyEmpty(f3(f3.rule == "I3", :), "the delay is on the page above, two levels to the port");
+        end
+
         function aContainerReadsNothingTheFunctionBlockInsideReadsIt(testCase)
             code = "y = f(p, k.air, ic.x, k.gains); persistent s;";
             fn = layout_item("block", "fn", "SubSystem", [100 100 480 220], fill=[1 1 1], border=[0 0 0], code=code);
@@ -198,7 +231,7 @@ classdef layoutLintTest < matlab.unittest.TestCase
                     ["vehicle_attitude_setpoint"; "vehicle_local_position"]), ...
                 box("shape", 900, 70, 1280, 190, [900 100; 900 160], [1280 100; 1280 160], ...
                     ["vehicle_attitude_setpoint"; "vehicle_angular_velocity"], ["rates_sp"; "torque_sp"]), ...
-                box("act", 1700, 70, 2080, 190, [1700 100; 1700 160], [2080 100; 2080 160], ["rates_sp"; "torque_sp"], ...
+                box("act", 1700, 70, 2080, 190, [1700 160; 1700 100], [2080 100; 2080 160], ["torque_sp"; "rates_sp"], ...
                     ["actuator_motors"; "vehicle_angular_velocity"]), ...
                 box("lone", 380, 330, 760, 450, [380 360], [760 360; 760 420], "vehicle_local_position", strings(0, 1)), ...
                 layout_item("block", "gains", "Constant", [380 480 470 510], outs=[470 495], fill=blue, border=black, ...
@@ -221,9 +254,9 @@ classdef layoutLintTest < matlab.unittest.TestCase
                 ln([760 100; 900 100], "sense", 1, "shape", 1), ...                                  % 2
                 ln([760 160; 820 160], "sense", 2, "vehicle_local_position", 1), ...                 % 3
                 ln([1280 100; 1340 100], "shape", 1, "delay", 1), ...                                % 4
-                ln([1375 100; 1700 100], "delay", 1, "act", 1), ...                                  % 5
+                ln([1375 100; 1700 100], "delay", 1, "act", 2), ...                                  % 5
                 ln([1280 160; 1420 160], "shape", 2, "g_torque", 1), ...                             % 6
-                ln([1660 160; 1700 160], "f_torque", 1, "act", 2), ...                               % 7
+                ln([1660 160; 1700 160], "f_torque", 1, "act", 1), ...                               % 7
                 ln([2080 100; 2140 100], "act", 1, "actuator_motors", 1), ...                        % 8
                 ln([2080 160; 2140 160], "act", 2, "delay2", 1), ...                                 % 9
                 ln([2175 160; 2200 160; 2200 230; 880 230; 880 160; 900 160], "delay2", 1, "shape", 2), ...   % 10 back line
