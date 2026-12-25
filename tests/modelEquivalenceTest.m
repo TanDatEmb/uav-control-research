@@ -21,7 +21,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
     properties (Constant)
         Model = "uav_first_flight";
         % Rate crossings: Rate Transition block, source and destination sample time names in p. Every crossing is a
-        % zero-order hold without delay; the delays run_loop has live in Unit Delays (DelayTable).
+        % zero-order hold without delay; the delays run_loop has live in Unit Delays (DelayTable). The key says what crosses
+        % (_prev: a delayed value) and to which rate group; the block has the plain name of the signal, see crossingBlock.
         Crossings = struct( ...
             "rt_x_k_g1", ["dt0", "dt1"], "rt_force_frd_n_prev_g1", ["dt0", "dt1"], ...
             "rt_torque_frd_nm_prev_g1", ["dt0", "dt1"], "rt_vehicle_attitude_g2", ["dt1", "dt2"], ...
@@ -53,7 +54,9 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             "vehicle/g0/force_delay", "ic.force", "p.dt0", "vehicle/g0/wrench_sum/1", "vehicle/g1/truth_publisher/2"; ...
             "vehicle/g0/torque_delay", "ic.torque", "p.dt0", "vehicle/g0/wrench_sum/2", "vehicle/g1/truth_publisher/3"; ...
             "vehicle/g0/rotor_group/rotor_speed_delay", "ic.rotor_speed", "p.dt0", "vehicle/g0/rotor_group/motor_mechanical/1", ...
-            "vehicle/g0/rotor_group/esc/2 vehicle/g0/rotor_group/hub_wrench/7 vehicle/g0/rotor_group/motor_electrical/3"; ...
+            "vehicle/g0/rotor_group/esc/2 vehicle/g0/rotor_group/motor_electrical/3"; ...
+            "vehicle/g0/rotor_group/rotor_speed_delay_hub_wrench", "ic.rotor_speed", "p.dt0", "vehicle/g0/rotor_group/motor_mechanical/1", ...
+            "vehicle/g0/rotor_group/hub_wrench/7"; ...
             "vehicle/g0/rotor_group/rotor_torque_delay", "ic.rotor_torque", "p.dt0", "vehicle/g0/rotor_group/propeller_aero/2", ...
             "vehicle/g0/rotor_group/motor_mechanical/3"; ...
             "vehicle/g0/battery_current_delay", "ic.battery_current_total_a", "p.dt0", "vehicle/g0/battery_current_sum/1", ...
@@ -152,9 +155,21 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             name = extractAfter(string(get_param(port, "Parent")), model + "/") + "/" + string(get_param(port, "PortNumber"));
         end
 
+        function name = crossingBlock(key)
+            name = regexprep(string(key), "(_prev)?_g\d$", "");
+        end
+
         function port = maker(port)
-            % The output port that makes the signal: where a line starts at a plain subsystem, the one that feeds its Outport.
+            % The output port that makes the signal: where a line starts at a plain subsystem, the one that feeds its Outport;
+            % where it starts at a named tag, the one that feeds the tag.
             block = string(get_param(port, "Parent"));
+            if string(get_param(block, "BlockType")) == "From"
+                to = find_system(get_param(block, "Parent"), "SearchDepth", 1, "LookUnderMasks", "graphical", ...
+                    "MatchFilter", @Simulink.match.allVariants, "BlockType", "Goto", "GotoTag", get_param(block, "GotoTag"));
+                assert(isscalar(to), "modelEquivalenceTest:maker", "%s has %d Gotos.", block, numel(to));
+                port = modelEquivalenceTest.maker(get_param(get_param(get_param(to{1}, "PortHandles").Inport, "Line"), "SrcPortHandle"));
+                return
+            end
             if string(get_param(block, "BlockType")) ~= "SubSystem" || string(get_param(block, "SFBlockType")) ~= "NONE" ...
                     || string(get_param(block, "Variant")) == "on" || string(get_param(block, "TreatAsAtomicUnit")) == "on"
                 return
@@ -476,15 +491,19 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             names = string(fieldnames(modelEquivalenceTest.Crossings));
             testCase.verifyEqual(sort(string(fieldnames(modelEquivalenceTest.CrossingScope))), sort(names), "one place row per crossing");
             places = strings(0, 1);
-            for name = names', places = [places; models.pagePath(modelEquivalenceTest.CrossingScope.(name)') + "/" + name]; end %#ok<AGROW>
+            keys = strings(0, 1);   % the row of the table for each place: two crossings of one signal have blocks of the same name
+            for name = names'
+                at = models.pagePath(modelEquivalenceTest.CrossingScope.(name)') + "/" + modelEquivalenceTest.crossingBlock(name);
+                places = [places; at]; keys = [keys; repmat(name, numel(at), 1)]; %#ok<AGROW>
+            end
             shown = startsWith(rt, model + "/monitor/");   % the display takes its copies at 40 ms, from any rate
             for block = rt(shown)', testCase.verifyEqual(string(get_param(block, "OutPortSampleTime")), "2 * p.dt3", block); end
             rt = rt(~shown);
-            testCase.verifyEqual(sort(extractAfter(rt, model + "/")), sort(places), ...
+            testCase.assertEqual(sort(extractAfter(rt, model + "/")), sort(places), ...
                 "one Rate Transition per crossing and place of the table");
             for block = rt'
                 ports = get_param(block, "PortHandles");
-                rates = modelEquivalenceTest.Crossings.(string(get_param(block, "Name")));
+                rates = modelEquivalenceTest.Crossings.(keys(places == extractAfter(block, model + "/")));
                 source = get_param(get_param(ports.Inport(1), "Line"), "SrcBlockHandle");
                 testCase.verifyEqual(string(get_param(source, "BlockType")), "Inport", block + " sits at the receiving input port");
                 actual = [get_param(ports.Inport(1), "CompiledSampleTime"); get_param(ports.Outport(1), "CompiledSampleTime")];
@@ -497,7 +516,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             % the source value of the latest source hit at or before it (zero-order hold, no added delay).
             model = modelEquivalenceTest.Model;
             load_system(testCase.file());
-            places = models.pagePath(model + "/" + modelEquivalenceTest.CrossingScope.(crossing) + "/" + crossing);
+            places = models.pagePath(model + "/" + modelEquivalenceTest.CrossingScope.(crossing) + "/" + modelEquivalenceTest.crossingBlock(crossing));
             block = places(1);
             for other = places(2:end)   % the probe below holds for every place: all their parameters are the same
                 for name = string(fieldnames(get_param(block, "DialogParameters")))'
