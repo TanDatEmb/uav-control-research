@@ -12,7 +12,7 @@ Needs MATLAB and Simulink **R2025b** (that exact release). Reference vehicle: th
 ## Fly it
 
 ```bash
-git clone -b release/simulink-v1 https://github.com/TanDatEmb/uav-control-research && cd uav-control-research
+git clone -b release/1.1 https://github.com/TanDatEmb/uav-control-research && cd uav-control-research
 git config core.hooksPath .githooks
 ```
 

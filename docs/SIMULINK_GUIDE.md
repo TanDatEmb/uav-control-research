@@ -1,7 +1,7 @@
 # Simulink guide
 
 How to open the model, fly it, read the result and change what it flies.
-This page is for `release/simulink-v1`, where `models/uav_first_flight.slx` is edited directly and never rebuilt ([ADR-0006](adr/0006-simulation-architecture.md) D80).
+This page is for `release/1.1`, where `models/uav_first_flight.slx` is edited directly and never rebuilt ([ADR-0006](adr/0006-simulation-architecture.md) D80).
 The model is a quadcopter with PX4-structured flight software and its own rigid-body, rotor and air models.
 Where the numbers come from is in [PLANT_ARCHITECTURE.md](PLANT_ARCHITECTURE.md).
 

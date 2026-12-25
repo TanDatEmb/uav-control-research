@@ -79,7 +79,7 @@ function rows = copyMarkers(p)
     shown = strings(0, 2);   % kind, name
     for b = reshape(p.blocks, 1, [])
         shown = [shown; ["block", b.name]; ["tag", b.tag]]; %#ok<AGROW>
-        if isfield(b, "portName"), shown = [shown; ["port", b.portName]]; end %#ok<AGROW>   % bus element ports (release/simulink-v1)
+        if isfield(b, "portName"), shown = [shown; ["port", b.portName]]; end %#ok<AGROW>   % bus element ports (release/1.1)
         if b.code == ""   % the labels of a MATLAB Function block are its arguments, which keep their names (Owner, 2026-12-25)
             for n = [reshape(b.inLabels, 1, []), reshape(b.outLabels, 1, [])]
                 shown = [shown; ["label", n]]; %#ok<AGROW>

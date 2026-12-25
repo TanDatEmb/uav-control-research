@@ -2,8 +2,8 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
 %LAYOUTRATCHETTEST The own layout lint of the frozen model never gets worse (ADR-0008 D4, issue #242).
 %   (a) per page and rule the finding count stays at or under tests/baselines/layout_lint.csv;
 %   (b) a block that is new or changed against the base ref has no finding of its own.
-%   Base ref: environment UCR_RATCHET_BASE, default origin/release/simulink-v1. L03 and L12 are warnings, not gated.
-%   Fails where models/uav_first_flight.slx is absent: it belongs to release/simulink-v1.
+%   Base ref: environment UCR_RATCHET_BASE, default origin/release/1.1. L03 and L12 are warnings, not gated.
+%   Fails where models/uav_first_flight.slx is absent: it belongs to release/1.1.
 
     properties
         Root
@@ -16,7 +16,7 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
             testCase.Root = string(fileparts(fileparts(mfilename("fullpath"))));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(testCase.Root, "tools")));
             file = fullfile(testCase.Root, "models", "uav_first_flight.slx");
-            testCase.assertTrue(isfile(file), "models/uav_first_flight.slx is missing: this test belongs to release/simulink-v1");
+            testCase.assertTrue(isfile(file), "models/uav_first_flight.slx is missing: this test belongs to release/1.1");
             testCase.assertTrue(isfolder(fullfile(testCase.Root, "models", "images")), "models/images is missing: the IC rule would prove nothing");
             testCase.Pages = layout_extract(file);
             testCase.Findings = layout_lint(testCase.Pages, ImageFolder=fullfile(testCase.Root, "models", "images"));
@@ -38,7 +38,7 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
 
         function newOrChangedBlocksAreClean(testCase)
             ref = string(getenv("UCR_RATCHET_BASE"));
-            if ref == "", ref = "origin/release/simulink-v1"; end
+            if ref == "", ref = "origin/release/1.1"; end
             [st, base] = system(sprintf('git --no-pager -C "%s" merge-base -- "%s" HEAD', testCase.Root, ref));
             testCase.assertEqual(st, 0, "cannot find the base " + ref + ": " + string(base));
             base = strtrim(string(base));
@@ -56,7 +56,7 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
 
         function theListOnlyShrinks(testCase)
             ref = string(getenv("UCR_RATCHET_BASE"));
-            if ref == "", ref = "origin/release/simulink-v1"; end
+            if ref == "", ref = "origin/release/1.1"; end
             [st, base] = system(sprintf('git --no-pager -C "%s" merge-base -- "%s" HEAD', testCase.Root, ref));
             testCase.assertEqual(st, 0, "cannot find the base " + ref + ": " + string(base));
             base = strtrim(string(base));

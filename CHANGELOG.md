@@ -1,6 +1,6 @@
 # Changelog
 
-Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/simulink-v1` ([ADR-0007](docs/adr/0007-release-versioning.md)).
+Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/1.1` ([ADR-0007](docs/adr/0007-release-versioning.md)).
 
 ## simulink-v1.1.0
 
