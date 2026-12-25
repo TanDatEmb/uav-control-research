@@ -9,7 +9,8 @@ function r = layout_gate(kind, varargin)
 %   s = layout_gate("moved", F, keys, list)       struct: unlisted = findings on new or moved blocks (KEYS from layout_changed) that no list row names
 %                                                 (page, the exact item of the finding, rule), stale = list rows whose finding does not exist any more
 %   t = layout_gate("added", cur, base)           rows of the list CUR that BASE does not have (page, item, rule)
-%   t = layout_gate("unbacked", added, pagesCur, pagesBase)   added list rows whose page is neither a page nor an origin of a row the page table added
+%   t = layout_gate("unbacked", added, pagesCur, pagesBase, baseFindings)   added list rows whose page is neither a page nor an origin of a row the page table added,
+%                                                 and whose finding (page, item, rule) the base model does not already have (BASEFINDINGS, from the lint of the base model)
 %   t = layout_gate("issues", list, stateOf)      list rows whose owning issue is not open; STATEOF maps an issue number to "OPEN" or another state
     switch kind
         case "read",     r = readTable(varargin{:});
@@ -109,9 +110,13 @@ function t = added(cur, base)
     t = cur(~ismember(cur.page + "|" + cur.item + "|" + cur.rule, base.page + "|" + base.item + "|" + base.rule), :);
 end
 
-function t = unbacked(addedRows, pagesCur, pagesBase)
+function t = unbacked(addedRows, pagesCur, pagesBase, baseFindings)
     newRows = pagesCur(~ismember(pagesCur.page + "|" + pagesCur.origin, pagesBase.page + "|" + pagesBase.origin), :);
     ok = ismember(addedRows.page, [newRows.page; newRows.origin]);
+    if nargin > 3 && ~isempty(baseFindings)
+        % a finding the base model has too is not new: the page was redrawn, not split, and the list names what it already carried
+        ok = ok | ismember(addedRows.page + "|" + addedRows.item + "|" + addedRows.rule, baseFindings.page + "|" + baseFindings.item + "|" + baseFindings.rule);
+    end
     t = addedRows(~ok, :);
 end
 

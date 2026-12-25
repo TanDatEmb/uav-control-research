@@ -78,7 +78,14 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
                 "pages", layout_gate("read", fullfile(testCase.Root, "tests", "baselines", "layout_pages.csv"), "pages"));
             added = layout_gate("added", cur.moved, old.moved);
             bad = layout_gate("unbacked", added, cur.pages, old.pages);
-            testCase.verifyEmpty(bad, "rows added to tests/baselines/layout_moved.csv whose page is not a new page, or an origin of one, in layout_pages.csv of the same PR (the list may only shrink):" + newline + strjoin(bad.page + " " + bad.item + " " + bad.rule + " #" + bad.issue, newline));
+            if ~isempty(bad)   % the base model says which of these rows only carry a finding it already had
+                file = fullfile(tmp, "uav_first_flight.slx");
+                [st, msg] = system(sprintf('git --no-pager -C "%s" show "%s:models/uav_first_flight.slx" > "%s"', testCase.Root, base, file));
+                testCase.assertEqual(st, 0, "cannot read models/uav_first_flight.slx at " + base + ": " + string(msg));
+                baseFindings = layout_lint(layout_extract(file), ImageFolder=fullfile(testCase.Root, "models", "images"));
+                bad = layout_gate("unbacked", added, cur.pages, old.pages, baseFindings);
+            end
+            testCase.verifyEmpty(bad, "rows added to tests/baselines/layout_moved.csv whose page is not a new page, or an origin of one, in layout_pages.csv of the same PR, and whose finding the base model does not have (the list may only shrink):" + newline + strjoin(bad.page + " " + bad.item + " " + bad.rule + " #" + bad.issue, newline));
         end
 
         function everyListedFindingHasAnOpenOwningIssue(testCase)
@@ -94,6 +101,12 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
             testCase.verifyEqual(layoutRatchetTest.parseIssue('{"state":"OPEN","url":"https://github.com/o/r/issues/5"}'), "OPEN");
             testCase.verifyEqual(layoutRatchetTest.parseIssue('{"state":"CLOSED","url":"https://github.com/o/r/issues/5"}'), "CLOSED");
             testCase.verifyEqual(layoutRatchetTest.parseIssue('{"state":"OPEN","url":"https://github.com/o/r/pull/5"}'), "PULL REQUEST");
+        end
+
+        function anAnswerThatIsNotTheIssueIsAnError(testCase)
+            for bad = ["", "no issue found", "{""state"":""OPEN""}", "[1, 2]", "{""state"":null,""url"":null}", "[{""state"":""OPEN"",""url"":""u""},{""state"":""OPEN"",""url"":""u""}]"]
+                testCase.verifyError(@() layoutRatchetTest.parseIssue(char(bad)), "layoutRatchetTest:gh");
+            end
         end
 
         function aFindingOnAChangedBlockIsFound(testCase)
@@ -120,13 +133,19 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
 
     methods (Static, Access = {?layoutRatchetTest})
         function state = issueState(n)
-            [st, out] = system(sprintf('cd "%s" && gh issue view %d --json state,url', fileparts(fileparts(mfilename("fullpath"))), n));
-            assert(st == 0, "gh could not read issue %d: %s", n, strtrim(out));
+            [st, out] = system(sprintf('cd "%s" && gh issue view %d --json state,url 2>&1 < /dev/null | cat', fileparts(fileparts(mfilename("fullpath"))), n));
+            assert(st == 0, "gh could not read issue %d: %s", n, strtrim(out));   % the pipe hides gh's own status: parseIssue fails on any other answer
             state = layoutRatchetTest.parseIssue(out);
         end
 
         function state = parseIssue(json)
-            info = jsondecode(char(json));
+            try
+                info = jsondecode(char(json));
+                assert(isstruct(info) && isscalar(info) && isfield(info, "state") && isfield(info, "url") ...
+                    && ischar(info.state) && ~isempty(info.state) && ischar(info.url) && ~isempty(info.url));
+            catch
+                error("layoutRatchetTest:gh", "gh did not answer with the state and url of the issue: %s", strtrim(string(json)));
+            end
             state = string(info.state);
             if contains(string(info.url), "/pull/"), state = "PULL REQUEST"; end
         end

@@ -118,6 +118,16 @@ classdef layoutGateTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(bad.item), "w", "y is on a new page, v on the origin of one; w on neither");
         end
 
+        function aRowForAFindingTheBaseModelAlreadyHasIsNotNew(testCase)
+            added = layoutGateTest.list(["m/att" "blk" "I5" "276"; "m/att" "blk" "I6" "246"; "m/att" "new" "I5" "276"]);
+            same = layoutGateTest.pages(strings(0, 3));
+            baseFindings = layoutGateTest.findings(["m/att" "I5" "blk"; "m/att" "I3" "other"]);
+            bad = layout_gate("unbacked", added, same, same, baseFindings);
+            testCase.verifyEqual(string(bad.item)', ["blk" "new"], "blk I5 is carried; blk I6 and new I5 are findings the base does not have");
+            testCase.verifyEqual(string(bad.rule)', ["I6" "I5"]);
+            testCase.verifyEqual(height(layout_gate("unbacked", added, same, same)), 3, "without the base findings every row is new");
+        end
+
         function theTablesOnDiskReadAsTables(testCase)
             folder = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
             writelines(["page,origin,pr"; "m/a/x,m/a,271"], fullfile(folder, "p.csv"));
