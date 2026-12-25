@@ -9,7 +9,7 @@ function fig = liveView(action, view, hubs, spin, max_rpm)
     persistent h
     fig = [];
     if action == "start"
-        if ~isempty(h) && isgraphics(h.fig), h.armed = true; h.clock = []; h.drawn = -Inf; end   % the clock starts at the first sample, not at the compile
+        if ~isempty(h) && isgraphics(h.fig), h.armed = true; h.clock = []; h.drawn = -Inf; h.last = []; end   % the clock starts at the first sample, not at the compile
         return
     end
     if action == "finish"   % the end of the run: the last sample is always shown
