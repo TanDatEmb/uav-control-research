@@ -2,7 +2,7 @@
 
 Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/simulink-v1` ([ADR-0007](docs/adr/0007-release-versioning.md)).
 
-## simulink-v1.1.0 (draft, not tagged)
+## simulink-v1.1.0
 
 Target: same flights and logs as v1.0.0 (L0 bit for bit), every page drawn to its target layout, and layout checks owned by the repo. All pages have landed; the known limits are below.
 
@@ -21,7 +21,7 @@ Target: same flights and logs as v1.0.0 (L0 bit for bit), every page drawn to it
 - Chart pictures exported during a flight can miss some charts; the live screen was not checked.
 - Start-up hitch: a paced run with signal logging on stalls about 1.4 s at 0.25 to 0.3 s of flight in about half the runs, then catches up (lag 0.06 s after 20 s). Only `SignalLogging off` removes it, and that drops `logsout`, so it is not the default (#249).
 - MATLAB stopped once during a live run with a crash in the Dashboard observer (#260); the cause is unknown and an endless flight did not reproduce the exit.
-- The full `check` needs MATLAB Coder (#111). Full check of the final head of `release/simulink-v1`: NOT RUN when this file was written. Owner look at the UI by clicks: NOT RUN.
+- The full `check` needs MATLAB Coder (#111). Full check (grouped, 10 groups) passed on 08931f0, 1459 of 1459 tests; the tagged commit differs from it in documentation only. Owner look at the UI by clicks: NOT RUN.
 
 ## simulink-v1.0.0
 
