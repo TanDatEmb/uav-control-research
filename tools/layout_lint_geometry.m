@@ -14,6 +14,16 @@ function F = layout_lint_geometry(p)
         F(end + 1, :) = {rule, string(item), string(measured), string(expected)};
     end
     yc = @(b) (b.t + b.b) / 2;
+    % A4 and A7 gaps: the base, or more up to the room a line label needs (ADR-0008 A4, A7; Simulink cannot move a label).
+    % maxName is the longest signal name on the lines of the page; the 30 is the piece after a branch point (A5).
+    maxName = 0;
+    if ~isempty(p.lines), maxName = max([0, strlength([p.lines.name])]); end
+    labelRoom = 5 * ceil((5 * maxName + 20) / 5) + 30;
+    gapOk = @(g, base) g == base || (g > base && g <= labelRoom);
+    function w = labelWant(base)
+        w = string(base);
+        if labelRoom > base, w = sprintf("%g, or up to %g for a line label", base, labelRoom); end
+    end
 
     % A8: grid of 5 px ---------------------------------------------------------------------------------------
     skip = ["CustomWebBlock", "DashboardScope", "CustomTuningWebBlock", "CustomCallbackButton", "LampBlock", ...
@@ -69,7 +79,9 @@ function F = layout_lint_geometry(p)
             dy = abs(sb.outs(L.sp, 2) - eb.ins(L.dp, 2));
             if dy > 1
                 add(rule, sb.name + ">" + eb.name, sprintf("dy=%g", dy), "level (1 px)");
-            elseif eb.l - sb.r ~= 40
+            elseif rule == "A7" && ~gapOk(eb.l - sb.r, 40)
+                add(rule, sb.name + ">" + eb.name, sprintf("gap=%g", eb.l - sb.r), labelWant(40));
+            elseif rule == "A3" && eb.l - sb.r ~= 40
                 add(rule, sb.name + ">" + eb.name, sprintf("gap=%g", eb.l - sb.r), 40);
             end
         end
@@ -149,9 +161,9 @@ function F = layout_lint_geometry(p)
         if best > 1, continue; end   % items stacked under the first sit in the column of the first or of a delay chain
         switch tb.type
             case {"Outport", "Terminator"}
-                if d ~= 60, add("A4", sb.name + ">" + tb.name, sprintf("gap=%g", d), 60); end
+                if ~gapOk(d, 60), add("A4", sb.name + ">" + tb.name, sprintf("gap=%g", d), labelWant(60)); end
             case "UnitDelay"
-                if d ~= 60, add("A7", sb.name + ">" + tb.name, sprintf("gap=%g", d), 60); end
+                if ~gapOk(d, 60), add("A7", sb.name + ">" + tb.name, sprintf("gap=%g", d), labelWant(60)); end
             case "Goto"
                 if d ~= 140, add("A13", sb.name + ">" + tb.name, sprintf("gap=%g", d), 140); end
         end
