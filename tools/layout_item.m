@@ -8,7 +8,7 @@ function item = layout_item(kind, varargin)
 %   showName, nameBelow, tag (Goto or From tag), tagVis, icon (file of image(...)), iconBox (normalised [x y w h]),
 %   footer (text of the block icon below the picture), inLabels, outLabels (port names), code (text the block
 %   reads: Constant value, MATLAB Function script), value (Constant value text).
-%   portName: PortName of a bus element port (the signal it shows; its block name differs).
+%   portName: Element of a bus element port, else its PortName (the signal it shows; its block name differs).
 %   Line options: name (signal name), fromPort (the polyline starts on the port itself, no branch point first).
 %   Area options: fill.
     switch kind
