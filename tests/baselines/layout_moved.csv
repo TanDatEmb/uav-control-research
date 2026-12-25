@@ -1,5 +1,4 @@
 page,item,rule,issue
-uav_first_flight/flight_stack,actuator_outputs_prev_data,I1,247
 uav_first_flight/flight_stack,cmd_delay,W5,247
 uav_first_flight/flight_stack,estimator>attitude_loop,W6,246
 uav_first_flight/flight_stack,estimator>position_loop,W6,246
