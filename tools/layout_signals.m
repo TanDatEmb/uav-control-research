@@ -31,6 +31,7 @@ function t = T0()
         r = [
             "trajectory_setpoint", "setpoint", "1"
             "vehicle_attitude_setpoint", "setpoint", "1"
+            "mission_attitude_setpoint", "setpoint", "1"
             "rates_sp", "setpoint", "1"
             "torque_sp", "setpoint", "1"
             "thrust_sp", "setpoint", "1"
@@ -43,6 +44,7 @@ function t = T0()
             "vehicle_attitude", "estimate", "5"
             "vehicle_angular_velocity", "estimate", "6"
             "actuator_armed", "status", "7"
+            "offboard_control_mode", "status", "7"
             "vehicle_land_detected", "status", "7"
             "takeoff_status", "status", "7"
             "speed_up_m_s", "status", "7"

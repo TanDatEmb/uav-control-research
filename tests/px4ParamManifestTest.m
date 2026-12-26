@@ -85,7 +85,7 @@ classdef px4ParamManifestTest < matlab.unittest.TestCase
             testCase.verifyError(@() px4_check_params(struct("MC_NOT_A_PARAM", 1)), "px4param:unknown");
             testCase.verifyError(@() px4_check_params(struct("FOO_BAR", 1)), "px4param:unknown");
             % later class and the ? wildcard (CA_R0_SLEW, CA_R10_SLEW), first-match order (CA_ROTOR0_KM is impl, not CA_*)
-            testCase.verifyError(@() px4_check_params(struct("MPC_JERK_AUTO", 4)), "px4param:unsupported");
+            testCase.verifyError(@() px4_check_params(struct("MPC_LAND_ALT1", 10)), "px4param:unsupported");
             for name = ["CA_R0_SLEW", "CA_R10_SLEW"]   % CA_R?_SLEW and CA_R??_SLEW, both class later (not the CA_* out row)
                 try
                     px4_check_params(struct(name, 0));

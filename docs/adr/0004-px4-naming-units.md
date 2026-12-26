@@ -5,6 +5,7 @@ answers Q1 to Q7 in section "Owner answers" below). PX4 reference: **v1.18.0**, 
 `935addf1d6bec6e955b155494a52e7eb4b750eb3`; PX4-gazebo-models commit `bb0b9cf974acf4f1bcb5f5fcf80b88841562dea9`.
 Amended by ADR-0006 D53 (2026-12-22, #96): the unit-string rule in D25. Answer Q6 amended by the Owner (2026-12-22, #117).
 Amended 2026-12-26 (#318, Owner's approval of the v1.2 plan): bus `ActuatorSaturation` and type `int8`, see "Motor saturation" below.
+Bus `OffboardControlMode` added (2026-12-26, #319), see "Additions".
 Scope: names, types and units of buses, signals, ports, logs, parameters and functions. Replaces ADR-0002 D20.
 Licence note: PX4 names and field lists are facts about an interface; no PX4 code is copied (ADR-0001 D12).
 
@@ -58,6 +59,14 @@ Unchanged: `run_experiment` output `time_s` (a non-PX4 log time vector, already 
 keeps its four fields: a changed layout is a MAJOR change (ADR-0007 D2), a new bus is not. Unused slots are 0; PX4 gives 2
 there, because both limits of an unused slot are 0. Data that PX4 does not have, such as saturation by measured motor
 current, goes on this bus and not on a PX4-named one (D23).
+**Additions** (2026-12-26, #319): bus `OffboardControlMode` (PX4 `msg/OffboardControlMode.msg`, topic
+`offboard_control_mode`, 20 ms) with `timestamp`, `position`, `velocity`, `acceleration` and `attitude`. It says which setpoints
+a mission in segments sets. `attitude` true opens position control and hands the attitude setpoint of the mission to the
+attitude controller. `body_rate`, `thrust_and_torque` and `direct_actuator` are left out (D23): no mission sets them. The
+raw segments follow PX4 v1.18.0 offboard control, where `mc_pos_control` reads `trajectory_setpoint` without smoothing; a
+smoothed segment follows `goto_setpoint` (`mc_pos_control/GotoControl`, limited acceleration and jerk) with two
+differences: `MPC_YAWRAUTO_MAX` and `MPC_YAWRAUTO_ACC` are converted to radians (v1.18.0 hands degrees to a smoother in
+radians), and a new way starts without the durations of the way before.
 
 **Deviations from PX4 recorded here** (D24 and D26): `float32` fields are `double`; `vehicle_rates_setpoint.thrust_body`
 is FRD although the PX4 comment says NED (the PX4 code uses FRD); `vehicle_local_position.z_deriv`, `ax`, `ay`, `az` of
