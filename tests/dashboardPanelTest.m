@@ -208,6 +208,7 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
 
         function everySliderIsBoundExactlyWhenTheFlightHasItsValue(testCase)
             % All flights of Settings, in turn, and k of a mission: a flight sequence without offset_m.
+            before = arrayfun(@(b) {testCase.binding(b)}, testCase.offsets());
             levels = settings_now(testCase.Model);
             for name = [first_flight_cases().name]
                 settings_choose(testCase.Model, name, levels);
@@ -218,7 +219,6 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                 testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), "off", name);
             end
             settings_choose(testCase.Model, "first_flight", levels);
-            before = arrayfun(@(b) {testCase.binding(b)}, testCase.offsets());
             k = testCase.k();
             k.flight_sequence = rmfield(k.flight_sequence, "offset_m");
             workspace = get_param(testCase.Model, "ModelWorkspace");
@@ -227,6 +227,10 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.boundSliders(), setdiff(testCase.Panel.sliders(:, 1), testCase.offsets()), "mission");
             settings_choose(testCase.Model, "first_flight", levels);
             testCase.verifyEqual(arrayfun(@(b) {testCase.binding(b)}, testCase.offsets()), before, "bound as in the file");
+            for value = [-3 -4 -2]   % before the next run
+                testCase.move("down_offset_m", value);
+                testCase.verifyEqual(testCase.k().flight_sequence.offset_m(3, 2), value, "slider at " + value);
+            end
         end
 
         function aRunToolLeavesTheSlidersOfTheOpenModel(testCase)
@@ -243,7 +247,7 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             testCase.assertTrue(testCase.fails(failed));
             testCase.verifyEqual(testCase.boundSliders(), all, "after a failed run");
             in = flight_input(modelSettingsTest.flight("first_flight"), testCase.File).setModelParameter("StopTime", "0.02");
-            testCase.useSetup(modelTunableTest.air());
+            settings_choose(testCase.Model, "trim_hover", settings_now(testCase.Model));
             sim_flight(in);
             testCase.verifyEqual(testCase.boundSliders(), setdiff(all, testCase.offsets()));
         end
