@@ -9,7 +9,7 @@ function result = mission_takeoff(c)
     target = struct("timestamp", uint64(0), "position", [0; 0; -5], "velocity", NaN(3, 1), "acceleration", NaN(3, 1), "yaw", 0, "yawspeed", NaN);
     limit = zeros(size(time));
     for n = 1:numel(time)
-        lpos = plant.truthBuses(plant.truthTopics(x, zeros(13, 1), time(n)));
+        lpos = ideal_position(x, time(n), c.g, g, c.dt3);
         [~, limit(n), s] = ctrl.takeoffStep(true, false, target, lpos, s, g, c.dt3);
     end
     share = min(max((time - g.COM_SPOOLUP_TIME) / g.MPC_TKO_RAMP_T, 0), 1);

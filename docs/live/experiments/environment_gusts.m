@@ -1,12 +1,12 @@
 function result = environment_gusts(p)
 %ENVIRONMENT_GUSTS Experiment 2 of docs/live/math_environment.m: correlation of the gusts, theory and model; p from environment_data.
-%   A long record per kind of gust, in steps of a twentieth of the time L / V, in hover. The seed is fixed.
+%   A long record per kind of gust, in steps of a twentieth of the time L / V, in hover. The seed is that of the scenario.
 %   Fields: lag (V t / L), along, vertical (correlation over sigma^2), along_theory, vertical_theory (equation (6)).
     r = environment_results(p);
     wind = norm(p.environment.wind_ned_m_s(1:2));
     delta = 1 / 20;
     count = 60000;
-    noise = env.windWhiteNoise(1, count);
+    noise = env.windWhiteNoise(p.gust_seed, count);
     lags = 0:5:100;
     result.lag = lags * delta;
     result.along = correlation(1);

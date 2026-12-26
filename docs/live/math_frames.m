@@ -25,6 +25,7 @@
 %%
 %[text] ## 3. Parameters: the form
 %[text] Three angles in degrees and one angular velocity in radians per second. The angular velocity must not be zero, and the pitch angle has to stay between -90 and 90 degrees.
+home_setup();   % puts the functions of the chapter on the path
 rollDeg = 20;
 pitchDeg = -15;
 yawDeg = 40;

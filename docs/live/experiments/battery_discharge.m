@@ -11,6 +11,6 @@ function result = battery_discharge(p)
     result = struct("time", time, "current", r.current, "voltage", battery_levels(p, r.current * ones(size(time)), dt), ...
         "theory", [b.bus_voltage_v * ones(size(time)); level1; level2]);
     clf
-    battery_plot_levels(time / 60, result.theory, result.voltage, 30)
-    xlabel("Time (min)")
+    battery_plot_levels(time, result.theory, result.voltage, 30)
+    xlabel("Time (s)")
 end

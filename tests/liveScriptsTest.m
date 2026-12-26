@@ -32,6 +32,13 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             testCase.verifyEmpty(names, page + ": " + join(string(names), ", "));
         end
 
+        function thePageSetsItsPathFirst(testCase, page)
+            % A page also runs as the first one of a session: its first line of code calls home_setup.
+            lines = strip(testCase.lines(page));
+            code = lines(~startsWith(lines, "%") & lines ~= "");
+            testCase.verifySubstring(code(1), "home_setup()");
+        end
+
         function everyBlockOfTheScheduleHasASection(testCase)
             rows = models.firstFlightSchedule();
             rows = rows([rows.kind] == "function");
@@ -264,7 +271,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             before = findall(groot, "Type", "figure");
             testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
             project = home_setup();
-            vehicles = {allocation_data(project), allocation_data(project, lx=0.1, ly=0.15, m=1.2, omegamin=0), ...
+            vehicles = {allocation_data(project), allocation_data(project, lx=0.1, ly=0.15, m=1.2, omegamin=0), allocation_data(project, lx=0.04, ly=0.2), ...
                 allocation_data(project, lx=0.3, ly=0.2, kappa=0.03, kF=3e-5, m=8, omegamin=100, omegamax=900, f=0.4)};
             for n = 1:numel(vehicles)
                 p = vehicles{n};

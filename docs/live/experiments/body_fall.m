@@ -27,15 +27,15 @@ function result = body_fall(p)
     few = unique(round(linspace(1, numel(time), 40)));
     tiledlayout(1, 2, TileSpacing="compact")
     nexttile
-    plot(1000 * time, -1000 * result.depth_theory, "-", 1000 * time(few), -1000 * depth(few), "o", LineWidth=1.5, MarkerSize=4)
-    xlabel("Time (ms)")
-    ylabel("Height of the feet (mm)")
+    plot(time, -result.depth_theory, "-", time(few), -depth(few), "o", LineWidth=1.5, MarkerSize=4)
+    xlabel("Time (s)")
+    ylabel("Height of the feet (m)")
     legend("Theory", "Model")
     grid on
     nexttile
-    plot(1000 * time, result.force_theory, "-", 1000 * time(few), force(few), "o", LineWidth=1.5, MarkerSize=4)
+    plot(time, result.force_theory, "-", time(few), force(few), "o", LineWidth=1.5, MarkerSize=4)
     yline(1 + sqrt(1 + 2 * height / r.d_rest), "k--")
-    xlabel("Time (ms)")
+    xlabel("Time (s)")
     ylabel("Ground force/weight (1)")
     grid on
 

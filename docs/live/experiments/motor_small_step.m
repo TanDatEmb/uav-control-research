@@ -14,9 +14,9 @@ function result = motor_small_step(p)
         "theory", step * (1 - speed_error(time / tau, r.ratio)));
 
     clf
-    plot(1000 * time, step * ones(size(time)), "k:", 1000 * time, result.theory, "-", 1000 * time, result.dc, "--", ...
-        1000 * time, result.lag, "-.", LineWidth=1.7)
-    xlabel("Time after the step (ms)")
+    plot(time, step * ones(size(time)), "k:", time, result.theory, "-", time, result.dc, "--", ...
+        time, result.lag, "-.", LineWidth=1.7)
+    xlabel("Time after the step (s)")
     ylabel("Speed change (rad/s)")
     legend("Command", "Theory (14)", "Model, full equations", "Model, simple lag", Location="southeast")
     grid on

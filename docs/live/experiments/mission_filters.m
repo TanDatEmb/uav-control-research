@@ -22,11 +22,11 @@ function result = mission_filters(c)
     result.rate_theory = 1 - exp(-w * later) .* (cos(w * later) + sin(w * later));
     result.acceleration_theory = 1 - (1 - c.dt1 / (r.delay_acceleration + c.dt1)).^(1:numel(time));   % in discrete time
     clf
-    plot(1000 * time, result.rate_theory, "-", 1000 * time, result.acceleration_theory, "-", LineWidth=1.5)
+    plot(time, result.rate_theory, "-", time, result.acceleration_theory, "-", LineWidth=1.5)
     hold on
     few = unique(round(linspace(1, numel(time), 40)));
-    plot(1000 * time(few), result.rate(few), "ko", 1000 * time(few), result.acceleration(few), "ks", MarkerSize=5)
-    xlabel("Time after the jump (ms)")
+    plot(time(few), result.rate(few), "ko", time(few), result.acceleration(few), "ks", MarkerSize=5)
+    xlabel("Time after the jump (s)")
     ylabel("Signal (1)")
     legend("Rate, theory", "Angular acceleration, theory", "Rate, program", "Angular acceleration, program", Location="southeast")
     grid on

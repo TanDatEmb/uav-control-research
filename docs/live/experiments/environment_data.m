@@ -18,6 +18,7 @@ function p = environment_data(p, value)
     p.environment.temperature_offset_k = pick(value.dT, p.environment.temperature_offset_k);
     p.environment.wind_ned_m_s = [value.W; 0; 0];
     p.gust_height_m = value.h;
+    p.gust_seed = scenario_first_flight().scenario_first_flight.seed;   % of the case that home_setup reads
     p.mass_properties.mass_kg = pick(value.m, p.mass_properties.mass_kg);
     p.vehicle = plant.withMassProperties(p.vehicle, p.mass_properties);
     p.body_aero_params.level.body_aero = aero.BodyAeroModel.quadraticDrag;
