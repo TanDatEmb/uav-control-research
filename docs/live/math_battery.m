@@ -3,7 +3,7 @@
 %[text:tableOfContents]{"heading":"Contents"}
 %%
 %[text] ## 1. Conventions
-%[text] A current $ i > 0 $ discharges the battery, $ i < 0 $ charges it. A dot marks the derivative with respect to time. Voltages without an index belong to the whole battery. All equations hold in SI units, except the capacity, which is given in ampere hours as usual.
+%[text] A current $ i > 0 $ discharges the battery, $ i < 0 $ charges it. A dot marks the derivative with respect to time. $ U $ is the voltage of one cell; every $ V $, with or without an index, belongs to the whole battery. All equations hold in SI units, except the capacity, which is given in ampere hours as usual.
 %[text:table]
 %[text] | Symbol | Meaning | Unit |
 %[text] | --- | --- | --- |
@@ -14,7 +14,7 @@
 %[text] | $ R\_c $, $ R\_w $, $ R $ | resistance of a cell, of the wires, of the battery | Ω |
 %[text] | $ R\_1 $, $ \\tau\_1 $, $ V\_1 $ | slow part of the resistance of a cell, its time constant, its voltage in the battery | Ω, s, V |
 %[text] | $ R\_\\Sigma $ | resistance of the battery for a lasting load | Ω |
-%[text] | $ N $, $ R\_m $, $ K $ | number of motors, winding resistance and motor constant of one motor | 1, Ω, V s/rad |
+%[text] | $ N $, $ R\_m $, $ K $, $ \\omega $ | number of motors; winding resistance, motor constant and speed of one motor | 1, Ω, V s/rad, rad/s |
 %[text:table]
 %%
 %[text] ## 2. Assumptions
@@ -25,7 +25,7 @@
 %[text] 5. One slow process inside the cell is enough to describe its recovery. \
 %%
 %[text] ## 3. Parameters: the form
-%[text] Replace `[]` by a number. An empty field keeps the value of this project. The resistances, the time constant and the voltage curve of the project are estimates for a typical lithium polymer cell and not measurements of a real battery. The power $ P $ is the load of the experiments; an empty field takes the power of the motors in hover.
+%[text] Replace `[]` by a number, for the voltage curve by two rows of numbers. An empty field keeps the value of this project. The resistances, the time constant and the voltage curve of the project are estimates for a typical lithium polymer cell and not measurements of a real battery. The power $ P $ is the load of the experiments; an empty field takes the power that the motors of the project need in hover.
 project = home_setup();
 p = battery_data(project, ...
     Ns = [], ...      % 1, cells in series
@@ -75,7 +75,7 @@ battery_cell(p)
 %[text] ### 4.5 The largest power
 %[text] Speed controllers of motors ask for a power, not for a current. With $ P = V i $ and a lasting load, (4) and (7) give a quadratic equation for the current:
 %[text]{"align":"center"} $ i = \\frac{V\_0 - \\sqrt{V\_0^2 - 4\\,R\_\\Sigma\\,P}}{2\\,R\_\\Sigma} \\qquad (8) $
-%[text] The root exists only up to a largest power. There, half of the voltage is lost inside the battery:
+%[text] The other root of the equation needs more current for the same power and is of no use. A solution exists only up to a largest power. There, half of the voltage is lost inside the battery:
 %[text]{"align":"center"} $ P\_{max} = \\frac{V\_0^2}{4\\,R\_\\Sigma} \\qquad (9) $
 %[text] Measured in $ V\_0 $ and $ P\_{max} $, the voltage follows the same curve for all batteries. It is also the share of the energy that reaches the load; the rest heats the battery:
 %[text]{"align":"center"} $ \\frac{V}{V\_0} = \\frac{1}{2} \\left( 1 + \\sqrt{1 - \\frac{P}{P\_{max}}} \\right) \\qquad (10) $
@@ -85,7 +85,7 @@ battery_universal(p)
 %[text] ### 4.6 How long the charge lasts
 %[text] With the constant current of (8), equation (1) empties the battery after
 %[text]{"align":"center"} $ t\_{end} = \\frac{3600\\,N\_p\\,C\\,S\_0}{i} \\qquad (11) $
-%[text] This is an upper bound for a constant power. As the voltage falls, the same power needs more current, and a flight has to end before the battery is empty.
+%[text] A constant power empties the battery sooner if the discharge lasts much longer than $ \\tau\_1 $: as the voltage falls, the same power needs more current. A flight also has to end before the battery is empty.
 %[text] ### 4.7 Battery and motors in a loop
 %[text] The current of the motors depends on the voltage, and the voltage on the current. A motor at full duty takes the current $ (V - K\\,\\omega)/R\_m $. An error $ \\varepsilon $ of the voltage therefore changes the current of all $ N $ motors by $ N \\varepsilon / R\_m $, and this current changes the voltage by (4). The simulation breaks the circle with the current of the step before. After each step the error is multiplied by the same factor:
 %[text]{"align":"center"} $ \\varepsilon^{+} = -G\\,\\varepsilon, \\qquad G = \\frac{N\\,R}{R\_m} \\qquad (12) $
@@ -100,12 +100,12 @@ battery_character(p)
 %[text] ### 6.1 Discharge
 %[text] The battery is emptied with the constant current (8). Theory: equation (6) for level 2, and without its last part for level 1.
 discharge = battery_discharge(p);
-%[text] The voltage follows the curve of figure 1, lowered by the resistance. Level 0 stays at its constant voltage and knows no end. Levels 1 and 2 differ by the slow part, which is complete after a few $ \\tau\_1 $.
+%[text] The voltage follows the curve of figure 1, lowered by the resistance. Level 0 stays at its constant voltage and knows no end. Levels 1 and 2 differ by the slow part, which grows to $ (R\_\\Sigma - R)\\,i $ within a few $ \\tau\_1 $.
 %%
 %[text] ### 6.2 A step of the load
-%[text] The current of the load flows first, then a larger one, as in a climb, then the first one again. Theory: equation (5), summed over the steps.
+%[text] The current of the load flows first, then a larger one, as in a climb, then the first one again. Both are reduced if they would empty a small battery. Theory: equation (5), summed over the steps.
 pulse = battery_load_step(p);
-%[text] At each step the voltage of levels 1 and 2 jumps by $ R\\,\\Delta i $. In level 2 it then continues to move for a few $ \\tau\_1 $, and after the large load it recovers slowly. What does not come back is the charge that was taken out. Level 0 shows none of this.
+%[text] At each step the voltage of levels 1 and 2 jumps by $ R\\,\\Delta i $. In level 2 the slow part follows within a few $ \\tau\_1 $, down after the rise of the load and up again after its fall. What does not come back is the charge that was taken out. Level 0 shows none of this.
 %%
 %[text] ### 6.3 Power over the current
 %[text] The load is kept until the slow part has settled. Theory: $ P = V\_0\\,i - R\_\\Sigma\\,i^2 $ at the state of charge of the start.
@@ -115,7 +115,7 @@ power_curve = battery_power(p);
 %[text] ### 6.4 The loop with the motors
 %[text] The voltage starts one percent beside its balance, with all motors at full duty and constant speed. Theory: equation (12).
 loop = battery_loop(p);
-%[text] The error changes its sign with every step and shrinks by the factor $ G $.
+%[text] The error changes its sign with every step, and its size is multiplied by $ G $. It shrinks for $ G < 1 $ and would grow for $ G > 1 $; the program refuses to start with such a battery.
 %%
 %[text] ## 7. Range of validity
 %[text] The temperature is left out: a cold battery has a much higher resistance and delivers less charge, and a loaded battery warms itself. Ageing is left out as well; it raises the resistance and lowers the capacity. The resistance of a real cell also grows near empty, where the voltage falls faster than calculated here. Before the results are used for a real flight, the resistances, the time constant and the voltage curve have to be measured: a load step as in 6.2 gives $ R $ from the jump and $ R\_1 $ and $ \\tau\_1 $ from the recovery.

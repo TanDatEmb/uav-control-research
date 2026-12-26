@@ -3,23 +3,23 @@ function p = battery_data(p, value)
 %   p = battery_data(project, Ns=..., C=..., ...) takes the parameters of the project (home_setup) and puts the given values in
 %   their place; [] keeps the value of the project. The files of config/ do not change.
 %   Ns Np 1, C A h, S0 1, Rc Rw R1 ohm, tau1 s, V V, S U rows (1, V), P W, N 1, Rm ohm. Adds load_power_w, motor_count,
-%   motor_resistance_ohm and motor_constant to p. An empty P is the power of the motors in hover (docs/live/math_motor.m).
+%   motor_resistance_ohm and motor_constant to p. An empty P is the power of the motors of the project in hover (docs/live/math_motor.m).
     arguments
         p (1, 1) struct
-        value.Ns double {mustBeScalarOrEmpty, mustBePositive, mustBeInteger} = []
-        value.Np double {mustBeScalarOrEmpty, mustBePositive, mustBeInteger} = []
-        value.C double {mustBeScalarOrEmpty, mustBePositive} = []
-        value.S0 double {mustBeScalarOrEmpty, mustBePositive, mustBeLessThanOrEqual(value.S0, 1)} = []
-        value.Rc double {mustBeScalarOrEmpty, mustBePositive} = []
-        value.Rw double {mustBeScalarOrEmpty, mustBeNonnegative} = []
-        value.R1 double {mustBeScalarOrEmpty, mustBeNonnegative} = []
-        value.tau1 double {mustBeScalarOrEmpty, mustBePositive} = []
-        value.V double {mustBeScalarOrEmpty, mustBePositive} = []
+        value.Ns double {mustBeScalarOrEmpty, mustBeFinite, mustBePositive, mustBeInteger} = []
+        value.Np double {mustBeScalarOrEmpty, mustBeFinite, mustBePositive, mustBeInteger} = []
+        value.C double {mustBeScalarOrEmpty, mustBeFinite, mustBePositive} = []
+        value.S0 double {mustBeScalarOrEmpty, mustBeFinite, mustBePositive, mustBeLessThanOrEqual(value.S0, 1)} = []
+        value.Rc double {mustBeScalarOrEmpty, mustBeFinite, mustBePositive} = []
+        value.Rw double {mustBeScalarOrEmpty, mustBeFinite, mustBeNonnegative} = []
+        value.R1 double {mustBeScalarOrEmpty, mustBeFinite, mustBeNonnegative} = []
+        value.tau1 double {mustBeScalarOrEmpty, mustBeFinite, mustBePositive} = []
+        value.V double {mustBeScalarOrEmpty, mustBeFinite, mustBePositive} = []
         value.S double = []
         value.U double = []
-        value.P double {mustBeScalarOrEmpty, mustBePositive} = []
-        value.N double {mustBeScalarOrEmpty, mustBePositive, mustBeInteger} = []
-        value.Rm double {mustBeScalarOrEmpty, mustBePositive} = []
+        value.P double {mustBeScalarOrEmpty, mustBeFinite, mustBePositive} = []
+        value.N double {mustBeScalarOrEmpty, mustBeFinite, mustBePositive, mustBeInteger} = []
+        value.Rm double {mustBeScalarOrEmpty, mustBeFinite, mustBePositive} = []
     end
     motor = motor_results(motor_data(p));
     hover = p.n_rotor * motor.d_s * p.battery_params.bus_voltage_v * motor.i_s;

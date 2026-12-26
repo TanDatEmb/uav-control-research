@@ -209,7 +209,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
             project = home_setup();
             cases = {battery_data(project), ...
-                battery_data(project, Ns=12, Np=2, C=16, Rc=1e-3, tau1=60, P=3000, N=8, Rm=0.1, V=44), ...
+                battery_data(project, Ns=12, Np=2, C=16, Rc=1e-3, Rw=0, tau1=60, P=3000, N=8, Rm=0.1, V=44), ...
                 battery_data(project, Ns=3, C=0.8, S0=0.7, Rc=0.02, R1=0.01, tau1=10, P=60, Rm=0.5), ...
                 battery_data(project, S=[0 0.5 1], U=[2.5 3.2 3.4], R1=0)};
             for n = 1:numel(cases)
@@ -221,12 +221,15 @@ classdef liveScriptsTest < matlab.unittest.TestCase
                 for run = {battery_discharge(p), battery_load_step(p)}
                     testCase.verifyEqual(run{1}.voltage, run{1}.theory, "RelTol", 1e-6, label);
                 end
+                b = p.battery_params;
+                energy = b.cells_in_series * r.charge * integral(@(s) interp1(b.ocv_soc_breakpoints, b.ocv_cell_v, s), 0, b.initial_state_of_charge, "Waypoints", b.ocv_soc_breakpoints(b.ocv_soc_breakpoints < b.initial_state_of_charge));
+                testCase.verifyEqual(r.energy, energy, "RelTol", 1e-6, label);
                 lasting = battery_power(p);
+                testCase.verifyEqual(lasting.voltage, lasting.voltage_theory, "AbsTol", 1e-6 * r.voltage, label);
                 testCase.verifyEqual(lasting.power, lasting.power_theory, "AbsTol", 1e-6 * r.power_max, label);
                 testCase.verifyLessThanOrEqual(max(lasting.power), r.power_max * (1 + 1e-9), label);
                 loop = battery_loop(p);
                 testCase.verifyEqual(loop.error, loop.theory, "AbsTol", 1e-9 * r.voltage, label);
-                b = p.battery_params;
                 testCase.verifyEqual(power.checkFeedbackGain(b, p.motor_resistance_ohm, 1, p.motor_count), r.loop, "RelTol", 1e-12, label);
             end
             testCase.verifyError(@() battery_data(project, P=1e6), "battery_data:power");
