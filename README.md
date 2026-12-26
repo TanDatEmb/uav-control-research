@@ -3,10 +3,10 @@
 A multirotor flight simulator in MATLAB and Simulink with a PX4-style autopilot, built for control research.
 Fly a quadcopter through take off, hold, move and land, on a Simulink model with parts at several fidelity levels.
 
-![The flight monitor of the model on the branch release/simulink-v1: attitude, height, motor speeds, position, power and sliders](docs/assets/simulink_monitor_flight.png)
+![The flight monitor of the model on the branch release/1.1: attitude, height, motor speeds, position, power and sliders](docs/assets/simulink_monitor_flight.png)
 
-The pictures show the Simulink model on the branch [`release/simulink-v1`](https://github.com/TanDatEmb/uav-control-research/tree/release/simulink-v1), with its gauges and sliders.
-Clone that branch to open it: `git clone -b release/simulink-v1 https://github.com/TanDatEmb/uav-control-research` ([guide there](https://github.com/TanDatEmb/uav-control-research/blob/release/simulink-v1/docs/SIMULINK_GUIDE.md)).
+The pictures show the Simulink model on the branch [`release/1.1`](https://github.com/TanDatEmb/uav-control-research/tree/release/1.1), with its gauges and sliders.
+Clone that branch to open it: `git clone -b release/1.1 https://github.com/TanDatEmb/uav-control-research` ([guide there](https://github.com/TanDatEmb/uav-control-research/blob/release/1.1/docs/SIMULINK_GUIDE.md)).
 `main` holds the same `src/` code and the script that builds the model, so its model has no such pages.
 
 ![The top page of that model: flight software, simulated world and what you look at](docs/assets/simulink_top_readme.png)
@@ -103,7 +103,7 @@ On `main` the script `tools/build_first_flight_model.m` builds `models/uav_first
 ## Status
 
 Milestones follow the PX4 flight stack: first flight (done), propulsion and power, environment and sensors, estimation, commander and failsafes, experiment framework.
-The Simulink model is being finished first on `release/simulink-v1`, as milestone "Simulink v1" ([`docs/ROADMAP.md`](docs/ROADMAP.md)).
+The Simulink model is being finished first on `release/1.1`, as the versions of the GitHub milestones ([`docs/ROADMAP.md`](docs/ROADMAP.md)).
 
 ## License
 
