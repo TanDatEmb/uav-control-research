@@ -2,7 +2,9 @@
 
 Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/1.1` ([ADR-0007](docs/adr/0007-release-versioning.md)).
 
-## simulink-v1.1.1 (not tagged yet)
+## simulink-v1.1.1
+
+Full check (grouped, 10 groups) passed on 10dc0ea, 1533 of 1533 tests; the tagged commit 0c4eaa1 has the same tree. Owner look at the UI by clicks: NOT RUN.
 
 **Fixed**
 - Analysis, replay and video show the last flight with the parameters it was flown with, also after a new choice in Settings (#322).
