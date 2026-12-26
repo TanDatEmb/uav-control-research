@@ -32,7 +32,7 @@ function p = allocation_data(p, value)
     end
     arms = abs([a.CA_ROTOR0_PX, a.CA_ROTOR0_PY]);
     if min(arms) / (sqrt(2) * max(arms)) < 0.2   % alloc.allocate skips motors with a smaller mixer entry when it desaturates
-        error("allocation_data:arms", "One arm is %.3g times the other; the results (7) and (8) hold up to 3.5 times.", max(arms) / min(arms))
+        error("allocation_data:arms", "One arm is %.3g times the other; the result (7) holds up to 3.5 times.", max(arms) / min(arms))
     end
     p.alloc = a;
     p.M = alloc.mixMatrix(alloc.effectivenessMatrix(a));

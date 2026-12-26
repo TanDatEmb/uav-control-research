@@ -273,7 +273,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             project = home_setup();
             vehicles = {allocation_data(project), allocation_data(project, lx=0.1, ly=0.15, m=1.2, omegamin=0), allocation_data(project, lx=0.06, ly=0.2), ...
                 allocation_data(project, lx=0.3, ly=0.2, kappa=0.03, kF=3e-5, m=8, omegamin=100, omegamax=900, f=0.4)};
-            testCase.verifyError(@() allocation_data(project, lx=0.04, ly=0.2), "allocation_data:arms");   % outside the range of (7) and (8)
+            testCase.verifyError(@() allocation_data(project, lx=0.04, ly=0.2), "allocation_data:arms");   % outside the range of (7)
             for n = 1:numel(vehicles)
                 p = vehicles{n};
                 r = allocation_results(p);
