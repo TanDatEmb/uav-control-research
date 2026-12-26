@@ -69,7 +69,7 @@ Buses `MassProperties`, `RotorEnvironment`, `PowerBus`, `RotorWrench`, `RotorTel
 
 | Block | L0 (today, = gz hover) | L1 | L2 | L3 | Existing issue it absorbs |
 |---|---|---|---|---|---|
-| Rigid body | CG at origin, diag inertia, constant mass | CG offset + full inertia tensor (params) | mass properties as time-varying signal (payload attach/release) | flexible arm modes (vibration path) | M1 code (extend) |
+| Rigid body | CG at origin, diag inertia, constant mass | CG offset + full inertia tensor (params) | mass properties as time-varying signal (payload attach/release) | flexible arm modes (vibration path) | #120 (L1, design: section 13) |
 | Ground contact | placeholder feet (0.10 m) | x500 skid geometry (0.227 m) | terrain height / slope | | ADR-0003 |
 | Propeller | T = kF w^2, Q = km T | + gz rotor drag and rolling moment (gz full parity) | BEMT: C_T, C_Q vs advance ratio and density; or tables C_T(J), C_P(J) | ground effect, vortex ring state, imbalance vibration (on need) | #59 (L1), #60 (L2), #155 (tables) |
 | Motor + shaft | gz first-order speed lag tau up 12.5 ms / down 25 ms | DC motor: J_r w_dot = Kt i - Q - Q_f, current limit, voltage headroom | + winding inductance, temperature (on need) | | #86 (L1) |
@@ -556,3 +556,83 @@ Sources for sections 10 and 11:
 [X500 V2](https://docs.holybro.com/drone-development-kit/px4-development-kit-x500v2);
 [LiPo resistance guide](https://www.rchelicopterfun.com/lipo-internal-resistance.html);
 PX4 v1.18.0 `drag_fusion.cpp`, `BatteryStatus.msg`.
+
+## 13. Rigid body L1: offset centre of gravity (#120, design, waits for the Owner)
+
+**Recommendation: do not write this code now.** For the x500 the effect is small, and two of the three parts of "L1" exist already:
+the rigid-body code takes any symmetric positive definite 3x3 inertia (checked by `validateRigidBodyParams`, tested in `rigidBodyDerivative` and against the Aerospace oracle;
+`cfg.inertia_factor` scales the whole matrix; not yet run in the closed loop), and `MassProperties` carries mass, inertia and `cg_frd_m`. Only the offset itself is missing; `plant.withMassProperties` rejects a non-zero one with an error.
+
+### 13.1 Does it matter for this vehicle?
+
+Estimates by hand and with a reduced pitch model in Python (rigid pitch axis, motor lag, PX4 default gains), not with the MATLAB plant.
+
+| Case | Centre of gravity (CG) offset | Effect |
+|---|---|---|
+| x500 as in the SDF | 1.9 mm up (rotors) | none in level hover; Ixx changes by 3e-4 relative. Neglected today |
+| Battery (0.45 kg) moved 10 mm forward | 2.2 mm | 0.044 N m; front and rear rotors at 774 and 765 rad/s (0.6 % each way); one pitch transient of about 0.6 deg, then the integrator holds it |
+| Battery moved 20 mm | 4.4 mm | about 1.25 deg transient |
+| Large lateral offset | 10 mm | 0.20 N m; about 2.8 deg transient |
+| 0.5 kg payload (point mass, added to c = 0) 0.12 m below the origin | 23 mm down | Ixx + 24 %, hover thrust 74 % of maximum; at 50 rad/s^2 the origin accelerates 1.2 m/s^2 relative to the CG |
+| Product of inertia Ixz = 3e-4 kg m^2 | none | principal axes tilt 0.9 deg, coupling 0.7 % of roll into yaw and 1.3 % of yaw into roll; zero by symmetry for the x500 |
+
+What can be used instead today: `cfg.mass_factor`, `cfg.inertia_factor`, and a constant torque in `cfg.external_wrench`. Near hover a lateral offset c acts
+as the constant torque c x W in the body frame, with W = [0; 0; m g] (10 mm forward: -0.20 N m about y). That covers the controller question "does the integrator
+remove a CG error". Its limits: the real moment is -c x F, so it scales with thrust and is zero in free fall, while the substitute stays constant; a vertical offset gives nothing;
+the run starts out of trim (`trim_hover` does not know the wrench); and the origin gets the acceleration of the CG, so a sensor misses the lever arm -c. Wrench events still work, because they add to the constant wrench.
+
+The offset becomes necessary with its first user: a payload, or a real airframe with a measured CG. An IMU away from the origin (#64) does not need it as long as c = 0.
+CG dispersions in campaigns (#129) can start with the constant torque for small lateral offsets near hover; if #129 needs more than that, build the offset instead of a larger workaround.
+
+### 13.2 Equations (when it is built)
+
+The state stays at the body origin = gz `base_link` (ADR-0005 D32). c = `cg_frd_m`, I_G = inertia about the CG (as in the bus), F = sum of all forces except gravity,
+M_O = sum of all moments about the origin, contact included; all in FRD. omega = body rates, R = body to NED, e3 = NED down;
+p_O and v_O are in NED. Mass, c and I_G are constant during a run (a release or a pickup is L2).
+
+    alpha = I_G^-1 (M_O - c x F - omega x (I_G omega))
+    dv_O/dt = g e3 + R (F / m - alpha x c - omega x (omega x c))
+    dp_O/dt = v_O ;  dq/dt unchanged
+
+Derivation: Newton and Euler about the CG, with M_G = M_O - c x F and a_G = a_O + R (alpha x c + omega x (omega x c)). Gravity acts at the CG, so it gives no moment there.
+alpha comes first, so no 6x6 system is solved. Checked in Python: over 1 s with varying force and moment, a full tensor and c = [10; -4; 20] mm, this form and the CG form agree within 2e-14.
+
+### 13.3 What changes and what does not
+
+| Part | Change |
+|---|---|
+| `rigidBodyDerivative`, `rk4Step`, `withMassProperties` | take c. With c = 0 the present lines run, so L0 stays bit for bit. `MassProperties` is a signal, so generated code keeps both branches (one test per call) |
+| `models.loopSetup`, `case_config` | optional `cfg.cg_frd_m` (default zeros) for the true vehicle; the controllers keep the nominal values, as with `mass_factor` |
+| `trim_hover`, `linearize_hover` | pass c; level hover still exists, with unequal rotor speeds, while every rotor stays inside its limits |
+| Ground contact, stability | a CG above the origin lengthens the friction lever arm. A planar model gives a rate x step of the fastest mode + 4 % at 5 mm, + 8 % at 10 mm and + 17 % at 20 mm up; `ground_contact_params` states 0.47 of a limit of 0.5, so more than about 7 mm up needs softer friction. A CG below the origin helps |
+| `groundRestState` | today needs the feet centroid under the CG. See decision 4 |
+| `wrenchSum`, hub velocities, contact | no change: forces already act at points measured from the origin. Only comments that say "about the centre of mass" become "about the body origin" |
+| Rotor moments | no change: they are free moments |
+| Truth topics | no change: position, velocity and acceleration of the origin, as gz. The acceleration must come from dv_O/dt of `rigidBodyDerivative`, never from g e3 + R F / m: the two are equal only while c = 0 (`truthPublisher` already does this). An accelerometer at r adds its lever arm from the origin in the sensor model (#64) |
+| ICD | no change: `cg_frd_m` exists |
+
+Values: x500 default c = 0 and the diagonal SDF inertia, so no result changes. Other vehicles set c and I_G in `config/vehicle/`.
+
+### 13.4 Tests (when it is built)
+
+1. c = 0 equals L0 bit for bit, in the function and in the closed loop.
+2. Hand case: c = [0.01; 0; 0] m, m = 2 kg, I_G = diag(0.02, 0.03, 0.04) kg m^2, F = [0; 0; -20] N, M_O = 0, q = [1; 0; 0; 0], no rates, g = 0: alpha = [0; -6.6667; 0] rad/s^2 and dv_O/dt = [0; 0; -10.0667] m/s^2.
+3. Free fall with spin, a full tensor and all three components of c non-zero: the CG follows a parabola and the angular momentum in NED stays constant.
+4. A run in this form equals a run in the CG form written in the test, with non-zero c, rates, F and M_O, a tilted start and a full tensor. The truth acceleration equals the numerical derivative of the truth velocity.
+5. Hover trim: the thrust centroid lies under the CG; rotor speeds as in 13.1.
+6. Rest on the ground with a lateral offset and with one of 5 mm up (the unfavourable direction): it settles, and rate x step stays below 0.5; code generation; `modelMatchesRunLoop` with an offset.
+7. Errors: `cg_frd_m` not finite or of the wrong size, CG outside the feet at a ground start, no hover inside the rotor limits.
+
+### 13.5 Decisions for the Owner
+
+| # | Question | Recommendation |
+|---|---|---|
+| 1 | Build it now? | No. Keep #120 in the backlog until a payload, a measured airframe or #129 beyond small lateral offsets needs it. The error on a non-zero offset stays, so nobody gets a silently wrong result. The cost of waiting is low: the physics is two lines, most of the 4 h is tests, trim and the ground start |
+| 2 | Where is the state when it is built? | At the origin, with the equations of 13.2 (confirms D32). The alternative, state at the CG, needs a conversion in every truth topic and contact point |
+| 3 | A level enum and a Variant Subsystem for it? | No. Make "constant mass, any inertia tensor, any c" the one base level, with c = 0 for the x500, and keep the word level for changing mass (L2) and flexible arms (L3). The data already say whether there is an offset, and a level could contradict them. ADR-0005 D31 and ADR-0006 D77 name the rigid body as swappable, so this needs a line in the ADR when built. The alternative is an enum with two members, as in the other blocks |
+| 4 | Start on the ground with an offset? | Allow it when the CG lies strictly inside the convex hull of the feet; start level and let the contact settle (about 2.5e-5 rad of tilt for 2.2 mm). The start is then not an exact rest: the first pitch acceleration is about 1.9 rad/s^2 at 2.2 mm. The alternative is a closed-form tilted rest state, valid while all four feet stay loaded (\|c_x\| + \|c_y\| < 0.15 m) |
+
+Estimate for a person when built: 4 h, as in #120.
+
+Sources: own derivation above; the same structure (motion about a body-fixed origin away from the CG) is in Fossen, Handbook of Marine Craft Hydrodynamics and Motion Control, 2nd ed.,
+ch. 3 (book not opened, seen through a search summary); masses and positions from the SDF files in section 9; PX4 v1.18 default gains.
