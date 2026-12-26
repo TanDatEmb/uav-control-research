@@ -14,7 +14,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         stay the same. gains (px4_default_gains, MPC_THR_HOVER of the profile, then cfg.gains), external_wrench
 %         (ExternalWrench), wrench_events (cfg.external_wrench_events in G0 steps, see plant.externalWrench; one event that
 %         never acts when there is none), wind_white_noise (3xN unit normal numbers from
-%         cfg.seed), flight_sequence or mission (ctrl.missionTable; only with one) or air (without one: the setpoint timelines of cfg, position_sp the start position without position control). A new k needs its own ic: take both from one call.
+%         cfg.seed), flight_sequence (only with one; for cfg.mission the table of ctrl.missionTable) or air (without one: the setpoint timelines of cfg, position_sp the start position without position control). A new k needs its own ic: take both from one call.
 %     ic  initial conditions: x0, est (truthToEstimate state), wind (drydenStep state), battery (batteryStep state), battery_current_total_a, rate, att, pos / seq / tko / land (when used; seq is the state of the mission with one),
 %         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, rates_sp, vel_sp,
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
@@ -71,7 +71,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.attitude_timeline = cfg.attitude_control && ~cfg.position_control;   % run_loop reads the attitude timeline at 250 Hz
     p.contact = ground_contact_params().ground_contact_params;
     if mission
-        k.mission = ctrl.missionTable(cfg.mission.arm_time_s, cfg.mission.segments);
+        k.flight_sequence = ctrl.missionTable(cfg.mission.arm_time_s, cfg.mission.segments);
     elseif p.sequence
         k.flight_sequence = cfg.flight_sequence;   % without what ctrl.flightSequencer does not read
         unread = ["seed", "duration_s"];

@@ -61,29 +61,29 @@ classdef ctrlMissionCodegenTest < matlab.unittest.TestCase
             k = struct("gains", px4_default_gains().px4_default_gains);
             k.gains.MPC_THR_HOVER = 0.59;
             mission = mission_step_responses();
-            k.mission = ctrl.missionTable(mission.arm_time_s, mission.segments);
+            k.flight_sequence = ctrl.missionTable(mission.arm_time_s, mission.segments);
             s = ctrl.missionSetpointInit(k.gains);
             c = ctrl.positionControlInit(k.gains, true);
             lpos = ctrlMissionCodegenTest.vehicle(0);
             landed = struct("landed", false, "ground_contact", false);
             status = struct("takeoff_state", uint8(5));
-            [traj, att, ~, ~, ~, mode] = models.flightSequencerStep(lpos, landed, s, k, 0.02);
-            codegen("-config:mex", "models.flightSequencerStep", "-args", {lpos, landed, s, k, 0.02}, "-o", "setpointMex");
+            [traj, att, ~, ~, ~, mode] = models.flightSequencerStep(lpos, landed, s, k.gains, k.flight_sequence, 0.02);
+            codegen("-config:mex", "models.flightSequencerStep", "-args", {lpos, landed, s, k.gains, k.flight_sequence, 0.02}, "-o", "setpointMex");
             codegen("-config:mex", "models.positionControlStep", "-args", {lpos, traj, att, status, 3, landed, mode, c, true, k.gains, 0.02}, "-o", "controlMex");
             testCase.addTeardown(@() clear("setpointMex", "controlMex"));
             sC = s;
             cC = c;
             for i = 0:4749
                 lpos = ctrlMissionCodegenTest.vehicle(i);
-                [traj, att, armed, off, done, mode, s] = models.flightSequencerStep(lpos, landed, s, k, 0.02);
-                [trajC, attC, armedC, offC, doneC, modeC, sC] = setpointMex(lpos, landed, sC, k, 0.02);
+                [traj, att, armed, off, done, mode, s] = models.flightSequencerStep(lpos, landed, s, k.gains, k.flight_sequence, 0.02);
+                [trajC, attC, armedC, offC, doneC, modeC, sC] = setpointMex(lpos, landed, sC, k.gains, k.flight_sequence, 0.02);
                 [used, vel, c] = models.positionControlStep(lpos, traj, att, status, 3, landed, mode, c, true, k.gains, 0.02);
                 [usedC, velC, cC] = controlMex(lpos, trajC, attC, status, 3, landed, modeC, cC, true, k.gains, 0.02);
                 testCase.assertEqual({trajC, attC, modeC, armedC, offC, doneC, sC, usedC, velC, cC}, ...
                     {traj, att, mode, armed, off, done, s, used, vel, c}, "AbsTol", 1e-12, "i = " + i);
                 if mode.attitude
                     testCase.assertEqual(used, att, "the mission sets the attitude");
-                    testCase.assertEqual(c.vel_int, zeros(3, 1), "integrators at zero");
+                    testCase.assertEqual([c.vel_int, vel], zeros(3, 2), "integrators and velocity setpoint at zero");
                 else
                     testCase.assertNotEqual(used.thrust_body, att.thrust_body, "the position controller sets the attitude");
                 end
