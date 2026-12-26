@@ -8,6 +8,7 @@ function item = layout_item(kind, varargin)
 %   showName, nameBelow, tag (Goto or From tag), tagVis, icon (file of image(...)), iconBox (normalised [x y w h]),
 %   footer (text of the block icon below the picture), inLabels, outLabels (port names), code (text the block
 %   reads: Constant value, MATLAB Function script), value (Constant value text).
+%   portName: Element of a bus element port, else its PortName (the signal it shows; its block name differs).
 %   Line options: name (signal name), fromPort (the polyline starts on the port itself, no branch point first).
 %   Area options: fill.
     switch kind
@@ -20,7 +21,7 @@ function item = layout_item(kind, varargin)
             p.addParameter("tag", ""); p.addParameter("tagVis", "");
             p.addParameter("icon", ""); p.addParameter("iconBox", zeros(0, 4)); p.addParameter("footer", "");
             p.addParameter("inLabels", strings(0, 1)); p.addParameter("outLabels", strings(0, 1));
-            p.addParameter("code", ""); p.addParameter("value", "");
+            p.addParameter("code", ""); p.addParameter("value", ""); p.addParameter("portName", "");
             p.parse(varargin{:});
             r = p.Results;
             box = r.box(:)';
@@ -30,7 +31,7 @@ function item = layout_item(kind, varargin)
                 "nameBelow", logical(r.nameBelow), "tag", string(r.tag), "tagVis", string(r.tagVis), ...
                 "icon", string(r.icon), "iconBox", reshape(r.iconBox, [], 4), "footer", string(r.footer), ...
                 "inLabels", string(r.inLabels(:)), "outLabels", string(r.outLabels(:)), ...
-                "code", string(r.code), "value", string(r.value));
+                "code", string(r.code), "value", string(r.value), "portName", string(r.portName));
         case "line"
             p = inputParser;
             p.addRequired("points"); p.addRequired("src"); p.addRequired("srcPort");

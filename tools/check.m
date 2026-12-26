@@ -7,7 +7,8 @@ function check(root, options)
 %   check opens the one at root itself and closes it again.
 %   Steps: (1) forbidden files, (2) static analysis, (3) ICD and data dictionary,
 %   (4) truth separation, (5) tests.
-%   Step 3 runs the build tasks dictionary and model (tools/repo_build_plan.m), which skip when nothing changed.
+%   Step 3 runs the build task dictionary (tools/repo_build_plan.m), which skips when nothing changed. The model file
+%   is edited directly and never compared with a build (ADR-0006 D80): tests/modelScheduleTest.m reads it.
 %   Step 5 lists the tests skipped for want of a MATLAB Coder or Simulink Coder licence (tools/coder_license.m) with
 %   their reason; they do not fail the check. Any other incomplete test fails it.
 %   Step 5 runs the tests in worker processes when Parallel Computing Toolbox is there and memory allows
@@ -120,14 +121,6 @@ function check(root, options)
             failures(end+1) = "build_dictionary failed: " + failure;
         end
         built = "dictionary " + ran(dictionarySkipped);
-        % The model needs its scenario to load; a repo without one (tests/projectTest.m) has no model to check.
-        if failure == "" && isfile(fullfile(root, "config", "scenario_first_flight.m"))
-            [failure, modelSkipped] = run_build_task(root, "model", {"Write", false});
-            if failure ~= ""
-                failures(end+1) = failure;
-            end
-            built = built + ", model " + ran(modelSkipped);
-        end
     end
     fprintf("[3/5] ICD ..................... %s (%s)\n", status(failures(before+1:end)), built);
 

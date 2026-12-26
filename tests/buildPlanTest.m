@@ -40,16 +40,7 @@ classdef buildPlanTest < matlab.unittest.TestCase
     methods (Test)
         function buildfileListsTheTasks(testCase)
             plan = matlab.buildtool.Plan.load(fullfile(testCase.Root, "buildfile.m"));
-            testCase.verifyEqual(sort([plan.Tasks.Name]), ["advisor", "coverage", "dictionary", "model", "pool", "test"]);
-            % What the model build reads besides its script: the schedule, the variant tools, the Dashboard panel and the
-            % level enumerations.
-            inputs = replace(string(plan("model").Inputs.absolutePaths()), testCase.Root + filesep, "");
-            parts = struct2cell(variant_sets().x500_L0);
-            levels = "src/+" + replace(string(cellfun(@class, parts, "UniformOutput", false)), ".", "/") + ".m";
-            read = ["src/+models/firstFlightSchedule.m"; "tools/variant_sets.m"; "tools/variant_selector.m"; ...
-                "tools/variant_subsystem.m"; "tools/dashboard_panel.m"; levels(:)];
-            testCase.verifyEmpty(setdiff(read, inputs));
-            testCase.verifyFalse(ismember("src/+ctrl/rateControl.m", inputs));
+            testCase.verifyEqual(sort([plan.Tasks.Name]), ["advisor", "coverage", "dictionary", "pool", "test"]);
         end
 
         function dictionaryIsSkippedOnlyWhenNothingChanged(testCase)
@@ -73,40 +64,6 @@ classdef buildPlanTest < matlab.unittest.TestCase
             end
         end
 
-        function outdatedModelFailsTheGateAndModelTaskRepairsIt(testCase)
-            file = fullfile(testCase.Root, "models", "uav_first_flight.slx");
-            committed = buildPlanTest.bytes(file);
-            gate = {"Write", false};
-            testCase.verifyRuns("model", "first run", gate);
-            testCase.verifyEqual(buildPlanTest.bytes(file), committed, "an up-to-date model is not rewritten");
-            testCase.verifySkips("model", "nothing changed", gate);
-            writelines("% touched", fullfile(testCase.Root, "src", "+ctrl", "rateControl.m"), "WriteMode", "append");
-            testCase.verifySkips("model", "a change in src/ does not rebuild the model", gate);
-
-            script = fullfile(testCase.Root, "tools", "build_first_flight_model.m");
-            text = string(fileread(script));
-            changed = replace(text, """SaveFormat"", ""Dataset""", """SaveFormat"", ""Array""");
-            testCase.assertNotEqual(changed, text);
-            writelines(changed, script);
-            rehash
-            failure = run_build_task(testCase.Root, "model", gate);
-            testCase.verifySubstring(failure, "does not match tools/build_first_flight_model.m");
-            testCase.verifyEqual(buildPlanTest.bytes(file), committed, "the gate writes no tracked file");
-
-            load_system(file);
-            set_param("uav_first_flight", "StopTime", "1");
-            failure = run_build_task(testCase.Root, "model", gate);
-            testCase.verifySubstring(failure, "unsaved changes");
-            testCase.verifyTrue(bdIsLoaded("uav_first_flight"), "the user's edit is kept");
-            close_system("uav_first_flight", 0);
-
-            testCase.verifyRuns("model", "rebuild");
-            testCase.verifyNotEqual(buildPlanTest.bytes(file), committed);
-            testCase.verifyRuns("model", "matches again", gate);
-        end
-    end
-
-    methods (Test)
         function testTaskFailsWithTheTests(testCase)
             tests = fullfile(testCase.Root, "tests");
             rmdir(tests, "s");
@@ -142,12 +99,6 @@ classdef buildPlanTest < matlab.unittest.TestCase
             open = matlab.project.rootProject;
             if ~isempty(open), close(open); end
             Simulink.data.dictionary.closeAll("model_data.sldd", "-discard");
-        end
-
-        function data = bytes(file)
-            id = fopen(file);
-            data = fread(id, Inf, "*uint8");
-            fclose(id);
         end
     end
 end
