@@ -6,7 +6,7 @@ function fig = liveView(action, view, hubs, spin, max_rpm)
 %   than 50 ms and the last drawing is at least 1/30 s of simulated time back; the others only extend the trail.
 %   viz.liveView("finish") shows the last sample at the end of the run. A drawing costs about 10 ms of wall time that pacing
 %   does not take back, so drawing every sample lost 4.7 s in a 10 s flight (#249).
-%   The path and the height curve show the last 10 minutes, so an endless flight does not get slower (#316).
+%   The path and the height curve show the last 9 to 10 minutes, so an endless flight does not get slower (#316).
     persistent h
     fig = [];
     if action == "start"
@@ -26,8 +26,9 @@ function fig = liveView(action, view, hubs, spin, max_rpm)
         if isempty(h) || ~isgraphics(h.fig), return, end
         h.last = view;
         h.trail(end + 1, :) = view(2:4)'; h.time(end + 1) = view(1); h.height(end + 1, :) = [-view(4), -view(11)];
-        old = h.time < view(1) - 660;   % cut a minute at a time, not at every sample
-        if any(old), old = h.time < view(1) - 600; h.trail(old, :) = []; h.time(old) = []; h.height(old, :) = []; end
+        if h.time(1) < view(1) - 600   % cut a minute at a time, not at every sample
+            old = h.time < view(1) - 540; h.trail(old, :) = []; h.time(old) = []; h.height(old, :) = [];
+        end
         if h.armed && isempty(h.clock), h.clock = tic; h.t0 = view(1); end
         if h.armed
             if toc(h.clock) - (view(1) - h.t0) > 0.05 || view(1) - h.drawn < 1 / 30, return, end

@@ -127,11 +127,11 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             testCase.addTeardown(@() delete(fig));
             [~, view] = vizReadoutTest.readout(vizReadoutTest.sample());
             curve = @() findall(fig, "Type", "line", "LineStyle", "--");   % the target height
-            for t = 0:10:660, viz.liveView("draw", vizReadoutTest.sampleAt(view, t, 0)); end
-            testCase.verifyEqual(curve().XData([1 end]), [0 660], "up to 11 minutes nothing is cut");
-            viz.liveView("draw", vizReadoutTest.sampleAt(view, 670, 0));
-            testCase.verifyEqual(curve().XData, 70:10:670);
-            testCase.verifyEqual(ancestor(curve(), "axes").XLim, [70 670]);
+            for t = 0:10:600, viz.liveView("draw", vizReadoutTest.sampleAt(view, t, 0)); end
+            testCase.verifyEqual(curve().XData([1 end]), [0 600], "up to 10 minutes nothing is cut");
+            viz.liveView("draw", vizReadoutTest.sampleAt(view, 610, 0));
+            testCase.verifyEqual(curve().XData, 70:10:610);
+            testCase.verifyEqual(ancestor(curve(), "axes").XLim, [70 610]);
         end
 
         function analysisOfAFlight(testCase)
