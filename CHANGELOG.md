@@ -8,6 +8,7 @@ Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/1.1` ([ADR-0
 - Analysis, replay and video show the last flight with the parameters it was flown with, also after a new choice in Settings (#322).
 - "Greatest roll and pitch" in the analysis window counts every sample; it could miss a short peak between the drawn points (#322).
 - The layout check refuses to read a file while another file of the same model name is loaded, instead of reading the loaded one (#322).
+- Run no longer reports "Unable to evaluate expression 'k.flight_sequence.offset_m(3,2)'" for a flight that starts in the air: the two waypoint sliders are connected only when the flight has waypoints (#330).
 
 **Changed**
 - "Fly in real time" no longer stops for about 1.4 s at 0.25 to 0.5 s of flight: the work behind it (Simulink prepares its log at the first Dashboard tick) is done at t = 0, before the vehicle moves (#316, #249).
