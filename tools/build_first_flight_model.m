@@ -51,13 +51,16 @@ function file = build_first_flight_model(folder, schedule)
 end
 
 function ok = canHoldBuild(folder, source)
-    % A named, existing folder other than source and without a model file. dir gives the absolute name, so "models" and
+    % A named, existing folder outside source and without a model file. dir gives the absolute name, so "models" and
     % "models/../models" count as source even when the file is missing there.
     ok = isscalar(string(folder)) && strlength(strtrim(folder)) > 0 && isfolder(folder);
     if ok
         inside = dir(folder);
-        models = dir(source);
-        ok = ~any(string({inside.name}) == "uav_first_flight.slx") && string(inside(1).folder) ~= string(models(1).folder);
+        ok = ~any(string({inside.name}) == "uav_first_flight.slx");
+        if ok && isfolder(source)
+            models = dir(source);
+            ok = ~startsWith(string(inside(1).folder) + filesep, string(models(1).folder) + filesep, "IgnoreCase", ispc || ismac);
+        end
     end
 end
 

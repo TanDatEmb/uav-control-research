@@ -263,19 +263,24 @@ classdef modelScheduleTest < matlab.unittest.TestCase
         end
 
         function theScriptCannotReplaceTheFile(testCase)
-            % On a stand-in in a temporary folder: a broken guard must not reach the real file.
-            testCase.verifyError(@() build_first_flight_model(), "build_first_flight_model:frozen");
+            % A copy of the script in a temporary repo root: a broken guard must not reach the real file.
+            id = "build_first_flight_model:frozen";
             root = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
-            mkdir(fullfile(root, "models"));
-            file = fullfile(root, "models", "uav_first_flight.slx");
-            writelines("the source", file);
+            for folder = ["tools", "models/images", "other"], mkdir(fullfile(root, folder)); end
+            copyfile(which("build_first_flight_model"), fullfile(root, "tools"));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "tools")));
             testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(root));
-            for name = [fullfile(root, "models"), fullfile(root, "models", "..", "models") + filesep, "models", "", " ", "no_such_folder", string(missing)]
-                testCase.verifyError(@() build_first_flight_model(name), "build_first_flight_model:frozen", "folder " + name);
+            testCase.assertTrue(startsWith(which("build_first_flight_model"), root));
+            testCase.verifyError(@() build_first_flight_model(), id);
+            testCase.verifyError(@() build_first_flight_model(string(missing)), id);
+            for name = [fullfile(root, "models"), fullfile(root, "models", "..", "models") + filesep, "models", "models/images", "", " ", "no_such_folder"]
+                testCase.verifyError(@() build_first_flight_model(name), id, "models/ is empty, folder '" + name + "'");
             end
-            testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(fullfile(root, "models")));
-            testCase.verifyError(@() build_first_flight_model("."), "build_first_flight_model:frozen");
+            file = fullfile(root, "other", "uav_first_flight.slx");
+            writelines("the source", file);
+            testCase.verifyError(@() build_first_flight_model("other"), id, "a folder that holds the file");
             testCase.verifyEqual(strtrim(string(fileread(file))), "the source");
+            testCase.verifyEmpty(dir(fullfile(root, "models", "**", "*.slx")));
         end
 
         function layoutIsFree(testCase)

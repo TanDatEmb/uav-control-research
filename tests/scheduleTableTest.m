@@ -49,7 +49,8 @@ classdef scheduleTableTest < matlab.unittest.TestCase
             copyfile(fullfile(root, "models", name + ".slx"), file);
             load_system(file);
             charts = sfroot().find("-isa", "Stateflow.EMChart");
-            charts = charts(startsWith(string({charts.Path}), name + models.pagePath("/vehicle/g0/rotor_group/motor_mechanical")));
+            block = name + models.pagePath("/vehicle/g0/rotor_group/motor_mechanical") + "/";
+            charts = charts(startsWith(string({charts.Path}) + "/", block));
             changed = 0;
             for chart = reshape(charts, 1, [])
                 if contains(string(chart.Script), "p.dt0")
@@ -58,7 +59,7 @@ classdef scheduleTableTest < matlab.unittest.TestCase
                 end
             end
             assert(changed > 0, "scheduleTableTest:copy", "no p.dt0 in the code of motor_mechanical");
-            save_system(name);
+            save_system(name, file);
             bdclose(name);
         end
 
