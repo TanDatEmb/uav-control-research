@@ -90,7 +90,7 @@ control_universal(c)
 %%
 %[text] ## 5. Results for the values of the form
 control_character(c)
-%[text] The bandwidths should fall from line to line, best by a factor of two to four each. A damping below about one half means that two neighbours are too close: the vehicle then swings after each step.
+%[text] The bandwidths should fall from line to line. A factor of four between two neighbours avoids overshoot, and below two it becomes clearly visible. A damping below about one half means that two neighbours are too close: the vehicle then swings after each step.
 %%
 %[text] ## 6. Experiments
 %[text] The controllers of the program fly a simple vehicle that consists only of the parts named in the text, so that each loop can be compared with its theory. The theory curves are the solutions of the linear equations. An agreement shows that the program contains these controllers; the behaviour of the complete vehicle is shown by the simulation model.
@@ -110,9 +110,9 @@ small = control_position_step(c);
 %[text] The step is so small that no limit is active. The overshoot comes from the integral part, which has to empty again.
 %%
 %[text] ### 6.4 A large step of the position
-%[text] The target is so far away that speed and tilt reach their limits. The red lines are the largest speed and the largest acceleration (14).
+%[text] The target is so far away that the vehicle reaches its largest speed. From top to bottom: position, speed and acceleration. The red lines are the largest speed and the largest acceleration (14).
 large = control_large_step(c);
-%[text] The vehicle starts with the largest tilt, then flies with the largest speed and brakes when it comes near the target. The size of the step changes only how long it flies at the largest speed.
+%[text] If $ P\_v v\_{max} $ is larger than $ a\_{max} $, the vehicle starts with the largest acceleration. It then flies with the largest speed and brakes when it comes near the target. The limit holds for the wanted speed; the integral part can carry the real speed a little beyond it. The size of the step changes only how long it flies at the largest speed.
 %%
 %[text] ## 7. Range of validity
 %[text] The results of section 5 are for small motions about hover. In fast flight the drag of rotors and body adds forces that only the integral part can balance. Real sensors add noise and delay; the delay acts like slower motors and lowers the damping (5). The hover thrust $ T\_h $ has to be right: an error of it changes the gain of the velocity loop in the vertical direction by the same share.

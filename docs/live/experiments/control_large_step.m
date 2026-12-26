@@ -11,17 +11,17 @@ function result = control_large_step(c)
     tiledlayout(3, 1, TileSpacing="compact")
     nexttile
     plot(time, distance * ones(size(time)), "k--", time, result.position, LineWidth=1.5)
-    ylabel("Position (m)")
+    ylabel("p (m)")
     grid on
     nexttile
     plot(time, result.speed, LineWidth=1.5)
     yline(top, "r--")
-    ylabel("Speed (m/s)")
+    ylabel("v (m/s)")
     grid on
     nexttile
     plot(time, result.acceleration, LineWidth=1.5)
     yline([-1 1] * r.acceleration, "r--")
     xlabel("Time (s)")
-    ylabel("Acceleration (m/s^2)")
+    ylabel("a (m/s^2)")
     grid on
 end

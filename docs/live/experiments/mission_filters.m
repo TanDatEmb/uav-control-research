@@ -18,14 +18,14 @@ function result = mission_filters(c)
     end
     result.time = time;
     w = 2 * pi * c.gains.IMU_GYRO_CUTOFF / sqrt(2);
-    later = time + c.dt1 / 2;   % a sampled jump acts half a sample earlier than the first sample
+    later = time + c.dt1 / 2;   % the sampled jump begins half a sample before the first sample for (4), a whole one for the other filter
     result.rate_theory = 1 - exp(-w * later) .* (cos(w * later) + sin(w * later));
-    result.acceleration_theory = 1 - exp(-2 * pi * c.gains.IMU_DGYRO_CUTOFF * later);
+    result.acceleration_theory = 1 - exp(-2 * pi * c.gains.IMU_DGYRO_CUTOFF * (time + c.dt1));
     clf
     plot(1000 * time, result.rate_theory, "-", 1000 * time, result.acceleration_theory, "-", LineWidth=1.5)
     hold on
     few = unique(round(linspace(1, numel(time), 40)));
-    plot(1000 * time(few), result.rate(few), "o", 1000 * time(few), result.acceleration(few), "s", MarkerSize=5)
+    plot(1000 * time(few), result.rate(few), "ko", 1000 * time(few), result.acceleration(few), "ks", MarkerSize=5)
     xlabel("Time after the jump (ms)")
     ylabel("Signal (1)")
     legend("Rate, theory", "Angular acceleration, theory", "Rate, program", "Angular acceleration, program", Location="southeast")

@@ -46,6 +46,7 @@ mission_parameters(c)
 %[text] For the rate controller this delay adds to the time constant of the motors. A lower cutoff gives cleaner signals and forces smaller gains.
 %[text] In discrete time, with $ \\gamma = \\tan(\\pi f\_c \\Delta t) $ and $ n = 1 + \\sqrt{2}\\,\\gamma + \\gamma^2 $, the filter for the rate is
 %[text]{"align":"center"} $ \\hat{\\omega}\_k = \\frac{\\gamma^2 (\\omega\_k + 2\\,\\omega\_{k-1} + \\omega\_{k-2}) - 2\\,(\\gamma^2 - 1)\\,\\hat{\\omega}\_{k-1} - (1 - \\sqrt{2}\\,\\gamma + \\gamma^2)\\,\\hat{\\omega}\_{k-2}}{n} \\qquad (4) $
+%[text] and the filter for the angular acceleration is $ \\hat{\\alpha}\_k = \\hat{\\alpha}\_{k-1} + \\frac{\\Delta t}{t\_\\alpha + \\Delta t}\\,(\\alpha\_k - \\hat{\\alpha}\_{k-1}) $. Both follow (2) closely when the cutoff is far below the sampling frequency.
 %[text] %[text:anchor:sequencer] ### 4.3 The course of a flight
 %[text] A flight is a list of phases, each with an end time $ t\_j $ and an offset $ \\Delta\\vec{p}\_j $ from the starting point:
 %[text]{"align":"center"} $ \\vec{p}\_{sp}(t) = \\vec{p}\_{home} + \\Delta\\vec{p}\_j \\quad \\mathrm{for} \\quad t\_{j-1} \\le t \< t\_j \\qquad (5) $
@@ -76,7 +77,7 @@ mission_character(c)
 %[text] ## 6. Experiments
 %[text] The lines are the equations above, the circles the functions of the program. An agreement shows that the program solves the equations correctly; none of the experiments is a measurement.
 %[text] ### 6.1 A jump behind the filters
-%[text] Rate and angular acceleration jump from zero to one at the time zero. Theory: the step responses of (2).
+%[text] Rate and angular acceleration jump from zero to one at the time zero. Theory: the step responses of (2). The small differences at the start come from the finite time between two samples.
 filters = mission_filters(c);
 %[text] The curves reach their final value only after a few delays (3).
 %%

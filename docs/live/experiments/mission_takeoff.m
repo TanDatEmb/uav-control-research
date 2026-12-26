@@ -21,7 +21,7 @@ function result = mission_takeoff(c)
     xline(result.lift, "k:", LineWidth=1.3)
     xlabel("Time after arming (s)")
     ylabel("Limit of the climb speed (m/s)")
-    legend("Theory (7)", "Program", Location="northwest")
+    legend("Theory (7)", "Program", Location="southoutside")
     grid on
     nexttile
     plot(time, 1 + g.MPC_Z_VEL_P_ACC * result.theory / c.g, LineWidth=1.5)

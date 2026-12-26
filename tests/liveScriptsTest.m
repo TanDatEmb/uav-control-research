@@ -69,12 +69,14 @@ classdef liveScriptsTest < matlab.unittest.TestCase
         end
 
         function pageHoldsNoParameterValue(testCase, page)
-            % Every number in the text and the equations differs from every value of p and k, except whole numbers up to 10.
+            % Every number in the text and the equations differs from every value of p and k, except whole numbers up to 10. The numbers of
+            % sections ("### 4.8 ...") and of equations ("(12)") are not values.
             [p, k] = home_setup();
             values = unique(round([leaves(p), leaves(k)], 6));
             values = values(isfinite(values) & values ~= 0 & ~(values == round(values) & abs(values) <= 10));
             prose = testCase.lines(page);
             prose = regexprep(prose(startsWith(prose, "%[text]")), "\([^)]*\.m\)", "");
+            prose = regexprep(prose, ["(#+) [\d.]+ ", "\(\d+\)"], ["$1 ", ""]);
             numbers = str2double(string(regexp(join(prose, " "), "(?<![\w.])-?\d+(\.\d+)?([eE][+-]?\d+)?(?![\d.])", "match")));
             typed = intersect(round(numbers, 6), values);
             testCase.verifyEmpty(typed, page + ": a value of config/ is typed: " + join(string(typed), ", "));
@@ -280,7 +282,9 @@ classdef liveScriptsTest < matlab.unittest.TestCase
                 c = sets{n};
                 label = "set " + n;
                 filters = mission_filters(c);
-                testCase.verifyEqual([filters.rate; filters.acceleration], [filters.rate_theory; filters.acceleration_theory], "AbsTol", 0.05, label);
+                testCase.verifyEqual(filters.rate, filters.rate_theory, "AbsTol", 0.05, label);
+                share = c.dt1 / (mission_results(c).delay_acceleration + c.dt1);   % first-order filter in discrete time, section 4.2
+                testCase.verifyEqual(filters.acceleration, 1 - (1 - share).^(1:numel(filters.time)), "AbsTol", 1e-9, label);
                 takeoff = mission_takeoff(c);
                 climbing = takeoff.time > c.gains.COM_SPOOLUP_TIME + 0.1;
                 rise = c.gains.MPC_Z_VEL_MAX_UP + c.g / c.gains.MPC_Z_VEL_P_ACC;
