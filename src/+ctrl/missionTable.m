@@ -13,7 +13,7 @@ function m = missionTable(arm_time_s, segments)
 %                          control open, the other setpoints NaN
 %     thrust               normalised collective thrust of an attitude segment, 0 to 1, up; NaN otherwise
 %   Every axis needs a position, velocity or acceleration, x and y the same ones (PositionControl::_inputValid). The first
-%   segment is no attitude segment: the takeoff ramp needs a position or velocity setpoint. A shaped segment sets the three
+%   segment is no attitude segment: ctrl.takeoffStep needs a setpoint of the position controller. A shaped segment sets the three
 %   positions and nothing else.
 %   m has no NaN: *_on (logical) marks the values that are set, the others are 0.
 %   Error id: ctrl:params.

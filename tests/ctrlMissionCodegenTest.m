@@ -55,10 +55,50 @@ classdef ctrlMissionCodegenTest < matlab.unittest.TestCase
         end
     end
 
+    methods (Test)
+        function blocksGenerateAndMatchMatlab(testCase)
+            % The step functions of the new rows, chained over the example mission, takeoff state flight.
+            k = struct("gains", px4_default_gains().px4_default_gains);
+            k.gains.MPC_THR_HOVER = 0.59;
+            mission = mission_step_responses();
+            k.mission = ctrl.missionTable(mission.arm_time_s, mission.segments);
+            p = struct("sequence", true, "dt3", 0.02);
+            s = ctrl.missionSetpointInit(k.gains);
+            c = ctrl.positionControlInit(k.gains, true);
+            lpos = ctrlMissionCodegenTest.vehicle(0);
+            landed = struct("landed", false, "ground_contact", false);
+            status = struct("takeoff_state", uint8(5));
+            [traj, att, mode] = models.missionSetpointStep(lpos, landed, s, k, 0.02);
+            codegen("-config:mex", "models.missionSetpointStep", "-args", {lpos, landed, s, k, 0.02}, "-o", "setpointMex");
+            codegen("-config:mex", "models.missionPositionControlStep", "-args", {lpos, traj, status, 3, landed, mode, c, p, k}, "-o", "controlMex");
+            codegen("-config:mex", "models.selectAttitudeSetpoint", "-args", {mode, att, att}, "-o", "selectMex");
+            testCase.addTeardown(@() clear("setpointMex", "controlMex", "selectMex"));
+            sC = s;
+            cC = c;
+            for i = 0:4749
+                lpos = ctrlMissionCodegenTest.vehicle(i);
+                [traj, att, mode, armed, off, done, s] = models.missionSetpointStep(lpos, landed, s, k, 0.02);
+                [trajC, attC, modeC, armedC, offC, doneC, sC] = setpointMex(lpos, landed, sC, k, 0.02);
+                [own, vel, c] = models.missionPositionControlStep(lpos, traj, status, 3, landed, mode, c, p, k);
+                [ownC, velC, cC] = controlMex(lpos, trajC, status, 3, landed, modeC, cC, p, k);
+                used = models.selectAttitudeSetpoint(mode, own, att);
+                testCase.assertEqual({trajC, attC, modeC, armedC, offC, doneC, sC, ownC, velC, cC, selectMex(modeC, ownC, attC)}, ...
+                    {traj, att, mode, armed, off, done, s, own, vel, c, used}, "AbsTol", 1e-12, "i = " + i);
+                if mode.attitude
+                    testCase.assertEqual(used, att, "the mission sets the attitude");
+                    testCase.assertEqual(c.vel_int, zeros(3, 1), "integrators at zero");
+                else
+                    testCase.assertEqual(used, own, "the position controller sets the attitude");
+                end
+            end
+            testCase.verifyGreaterThan(norm(c.vel_int), 0, "the integrators work outside attitude segments");
+        end
+    end
+
     methods (Static, Access = private)
         function lpos = vehicle(k)
             c = k / 100;
-            lpos = struct("timestamp", uint64(k * 20000), "x", 2 * sin(c), "y", cos(c / 3), "z", -3 + sin(c / 2), "vx", 0.4 * cos(c), ...
+            lpos = struct("timestamp", uint64(k * 20000), "z_valid", true, "v_z_valid", true, "v_xy_valid", true, "xy_valid", true, "z_deriv", 0.05, "x", 2 * sin(c), "y", cos(c / 3), "z", -3 + sin(c / 2), "vx", 0.4 * cos(c), ...
                 "vy", -0.1 * sin(c / 3), "vz", 0.1 * cos(c / 2), "ax", 0.1, "ay", -0.1, "az", 0.05, "heading", 0.1 * sin(c));
         end
     end

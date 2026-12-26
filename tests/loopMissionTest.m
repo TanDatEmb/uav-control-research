@@ -52,17 +52,17 @@ classdef loopMissionTest < matlab.unittest.TestCase
         end
 
         function holdHereStartsWithoutError(testCase)
-            % At the first tick after an attitude segment the velocity setpoint is zero: no position error, no old integrator.
+            % At the first tick after an attitude segment the velocity setpoint is zero: no position error.
             mission = mission_step_responses();
-            mission.duration_s = 10;
+            mission.duration_s = 12;
             seg = mission.segments([1, 5, 4]);
-            [seg.start_s] = deal(0, 6, 8);
+            [seg.start_s] = deal(0, 8, 10);
             mission.segments = seg;
             [log, events] = run_loop(mission_config(mission));
-            at = find(log.time_s >= 8 - 1e-9, 1);
+            at = find(log.time_s >= 10 - 1e-9, 1);
             testCase.verifyEqual(events.sequence_setpoint(at, 1:3), log.state(at, 1:3), "AbsTol", 1e-12);
             testCase.verifyEqual(log.vel_sp(at, :), zeros(1, 3), "AbsTol", 1e-12);
-            testCase.verifyTrue(all(log.vel_sp(log.time_s >= 6 & log.time_s < 8 - 1e-9, :) == 0, "all"), "position control open");
+            testCase.verifyTrue(all(log.vel_sp(log.time_s >= 8 & log.time_s < 10 - 1e-9, :) == 0, "all"), "position control open");
         end
 
         function sameMissionIsBitIdentical(testCase)

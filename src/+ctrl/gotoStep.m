@@ -26,6 +26,7 @@ function [traj_sp, s] = gotoStep(lpos, goal, yaw, s, p, dt)
     accXy = positive(p, "MPC_ACC_HOR");
     vehicle = [lpos.x; lpos.y; lpos.z];
     if ~s.active
+        s = ctrl.gotoStepInit();   % PX4 keeps the old durations for one step after a reset; here every way starts the same
         s.position.x = vehicle;
         s.position.v = [lpos.vx; lpos.vy; lpos.vz];
         s.position.a = [lpos.ax; lpos.ay; lpos.az];

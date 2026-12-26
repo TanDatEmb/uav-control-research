@@ -9,10 +9,11 @@ function m = missionMetrics(mission, log)
 %     step             setpoint minus the value at the start of the segment, unit of quantity
 %     rise_s, overshoot_pct, settle_s   eval.stepMetrics over the segment, for the way from the value at its start
 %     error_pct        abs(steady state / step - 1), percent
-%   The acceleration is the difference of the velocity over 20 ms, centred. Yaw is not unwrapped: a yaw step must not cross
+%   log.time_s must be evenly spaced. The acceleration is the difference of the velocity over 20 ms, centred. Yaw is not unwrapped: a yaw step must not cross
 %   +-180 deg. Error id: eval:input (a segment to measure without a step, or as eval.stepMetrics).
     t = log.time_s;
     dt = t(2) - t(1);
+    half = max(round(0.01 / dt), 1);
     home = log.state(1, 1:3)';
     starts = [mission.segments.start_s, t(end)];
     m = struct("segment", {}, "quantity", {}, "axis", {}, "step", {}, "rise_s", {}, "overshoot_pct", {}, "settle_s", {}, ...
@@ -37,7 +38,6 @@ function m = missionMetrics(mission, log)
             target = s.velocity_m_s(axis);
         else
             quantity = "acceleration";
-            half = round(0.01 / dt);
             v = log.state(:, 3 + axis);
             row = (1:numel(t))';
             after = min(row + half, numel(t));
@@ -45,13 +45,15 @@ function m = missionMetrics(mission, log)
             y = (v(after) - v(before)) ./ (t(after) - t(before));
             target = s.acceleration_m_s2(axis);
         end
-        step = target - y(first);
+        from = y(first);
+        if quantity == "acceleration", from = y(max(first - half, 1)); end   % all before the step
+        step = target - from;
         if ~(abs(step) > 0)
             error("eval:input", "segment %d has no step to measure.", i);
         end
         last = find(t < starts(i + 1) - dt / 2, 1, "last");
         if quantity == "acceleration", last = last - half; end   % the difference must not reach into the next segment
-        r = eval.stepMetrics(t, sign(step) * (y - y(first)), t(first), t(last));
+        r = eval.stepMetrics(t, sign(step) * (y - from), t(first), t(last));
         m(end + 1) = struct("segment", i, "quantity", quantity, "axis", axis, "step", step, "rise_s", r.rise_s, ...
             "overshoot_pct", r.overshoot_pct, "settle_s", r.settle_s, "error_pct", 100 * abs(r.steady_state / abs(step) - 1)); %#ok<AGROW>
     end
