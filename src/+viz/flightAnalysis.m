@@ -54,7 +54,7 @@ function f = flightAnalysis(log, p, options)
     spectrum("Spectrum of the acceleration", "m/s^2", accel, accel.xyz, ["x", "y", "z"]);
     spectrum("Spectrum of the body rates", "deg/s", gyro, frames.radToDeg(gyro.xyz), ["roll", "pitch", "yaw"]);
     spectrum("Spectrum of the torque commands", "1", torque, torque.(torque.Properties.VariableNames{1}), ["roll", "pitch", "yaw"]);
-    linkaxes(timed, "x"); xlim(timed(1), [0 t(end)]);
+    linkaxes(timed, "x"); xlim(timed(1), t([1 end]));   % an endless flight has a log of its last 10 minutes
 
     if ~drive, current(:) = NaN; end
     peak = NaN; if any(in), peak = max(current(in)); end   % a flight that never took off has none

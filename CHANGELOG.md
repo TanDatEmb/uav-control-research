@@ -2,9 +2,11 @@
 
 Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/1.1` ([ADR-0007](docs/adr/0007-release-versioning.md)).
 
-## simulink-v1.1.1
+## simulink-v1.1.1 (not tagged yet)
 
 **Changed**
+- "Fly in real time" no longer stops for about 1.4 s at 0.25 to 0.5 s of flight: the work behind it (Simulink prepares its log at the first Dashboard tick) is done at t = 0, before the vehicle moves (#316, #249).
+- A flight with stop time `inf` keeps the last 10 minutes of its log, the 4 kHz signals at 500 Hz (`in_contact`, which a lamp shows, from the start at 25 Hz), so memory and temporary files no longer grow by about 6.5 MB per second of flight. Every other flight logs as before (#316).
 - Project home: a short first page and one live script per topic in `docs/live/`, each a chapter of theory with conventions, assumptions, derivation, a form for your own numbers and experiments that compare theory and model (#321).
 
 ## simulink-v1.1.0
