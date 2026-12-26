@@ -12,7 +12,7 @@ function log_window(m, window_s)
     now = get_param(m, "DataLoggingOverride");
     if ~endless && string(now.LoggingMode) ~= "OverrideSignals", return, end
     limited = lastPart(m, window_s);
-    foreign = string(now.LoggingMode) == "OverrideSignals" && ~isequal(now, limited);
+    foreign = string(now.LoggingMode) == "OverrideSignals" && ~isequal(rows(now), rows(limited));
     if foreign && ~direct, return, end
     dirty = get_param(m, "Dirty");
     if endless
@@ -22,6 +22,17 @@ function log_window(m, window_s)
         set_param(m, "DataLoggingOverride", now);
     end
     set_param(m, "Dirty", dirty);
+end
+
+function list = rows(info)
+    % The settings of an override as text. The objects themselves differ after a run, isequal on them does not see our own.
+    list = strings(1, numel(info.Signals));
+    for i = 1:numel(list)
+        a = info.Signals(i); b = a.LoggingInfo;
+        list(i) = join([string(a.BlockPath.getBlock(1)), string(a.OutputPortIndex), string(b.DataLogging), string(b.LoggingName), ...
+            string(b.DecimateData), string(b.Decimation), string(b.LimitDataPoints), string(b.MaxPoints)], "|");
+    end
+    list = sort(list);
 end
 
 function info = lastPart(m, window_s)
@@ -51,8 +62,8 @@ function period = periods(p)
     % Signal name -> period, s, from the rate group of the block that makes it.
     period = dictionary("actuator_outputs_prev_g0", p.dt0);   % the Rate Transition to G0 is no row of the table
     steps = [p.dt0, p.dt1, p.dt2, p.dt3];
-    rows = models.firstFlightSchedule();
-    for row = rows([rows.inModel])   % the others make the same signals at another rate
+    table = models.firstFlightSchedule();
+    for row = table([table.inModel])   % the others make the same signals at another rate
         step = inf;   % a constant
         group = regexp(row.scope, "/g([0-3])", "tokens", "once");
         if ~isempty(group), step = steps(str2double(group(1)) + 1); end

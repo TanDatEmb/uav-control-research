@@ -306,15 +306,12 @@ classdef modelCanvasTest < matlab.unittest.TestCase
         end
 
         function theFirstEndlessRunIsLimitedAndTheNextFlightIsNot(testCase)
-            % Through the InitFcn of the model. A listener sets a finite stop time in the air; TimeOut ends the run if that fails.
+            % Through the InitFcn of the model. Batch MATLAB has no Stop button: TimeOut ends the run, and the log stays.
             m = testCase.Model; stop = get_param(m, "StopTime");
-            setappdata(0, "note_316", @(~, ~) set_param(m, "StopTime", "0.2"));
-            testCase.addTeardown(@() modelCanvasTest.forget(["note_316", "clock_316"]));
-            set_param(m, "StopTime", "inf", "StartFcn", "setappdata(0, 'clock_316', add_exec_event_listener('" + m + ...
-                "/monitor/signals/flight_readout', 'PostOutputs', getappdata(0, 'note_316')))");
             step = @(out) median(diff(out.logsout.get("x_k").Values.Time));
-            testCase.verifyEqual(step(sim(m, "ReturnWorkspaceOutputs", "on", "TimeOut", 60)), 0.002, "AbsTol", 1e-9, "endless");
-            set_param(m, "StopTime", stop, "StartFcn", "");
+            set_param(m, "StopTime", "inf");
+            testCase.verifyEqual(step(sim(m, "ReturnWorkspaceOutputs", "on", "TimeOut", 2)), 0.002, "AbsTol", 1e-9, "endless");
+            set_param(m, "StopTime", stop);
             testCase.verifyEqual(step(sim(m, "StopTime", "0.2", "ReturnWorkspaceOutputs", "on")), 0.00025, "AbsTol", 1e-9, "next flight");
         end
 
