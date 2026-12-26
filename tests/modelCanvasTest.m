@@ -47,6 +47,18 @@ classdef modelCanvasTest < matlab.unittest.TestCase
                 @Simulink.match.allVariants, "Type", "annotation"), 1, []);
         end
 
+        function speed = shownMaximum(m, out)
+            % Greatest motor speed (rpm) in the analysis window of a result: the label of its limit line.
+            assignin("base", "out", out);
+            previous = warning("error", "flown_parameters:unknown");
+            restore = onCleanup(@() warning(previous));
+            canvas_action("analyze", m);
+            fig = findall(groot, "Type", "figure", "Name", "Flight analysis");
+            label = string(get(findall(fig, "Type", "ConstantLine"), "Label"));
+            speed = double(extractAfter(label(startsWith(label, "maximum ")), "maximum "));
+            delete(fig);
+        end
+
         function text = plain(h)
             text = regexprep(string(get_param(h, "Text")), "<style.*?</style>|<[^>]*>", "");
         end
@@ -250,6 +262,79 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             end
             assignin("base", "out", sim(testCase.Model, "StopTime", "0.02", "ReturnWorkspaceOutputs", "on"));
             testCase.verifyError(@() canvas_action("analyze", testCase.Model), "canvas_action:tooShort");
+        end
+
+        function theLastFlightIsShownWithTheParametersItFlewWith(testCase)
+            % A choice in Settings, another flight or an update of the diagram after the flight changes nothing (issue #322).
+            m = testCase.Model;
+            figures = @() findall(groot, "Type", "figure", "Name", "Flight analysis"); delete(figures());
+            testCase.addTeardown(@() delete(figures()));
+            testCase.addTeardown(@() evalin("base", "clear out"));
+            workspace = get_param(m, "ModelWorkspace");
+            [levels, flight] = settings_now(m);
+            p = getVariable(workspace, "p"); usual = p.propulsion.SIM_GZ_EC_MAX;
+            rpm = @(speed) round(frames.radPerSecToRpm(speed));
+            p.propulsion.SIM_GZ_EC_MAX = 0.9 * usual;
+            assignin(workspace, "p", p);
+            first = sim(m, "StopTime", "0.2", "ReturnWorkspaceOutputs", "on");
+            settings_choose(m, flight, levels);
+            testCase.assertEqual(getVariable(workspace, "p").propulsion.SIM_GZ_EC_MAX, usual, "Settings puts its own p");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), rpm(0.9 * usual), "after a choice in Settings");
+            set_param(m, "SimulationCommand", "update");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), rpm(0.9 * usual), "after an update of the diagram");
+            second = sim(m, "StopTime", "0.2", "ReturnWorkspaceOutputs", "on");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, second), rpm(usual), "the second flight");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), rpm(0.9 * usual), "the first flight again");
+            both = second.SimulationMetadata.TimingInfo;   % a time that fits the notes of both flights
+            both.WallClockTimestampStart = first.SimulationMetadata.TimingInfo.WallClockTimestampStart;
+            both.InitializationElapsedWallTime = 1e4;
+            made = struct("SimulationMetadata", struct("TimingInfo", both, "ModelInfo", struct("ModelName", char(m))));
+            testCase.verifyWarning(@() flown_parameters(m, made), "flown_parameters:unknown", "two flights with different p");
+            other = struct("SimulationMetadata", struct("TimingInfo", first.SimulationMetadata.TimingInfo, "ModelInfo", struct("ModelName", 'other')));
+            testCase.verifyWarning(@() flown_parameters(m, other), "flown_parameters:unknown", "a result of another model");
+            clear flown_parameters
+            settings_choose(m, flight, levels);
+            set_param(m, "SimulationCommand", "update");
+            testCase.verifyWarning(@() flown_parameters(m, made), "flown_parameters:unknown", "Settings and an update leave no note");
+            assignin("base", "out", first);
+            testCase.verifyWarning(@() canvas_action("analyze", m), "flown_parameters:unknown", "a flight without a note is not shown in silence");
+        end
+
+        function aFlightKeepsNoClassInMemory(testCase)
+            % The note of the parameters must not keep the enum classes of p loaded after the model is closed (issue #322):
+            % projectTest needs them gone.
+            m = testCase.Model;
+            out = sim(m, "StopTime", "0.01", "ReturnWorkspaceOutputs", "on");
+            testCase.verifyWarningFree(@() flown_parameters(m, out), "noted, and read once");
+            clear out
+            modelCanvasTest.unload();
+            before = path;
+            testCase.addTeardown(@() path(before));
+            source = string(fileparts(fileparts(mfilename("fullpath")))) + filesep + "src";
+            folders = string(split(before, pathsep));
+            folders = folders(folders == source | startsWith(folders, source + filesep));
+            testCase.assertNotEmpty(which("propulsion.PropellerModel"));
+            rmpath(folders{:});
+            testCase.verifyEmpty(which("propulsion.PropellerModel"));
+        end
+
+        function aLostNoteStopsNoFlight(testCase)
+            % The system may delete temporary files during a long session (issue #322).
+            m = testCase.Model;
+            clear flown_parameters   % its folder too
+            folders = @() dir(fullfile(tempdir, "*_flown_" + matlabProcessID));
+            testCase.assertEmpty(folders());
+            fly = @() sim(m, "StopTime", "0.01", "ReturnWorkspaceOutputs", "on");
+            first = fly();
+            made = folders();
+            testCase.assertNumElements(made, 1);
+            rmdir(fullfile(made.folder, made.name), "s");
+            testCase.verifyWarning(@() flown_parameters(m, first), "flown_parameters:unknown");
+            pause(1.1)   % the start of a flight is known in whole seconds
+            second = fly();
+            testCase.verifyWarningFree(@() flown_parameters(m, second), "the next flight is noted again");
+            clear flown_parameters
+            testCase.verifyEmpty(folders(), "nothing is left behind");
         end
 
         function theReplayLinkPlaysAndAVideoIsWrittenOnRequest(testCase)

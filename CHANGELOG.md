@@ -2,6 +2,13 @@
 
 Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/1.1` ([ADR-0007](docs/adr/0007-release-versioning.md)).
 
+## simulink-v1.1.1 (not tagged yet)
+
+**Fixed**
+- Analysis, replay and video show the last flight with the parameters it was flown with, also after a new choice in Settings (#322).
+- "Greatest roll and pitch" in the analysis window counts every sample; it could miss a short peak between the drawn points (#322).
+- The layout check refuses to read a file while another file of the same model name is loaded, instead of reading the loaded one (#322).
+
 ## simulink-v1.1.0
 
 Target: same flights and logs as v1.0.0 (L0 bit for bit), every page drawn to its target layout, and layout checks owned by the repo. All pages have landed; the known limits are below.
