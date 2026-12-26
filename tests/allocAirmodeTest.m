@@ -72,13 +72,13 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             [u, status] = allocAirmodeTest.solve([0.2; 0; 0], 0, alloc.Airmode.disabled);
             testCase.verifyEqual(u, zeros(4, 1), "AbsTol", 1e-12);
             testCase.verifyFalse(status.torque_setpoint_achieved);
-            testCase.verifyEqual(status.unallocated_torque, [0.2; 0; 0], "AbsTol", 1e-4);
+            testCase.verifyEqual(status.unallocated_torque, [0.2; 0; 0], "AbsTol", 1e-12);
             for mode = [alloc.Airmode.rollPitch, alloc.Airmode.rollPitchYaw]
                 [u, status] = allocAirmodeTest.solve([0.2; 0; 0], 0, mode);
-                testCase.verifyEqual(u, [0; 2 * a; 2 * a; 0], "AbsTol", 1e-4);
+                testCase.verifyEqual(u, [0; 2 * a; 2 * a; 0], "AbsTol", 1e-12);
                 testCase.verifyTrue(status.torque_setpoint_achieved);
                 testCase.verifyFalse(status.thrust_setpoint_achieved);
-                testCase.verifyEqual(status.unallocated_thrust, [0; 0; a], "AbsTol", 1e-4, "more thrust than asked");
+                testCase.verifyEqual(status.unallocated_thrust, [0; 0; a], "AbsTol", 1e-12, "more thrust than asked");
             end
         end
 
@@ -87,13 +87,13 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             for mode = [alloc.Airmode.disabled, alloc.Airmode.rollPitch]
                 [u, status] = allocAirmodeTest.solve([0; 0; 0.2], 0, mode);
                 testCase.verifyEqual(u, zeros(4, 1), "AbsTol", 1e-12);
-                testCase.verifyEqual(status.unallocated_torque, [0; 0; 0.2], "AbsTol", 1e-4);
+                testCase.verifyEqual(status.unallocated_torque, [0; 0; 0.2], "AbsTol", 1e-12);
             end
             [u, status] = allocAirmodeTest.solve([0; 0; 0.2], 0, alloc.Airmode.rollPitchYaw);
-            testCase.verifyEqual(u, [0.4; 0.4; 0; 0], "AbsTol", 1e-4);
+            testCase.verifyEqual(u, [0.4; 0.4; 0; 0], "AbsTol", 1e-12);
             testCase.verifyTrue(status.torque_setpoint_achieved);
             testCase.verifyFalse(status.thrust_setpoint_achieved);
-            testCase.verifyEqual(status.unallocated_thrust, [0; 0; 0.2], "AbsTol", 1e-4);
+            testCase.verifyEqual(status.unallocated_thrust, [0; 0; 0.2], "AbsTol", 1e-12);
         end
 
         function airmodeTwoGivesUpYawBeforeRollByHand(testCase)
