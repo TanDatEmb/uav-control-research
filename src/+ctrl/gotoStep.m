@@ -1,8 +1,8 @@
 function [traj_sp, s] = gotoStep(lpos, goal, yaw, s, p, dt)
 %GOTOSTEP Jerk-limited way to a position and a heading (PX4 v1.18.0 mc_pos_control/GotoControl, goto_setpoint).
 %   [traj_sp, s] = ctrl.gotoStep(lpos, goal, yaw, s, p, dt); one call is one GotoControl::update (20 ms).
-%     lpos     VehicleLocalPosition: with s.active false the way starts at its position, velocity, acceleration and heading
-%              (heading rate 0); later its x and y slow the way down when the vehicle falls behind
+%     lpos     VehicleLocalPosition: with s.active false the way starts at its position, velocity and heading, with
+%              acceleration and heading rate 0; later its x and y slow the way down when the vehicle falls behind
 %     goal     3x1 m NED, finite
 %     yaw      rad, heading goal, finite; the way takes the shorter turn
 %     s        state from ctrl.gotoStepInit, returned updated; set s.active to false to start again at the vehicle
@@ -12,8 +12,8 @@ function [traj_sp, s] = gotoStep(lpos, goal, yaw, s, p, dt)
 %     dt       s, clamped to [0.002, 0.04]
 %   traj_sp    TrajectorySetpoint with position, velocity, acceleration, yaw and yawspeed set
 %   Mirrors GotoControl::update, PositionSmoothing (single waypoint), VelocitySmoothing and HeadingSmoothing without the
-%   optional speed limits of the message. The acceleration at the start is the one of lpos; PX4 takes its own filtered
-%   velocity derivative.
+%   optional speed limits of the message. PX4 also hands the measured acceleration to the smoother, which drops it in the
+%   first step, before the first plan; so the start is the same.
 %   Difference from PX4: v1.18.0 hands MPC_YAWRAUTO_MAX and MPC_YAWRAUTO_ACC in degrees to a smoother that works in
 %   radians, so its heading is hardly limited; here they are converted.
 %   Error ids: ctrl:input, ctrl:params.
@@ -29,10 +29,8 @@ function [traj_sp, s] = gotoStep(lpos, goal, yaw, s, p, dt)
         s = ctrl.gotoStepInit();   % PX4 keeps the old durations for one step after a reset; here every way starts the same
         s.position.x = vehicle;
         s.position.v = [lpos.vx; lpos.vy; lpos.vz];
-        s.position.a = [lpos.ax; lpos.ay; lpos.az];
         s.position.x0 = s.position.x;
         s.position.v0 = s.position.v;
-        s.position.a0 = s.position.a;
         s.heading.v = wrap(lpos.heading);
         s.heading.a = 0;
         s.heading.v0 = s.heading.v;

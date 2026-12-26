@@ -68,7 +68,7 @@ function T = givenTime(total, a0, dv, j, max_acc)
     if delta >= 0
         b = j * total - a0;
         t1 = choose(max((b - sqrt(delta)) / (2 * j), 0), max((b + sqrt(delta)) / (2 * j), 0), a0 / j, total);
-        t1 = limitAcceleration(a0, j, t1, max_acc);
+        t1 = limitAcceleration(a0, j, t1, max_acc);   % below 0 when a0 is above max_acc: a then jumps to max_acc, as in PX4
     end
     t3 = max(a0 / j + t1, 0);
     T = [t1, max(total - t1 - t3, 0), t3];

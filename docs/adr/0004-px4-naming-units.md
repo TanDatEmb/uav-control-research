@@ -58,9 +58,9 @@ Unchanged: `run_experiment` output `time_s` (a non-PX4 log time vector, already 
 a mission in segments sets. `attitude` true opens position control and hands the attitude setpoint of the mission to the
 attitude controller. `body_rate`, `thrust_and_torque` and `direct_actuator` are left out (D23): no mission sets them. The
 raw segments follow PX4 v1.18.0 offboard control, where `mc_pos_control` reads `trajectory_setpoint` without smoothing; a
-smoothed segment follows `goto_setpoint` (`mc_pos_control/GotoControl`, limited acceleration and jerk) with three
+smoothed segment follows `goto_setpoint` (`mc_pos_control/GotoControl`, limited acceleration and jerk) with two
 differences: `MPC_YAWRAUTO_MAX` and `MPC_YAWRAUTO_ACC` are converted to radians (v1.18.0 hands degrees to a smoother in
-radians), the way starts with the acceleration of `vehicle_local_position`, and it starts without the old durations.
+radians), and a new way starts without the durations of the way before.
 
 **Deviations from PX4 recorded here** (D24 and D26): `float32` fields are `double`; `vehicle_rates_setpoint.thrust_body`
 is FRD although the PX4 comment says NED (the PX4 code uses FRD); `vehicle_local_position.z_deriv`, `ax`, `ay`, `az` of

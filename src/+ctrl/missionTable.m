@@ -11,7 +11,7 @@ function m = missionTable(arm_time_s, segments)
 %                          false: the setpoint steps, as PX4 takes an offboard trajectory_setpoint
 %     attitude_rad         3x1 rotation vector from level and north, or NaN(3, 1); set = an attitude segment, position
 %                          control open, the other setpoints NaN
-%     thrust               normalised collective thrust of an attitude segment, 0 to 1, up; NaN otherwise
+%     thrust               normalised collective thrust of an attitude segment, above 0 to 1, up; NaN otherwise
 %   Every axis needs a position, velocity or acceleration, x and y the same ones (PositionControl::_inputValid). The first
 %   segment is no attitude segment: ctrl.takeoffStep needs a setpoint of the position controller. A shaped segment sets the three
 %   positions and nothing else.

@@ -9,7 +9,7 @@ function m = missionMetrics(mission, log)
 %     step             setpoint minus the value at the start of the segment, unit of quantity
 %     rise_s, overshoot_pct, settle_s   eval.stepMetrics over the segment, for the way from the value at its start
 %     error_pct        abs(steady state / step - 1), percent
-%   log.time_s must be evenly spaced. The acceleration is the difference of the velocity over 20 ms, centred. Yaw is not unwrapped: a yaw step must not cross
+%   log.time_s must be evenly spaced. The acceleration is the difference of the velocity over 20 ms, centred, so it leads by up to 10 ms. Yaw is not unwrapped: a yaw step must not cross
 %   +-180 deg. Error id: eval:input (a segment to measure without a step, or as eval.stepMetrics).
     t = log.time_s;
     dt = t(2) - t(1);
