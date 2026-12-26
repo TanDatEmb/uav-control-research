@@ -9,8 +9,10 @@ function axes_of_body(q)
     end
     quiver3(zeros(1, 3), zeros(1, 3), zeros(1, 3), [1 0 0], [0 1 0], [0 0 1], 0, "k:", LineWidth=1, DisplayName="world")
     set(gca, YDir="reverse", ZDir="reverse")
-    view(35, 25)
     axis equal
+    ahead = [R(1:2, 1); 0] / norm(R(1:2, 1));   % camera behind the vehicle, to its right and above
+    campos(8 * (-ahead + 0.6 * [-ahead(2); ahead(1); 0] - [0; 0; 0.6])')
+    camup([0 0 -1])
     xlabel("North")
     ylabel("East")
     zlabel("Down")

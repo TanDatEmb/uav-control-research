@@ -39,7 +39,8 @@ c = control_data(project, gains, ...
     Ppos = [], ...    % 1/s
     vmax = [], ...    % m/s, largest horizontal speed
     tilt = []);       % deg, largest tilt
-control_parameters(c)
+control_parameters(c, "inner")
+control_parameters(c, "outer")
 %%
 %[text] ## 4. Theory
 %[text] ### 4.1 One loop around another

@@ -64,7 +64,7 @@ allocation_parameters(p)
 %[text] Pitch follows (7) with $ a\_p $. Two things can be read from this. At low thrust the moment is limited by the thrust itself, because no motor can push downwards; with the motors at idle there is no control at all. At high thrust, roll keeps its full strength at the cost of lift, while yaw fades away.
 %[text] In physical units, the largest moments, reached with half of the motors at full and half at the lowest thrust, are
 %[text]{"align":"center"} $ \\tau\_{x,max} = 2\\,l\_y\\,(T\_{max} - T\_{min}), \\qquad \\tau\_{y,max} = 2\\,l\_x\\,(T\_{max} - T\_{min}), \\qquad \\tau\_{z,max} = 2\\,\\kappa\\,(T\_{max} - T\_{min}) \\qquad (9) $
-%[text] Since $ \\kappa $ is much smaller than the arms, yaw is always the weakest axis of a multicopter.
+%[text] Since $ \\kappa $ is much smaller than the arms, yaw is the weakest axis of a multicopter.
 %[text] ### 4.5 What was not delivered
 %[text] The controllers have to know which part of their request is missing, or their integrators would keep growing. With the scales $ \\vec{\\sigma} $ of the mixer, the missing part of the request $ \\vec{q} $ is
 %[text]{"align":"center"} $ \\vec{q}\_{miss} = \\vec{q} - \\vec{\\sigma} \\circ (B\\,\\vec{u}) \\qquad (10) $

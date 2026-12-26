@@ -1,7 +1,7 @@
 classdef liveScriptsTest < matlab.unittest.TestCase
-    % The live scripts of docs/live (issue #321) show the mathematics of the model next to the code. The code on a page is
-    % a copy of lines of src/, so these tests fail when the source moves on, when a block of the schedule has no section,
-    % when a parameter value is typed, or when a page does not run.
+    % The live scripts of docs/live (issue #321) derive the mathematics of the model as a general form. These tests fail when
+    % the theory and the functions of src/ disagree for one of several parameter sets, when a block of the schedule has no
+    % section, when a parameter value is typed, or when a page does not run.
 
     properties (TestParameter)
         page = liveScriptsTest.pages()
@@ -21,24 +21,15 @@ classdef liveScriptsTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function shownCodeIsInTheSource(testCase, page)
-            % A code block names its file in the first line. "% ..." marks left-out lines; the parts between them must
-            % stand in the file in this order, line by line. Indentation and empty lines do not count.
-            [files, blocks] = codeBlocks(testCase.lines(page));
-            for b = 1:numel(files)
-                file = fullfile(testCase.Root, files(b));
-                testCase.assertTrue(isfile(file), page + " names the missing file " + files(b));
-                missing = notInOrder(blocks{b}, contentLines(readlines(file)));
-                testCase.verifyEmpty(missing, page + ": not in " + files(b) + " any more: " + join(missing, " / "));
+        function theoryNamesNoProductOrProgram(testCase, page)
+            % The chapters are a general form: product, simulator and block names stand in the appendix only (Owner, issue #321).
+            text = extractBefore(join(testCase.lines(page), newline) + newline + "%[text] ## Appendix", "%[text] ## Appendix");
+            if page == "reference.m"
+                return   % the reference page is about the program
             end
-        end
-
-        function theCheckOfTheCodeSeesAChange(testCase)
-            source = ["a = 1;" "b = 2;" "c = 3;"];
-            testCase.verifyEmpty(notInOrder(["a = 1;" "% ..." "c = 3;"], source));
-            testCase.verifyNotEmpty(notInOrder(["a = 1;" "c = 3;"], source));        % a line left out without a mark
-            testCase.verifyNotEmpty(notInOrder(["c = 3;" "% ..." "a = 1;"], source));   % wrong order
-            testCase.verifyNotEmpty(notInOrder("b = 2.5;", source));
+            prose = join(splitlines(text), " ");
+            names = regexp(prose, "(?i)px4|gazebo|x500|simulink|ardupilot|adr-\d|\w+/\w+/\w+|src/", "match");
+            testCase.verifyEmpty(names, page + ": " + join(string(names), ", "));
         end
 
         function everyBlockOfTheScheduleHasASection(testCase)
@@ -78,12 +69,11 @@ classdef liveScriptsTest < matlab.unittest.TestCase
         end
 
         function pageHoldsNoParameterValue(testCase, page)
-            % Every number in the text and the equations differs from every value of p and k. The copied code is left out
-            % (the first test ties it to src/), and so are whole numbers up to 10.
+            % Every number in the text and the equations differs from every value of p and k, except whole numbers up to 10.
             [p, k] = home_setup();
             values = unique(round([leaves(p), leaves(k)], 6));
             values = values(isfinite(values) & values ~= 0 & ~(values == round(values) & abs(values) <= 10));
-            [~, ~, prose] = codeBlocks(testCase.lines(page));
+            prose = testCase.lines(page);
             prose = regexprep(prose(startsWith(prose, "%[text]")), "\([^)]*\.m\)", "");
             numbers = str2double(string(regexp(join(prose, " "), "(?<![\w.])-?\d+(\.\d+)?([eE][+-]?\d+)?(?![\d.])", "match")));
             typed = intersect(round(numbers, 6), values);
@@ -331,53 +321,6 @@ end
 
 function runPage(file)
     run(char(file));
-end
-
-function [files, blocks, others] = codeBlocks(lines)
-    % Code blocks of a page: the file named in the first line and the lines shown. others: the lines outside the blocks.
-    files = string.empty;
-    blocks = {};
-    inside = false(size(lines));
-    first = 0;
-    for n = 1:numel(lines)
-        if startsWith(lines(n), "%[text] ```matlabCodeExample")
-            first = n;
-        elseif first > 0 && strip(lines(n)) == "%[text] ```"
-            shown = replace(extractAfter(lines(first + 1:n - 1), 8), "\\", "\");
-            files(end + 1) = strip(extractAfter(shown(1), 1)); %#ok<AGROW>
-            blocks{end + 1} = contentLines(shown(2:end)); %#ok<AGROW>
-            inside(first:n) = true;
-            first = 0;
-        end
-    end
-    others = lines(~inside);
-end
-
-function lines = contentLines(lines)
-    lines = reshape(strip(lines), 1, []);
-    lines = lines(lines ~= "");
-end
-
-function missing = notInOrder(shown, source)
-    % The first part of the shown lines that does not stand in the source after the part before it; empty when all do.
-    missing = string.empty;
-    from = 1;
-    marks = [0, find(shown == "% ..."), numel(shown) + 1];
-    for m = 1:numel(marks) - 1
-        part = shown(marks(m) + 1:marks(m + 1) - 1);
-        start = 0;
-        for n = from:numel(source) - numel(part) + 1
-            if isequal(source(n:n + numel(part) - 1), part)
-                start = n;
-                break
-            end
-        end
-        if start == 0
-            missing = part;
-            return
-        end
-        from = start + numel(part);
-    end
 end
 
 function values = leaves(s)

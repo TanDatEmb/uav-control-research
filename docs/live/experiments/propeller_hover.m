@@ -15,7 +15,7 @@ function result = propeller_hover(p)
     yline(propeller_results(p).thrust, "k:", LineWidth=1.2)
     xlabel("Rotor speed \omega (rad/s)")
     ylabel("Thrust T (N)")
-    legend("Square law", "Model, blade theory", "Thrust at \omega_0", Location="northwest")
+    legend("Square law", "Model, blade theory", "Thrust at \omega_0", Location="southoutside")
     grid on
     nexttile
     plot(fine, p.propulsion.rotor_moment_coeff_nm_s2 * fine.^2, "-", speeds, result.torque, "o", LineWidth=1.5)

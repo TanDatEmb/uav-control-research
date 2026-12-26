@@ -22,13 +22,13 @@ function result = body_free_rotation(p)
     plot(time, result.rate, LineWidth=1.5)
     xlabel("Time (s)")
     ylabel("Angular velocity (rad/s)")
-    legend("forward", "right", "down", Location="east")
+    legend("forward", "right", "down", Location="southoutside", Orientation="horizontal")
     grid on
     nexttile
     plot(time, result.momentum, LineWidth=1.5)
     xlabel("Time (s)")
     ylabel("Angular momentum (1)")
     ylim([-0.1 1.1])
-    legend("north", "east", "down", Location="east")
+    legend("north", "east", "down", Location="southoutside", Orientation="horizontal")
     grid on
 end

@@ -19,8 +19,8 @@ function result = allocation_thrust_curve(p)
         end
         result.theory(m, :) = theory(command, factors(m));
         fine = linspace(0, 1, 200);
-        line_ = plot(fine, theory(fine, factors(m)), LineWidth=1.5, DisplayName="Factor " + names(m));
-        plot(command, result.share(m, :), marks(m), Color=line_.Color, DisplayName="Program")
+        plot(fine, theory(fine, factors(m)), LineWidth=1.5, DisplayName="Factor " + names(m));
+        plot(command, result.share(m, :), "k" + marks(m), MarkerSize=5, DisplayName="Program")
     end
     xlabel("Motor command u (1)")
     ylabel("Share of the usable thrust (1)")

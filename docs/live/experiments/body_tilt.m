@@ -28,7 +28,7 @@ function result = body_tilt(p)
     panel(result.rate_theory, result.rate, "Roll rate (rad/s)")
     panel(result.angle_theory, result.angle, "Roll angle (rad)")
     panel(result.velocity_theory, result.velocity, "Velocity (m/s)")
-    legend("Sideways, theory", "Down, theory", "Model", Location="northwest")
+    legend("Sideways, theory", "Down, theory", "Model", Location="southoutside")
 
     function panel(theory, model, name)
         nexttile

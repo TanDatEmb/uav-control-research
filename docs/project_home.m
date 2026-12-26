@@ -1,18 +1,18 @@
 %[text] # Flight of a multicopter: theory and simulation
-%[text] This project simulates a quadcopter from the flight setpoint to the motion of the body. The chapters below explain the physics and the control laws behind it. Each one states its conventions and assumptions, derives the equations and tests them against the simulation.
+%[text] This project simulates a quadcopter from the flight setpoint to the motion of the body. The chapters below explain the physics and the control laws behind it. Each one states its conventions and assumptions, derives the equations and compares them with the simulation.
 %[text] ## Chapters
-%[text] A click on a title opens the chapter. *Run* in the Live Editor tab then fills in its values and plots.
+%[text] A click on a title opens the chapter. *Run* in the Live Editor tab then fills in its values and plots. The theory holds for any vehicle: the section *Parameters: the form* of a chapter takes your own numbers, and all results follow them.
 %[text:table]
 %[text] | Chapter | Question it answers |
 %[text] | --- | --- |
-%[text] | [1. Frames and attitude](live/math_frames.m) | How are position and orientation described? |
-%[text] | [2. Motion of the body](live/math_body.m) | How do forces and moments move the vehicle? |
+%[text] | [1. Frames and rotations](live/math_frames.m) | How are position and orientation described? |
+%[text] | [2. Motion of the body and ground contact](live/math_body.m) | How do forces and moments move the vehicle? |
 %[text] | [3. Propeller](live/math_propeller.m) | How much thrust and torque does a turning propeller give? |
 %[text] | [4. Electric motor](live/math_motor.m) | How fast does a rotor follow its command, and what limits it? |
-%[text] | [5. Air, wind and battery](live/math_environment.m) | What do the surroundings and the energy supply change? |
-%[text] | [6. Control allocation](live/math_allocation.m) | Which rotor speeds give the wanted thrust and moments? |
-%[text] | [7. Flight control](live/math_control.m) | How does the vehicle hold its attitude and position? |
-%[text] | [8. Course of a flight](live/math_mission.m) | How does it take off, follow setpoints and land? |
+%[text] | [5. Air, wind, drag and battery](live/math_environment.m) | What do the surroundings and the energy supply change? |
+%[text] | [6. Sharing the control among the motors](live/math_allocation.m) | Which rotor speeds give the wanted thrust and moments, and what gives way? |
+%[text] | [7. Control](live/math_control.m) | How does the vehicle hold its attitude and position? |
+%[text] | [8. Signals, takeoff and landing](live/math_mission.m) | How are signals filtered, and how does the vehicle take off and notice the ground? |
 %[text] | [Reference](live/reference.m) | Which levels, rates and values does the model use? |
 %[text:table]
 %%
@@ -26,7 +26,7 @@ open_project_home("model");
 %[text] - **Body:** the axes point forward, right and down (FRD).
 %[text] - **Orientation:** a unit quaternion $ q = (w, x, y, z) $ turns body coordinates into world coordinates.
 %[text] - **Units:** SI, angles in radians.
-%[text] - **Values:** the tables read every parameter from the configuration of the project when a chapter runs. \
+%[text] - **Values:** a parameter that you leave empty in a form is read from the configuration of the project when the chapter runs. \
 %[text] A chapter adds only what is special to it.
 
 %[appendix]{"version":"1.0"}

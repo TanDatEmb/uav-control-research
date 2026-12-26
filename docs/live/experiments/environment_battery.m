@@ -25,7 +25,7 @@ function result = environment_battery(p)
     plot(time, result.theory, "-", time(few), result.voltage(few), "o", LineWidth=1.5, MarkerSize=4)
     xlabel("Time (s)")
     ylabel("Voltage V (V)")
-    legend("Theory (16)", "Model", Location="southeast")
+    legend("Theory (16)", "Model", Location="southoutside")
     grid on
     nexttile
     fine = linspace(0, 1, 200);

@@ -41,7 +41,8 @@ p = environment_data(project, ...
     Rw = [], ...      % ohm, resistance of the wires
     R1 = [], ...      % ohm, slow part of the resistance of a cell
     tau1 = []);       % s, time constant of the slow part
-environment_parameters(p)
+environment_parameters(p, "air")
+environment_parameters(p, "battery")
 %%
 %[text] ## 4. Theory
 %[text] %[text:anchor:air_density] ### 4.1 Density of the air

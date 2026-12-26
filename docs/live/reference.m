@@ -7,7 +7,7 @@
 home_levels()
 %%
 %[text] ## The model at a glance
-%[text] The model runs in four rate groups, g0 to g3 (ADR-0006 D46). The table is read from `models.loopSetup`, so it follows the code.
+%[text] The model runs in four rate groups, g0 to g3. The table is read from `models.loopSetup`, so it follows the code.
 table(categorical(["g0"; "g1"; "g2"; "g3"]), [p.dt0; p.dt1; p.dt2; p.dt3], 1 ./ [p.dt0; p.dt1; p.dt2; p.dt3], VariableNames=["Group" "Step_s" "Rate_Hz"])
 %%
 %[text] ## The schedule

@@ -16,7 +16,7 @@ function result = allocation_limits(p)
     fine = linspace(0, 1, 201);
     clf
     plot(fine, limit(fine), "-", fine, limitYaw(fine), "-", thrust, result.roll, "o", thrust, result.yaw, "s", LineWidth=1.5)
-    xline(r.hover, "k:", "hover", LineWidth=1.2)
+    xline(r.hover, "k:", "hover", LineWidth=1.2, LabelOrientation="horizontal", LabelVerticalAlignment="bottom")
     xlabel("Thrust request c (1)")
     ylabel("Largest delivered request (1)")
     legend("Roll, theory (7)", "Yaw, theory (8)", "Roll, program", "Yaw, program", Location="northwest")
