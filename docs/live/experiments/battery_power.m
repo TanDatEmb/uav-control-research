@@ -22,7 +22,7 @@ function result = battery_power(p)
     yline(p.load_power_w, "k:", LineWidth=1.5)
     xlabel("Current i (A)")
     ylabel("Power P (W)")
-    legend("Theory", "Program", "Load of the form", Location="south")
+    legend("Theory", "Program", "Load of the form", Location="southoutside")
     grid on
     nexttile
     plot(current, result.voltage_theory, "-", current, result.voltage, "o", LineWidth=1.5, MarkerSize=5)
