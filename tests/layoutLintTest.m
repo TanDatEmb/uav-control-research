@@ -184,7 +184,11 @@ classdef layoutLintTest < matlab.unittest.TestCase
             inner = layout_item("page", "fx/flight_stack/slot/choice", [i1 i2 box("s")], [layout_item("line", [20 15; 500 130], labels(1), 1, "s", 1), ...
                 layout_item("line", [20 45; 500 190], labels(2), 1, "s", 2)], none);
             f3 = layout_lint([outer slot inner], ImageFolder="", Exemptions=layoutLintTest.noExemptions());
-            testCase.verifyEmpty(f3(f3.rule == "I3", :), "1, 8 is ascending on every page");
+            testCase.verifyEmpty(f3(f3.rule == "I3", :), "thrust_sp is delayed: 2, 8 is ascending on every page");
+            direct = outer;
+            direct.blocks(1) = layout_item("block", "d", "Gain", [100 100 140 120], ins=[100 110], outs=[140 110], fill=w, border=k);
+            f3 = layout_lint([direct slot inner], ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+            testCase.verifyEqual(sort(string(f3.item(f3.rule == "I3")))', ["choice:in", "s:in", "slot:in"], "no delay: 2, 1 on each page");
         end
 
         function aDelayInFrontOfItsReaderFedByATagNeedsAReaderOfTheCurrentValue(testCase)

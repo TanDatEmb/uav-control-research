@@ -157,8 +157,11 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                 testCase.verifyEqual(string(source.BlockPath.getBlock(1)), testCase.Model + "/monitor/signals/flight_readout");
                 testCase.verifyEqual(double(source.OutputPortIndex), 21 + i, "place of the motor in the readout");
                 colours = get_param(b, "StateColors");
-                testCase.verifyEqual(sort([colours.Value]), [-2 0 2]);
-                testCase.verifySize(unique(vertcat(colours.Color), "rows"), [3 3], "three different colours");
+                testCase.assertEqual([colours.Value], [-2 0 2]);
+                rgb = vertcat(colours.Color);
+                testCase.verifyGreaterThan(rgb(1, 3), rgb(1, 1), "blue at the minimum");
+                testCase.verifyEqual(rgb(2, :), rgb(2, 1) * [1 1 1], "AbsTol", 1e-12, "grey between the limits");
+                testCase.verifyGreaterThan(rgb(3, 1), rgb(3, 3), "red at the maximum");
             end
         end
 
