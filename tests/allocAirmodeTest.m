@@ -96,6 +96,16 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             testCase.verifyEqual(status.unallocated_thrust, [0; 0; 0.2], "AbsTol", 1e-4);
         end
 
+        function airmodeTwoGivesUpYawBeforeRollByHand(testCase)
+            % Matrix of the PX4 test, every torque entry 1/4. Roll 1.6 and yaw 1.2 at thrust 0.5 ask for
+            % 0.5 -+ 0.4 (roll) +- 0.3 (yaw) = [0.4 -0.2 1.2 0.6]. Thrust cannot help: one motor is 0.2 below, one 0.2 above.
+            % Yaw drops to 0.1 per motor and the roll stays; a plain clip would give [0.4 0 1 0.6].
+            M = [-1 1 1 0 0 -4; -1 -1 -1 0 0 -4; 1 -1 1 0 0 -4; 1 1 -1 0 0 -4] / 4;
+            p = allocAirmodeTest.params("x500_corrected");
+            u = alloc.allocateAirmode([1.6; 0; 1.2], [0; 0; -0.5], M, p, alloc.Airmode.rollPitchYaw);
+            testCase.verifyEqual(u, [0.2; 0; 1; 0.8], "AbsTol", 1e-12);
+        end
+
         function commandsStayInRange(testCase, airmode)
             p = allocAirmodeTest.params("px4_v1_18_sitl");
             M = alloc.mixMatrix(alloc.effectivenessMatrix(p));
