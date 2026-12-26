@@ -6,7 +6,7 @@ function [in, p, ic, k] = flight_input(cfg, model)
 %   in leaves p out, and a cfg with another p (the duration may differ) is an error. Do not run an in made before the switch:
 %   it carries its own p, and later calls would compare with the wrong one.
 %   Error ids: run_flight:config (rate control only, or an attitude step between two 50 Hz ticks), run_flight:loaded,
-%   run_flight:structure (another p, or another number of mission segments, under Fast Restart).
+%   run_flight:structure (another p under Fast Restart).
     if nargin < 2
         model = fullfile(fileparts(fileparts(mfilename("fullpath"))), "models", "uav_first_flight.slx");
     end
@@ -37,8 +37,6 @@ function [in, p, ic, k] = flight_input(cfg, model)
         in = in.setVariable("p", inlined, "Workspace", name);
     elseif ~isequaln(rmfield(p, "n_steps"), rmfield(getVariable(get_param(name, "ModelWorkspace"), "p"), "n_steps"))
         error("run_flight:structure", "p differs from the one the model was compiled with: switch Fast Restart off first.");
-    elseif segments(k) ~= segments(getVariable(get_param(name, "ModelWorkspace"), "k").Value)
-        error("run_flight:structure", "another number of mission segments than the model was compiled with: switch Fast Restart off first.");
     end
     in = in.setVariable("ic", models.tunableIc(ic), "Workspace", name);
     in = in.setVariable("k", models.tunable(k), "Workspace", name);
@@ -51,10 +49,4 @@ function [in, p, ic, k] = flight_input(cfg, model)
         in = in.setVariable("variant_" + at{end}, Simulink.Parameter(getfield(p, at{:})));
     end
     in = in.setModelParameter("StopTime", sprintf("%.17g", p.n_steps * p.dt0));
-end
-
-function n = segments(k)
-    % 0 without a mission: the sizes in k cannot change under Fast Restart.
-    n = 0;
-    if isfield(k, "flight_sequence") && isfield(k.flight_sequence, "start_s"), n = numel(k.flight_sequence.start_s); end
 end

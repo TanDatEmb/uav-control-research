@@ -23,14 +23,17 @@ classdef modelTunableTest < matlab.unittest.TestCase
             "MPC_TILTMAX_LND", 0; "MPC_TILTMAX_AIR", 0.5; "MPC_THR_MIN", 0.3; ...
             "MPC_TKO_RAMP_T", 2; "MPC_LAND_SPEED", 0.1; ...
             "LNDMC_Z_VEL_MAX", 0.05; "LNDMC_XY_VEL_MAX", 0.01; "LNDMC_ROT_MAX", 0.001; "COM_SPOOLUP_TIME", 0.5; ...
-            "COM_DISARM_LAND", 1}}
+            "COM_DISARM_LAND", 1}; ...
+            "mission", {"MPC_XY_CRUISE", 0.5; "MPC_Z_V_AUTO_UP", 0.4; "MPC_Z_V_AUTO_DN", 0.3; "MPC_XY_ERR_MAX", 0.2; ...
+            "MPC_ACC_HOR", 0.5; "MPC_ACC_UP_MAX", 0.5; "MPC_ACC_DOWN_MAX", 0.5; "MPC_JERK_AUTO", 1; ...
+            "MPC_YAWRAUTO_MAX", 10; "MPC_YAWRAUTO_ACC", 5}}
         % Limited to MPC_Z_VEL_MAX_UP by ctrl.positionParams, but no function reads the result yet.
         Unread = "MPC_TKO_SPEED"
         ThroughIc = ["COM_SPOOLUP_TIME", "COM_DISARM_LAND"]   % times that the Init functions put into the state
     end
 
     properties (TestParameter)
-        scenario = {'air', 'attitude', 'ground'}
+        scenario = {'air', 'attitude', 'ground', 'mission'}
     end
 
     properties
@@ -42,7 +45,7 @@ classdef modelTunableTest < matlab.unittest.TestCase
             root = string(fileparts(fileparts(mfilename("fullpath"))));
             testCase.File = fullfile(root, "models", testCase.Model + ".slx");
             for folder = ["src", "tools", "tests", "config", "config/vehicle", "config/alloc", "config/ctrl", ...
-                    "config/estimator", "config/profiles", "config/env", "config/power"]
+                    "config/estimator", "config/profiles", "config/env", "config/power", "config/scenario"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
             cache = sharedFlight.cache();
@@ -88,6 +91,51 @@ classdef modelTunableTest < matlab.unittest.TestCase
             cfg.flight_sequence.arm_time_s = 0.1;
             cfg.flight_sequence.phase_end_s = [5.5 6 6.5];
             cfg.flight_sequence.offset_m = [0.5 0.6 0.6; 0 0 0; -0.6 -0.6 -0.6];
+        end
+
+        function cfg = mission()
+            % Every kind of segment (#319): up, a smoothed way up and to the side with a turn, one back down, a velocity, an
+            % attitude and a hold where the vehicle is.
+            m = mission_step_responses();
+            hold = m.segments(1);
+            hold.position_m = [0; 0; -1.5];
+            seg = repmat(hold, 1, 6);
+            start = num2cell([0 5 8 10 10.6 11]);
+            [seg.start_s] = start{:};
+            [seg(2:3).shaped] = deal(true);
+            seg(2).position_m = [3; 1; -3];
+            seg(2).yaw_rad = 1;
+            seg(4).position_m = [NaN; NaN; -1.5];
+            seg(4).velocity_m_s = [0.5; 0; NaN];
+            seg(5).position_m = NaN(3, 1);
+            seg(5).attitude_rad = [0.1; 0; 0];
+            seg(5).thrust = 0.6;
+            seg(6).position_m = zeros(3, 1);
+            seg(6).origin = "here";
+            m.arm_time_s = 0.1;
+            m.duration_s = 12;
+            m.segments = seg;
+            cfg = mission_config(m);
+        end
+
+        function changes = segmentChanges(seg)
+            % The segments with one setpoint changed, for every field of ctrl.missionTable.
+            changes = repmat({seg}, 1, 11);
+            changes{1}(2).start_s = 5.5;
+            changes{2}(1).position_m(3) = -1.2;
+            changes{3}(4).velocity_m_s(1:2) = [0; 0.5];
+            changes{4}(4).velocity_m_s = NaN(3, 1);               % acceleration in place of velocity
+            changes{4}(4).acceleration_m_s2 = [1; 0; NaN];
+            changes{5}(4).velocity_m_s = NaN(3, 1);               % position in place of velocity
+            changes{5}(4).position_m = [1; 0; -1.5];
+            changes{6}(2).yaw_rad = 0.5;
+            changes{7}(6).position_m = [0; 0; -1.5];              % back home, not here
+            changes{7}(6).origin = "home";
+            changes{8}(2).shaped = false;
+            changes{9}(5).attitude_rad = [0; 0.1; 0];
+            changes{10}(5).thrust = 0.65;
+            changes{11}(5) = setfield(seg(6), "start_s", seg(5).start_s);   % no attitude segment
+            changes = [repmat({"mission", ["mission", "segments"]}, 11, 1), cellfun(@(c) {c}, changes, "UniformOutput", false)'];
         end
 
         function y = outputs(out)
@@ -152,7 +200,9 @@ classdef modelTunableTest < matlab.unittest.TestCase
                 "attitude", "yawspeed_ff_rad_s", {0.2}; "attitude", "thrust_sp", {[0; 0; -0.5]}; ...
                 "ground", ["flight_sequence", "arm_time_s"], {0.2}; "ground", ["flight_sequence", "phase_end_s"], {[5 6 6.5]}; ...
                 "ground", ["flight_sequence", "offset_m"], {[0.5 0.6 0.6; 0 0 0; -0.6 -0.6 -0.8]}; ...
-                "ground", ["flight_sequence", "land_speed_m_s"], {0.5}};
+                "ground", ["flight_sequence", "land_speed_m_s"], {0.5}; ...
+                "mission", ["mission", "arm_time_s"], {0.2}};
+            changes = [changes; modelTunableTest.segmentChanges(modelTunableTest.mission().mission.segments)];
             changes = changes([changes{:, 1}] == scenario, 2:3);
             for i = find([modelTunableTest.Gains{:, 1}] == scenario)
                 for gain = modelTunableTest.Gains{i, 2}'
@@ -232,7 +282,7 @@ classdef modelTunableTest < matlab.unittest.TestCase
             % Gains, setpoints and disturbance, each changed alone on one compiled model. ic stays that of the base run, so
             % the change can act through k only. The last run has a new k and ic: all its signals equal a separate run.
             [names, base, cfgs] = testCase.variations(scenario);
-            own = struct("air", "gains.MPC_THR_HOVER", "attitude", "thrust_sp", "ground", "gains.COM_SPOOLUP_TIME").(scenario);
+            own = struct("air", "gains.MPC_THR_HOVER", "attitude", "thrust_sp", "ground", "gains.COM_SPOOLUP_TIME", "mission", "gains.MPC_ACC_HOR").(scenario);
             coupled = cfgs{names == own};
             keepIc = [true, ~endsWith(names, testCase.ThroughIc), true, false];
             [y, logs] = testCase.fast([{base}, cfgs, {base, coupled}], keepIc);
@@ -303,7 +353,7 @@ classdef modelTunableTest < matlab.unittest.TestCase
 
         function tunableValuesAreFinite(testCase)
             % Code generation rejects a tunable structure with a NaN or Inf (#183).
-            for cfg = {testCase.air(), testCase.attitude(), testCase.ground()}
+            for cfg = {testCase.air(), testCase.attitude(), testCase.ground(), testCase.mission()}
                 [~, ic, ~, k] = models.firstFlightSetup(cfg{1});
                 for value = {models.tunableIc(ic).Value, k}
                     testCase.verifyTrue(testCase.finite(value{1}));
@@ -313,7 +363,7 @@ classdef modelTunableTest < matlab.unittest.TestCase
 
         function everyValueExistsOnce(testCase)
             % D51: no field of k has a second copy in p, for a start on the ground and in the air.
-            for cfg = {testCase.ground(), testCase.air()}
+            for cfg = {testCase.ground(), testCase.air(), testCase.mission()}
                 [p, ~, ~, k] = models.firstFlightSetup(cfg{1});
                 names = [string(fieldnames(k.gains))', string(fieldnames(k))'];
                 testCase.verifyEmpty(intersect(testCase.fields(p), names));

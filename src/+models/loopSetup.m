@@ -9,7 +9,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         environment (cfg.environment), battery_params, body_aero_params, mass_properties
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
 %         acceleration read it, vehicle keeps the nominal values), sequence and position_loop (logical), attitude_loop and
-%         attitude_timeline (logical, the rows tools/run_loop.m runs).
+%         attitude_timeline (logical, the rows tools/run_loop.m runs), mission_segments (their number, 0 = no mission).
 %     k   tunable values, one copy each: a change needs no recompile, also under Fast Restart, while p and the field sizes
 %         stay the same. gains (px4_default_gains, MPC_THR_HOVER of the profile, then cfg.gains), external_wrench
 %         (ExternalWrench), wrench_events (cfg.external_wrench_events in G0 steps, see plant.externalWrench; one event that
@@ -70,8 +70,10 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.attitude_loop = cfg.attitude_control;
     p.attitude_timeline = cfg.attitude_control && ~cfg.position_control;   % run_loop reads the attitude timeline at 250 Hz
     p.contact = ground_contact_params().ground_contact_params;
+    p.mission_segments = 0;   % the sizes in k cannot change under Fast Restart, so their number is a structural value
     if mission
         k.flight_sequence = ctrl.missionTable(cfg.mission.arm_time_s, cfg.mission.segments);
+        p.mission_segments = numel(cfg.mission.segments);
     elseif p.sequence
         k.flight_sequence = cfg.flight_sequence;   % without what ctrl.flightSequencer does not read
         unread = ["seed", "duration_s"];
