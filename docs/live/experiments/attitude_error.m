@@ -1,6 +1,9 @@
 function result = attitude_error(axis)
 %ATTITUDE_ERROR Experiment 3 of docs/live/math_frames.m: the error (10) over the angle between two attitudes.
 %   Fields: angle (rad), error (length, from the functions), theory.
+    if norm(axis) == 0
+        error("attitude_error:zero", "The angular velocity must not be zero.")
+    end
     axis = axis / norm(axis);
     angle = linspace(0, pi, 16);
     q = attitude_from_angles(10, 20, 30);

@@ -51,7 +51,7 @@ propeller_parameters(p)
 %[text] A blade element at the radius $ r $ moves with the speed $ \\omega r $. The inflow comes from above and reduces its angle of attack from $ \\theta $ to $ \\theta - \\lambda R / r $. The lift of all elements, added from the hub to the tip and averaged over one turn, gives a second expression for the thrust:
 %[text]{"align":"center"} $ C\_T = \\frac{\\sigma a}{2} \\left( \\frac{\\theta}{3} \\left( 1 + \\frac{3}{2}\\,\\mu^2 \\right) - \\frac{\\lambda}{2} \\right) \\qquad (4) $
 %[text] Equations (3) and (4) together determine the two unknowns $ C\_T $ and $ \\lambda $. For a vertical climb ( $ \\mu = 0 $ ) they lead to a quadratic equation with the solution
-%[text]{"align":"center"} $ \\lambda = -\\frac{1}{2}\\left( \\frac{\\sigma a}{8} - \\lambda\_c \\right) + \\sqrt{ \\frac{1}{4}\\left( \\frac{\\sigma a}{8} - \\lambda\_c \\right)^2 + \\frac{\\sigma a\\,\\theta}{12} } \\qquad (5) $
+%[text]{"align":"center"} $ \\lambda = -\\frac{1}{2}\\left( \\frac{\\sigma a}{8} - \\lambda\_c \\right) + \\sqrt{ \\frac{1}{4}\\left( \\frac{\\sigma a}{8} - \\lambda\_c \\right)^2 + \\frac{1}{4} \\frac{\\sigma a\\,\\theta}{3} } \\qquad (5) $
 %[text] In forward flight the simulation solves (3) and (4) numerically with Newton's method.
 %[text] ### 4.3 Torque
 %[text] The power $ Q\\,\\omega $ lifts the vehicle, accelerates the air and overcomes the drag of the blades. The three terms appear in this order, divided by $ \\rho A\\,(\\omega R)^3 $:

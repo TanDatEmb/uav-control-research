@@ -61,13 +61,13 @@ control_universal(c)
 %[text]{"align":"center"} $ \\zeta\_\\omega = \\frac{1 + b\\,D\_\\omega}{2\\,\\sqrt{b\\,P\_\\omega\\,\\tau\_m}} \\qquad (5) $
 %[text] The motors are thus the innermost loop, and they set the speed of everything else: a large $ P\_\\omega $ needs fast motors, and $ D\_\\omega $ buys some damping. The integral part removes a lasting error, for example from a centre of mass that is off the middle. When a motor is at its limit, the integral stops growing in the direction of the limit.
 %[text] %[text:anchor:attitude_control] ### 4.3 Attitude loop
-%[text] The turn that is missing between the attitude $ q $ and the wanted one is $ q^{-1} \\otimes q\_{ref} $. Twice its vector part is an error vector in the body frame, equal to the angle for small errors. The loop is proportional:
+%[text] The turn that is missing between the attitude $ q $ and the wanted one is $ q^{-1} \\otimes q\_{ref} $. Twice its vector part is an error vector in the body frame, equal to the angle for small errors; of the two signs of the quaternion, the one with a scalar part that is not negative is used. The loop is proportional:
 %[text]{"align":"center"} $ \\vec{\\omega}\_{sp} = P\_q\\,2\\,\\mathrm{Im}\\left( q^{-1} \\otimes q\_{ref} \\right), \\qquad \\Omega\_q = P\_q \\qquad (6) $
 %[text] A jump of the setpoint would ask for a jump of the rate. A reference model therefore smooths it first. It is critically damped with the frequency $ \\omega\_n $; for one axis
 %[text]{"align":"center"} $ \\ddot{\\varphi}\_{ref} = \\omega\_n^2\\,(\\varphi\_{sp} - \\varphi\_{ref}) - 2\\,\\omega\_n\\,\\dot{\\varphi}\_{ref} \\qquad (7) $
 %[text] Tilt and heading are not equally important. The tilt decides where the thrust points and thus whether the vehicle stays in the air, and yaw is the weakest axis. The error is therefore split. The shortest rotation $ q\_t $ that brings the thrust axis into place is asked for in full; of the remaining rotation about the thrust axis, with the angle $ \\alpha $, only a share $ w \\le 1 $:
 %[text]{"align":"center"} $ q\_{ref} \\rightarrow (q\_t \\otimes q) \\otimes \\left( \\cos\\frac{w \\alpha}{2},\\,0,\\,0,\\,\\sin\\frac{w \\alpha}{2} \\right) \\qquad (8) $
-%[text] The yaw gain is divided by $ w $, so that small errors of the heading are corrected at the full rate and only large ones have to wait.
+%[text] With a small $ w $, even a large error of the heading hardly changes the axis about which the tilt is corrected. The yaw gain is divided by $ w $, so that small errors of the heading are still corrected with the full gain.
 %[text] ### 4.4 Velocity and position loop
 %[text] The position error gives a wanted velocity, and the velocity error a wanted acceleration:
 %[text]{"align":"center"} $ \\vec{v}\_{sp} = P\_p\\,(\\vec{p}\_{sp} - \\vec{p}), \\qquad \\Omega\_p = P\_p \\qquad (9) $
@@ -107,7 +107,7 @@ attitude = control_attitude_step(c);
 %[text] ### 6.3 A small step of the position
 %[text] The vehicle takes the wanted attitude and thrust at once. Theory: (9) and (10).
 small = control_position_step(c);
-%[text] The step is so small that no limit is active. The overshoot comes from the integral part, which has to empty again.
+%[text] The step is so small that no limit is active. Any overshoot has two sources: the integral part, which has to empty again, and by (2) a ratio of the bandwidths below four.
 %%
 %[text] ### 6.4 A large step of the position
 %[text] The target is so far away that the vehicle reaches its largest speed. From top to bottom: position, speed and acceleration. The red lines are the largest speed and the largest acceleration (14).

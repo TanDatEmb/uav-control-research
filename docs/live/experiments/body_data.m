@@ -11,7 +11,7 @@ function p = body_data(p, value)
         value.Izz double {mustBeScalarOrEmpty, mustBePositive} = []
         value.g double {mustBeScalarOrEmpty, mustBePositive} = []
         value.k double {mustBeScalarOrEmpty, mustBePositive} = []
-        value.c double {mustBeScalarOrEmpty, mustBeNonnegative} = []
+        value.c double {mustBeScalarOrEmpty, mustBePositive} = []
         value.mu double {mustBeScalarOrEmpty, mustBePositive} = []
     end
     p.mass_properties.mass_kg = pick(value.m, p.mass_properties.mass_kg);

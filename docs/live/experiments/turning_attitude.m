@@ -1,6 +1,9 @@
 function result = turning_attitude(q0, rate)
 %TURNING_ATTITUDE Experiment 2 of docs/live/math_frames.m: constant angular velocity, equation (8) against (7) in small steps.
 %   Fields: time (s), attitude (4xN, equation (7) by the midpoint rule), theory (4xN, equation (8)).
+    if norm(rate) == 0
+        error("turning_attitude:zero", "The angular velocity must not be zero.")
+    end
     time = linspace(0, 2 * pi / norm(rate), 2001);
     dt = time(2);
     [result.attitude, result.theory] = deal(zeros(4, numel(time)));

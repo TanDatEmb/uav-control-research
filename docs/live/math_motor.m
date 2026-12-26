@@ -4,6 +4,20 @@
 %%
 %[text] ## 1. Conventions and assumptions
 %[text] The speed $ \\omega \\ge 0 $ is the magnitude of the angular velocity. A current $ i > 0 $ drives the shaft, $ i < 0 $ brakes it. A dot marks the derivative with respect to time. All equations hold in SI units, angles in radians.
+%[text:table]
+%[text] | Symbol | Meaning | Unit |
+%[text] | --- | --- | --- |
+%[text] | $ \\omega $, $ \\omega\_{ref} $, $ \\omega\_0 $ | speed, commanded speed, operating speed | rad/s |
+%[text] | $ V $, $ d $ | supply voltage, duty of the speed controller | V, 1 |
+%[text] | $ i $, $ i\_0 $ | motor current, no-load current | A |
+%[text] | $ R $, $ J $ | resistance of the winding, moment of inertia | Ω, kg m² |
+%[text] | $ K $, $ K\_v $ | motor constant, speed constant | N m/A, rpm/V |
+%[text] | $ Q\_m $, $ Q\_L $ | torque of the motor, torque of the load | N m |
+%[text] | $ k\_Q $ | load torque divided by the square of the speed | N m s²/rad² |
+%[text] | $ k\_p $, $ k\_i $ | gains of the speed controller | s/rad, 1/rad |
+%[text] | $ \\tau $, $ \\tau\_0 $ | wanted time constant, time constant of the motor itself | s |
+%[text:table]
+%[text] The following is assumed:
 %[text] 1. Motor and speed controller act together like a direct-current motor that sees the mean voltage $ d\\,V $, with a duty $ 0 \\le d \\le 1 $.
 %[text] 2. The current settles at once: the time constant $ L/R $ of the winding is much shorter than that of the speed.
 %[text] 3. The speed controller has no losses, and the resistance $ R $ is constant.
@@ -69,7 +83,7 @@ motor_schematic()
 %[text] ### 3.5 One response for all motors
 %[text] With the gains (13), and time measured in units of $ \\tau $, all parameters of the motor drop out of (10) and (11) except the ratio $ \\tau/\\tau\_0 $. After a step $ \\Delta\\omega $ of the command, the error is
 %[text]{"align":"center"} $ \\frac{e(t)}{\\Delta\\omega} = \\frac{(1 + s\_2)\\,e^{s\_1 t/\\tau} - (1 + s\_1)\\,e^{s\_2 t/\\tau}}{s\_2 - s\_1}, \\qquad s\_{1,2} = -\\frac{1}{2} \\left( 1 \\pm \\sqrt{1 - \\frac{4}{5} \\left( 1 - \\frac{\\tau}{\\tau\_0} \\right)} \\right) \\qquad (14) $
-%[text] The root is always real, so the speed never oscillates, for no motor. It passes the command once, because the integral part has to empty again, and then returns. The overshoot is largest for a slow motor that is made fast ( $ \\tau/\\tau\_0 \\to 0 $ ), where it reaches about 12 percent of the step, and vanishes for $ \\tau = \\tau\_0 $. Without gains the error is $ e^{-t/\\tau\_0} $.
+%[text] The root is always real, so the speed never oscillates, for no motor. It passes the command once, because the integral part has to empty again, and then returns. The overshoot is largest for a slow motor that is made fast ( $ \\tau/\\tau\_0 \\to 0 $ ), where it reaches about twelve percent of the step, and vanishes for $ \\tau = \\tau\_0 $. Without gains the error is $ e^{-t/\\tau\_0} $.
 motor_universal(p)
 %[text] **Figure 2.** Left: response (14) for three ratios of the time constants and for the motor of the form. Right: overshoot over the ratio; the circle marks the motor of the form.
 %%

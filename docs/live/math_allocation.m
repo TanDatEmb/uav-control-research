@@ -40,7 +40,7 @@ allocation_parameters(p)
 %[text]{"align":"center"} $ \\vec{F}\_i = T\_i\\,\\hat{a}, \\qquad \\vec{\\tau}\_i = T\_i \\left( \\vec{r}\_i \\times \\hat{a} - s\_i \\kappa\\,\\hat{a} \\right) \\qquad (1) $
 %[text] Each rotor gives one column of the matrix $ B $, which turns four thrusts into moments and forces:
 %[text]{"align":"center"} $ (\\vec{\\tau},\\,\\vec{F}) = B\\,\\vec{T} \\qquad (2) $
-%[text] For the rectangle, with the rotors in the order front right, rear left, front left, rear right, the rows for roll, pitch, yaw and lift read
+%[text] For the rectangle, with the rotors in the order front right, rear left, front left, rear right, the rows for roll, pitch, yaw and lift (the force against the down axis) read
 %[text]{"align":"center"} $ \\left[ \\begin{array}{c} \\tau\_x \\\\ \\tau\_y \\\\ \\tau\_z \\\\ -F\_z \\end{array} \\right] = \\left[ \\begin{array}{cccc} -l\_y & l\_y & l\_y & -l\_y \\\\ l\_x & -l\_x & l\_x & -l\_x \\\\ \\kappa & \\kappa & -\\kappa & -\\kappa \\\\ 1 & 1 & 1 & 1 \\end{array} \\right] \\vec{T} \\qquad (3) $
 %[text] The rows are perpendicular to one another. This is why a rectangle is convenient: each request can be met without disturbing the others.
 %[text] ### 4.2 The mixer
@@ -58,7 +58,7 @@ allocation_parameters(p)
 %[text] 3. Yaw is added last and is reduced first. It may use a small margin $ \\varepsilon $ above the full command, and the thrust is then reduced once more. \
 %[text] Roll and pitch come first because they hold the direction of the thrust and with it the vehicle in the air. A wrong heading does no harm.
 %[text] ### 4.4 The largest moment
-%[text] For a request about one axis, the steps above lead to a closed result. The delivered roll, yaw and thrust are
+%[text] For a request about one axis, the steps above lead to a closed result. For $ 0 \\le c \\le 1 $ and requests that are not negative (negative ones give the mirror image), the delivered roll, yaw and thrust are
 %[text]{"align":"center"} $ r\_d = \\min\\left( r,\\; \\frac{1}{a\_r}\\,\\min\\left( c,\\,\\frac{1}{2} \\right) \\right), \\qquad c\_d = \\min(c,\\; 1 - a\_r\\,r\_d) \\qquad (7) $
 %[text]{"align":"center"} $ y\_d = \\min\\left( y,\\; c,\\; \\frac{1}{2},\\; 1 + \\varepsilon - c \\right), \\qquad c\_d = \\min(c,\\; 1 - y\_d) \\qquad (8) $
 %[text] Pitch follows (7) with $ a\_p $. Two things can be read from this. At low thrust the moment is limited by the thrust itself, because no motor can push downwards; with the motors at idle there is no control at all. At high thrust, roll keeps its full strength at the cost of lift, while yaw fades away.
@@ -71,7 +71,7 @@ allocation_parameters(p)
 %[text] %[text:anchor:motor_output] ### 4.6 From thrust to rotor speed
 %[text] The mixer works with thrust, but the motor controller takes a speed. The speed command runs linearly from the lowest to the highest speed with a number $ x $ between zero and one, and the thrust follows the square law:
 %[text]{"align":"center"} $ \\omega = \\omega\_{min} + x\\,(\\omega\_{max} - \\omega\_{min}), \\qquad T = k\_F\\,\\omega^2 \\qquad (11) $
-%[text] The share $ u $ of the usable thrust is taken as a mix of a square and a linear part, and $ x $ follows from the inverse:
+%[text] The share $ u $ of the usable thrust is taken as a mix of a square and a linear part, and $ x $ follows from the inverse, with $ x = u $ for $ f = 0 $:
 %[text]{"align":"center"} $ u = f\\,x^2 + (1 - f)\\,x, \\qquad x = -\\frac{1 - f}{2 f} + \\sqrt{ \\frac{(1 - f)^2}{4 f^2} + \\frac{u}{f} } \\qquad (12) $
 %[text] This mix is not only an approximation. Putting (11) into $ u = (T - T\_{min})/(T\_{max} - T\_{min}) $ gives exactly the form (12), with the factor
 %[text]{"align":"center"} $ f^{\*} = \\frac{\\omega\_{max} - \\omega\_{min}}{\\omega\_{max} + \\omega\_{min}} \\qquad (13) $
@@ -95,7 +95,7 @@ growing = allocation_roll(p);
 %[text] ### 6.2 The largest moment at every thrust
 %[text] A very large request is made for roll and for yaw, one at a time, at each thrust.
 limits = allocation_limits(p);
-%[text] The curve for roll holds for every vehicle after division by $ 1/a\_r $. The curve for yaw is the same for all.
+%[text] The curve for roll holds for every vehicle after division by $ 1/a\_r $. The curve for yaw depends only on the margin $ \\varepsilon $.
 %%
 %[text] ### 6.3 Is the thrust linear in the command?
 %[text] The share of the usable thrust over the command, for the factor of the form, for $ f = 0 $ and for the exact factor (13).

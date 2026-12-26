@@ -24,7 +24,7 @@
 %[text] 2. The body is rigid, so one rotation describes the direction of all its parts. \
 %%
 %[text] ## 3. Parameters: the form
-%[text] Three angles in degrees and one angular velocity in radians per second. Any values are allowed; the pitch angle has to stay between -90 and 90 degrees.
+%[text] Three angles in degrees and one angular velocity in radians per second. The angular velocity must not be zero, and the pitch angle has to stay between -90 and 90 degrees.
 rollDeg = 20;
 pitchDeg = -15;
 yawDeg = 40;
@@ -62,7 +62,7 @@ q = attitude_from_angles(rollDeg, pitchDeg, yawDeg)
 %[text]{"align":"center"} $ q = \\frac{\\left( 1 + \\hat{s} \\cdot \\hat{d},\\;\\; \\hat{s} \\times \\hat{d} \\right)}{\\left\| \\left( 1 + \\hat{s} \\cdot \\hat{d},\\;\\; \\hat{s} \\times \\hat{d} \\right) \\right\|} \\qquad (9) $
 %[text] For opposite directions the axis is not unique, and any axis across $ \\hat{s} $ is a solution.
 %[text] ### 4.7 The error between two attitudes
-%[text] The turn from the attitude $ q $ to a wanted attitude $ q\_d $, seen from the body, is $ q^{-1} \\otimes q\_d $. Twice its vector part is a convenient measure of the error:
+%[text] The turn from the attitude $ q $ to a wanted attitude $ q\_d $, seen from the body, is $ q^{-1} \\otimes q\_d $. With the sign that makes the scalar part not negative, twice its vector part is a convenient measure of the error:
 %[text]{"align":"center"} $ \\vec{e} = 2\\,\\mathrm{Im}\\left( q^{-1} \\otimes q\_d \\right) = 2\\,\\hat{n}\\,\\sin\\frac{\\alpha}{2} \\qquad (10) $
 %[text] For small errors its length is the angle itself. For large errors it grows more slowly, but it never decreases up to half a turn.
 %%
@@ -75,7 +75,7 @@ axes_of_body(q)
 %[text] ### 5.2 Turning at a constant angular velocity
 %[text] The attitude of the form turns with the angular velocity of the form. The lines are (8), seen through the angles (6); the circles are the solution of (7) in small steps.
 turning = turning_attitude(q, rate);
-%[text] The angles change unevenly although the body turns evenly about one axis. Angles are not a good state for calculations.
+%[text] In general the angles change unevenly, although the body turns evenly about one axis. Angles are not a good state for calculations.
 %%
 %[text] ### 5.3 The error for large angles
 %[text] The error (10) over the angle between two attitudes, about the axis of the angular velocity of the form.

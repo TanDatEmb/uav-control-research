@@ -61,6 +61,7 @@ body_parameters(p)
 %[text]{"align":"center"} $ N\_j = \\max\\left( 0,\\; k\\,d\_j + c\\,S(d\_j)\\,v\_{j,z} \\right), \\qquad S = u^2\\,(3 - 2u), \\quad u = \\min\\left( \\frac{d\_j}{d\_0},\\,1 \\right) \\qquad (8) $
 %[text] Friction acts against the sliding velocity $ \\vec{u}\_j $, the horizontal part of $ \\vec{v}\_j $. The small speed $ v\_s $ makes it smooth around zero:
 %[text]{"align":"center"} $ \\vec{f}\_j = -\\mu\\,N\_j\\,\\frac{\\vec{u}\_j}{\\sqrt{\|\\vec{u}\_j\|^2 + v\_s^2}} \\qquad (9) $
+%[text] Equations (8) and (9) hold for a foot below the ground, $ d\_j > 0 $; a foot above it feels no force. Turned into the body frame, the force of the ground $ R^T (f\_{j,x},\\,f\_{j,y},\\,-N\_j) $ and its moment about the centre of mass, with the lever arm $ \\vec{r}\_j $, are added to the sums (1).
 %[text] ### 4.5 Two numbers describe the landing gear
 %[text] With all feet on the ground, the vertical motion is that of one mass on $ n $ springs. Its behaviour is given by the natural frequency and the damping ratio:
 %[text]{"align":"center"} $ \\omega\_c = \\sqrt{\\frac{n\\,k}{m}}, \\qquad \\zeta = \\frac{n\\,c}{2\\,\\sqrt{n\\,k\\,m}} \\qquad (10) $
@@ -89,7 +90,7 @@ tilt = body_tilt(p);
 %[text] ### 6.2 Free rotation
 %[text] The vehicle turns about all three axes without any moment. Left: the angular velocity in the body frame. Right: the angular momentum in the world frame, divided by its initial magnitude. By (6) the lines on the right have to be horizontal.
 free = body_free_rotation(p);
-%[text] The angular velocity changes although no moment acts; this is the coupling in (4). The angular momentum does not change.
+%[text] Unless all moments of inertia are equal, the angular velocity changes although no moment acts; this is the coupling in (4). The angular momentum does not change.
 %%
 %[text] ### 6.3 Fall onto the ground
 %[text] The vehicle falls from a height of twenty times $ d\_{rest} $ without thrust. The theory curve is the vertical motion of one mass on $ n $ springs with (8), solved by a different method with its own step size. The dashed line is the peak (12) without damping.
