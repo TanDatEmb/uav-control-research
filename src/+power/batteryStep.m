@@ -14,7 +14,7 @@ function [power_bus, state_of_charge, s] = batteryStep(current_a, s, p_battery, 
 %     thevenin     V = N_s OCV(SOC) - R_pack I - U_1,  U_1+ = U_1 + (1 - exp(-dt / tau_1)) (N_s / N_p R_1 I - U_1)
 %   Both updates are exact for a constant current. Not modelled: hysteresis, self-discharge, temperature (L3).
 %   Code generation compatible. Model block battery (ADR-0006 D76). Error id: power:params.
-%   Doc: docs/live/math_environment.m#battery
+%   Doc: docs/live/math_battery.m#battery
     state_of_charge = s.state_of_charge;
     if p_battery.level.battery == power.BatteryModel.idealSource   % if, not switch: faster on an enum at 4 kHz
         power_bus.bus_voltage_v = p_battery.bus_voltage_v;

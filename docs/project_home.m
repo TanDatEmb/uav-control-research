@@ -9,10 +9,11 @@
 %[text] | [2. Motion of the body and ground contact](live/math_body.m) | How do forces and moments move the vehicle? |
 %[text] | [3. Propeller](live/math_propeller.m) | How much thrust and torque does a turning propeller give? |
 %[text] | [4. Electric motor](live/math_motor.m) | How fast does a rotor follow its command, and what limits it? |
-%[text] | [5. Air, wind, drag and battery](live/math_environment.m) | What do the surroundings and the energy supply change? |
-%[text] | [6. Sharing the control among the motors](live/math_allocation.m) | Which rotor speeds give the wanted thrust and moments, and what gives way? |
-%[text] | [7. Control](live/math_control.m) | How does the vehicle hold its attitude and position? |
-%[text] | [8. Signals, takeoff and landing](live/math_mission.m) | How are signals filtered, and how does the vehicle take off and notice the ground? |
+%[text] | [5. Battery](live/math_battery.m) | How does the voltage fall with charge and load, and how much power is there? |
+%[text] | [6. Air, wind and drag](live/math_environment.m) | What does the air change, at rest and in gusts? |
+%[text] | [7. Sharing the control among the motors](live/math_allocation.m) | Which rotor speeds give the wanted thrust and moments, and what gives way? |
+%[text] | [8. Control](live/math_control.m) | How does the vehicle hold its attitude and position? |
+%[text] | [9. Signals, takeoff and landing](live/math_mission.m) | How are signals filtered, and how does the vehicle take off and notice the ground? |
 %[text] | [Reference](live/reference.m) | Which levels, rates and values does the model use? |
 %[text:table]
 %%

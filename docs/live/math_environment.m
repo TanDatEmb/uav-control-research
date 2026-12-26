@@ -1,9 +1,9 @@
-%[text] # Air, wind, drag and battery
-%[text] The air carries the vehicle, slows it down and shakes it; the battery feeds the motors. This chapter derives the density of the air, the statistics of gusts, the drag of the airframe and the voltage of the battery. Section 3 is a form: put in the numbers of a place, an airframe and a battery, run the page, and every result and plot below is computed for them.
+%[text] # Air, wind and drag
+%[text] The air carries the vehicle, slows it down and shakes it. This chapter derives the density of the air, the statistics of gusts and the drag of the airframe. Section 3 is a form: put in the numbers of a place and an airframe, run the page, and every result and plot below is computed for them.
 %[text:tableOfContents]{"heading":"Contents"}
 %%
 %[text] ## 1. Conventions
-%[text] The height $ h $ is positive upwards. The wind $ \\vec{w} $ is the velocity of the air over the ground, not the direction it comes from. The velocity of the vehicle through the air is $ \\vec{v}\_a = \\vec{v} - \\vec{w} $. A discharge current $ i $ is positive.
+%[text] The height $ h $ is positive upwards. The wind $ \\vec{w} $ is the velocity of the air over the ground, not the direction it comes from. The velocity of the vehicle through the air is $ \\vec{v}\_a = \\vec{v} - \\vec{w} $.
 %[text:table]
 %[text] | Symbol | Meaning | Unit |
 %[text] | --- | --- | --- |
@@ -12,19 +12,15 @@
 %[text] | $ W $, $ V $ | horizontal mean wind, speed of the vehicle against the mean wind | m/s |
 %[text] | $ \\sigma\_{u,v,w} $, $ L\_{u,v,w} $ | standard deviation and length of the gusts: along the wind, across it, vertical | m/s, m |
 %[text] | $ A\_x $, $ A\_y $, $ A\_z $ | drag areas, drag coefficient times area, along the body axes | m² |
-%[text] | $ S $ | state of charge, one for full | 1 |
-%[text] | $ N\_s $, $ N\_p $, $ C $ | cells in series, in parallel, capacity of a cell | 1, 1, A h |
-%[text] | $ U(S) $ | voltage of a cell without load | V |
 %[text:table]
 %%
 %[text] ## 2. Assumptions
 %[text] 1. The air is a dry ideal gas at rest in the vertical, and its temperature falls linearly with height.
 %[text] 2. A gust is a fixed pattern in space that the vehicle flies through; gusts are random with a normal distribution.
-%[text] 3. The drag of the airframe acts at the centre of mass and grows with the square of the speed.
-%[text] 4. All cells of the battery are equal, and their temperature is constant. \
+%[text] 3. The drag of the airframe acts at the centre of mass and grows with the square of the speed. \
 %%
 %[text] ## 3. Parameters: the form
-%[text] Replace `[]` by a number. An empty field keeps the value of this project. Mean wind and height of the gusts have no value in the project and are examples. The voltage curve $ U(S) $ of a cell is taken from the project.
+%[text] Replace `[]` by a number. An empty field keeps the value of this project. Mean wind and height of the gusts have no value in the project and are examples.
 project = home_setup();
 p = environment_data(project, ...
     dT = [], ...      % K, difference to the standard temperature at sea level
@@ -33,16 +29,8 @@ p = environment_data(project, ...
     m = [], ...       % kg, mass of the vehicle
     Ax = [], ...      % m^2, drag area, forward
     Ay = [], ...      % m^2, drag area, sideways
-    Az = [], ...      % m^2, drag area, vertical
-    Ns = [], ...      % 1, cells in series
-    Np = [], ...      % 1, cells in parallel
-    C = [], ...       % A h, capacity of a cell
-    Rc = [], ...      % ohm, resistance of a cell
-    Rw = [], ...      % ohm, resistance of the wires
-    R1 = [], ...      % ohm, slow part of the resistance of a cell
-    tau1 = []);       % s, time constant of the slow part
-environment_parameters(p, "air")
-environment_parameters(p, "battery")
+    Az = []);         % m^2, drag area, vertical
+environment_parameters(p)
 %%
 %[text] ## 4. Theory
 %[text] %[text:anchor:air_density] ### 4.1 Density of the air
@@ -75,21 +63,10 @@ environment_parameters(p, "battery")
 %[text]{"align":"center"} $ \\frac{v}{v\_\\infty} = \\tanh\\left( \\frac{g\\,t}{v\_\\infty} \\right) \\qquad (12) $
 %[text] In level flight the thrust tilts by the angle $ \\varphi $ to overcome the drag. With the drag area $ A $ in the direction of flight, small enough angles and the drag of the rotors left out, the speed is
 %[text]{"align":"center"} $ v(\\varphi) = \\sqrt{\\frac{2\\,m\\,g\\,\\tan\\varphi}{\\rho\\,A}} \\qquad (13) $
-%[text] %[text:anchor:battery] ### 4.5 Voltage of the battery
-%[text] The voltage without load depends on the charge. A current lowers it at once by the resistance $ R $ of cells and wires, and then more slowly by a voltage $ V\_1 $ that builds up inside the cells:
-%[text]{"align":"center"} $ V = N\_s\\,U(S) - R\\,i - V\_1, \\qquad R = \\frac{N\_s}{N\_p}\\,R\_c + R\_w \\qquad (14) $
-%[text]{"align":"center"} $ \\dot{S} = -\\frac{i}{3600\\,N\_p\\,C}, \\qquad \\tau\_1 \\dot{V}\_1 = \\frac{N\_s}{N\_p}\\,R\_1\\,i - V\_1 \\qquad (15) $
-%[text] The number 3600 converts hours into seconds. For a constant current from rest the solution is
-%[text]{"align":"center"} $ V(t) = N\_s\\,U\\left( S\_0 - \\frac{i\\,t}{3600\\,N\_p\\,C} \\right) - R\\,i - \\frac{N\_s}{N\_p}\\,R\_1\\,i \\left( 1 - e^{-t/\\tau\_1} \\right) \\qquad (16) $
-%[text] A battery cannot deliver any power that is asked for. The product $ V i $ is largest when half of the voltage is lost inside; with $ R\_\\Sigma = R + R\_1 N\_s/N\_p $ for a lasting load:
-%[text]{"align":"center"} $ P\_{max} = \\frac{(N\_s\\,U)^2}{4\\,R\_\\Sigma} \\qquad (17) $
-%[text] ### 4.6 Battery and motors in a loop
-%[text] The current of the motors depends on the voltage, and the voltage on the current. The simulation breaks this circle with the current of the step before. An error then returns after each step, multiplied by the resistance of the battery and by the slope of the current over the voltage. For $ N $ motors with the winding resistance $ R\_m $ and speed controllers with the efficiency $ \\eta\_e $, the slope is at most $ N/(\\eta\_e R\_m) $. The error dies out if
-%[text]{"align":"center"} $ \\frac{N\\,R}{\\eta\_e\\,R\_m} \< 1 \\qquad (18) $
 %%
 %[text] ## 5. Results for the values of the form
 environment_character(p)
-%[text] The loop gain (18) has to stay below one. The largest power should be several times the power in hover, or the voltage breaks down in a fast climb.
+%[text] The speed in level flight should be several times the mean wind, or the vehicle cannot hold its place in strong gusts.
 %%
 %[text] ## 6. Experiments
 %[text] The theory curves come from the equations above. The circles are results of the simulation model. An agreement shows that the program solves the equations correctly; none of the experiments is a measurement.
@@ -108,13 +85,8 @@ gusts = environment_gusts(p);
 falling = environment_fall(p);
 %[text] At first the vehicle falls freely, along the dotted line. After about twice the time $ v\_\\infty/g $ it has almost reached its final speed.
 %%
-%[text] ### 6.4 A load on the battery
-%[text] A constant current flows for five time constants $ \\tau\_1 $ and is then switched off. It is chosen so that the voltage drops by about a tenth. Theory: equation (16), and the recovery with the same time constant.
-loaded = environment_battery(p);
-%[text] The jumps at the start and at the end are $ R\\,i $; the curved parts come from $ V\_1 $. What does not come back after the load is the charge that was taken out.
-%%
 %[text] ## 7. Range of validity
-%[text] The density holds in the lower atmosphere, up to about 11 kilometres. The gusts hold near the ground, from a few metres to about three hundred metres, over open country; buildings and trees produce other patterns. The drag areas have to be measured or estimated for each airframe, and moments of the air on the airframe are left out. The battery is described for one temperature and for a healthy cell; cold and age raise the resistance, and close to empty the voltage falls faster than any simple curve predicts.
+%[text] The density holds in the lower atmosphere, up to about 11 kilometres. The gusts hold near the ground, from a few metres to about three hundred metres, over open country; buildings and trees produce other patterns. The drag areas have to be measured or estimated for each airframe, and moments of the air on the airframe are left out.
 %%
 %[text] ## Appendix: where the equations are in the program
 %[text:table]
@@ -124,8 +96,6 @@ loaded = environment_battery(p);
 %[text] | (5) to (9) | `vehicle/wind_and_truth/wind`, `scenario/clock_and_wind_noise/wind_noise` | [drydenStep](../../src/+env/drydenStep.m), [drydenParameters](../../src/+env/drydenParameters.m), [windStep](../../src/+plant/windStep.m) | dryden; mean wind only at steady |
 %[text] | $ \\vec{v}\_a $ | `vehicle/physics/rotor_environment_step` | [rotorEnvironment](../../src/+plant/rotorEnvironment.m) | all |
 %[text] | (10) | `vehicle/physics/body_aero` | [bodyDrag](../../src/+aero/bodyDrag.m) | quadraticDrag; zero at none |
-%[text] | (14), (15) | `vehicle/physics/battery` | [batteryStep](../../src/+power/batteryStep.m), [openCircuitVoltage](../../src/+power/openCircuitVoltage.m) | thevenin; without the slow part at rint; constant voltage at idealSource |
-%[text] | sum of the currents | `vehicle/physics/battery_current_sum` | [batteryCurrentSum](../../src/+propulsion/batteryCurrentSum.m) | all |
 %[text:table]
 
 %[appendix]{"version":"1.0"}

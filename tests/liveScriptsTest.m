@@ -175,7 +175,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
         end
 
         function theEnvironmentChapterHoldsForOtherValues(testCase)
-            % Theory and model agree for calm and strong wind, light and heavy vehicles, small and large batteries.
+            % Theory and model agree for calm and strong wind, light and heavy vehicles.
             visible = get(groot, "defaultFigureVisible");
             testCase.addTeardown(@() set(groot, "defaultFigureVisible", visible));
             set(groot, "defaultFigureVisible", "off");
@@ -183,8 +183,8 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
             project = home_setup();
             cases = {environment_data(project), ...
-                environment_data(project, dT=20, W=12, h=100, m=12, Az=0.3, Ns=12, Np=2, C=16, Rc=1e-3, tau1=60), ...
-                environment_data(project, dT=-15, W=2, h=4, m=0.3, Az=0.01, Ns=3, C=0.8, Rc=0.02, R1=0.01, tau1=10)};
+                environment_data(project, dT=20, W=12, h=100, m=12, Az=0.3), ...
+                environment_data(project, dT=-15, W=2, h=4, m=0.3, Az=0.01)};
             for n = 1:numel(cases)
                 p = cases{n};
                 r = environment_results(p);
@@ -197,9 +197,40 @@ classdef liveScriptsTest < matlab.unittest.TestCase
                 testCase.verifyEqual([gusts.along gusts.vertical], [gusts.along_theory gusts.vertical_theory], "AbsTol", 0.15, label);
                 falling = environment_fall(p);
                 testCase.verifyEqual(falling.speed, falling.theory, "AbsTol", 0.005 * r.fall, label);
-                loaded = environment_battery(p);
-                testCase.verifyEqual(loaded.voltage, loaded.theory, "RelTol", 1e-6, label);
             end
+        end
+
+        function theBatteryChapterHoldsForOtherBatteries(testCase)
+            % Theory and program agree for small and large batteries, a used one, another voltage curve and no slow part.
+            visible = get(groot, "defaultFigureVisible");
+            testCase.addTeardown(@() set(groot, "defaultFigureVisible", visible));
+            set(groot, "defaultFigureVisible", "off");
+            before = findall(groot, "Type", "figure");
+            testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
+            project = home_setup();
+            cases = {battery_data(project), ...
+                battery_data(project, Ns=12, Np=2, C=16, Rc=1e-3, tau1=60, P=3000, N=8, Rm=0.1, V=44), ...
+                battery_data(project, Ns=3, C=0.8, S0=0.7, Rc=0.02, R1=0.01, tau1=10, P=60, Rm=0.5), ...
+                battery_data(project, S=[0 0.5 1], U=[2.5 3.2 3.4], R1=0)};
+            for n = 1:numel(cases)
+                p = cases{n};
+                r = battery_results(p);
+                label = "case " + n;
+                testCase.verifyEqual(r.loaded * r.current, p.load_power_w, "RelTol", 1e-9, label);   % equation (8)
+                testCase.verifyEqual(r.loaded / r.voltage, (1 + sqrt(1 - p.load_power_w / r.power_max)) / 2, "RelTol", 1e-9, label);
+                for run = {battery_discharge(p), battery_load_step(p)}
+                    testCase.verifyEqual(run{1}.voltage, run{1}.theory, "RelTol", 1e-6, label);
+                end
+                lasting = battery_power(p);
+                testCase.verifyEqual(lasting.power, lasting.power_theory, "AbsTol", 1e-6 * r.power_max, label);
+                testCase.verifyLessThanOrEqual(max(lasting.power), r.power_max * (1 + 1e-9), label);
+                loop = battery_loop(p);
+                testCase.verifyEqual(loop.error, loop.theory, "AbsTol", 1e-9 * r.voltage, label);
+                b = p.battery_params;
+                testCase.verifyEqual(power.checkFeedbackGain(b, p.motor_resistance_ohm, 1, p.motor_count), r.loop, "RelTol", 1e-12, label);
+            end
+            testCase.verifyError(@() battery_data(project, P=1e6), "battery_data:power");
+            testCase.verifyError(@() battery_data(project, S=[0 1], U=[3.5 3]), "power:params");
         end
 
         function theFramesChapterHoldsForOtherAttitudes(testCase)
