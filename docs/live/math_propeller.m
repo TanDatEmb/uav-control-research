@@ -94,7 +94,7 @@ propeller_universal(p)
 %%
 %[text] ## 5. Results for the propeller of the form
 propeller_character(p)
-%[text] Two checks show whether the parameters fit together. The figure of merit of a good small propeller lies between about one half and three quarters; a value outside suggests wrong coefficients. The tip should stay well below the speed of sound, or the first assumption fails.
+%[text] Two checks show whether the parameters fit together. The figure of merit is around one half for small propellers and rises to about three quarters for large rotors; a value above that suggests wrong coefficients. The tip should stay well below the speed of sound, or the first assumption fails.
 %%
 %[text] ## 6. Experiments
 %[text] The theory curves use the equations above and the values of the form. The circles are results of the simulation model. An agreement shows that the program solves the equations correctly; none of the experiments is a measurement.

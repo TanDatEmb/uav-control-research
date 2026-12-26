@@ -32,6 +32,7 @@ motor_parameters(p)
 %[text] Figure 1 shows the motor as an electric circuit on the left and as a turning shaft on the right. The source $ d\\,V $ is the voltage that the speed controller applies; the circle is the voltage that the turning motor induces itself.
 motor_schematic()
 %[text] **Figure 1.** Equivalent circuit of the motor and the torques on its shaft.
+%%
 %[text] ### 3.1 Voltage and torque
 %[text] The induced voltage is proportional to the speed and opposes the applied one. The rest of the voltage drops across the winding:
 %[text]{"align":"center"} $ d\\,V = R\\,i + K\\,\\omega \\qquad (1) $
@@ -70,6 +71,7 @@ motor_schematic()
 %[text] The root is always real, so the speed never oscillates, for no motor. It passes the command once, because the integral part has to empty again, and then returns. The overshoot is largest for a slow motor that is made fast ( $ \\tau/\\tau\_0 \\to 0 $ ), where it reaches about 12 percent of the step, and vanishes for $ \\tau = \\tau\_0 $. Without gains the error is $ e^{-t/\\tau\_0} $.
 motor_universal(p)
 %[text] **Figure 2.** Left: response (14) for three ratios of the time constants and for the motor of the form. Right: overshoot over the ratio; the circle marks the motor of the form.
+%%
 %[text] ### 3.6 Limit of the current
 %[text] The current is limited to $ i\_{max} $ when driving and to $ i\_{brake} $ when braking. By (5) and (7) the shaft then accelerates at the operating speed with at most
 %[text]{"align":"center"} $ \\alpha\_{max} = \\frac{K\\,\\left( i\_{max} - i\_s(\\omega\_0) \\right)}{J} \\qquad (15) $
