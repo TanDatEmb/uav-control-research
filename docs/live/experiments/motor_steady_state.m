@@ -1,15 +1,15 @@
 function result = motor_steady_state(p, speeds)
 %MOTOR_STEADY_STATE Experiment 1 of docs/live/math_motor.m: duty and current at constant speed, theory and model.
-%   result = motor_steady_state(p, speeds) lets one rotor of the model (motor level dcMotor) settle at each speed command and
+%   result = motor_steady_state(p, speeds) lets one rotor of the model (motor level dcMotor) settle from hover at each speed command and
 %   compares its duty and motor current with equations (6) and (7) of the page. Fields: speed, duty, duty_theory, current, current_theory.
     m = p.propulsion.motor;
     voltage = p.battery_params.bus_voltage_v;
     current = p.propulsion.rotor_moment_coeff_nm_s2 * speeds.^2 / m.torque_constant_nm_a + m.no_load_current_a;
     result = struct("speed", speeds, "duty", zeros(size(speeds)), "current", zeros(size(speeds)), ...
         "duty_theory", (m.torque_constant_nm_a * speeds + m.winding_resistance_ohm * current) / voltage, "current_theory", current);
-    steps = round(20 * p.propulsion.time_constant_up_s / p.dt0);
+    steps = round(60 * p.propulsion.time_constant_up_s / p.dt0);
     for n = 1:numel(speeds)
-        run = one_rotor(p, true, speeds(n) * ones(1, steps), speeds(n));
+        run = one_rotor(p, true, speeds(n) * ones(1, steps), hover_speed(p));
         result.duty(n) = run.duty(end);
         result.current(n) = run.current(end);
     end

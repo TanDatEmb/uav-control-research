@@ -1,7 +1,7 @@
 %[text] # Electric motor and speed control of a rotor
 %[text] A multicopter steers by changing the speed of its rotors, so the flight controller can never be faster than the motors. This chapter derives how fast a rotor follows its speed command, what current it draws and where its limits are. The result is compared with the model in three experiments.
 %[text:tableOfContents]{"heading":"Contents"}
-[p, k] = home_setup();
+p = home_setup();
 %%
 %[text] ## 1. Conventions
 %[text] The rotor speed $ \\omega $ is the magnitude of the angular velocity and is never negative; the direction of rotation enters only where the rotor acts on the body. A motor current $ i > 0 $ drives the rotor, $ i < 0 $ brakes it. All quantities are in SI units, angles in radians.
@@ -25,9 +25,12 @@
 %[text] 4. Friction is a constant torque, expressed by the no-load current $ i\_0 $.
 %[text] 5. The propeller torque grows with the square of the speed. This holds in hover and slow flight; the chapter on the propeller treats the other cases. \
 %[text] The numerical values are typical for a motor of this size and have not been measured on the real one:
-home_values(p, k, ["p.propulsion.motor." + ["torque_constant_nm_a" "winding_resistance_ohm" "no_load_current_a" "rotor_inertia_kg_m2" "esc_current_max_a" "esc_brake_current_max_a"], "p.propulsion." + ["rotor_moment_coeff_nm_s2" "time_constant_up_s" "time_constant_down_s"], "p.battery_params.bus_voltage_v"])
+motor_parameters(p)
 %%
 %[text] ## 3. Theory
+%[text] Figure 1 shows the motor as an electric circuit on the left and as a turning shaft on the right. The voltage source $ d\\,V $ is what the speed controller applies; the circle is the voltage that the turning motor induces itself.
+motor_schematic()
+%[text] **Figure 1.** Equivalent circuit of the motor and the torques on its shaft.
 %[text] ### 3.1 Voltage and torque
 %[text] The turning motor induces a voltage proportional to its speed, which opposes the applied one. The rest of the voltage drops across the winding:
 %[text]{"align":"center"} $ d\\,V = R\\,i + K\\,\\omega \\qquad (1) $
@@ -65,7 +68,7 @@ home_values(p, k, ["p.propulsion.motor." + ["torque_constant_nm_a" "winding_resi
 %[text] ## 4. Experiments
 %[text] In each experiment one rotor of the simulation model turns in still air. The theory curves come from the equations above, not from the model, so an agreement checks both.
 %[text] ### 4.1 Current and duty at constant speed
-%[text] The rotor settles at several speeds. The lines are equations (6) and (7), the circles the values of the model.
+%[text] The rotor starts at the hover speed and settles at several others. The lines are equations (6) and (7), the circles the values of the model.
 steady = motor_steady_state(p, linspace(0.2, 1, 9) * p.propulsion.SIM_GZ_EC_MAX);
 %[text] The circles lie on the lines. The current grows with the square of the speed, as the propeller load does. The duty is almost a straight line, because the induced voltage $ K\\,\\omega $ is much larger than the voltage across the winding.
 %%
@@ -75,8 +78,8 @@ small = motor_small_step(p, 0.01);
 %[text] The model follows the linear theory. It rises as fast as the simple lag at first, which is what (11) asks for. It then passes the command slightly and returns, an effect of the integral part that the simple lag does not have.
 %%
 %[text] ### 4.3 A large step
-%[text] The command rises by a third of the hover speed and returns. The red line in the upper plot is the largest acceleration (12), the red lines in the lower plot are the current limits.
-large = motor_large_step(p, 1/3);
+%[text] The command rises by a quarter of the hover speed and returns. The red line in the upper plot is the largest acceleration (12), the red lines in the lower plot are the current limits.
+large = motor_large_step(p, 1/4);
 %[text] The current reaches its limit at once and the speed starts along the red line, more slowly than the simple lag. This is the main difference between the two descriptions: they agree for small commands, but only the motor equations show how the current limits a large one.
 %%
 %[text] ## 5. Range of validity

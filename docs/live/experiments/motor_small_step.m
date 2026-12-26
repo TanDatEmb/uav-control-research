@@ -26,6 +26,7 @@ function result = motor_small_step(p, step)
     dc = one_rotor(p, true, command, hover, settled.state);
     result = struct("time", time, "lag", lag.speed - hover, "dc", dc.speed - hover, "theory", theory);
 
+    clf
     plot(1000 * time, step * hover * ones(size(time)), "k:", 1000 * time, theory, "-", 1000 * time, result.dc, "--", ...
         1000 * time, result.lag, "-.", LineWidth=1.7)
     xlabel("Time after the step (ms)")

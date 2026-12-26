@@ -7,6 +7,7 @@ function result = propeller_climb(p, climb)
         result.thrust(n) = rotor_in_climb(p, propulsion.PropellerModel.bemt, speed, climb(n));
     end
     fine = linspace(min(climb), max(climb), 100);
+    clf
     plot(fine, climbTheory(p.propulsion.blade, speed, fine), "-", climb, result.thrust, "o", LineWidth=1.5)
     yline(p.propulsion.motor_thrust_coeff_n_s2 * speed^2, "--", LineWidth=1.2)
     xlabel("Climb speed V_c (m/s)")

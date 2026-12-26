@@ -1,5 +1,5 @@
 %[text] # Flight of a multicopter: theory and simulation
-%[text] This project simulates a quadcopter from the command of the pilot to the motion of the body. The chapters below explain the physics and the control laws behind it. Each one states its conventions and assumptions, derives the equations and tests them against the simulation.
+%[text] This project simulates a quadcopter from the flight setpoint to the motion of the body. The chapters below explain the physics and the control laws behind it. Each one states its conventions and assumptions, derives the equations and tests them against the simulation.
 %[text] ## Chapters
 %[text] A click on a title opens the chapter. *Run* in the Live Editor tab then fills in its values and plots.
 %[text:table]
