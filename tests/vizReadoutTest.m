@@ -146,5 +146,20 @@ classdef vizReadoutTest < matlab.unittest.TestCase
                 testCase.verifyNotEmpty(findall(tab, "Type", "line"), tab.Title + " has curves");
             end
         end
+
+        function theGreatestAnglesCountEverySample(testCase)
+            % The curves keep one sample of several; a peak of one sample between them is in the numbers (issue #322).
+            cfg = runLoopGoldenTest.firstFlight();
+            log = sharedFlight.model(cfg);
+            q = log.signals.vehicle_attitude.q;
+            q(2, :) = [cosd(20) * cosd(-15), sind(20) * cosd(-15), cosd(20) * sind(-15), -sind(20) * sind(-15)];   % roll 40, pitch -30 deg
+            log.signals.vehicle_attitude.q = q;
+            panels = viz.plotData(log);
+            curves = panels(1).series;
+            testCase.assertLessThan([max(abs(curves(1).y)), max(abs(curves(3).y))], [40 30] - 1, "the curves miss the peaks");
+            f = viz.flightAnalysis(log, models.firstFlightSetup(cfg), Visible = false);
+            testCase.addTeardown(@() delete(f));
+            testCase.verifySubstring(strjoin(string(get(findall(f, "Type", "text"), "String"))), "40.0 and 30.0 deg");
+        end
     end
 end

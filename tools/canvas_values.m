@@ -7,7 +7,7 @@ function canvas_values(m)
     log_window(m);
     w = get_param(m, "ModelWorkspace"); p = w.getVariable("p"); k = w.getVariable("k").Value;
     top = frames.radPerSecToRpm(p.propulsion.SIM_GZ_EC_MAX * max([p.rotor.omega_max_scale]));
-    full = 1000 * ceil(1.03 * top / 1000);
+    full = 1000 * ceil(frames.rpmToKrpm(1.03 * top));   % rounded up to the next 1000 rpm
     for i = 1:4, scale(m + "/monitor/motor_" + i, [0 full], 2000, [0.9 * top, top, 244, 190, 90; top, full, 214, 96, 84]); end
     v = p.battery_params.bus_voltage_v;
     if p.battery_params.level.battery ~= power.BatteryModel.idealSource, v = p.battery_params.cells_in_series * max(p.battery_params.ocv_cell_v); end
@@ -20,7 +20,7 @@ function canvas_values(m)
     range = @(x) [min([0, x]) - 1, max([0, x]) + 1];
     page = m + "/flight_analysis/chart_";
     motors = [compose("motor_%d_krpm", (1:4)'); "motor_krpm"];
-    for motor = motors', set_param(page + motor, "YLimits", [0 full / 1000]); end
+    for motor = motors', set_param(page + motor, "YLimits", [0 frames.rpmToKrpm(full)]); end
     for c = {"voltage_v", volts; "up_m", [-0.5 height]; "north_m", range(offset(1, :)); "east_m", range(offset(2, :))}'
         set_param(page + c{1}, "YLimits", c{2});
     end
@@ -46,6 +46,7 @@ function canvas_values(m)
         "color('black'); text(" + x + ", 0.34, '" + value + "', 'horizontalAlignment', 'center');" + newline;
     display = "image('settings.svg', [0.4244 0.275 0.1513 0.45])" + newline + field(0.212, "Flight", flight) + field(0.788, "Model", settings_name(levels));
     if string(get_param(m + "/settings", "MaskDisplay")) ~= display, set_param(m + "/settings", "MaskDisplay", display); end
+    flown_parameters(m);   % the analysis of this flight reads them
 end
 
 function scale(b, range, step, bands)
