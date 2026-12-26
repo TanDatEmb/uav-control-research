@@ -47,19 +47,6 @@ classdef modelCanvasTest < matlab.unittest.TestCase
                 @Simulink.match.allVariants, "Type", "annotation"), 1, []);
         end
 
-        function result = pressRun(testCase, m)
-            % A short flight started like the Run button does; it leaves its result in the base workspace.
-            stop = get_param(m, "StopTime"); dirty = get_param(m, "Dirty");
-            restore = onCleanup(@() set_param(m, "StopTime", stop, "Dirty", dirty));
-            set_param(m, "StopTime", "0.2");
-            evalin("base", "clear out");
-            set_param(m, "SimulationCommand", "start");
-            clock = tic;
-            while (evalin("base", "exist('out', 'var')") == 0 || string(get_param(m, "SimulationStatus")) ~= "stopped") && toc(clock) < 300, pause(0.05); end
-            testCase.assertEqual(evalin("base", "exist('out', 'var')"), 1, "the run left its result");
-            result = evalin("base", "out");
-        end
-
         function speed = shownMaximum(m, out)
             % Greatest motor speed (rpm) in the analysis window of a result: the label of its limit line.
             assignin("base", "out", out);
@@ -290,7 +277,7 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             rpm = @(speed) round(frames.radPerSecToRpm(speed));
             p.propulsion.SIM_GZ_EC_MAX = 0.9 * usual;
             assignin(workspace, "p", p);
-            first = modelCanvasTest.pressRun(testCase, m);
+            first = sim(m, "StopTime", "0.2", "ReturnWorkspaceOutputs", "on");
             settings_choose(m, flight, levels);
             testCase.assertEqual(getVariable(workspace, "p").propulsion.SIM_GZ_EC_MAX, usual, "Settings puts its own p");
             testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), rpm(0.9 * usual), "after a choice in Settings");
