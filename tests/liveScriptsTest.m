@@ -252,6 +252,54 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             end
         end
 
+        function theControlChapterHoldsForOtherVehicles(testCase)
+            % Theory and controllers agree for a quick small and a slow large vehicle with their own gains.
+            visible = get(groot, "defaultFigureVisible");
+            testCase.addTeardown(@() set(groot, "defaultFigureVisible", visible));
+            set(groot, "defaultFigureVisible", "off");
+            before = findall(groot, "Type", "figure");
+            testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
+            [project, gains] = home_setup();
+            sets = {control_data(project, gains), ...
+                control_data(project, gains, b=600, taum=0.01, Prate=0.06, Irate=0.1, Drate=5e-4, Patt=8, Pvel=3, Ivel=1, Dvel=0.1, Ppos=1.5, vmax=6, tilt=30), ...
+                control_data(project, gains, b=60, taum=0.05, Prate=0.2, Irate=0.1, Drate=0.01, Patt=2.5, Pvel=1.2, Ivel=0.2, Dvel=0, Ppos=0.5, vmax=15, tilt=20)};
+            for n = 1:numel(sets)
+                c = sets{n};
+                label = "set " + n;
+                rate = control_rate_step(c);
+                testCase.verifyEqual(rate.rate, rate.theory, "AbsTol", 0.03 * rate.step, label);
+                attitude = control_attitude_step(c);
+                testCase.verifyEqual(attitude.angle, attitude.theory, "AbsTol", 0.03 * attitude.step, label);
+                small = control_position_step(c);
+                testCase.verifyEqual(small.position, small.theory, "AbsTol", 0.03 * small.step, label);
+                large = control_large_step(c);
+                testCase.verifyLessThanOrEqual(max(abs(large.acceleration)), large.limit_acceleration * (1 + 1e-6), label);
+                testCase.verifyEqual(max(large.speed), large.limit_speed, "RelTol", 0.1, label);
+            end
+        end
+
+        function theMissionChapterHoldsForOtherValues(testCase)
+            visible = get(groot, "defaultFigureVisible");
+            testCase.addTeardown(@() set(groot, "defaultFigureVisible", visible));
+            set(groot, "defaultFigureVisible", "off");
+            before = findall(groot, "Type", "figure");
+            testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
+            [project, gains] = home_setup();
+            sets = {mission_data(project, gains), mission_data(project, gains, fc=80, fd=40, tspool=0.5, tramp=5, vmax=1.5, Pv=6, vland=0.4)};
+            for n = 1:numel(sets)
+                c = sets{n};
+                label = "set " + n;
+                filters = mission_filters(c);
+                testCase.verifyEqual([filters.rate; filters.acceleration], [filters.rate_theory; filters.acceleration_theory], "AbsTol", 0.05, label);
+                takeoff = mission_takeoff(c);
+                climbing = takeoff.time > c.gains.COM_SPOOLUP_TIME + 0.1;
+                rise = c.gains.MPC_Z_VEL_MAX_UP + c.g / c.gains.MPC_Z_VEL_P_ACC;
+                testCase.verifyEqual(takeoff.limit(climbing), takeoff.theory(climbing), "AbsTol", 0.02 * rise, label);
+                touchdown = mission_touchdown(c);
+                testCase.verifyEqual(touchdown.time(find(touchdown.flags(3, :), 1)), touchdown.theory, "AbsTol", 5 * c.dt3, label);
+            end
+        end
+
         function pageRuns(testCase, page)
             % Each page runs on its own from its first line and leaves no figure window behind.
             before = findall(groot, "Type", "figure");

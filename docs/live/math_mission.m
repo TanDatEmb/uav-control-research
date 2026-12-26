@@ -1,184 +1,109 @@
-%[text] # Estimate and mission: what the controllers know and what they should do
-%[text] The estimator turns the truth into the signals that the controllers read. The sequencer, the takeoff ramp and the land detector decide where to fly and when to arm and disarm.
-%[text] Every section has the same four parts: the equations, the lines of `src/` that compute them, the parameters, and a run of the same functions with a plot. The values come from `config/` when you run the page.
-[p, k] = home_setup();
+%[text] # Measured signals, takeoff and landing
+%[text] Before and after the controllers stand three smaller tasks: to prepare the signals they read, to bring the vehicle safely off the ground, and to notice that it has landed. This chapter derives the filters and their delay, the takeoff ramp and the conditions for a landing. Section 3 is a form: put in your numbers, run the page, and every result and plot below is computed for them.
+%[text:tableOfContents]{"heading":"Contents"}
 %%
-%[text] %[text:anchor:estimator] ## Estimator
-%[text] There is no sensor model yet, so the estimate is the truth, with two exceptions: the acceleration is changed to what an accelerometer would feel, and the gyro signals can pass the filters of PX4. Block: `flight_stack/estimator/estimator`, function: [truthToEstimate.m](../../src/+estimator/truthToEstimate.m).
-%[text] ### Specific force
-%[text] An accelerometer does not feel gravity. In hover it shows one g upwards, in free fall it shows zero:
-%[text]{"align":"center"} $ \\vec{f} = R(q)^T\\,(\\vec{a} - g\\,\\hat{e}\_3) $
-%[text] ```matlabCodeExample
-%[text] % src/+estimator/truthToEstimate.m
-%[text] f = frames.rotateWorldToBody(att.q(:), aWorld - gz);
-%[text] ```
-%[text] ### Low-pass on the body rates
-%[text] A second-order Butterworth filter with the cutoff $ f\_c $ at the sample time $ \\Delta t $. $ d $ is the inner signal of the filter, with its values one and two steps ago:
-%[text]{"align":"center"} $ \\Omega = \\tan(\\pi f\_c \\Delta t), \\qquad c = 1 + \\sqrt{2}\\,\\Omega + \\Omega^2 $
-%[text]{"align":"center"} $ b\_0 = b\_2 = \\frac{\\Omega^2}{c}, \\qquad b\_1 = 2 b\_0, \\qquad a\_1 = \\frac{2(\\Omega^2 - 1)}{c}, \\qquad a\_2 = \\frac{1 - \\sqrt{2}\\,\\Omega + \\Omega^2}{c} $
-%[text]{"align":"center"} $ d\_n = \\omega\_n - a\_1 d\_{n-1} - a\_2 d\_{n-2}, \\qquad \\hat{\\omega}\_n = b\_0 d\_n + b\_1 d\_{n-1} + b\_2 d\_{n-2} $
-%[text] ```matlabCodeExample
-%[text] % src/+estimator/truthToEstimate.m
-%[text] d0 = rates - s.rate_d1 * a(1) - s.rate_d2 * a(2);
-%[text] rates = d0 * b(1) + s.rate_d1 * b(2) + s.rate_d2 * b(3);
-%[text] % ...
-%[text] ohm = tan(pi / (fs / fc));
-%[text] c = 1 + 2 * cos(pi / 4) * ohm + ohm * ohm;
-%[text] b0 = ohm * ohm / c;
-%[text] b = [b0; 2 * b0; b0];
-%[text] a = [2 * (ohm * ohm - 1) / c; (1 - 2 * cos(pi / 4) * ohm + ohm * ohm) / c];
-%[text] ```
-%[text] ### Low-pass on the angular acceleration
-%[text] A first-order filter with the cutoff $ f\_d $:
-%[text]{"align":"center"} $ \\hat{\\alpha}^{+} = \\hat{\\alpha} + \\beta\\,(\\dot{\\omega} - \\hat{\\alpha}), \\qquad \\beta = \\frac{\\Delta t}{\\frac{1}{2\\pi f\_d} + \\Delta t} $
-%[text] ```matlabCodeExample
-%[text] % src/+estimator/truthToEstimate.m
-%[text] s.accel = s.accel + alpha * (rateDerivative - s.accel);
-%[text] % ...
-%[text] alpha = (1 / fs) / (1 / (2 * pi * cutoff) + 1 / fs);
-%[text] ```
-%[text] ### Symbols
+%[text] ## 1. Conventions
+%[text] The vertical axis points down, so a climb has a negative velocity; the climb speed $ v\_{up} $ itself is given as a positive number. Thrust requests have no unit, one stands for full thrust and $ T\_h $ for hover. The time $ t $ starts with the event that each section names.
 %[text:table]
-%[text] | Symbol | Meaning | Unit | Parameter |
-%[text] | --- | --- | --- | --- |
-%[text] | $ f\_c $ | cutoff of the rate filter | Hz | `IMU_GYRO_CUTOFF` |
-%[text] | $ f\_d $ | cutoff of the acceleration filter | Hz | `IMU_DGYRO_CUTOFF` |
-%[text] | | filters on or off | | `gyro_filter_on` |
+%[text] | Symbol | Meaning | Unit |
+%[text] | --- | --- | --- |
+%[text] | $ \\vec{f} $ | specific force: what an accelerometer measures, body frame | m/s² |
+%[text] | $ f\_c $, $ f\_d $ | cutoff frequency of the filter for the rate, for the angular acceleration | Hz |
+%[text] | $ \\Delta t $ | time between two samples | s |
+%[text] | $ t\_{spool} $, $ t\_{ramp} $ | time at idle, duration of the takeoff ramp | s |
+%[text] | $ v\_{max} $, $ v\_{land} $ | largest climb speed, speed of the landing | m/s |
+%[text] | $ P\_v $ | gain of the vertical velocity loop | 1/s |
+%[text] | $ t\_c $ | time for which a condition has to hold | s |
 %[text:table]
-home_values(p, k, ["k.gains.IMU_GYRO_CUTOFF" "k.gains.IMU_DGYRO_CUTOFF" "p.gyro_filter_on" "p.dt1"])
-%[text] ### Run it: the delay of the two filters
-%[text] The roll rate and the roll acceleration jump from zero to one at the same moment, with the filters switched on.
-filters = models.estimatorParams(true, p.vehicle.gravity_m_s2, k.gains);
-t = -0.01:p.dt1:0.05;
-s = estimator.truthToEstimateInit(filters);
-[rate, acceleration] = deal(zeros(size(t)));
-for n = 1:numel(t)
-    x = [zeros(6, 1); 1; zeros(3, 1); double(t(n) >= 0); 0; 0];
-    dx = [zeros(10, 1); double(t(n) >= 0); 0; 0];
-    [est, s] = estimator.truthToEstimate(plant.truthTopics(x, dx, t(n) - t(1)), s, filters, p.dt1);
-    rate(n) = est.vehicle_angular_velocity.xyz(1);
-    acceleration(n) = est.vehicle_angular_velocity.xyz_derivative(1);
-end
-plot(1000 * t, double(t >= 0), "k--", 1000 * t, rate, 1000 * t, acceleration, LineWidth=1.5)
-xlabel("Time after the jump (ms)")
-ylabel("Signal (1)")
-legend("Truth", "Rate", "Angular acceleration", Location="southeast")
-grid on
-%[text] **What the plot shows.** The filters remove noise but cost time. This delay is what limits the gains of the rate controller.
 %%
-%[text] %[text:anchor:sequencer] ## Flight sequencer
-%[text] The flight is a list of phases with an end time. Block: `flight_stack/mode_and_mission/flight_sequencer`, function: [flightSequencer.m](../../src/+ctrl/flightSequencer.m).
-%[text] The first estimate gives the home position. In the phase $ i $ the setpoint is home plus an offset, held until the phase ends:
-%[text]{"align":"center"} $ \\vec{p}\_{sp} = \\vec{p}\_{home} + \\Delta\\vec{p}\_i, \\qquad i = 1 + \\#\\{j : t \\ge t\_{end,j}\\} $
-%[text] After the last phase the vehicle lands: the horizontal position stays, the height has no setpoint, and the vertical speed is $ v\_{land} $. The motors are armed once, at the arming time. They are disarmed when the vehicle has flown and the land detector has reported landed for the time $ t\_{disarm} $.
-%[text] ```matlabCodeExample
-%[text] % src/+ctrl/flightSequencer.m
-%[text] phase = 1 + sum(now >= util.timeSToUs(sc.phase_end_s));
-%[text] position = s.home + sc.offset_m(:, min(phase, 3));
-%[text] velocity = NaN(3, 1);
-%[text] if phase == 4
-%[text]     position(3) = NaN;
-%[text]     velocity(3) = sc.land_speed_m_s;
-%[text] end
-%[text] ```
-%[text] Cases without a sequence start in the air. Their setpoints for position or attitude (block `flight_stack/attitude_loop/attitude_timeline`) come from a table over time, and each value holds until the next one ([airTrajectory.m](../../src/+models/airTrajectory.m), [airAttitude.m](../../src/+models/airAttitude.m)).
-home_values(p, k, ["k.flight_sequence.arm_time_s" "k.flight_sequence.phase_end_s" "k.flight_sequence.offset_m" "k.flight_sequence.land_speed_m_s" "k.gains.COM_DISARM_LAND"])
+%[text] ## 2. Assumptions
+%[text] 1. The state of the vehicle is known without noise. The filters are included because their delay matters for the control.
+%[text] 2. During takeoff and landing the vehicle is level. \
 %%
-%[text] %[text:anchor:takeoff] ## Takeoff ramp
-%[text] The motors should not jump to full thrust. This block opens the limit on the climb speed step by step. Block: `flight_stack/position_loop/takeoff`, function: [takeoffStep.m](../../src/+ctrl/takeoffStep.m).
-%[text] ### States
-%[text] 1. Disarmed.
-%[text] 2. Spool-up: armed, the motors idle for the time $ t\_{spool} $.
-%[text] 3. Ready: waits for a setpoint above the vehicle.
-%[text] 4. Ramp: the limit opens during the time $ t\_{ramp} $.
-%[text] 5. Flight. After a landing the state goes back to ready. \
-%[text] ### Equations
-%[text] The limit $ v\_{up} $ starts at the value that makes the velocity controller ask for no thrust at all, and then rises in a straight line to its normal value:
-%[text]{"align":"center"} $ v\_{init} = -\\frac{g}{P\_z}, \\qquad v\_{up} = v\_{init} + s\\,(v\_{up,max} - v\_{init}), \\qquad s^{+} = s + \\frac{\\Delta t}{t\_{ramp}} $
-%[text] ```matlabCodeExample
-%[text] % src/+ctrl/takeoffStep.m
-%[text] s.progress = s.progress + dt / rampTime;
-%[text] % ...
-%[text] speed_up = vzInit + s.progress * (speedMax - vzInit);
-%[text] ```
-home_values(p, k, "k.gains." + ["COM_SPOOLUP_TIME" "MPC_TKO_RAMP_T" "MPC_Z_VEL_MAX_UP" "MPC_Z_VEL_P_ACC"])
-%[text] ### Run it: from arming to flight
-t = 0:p.dt3:6;
-armed = t >= 0.5;
-s = ctrl.takeoffStepInit(k.gains, false);
-x = [zeros(6, 1); 1; zeros(6, 1)];
-target = struct("timestamp", uint64(0), "position", [0; 0; -1], "velocity", NaN(3, 1), "acceleration", NaN(3, 1), "yaw", 0, "yawspeed", NaN);
-[state, limit] = deal(zeros(size(t)));
-for n = 1:numel(t)
-    lpos = plant.truthBuses(plant.truthTopics(x, zeros(13, 1), t(n)));
-    [status, limit(n), s] = ctrl.takeoffStep(armed(n), false, target, lpos, s, k.gains, p.dt3);
-    state(n) = status.takeoff_state;
-end
-tiledlayout(2, 1, TileSpacing="compact")
-nexttile
-stairs(t, state, LineWidth=1.5)
-yticks(1:5)
-yticklabels(["Disarmed" "Spool-up" "Ready" "Ramp" "Flight"])
-ylim([0.5 5.5])
-grid on
-nexttile
-plot(t, limit, LineWidth=1.5)
-xlabel("Time (s)")
-ylabel("Limit on climb speed (m/s)")
-grid on
-%[text] **What the plot shows.** While the limit is negative the controller wants to go down, so the thrust stays low. The vehicle leaves the ground during the ramp, soon after the limit passes zero.
+%[text] ## 3. Parameters: the form
+%[text] Replace `[]` by a number. An empty field keeps the value of this project.
+[project, gains] = home_setup();
+c = mission_data(project, gains, ...
+    fc = [], ...      % Hz, cutoff for the rate
+    fd = [], ...      % Hz, cutoff for the angular acceleration
+    tspool = [], ...  % s, time at idle
+    tramp = [], ...   % s, duration of the takeoff ramp
+    vmax = [], ...    % m/s, largest climb speed
+    Pv = [], ...      % 1/s, gain of the vertical velocity loop
+    vland = []);      % m/s, speed of the landing
+mission_parameters(c)
 %%
-%[text] %[text:anchor:land_detector] ## Land detector
-%[text] Three states build on each other: ground contact, maybe landed, landed. Each needs its condition for a third of a second before it becomes true, and falls back at once. Block: `flight_stack/mode_and_mission/land_detector`, function: [landDetector.m](../../src/+ctrl/landDetector.m).
-%[text] ### Conditions
-%[text] With the throttle $ T $, the hover thrust $ T\_h $ and the least thrust $ T\_{min} $:
-%[text]{"align":"center"} $ v\_{lim} = \\min\\left(v\_{LND},\\; \\frac{\\min(v\_{crawl},\\; v\_{land})}{c\_v}\\right), \\qquad T\_{low} = T\_{min} + c\_T\\,(T\_h - T\_{min}) $
-%[text] - **Ground contact:** a descent is asked for, $ T \\le T\_{low} $, and the vehicle moves neither up or down ($ \\left\\|v\_z\\right\\| \< v\_{lim} $) nor sideways.
-%[text] - **Maybe landed:** ground contact, the throttle is almost at its minimum, no rotation in roll and pitch, and no free fall. Free fall means that the specific force stays close to zero for a short time.
-%[text] - **Landed:** maybe landed has held for the same time. \
-%[text] A disarmed vehicle counts as landed. Once landed, the limits for vertical speed and rotation are wider, so a small shake does not end the state.
-%[text] ```matlabCodeExample
-%[text] % src/+ctrl/landDetector.m
-%[text] low = throttle <= g.thr_min + (hover - g.thr_min) * share;
-%[text] descend = isfinite(traj_sp.velocity(3)) && traj_sp.velocity(3) >= 1.1 * g.z_vel_max;
-%[text] % ...
-%[text] s.ground_contact = hysteresisStep(s.ground_contact, ~armed || (contact && ~horizontal && ~vertical), now);
-%[text]
-%[text] minimum = throttle <= g.thr_min + (hover - g.thr_min) * 0.1;
-%[text] % ...
-%[text] s.maybe_landed = hysteresisStep(s.maybe_landed, ...
-%[text]     ~armed || (minimum && ~s.freefall.state && ~rotation && supported), now);
-%[text] s.landed = hysteresisStep(s.landed, ~armed || s.maybe_landed.state, now);
-%[text] ```
-home_values(p, k, "k.gains." + ["LNDMC_Z_VEL_MAX" "LNDMC_XY_VEL_MAX" "LNDMC_ROT_MAX" "MPC_LAND_SPEED" "MPC_THR_MIN" "MPC_THR_HOVER"])
-%[text] ### Run it: a touchdown
-%[text] The vehicle descends at the landing speed, touches the ground after half a second, and the controller then lowers the thrust.
-touchdown = 0.5;
-t = 0:p.dt3:2.5;
-s = ctrl.landDetectorInit(k.gains, true);
-target.position(3) = NaN;
-target.velocity(3) = k.flight_sequence.land_speed_m_s;
-flags = zeros(3, numel(t));
-throttle = k.gains.MPC_THR_MIN + (k.gains.MPC_THR_HOVER - k.gains.MPC_THR_MIN) * exp(-max(0, t - touchdown) / 0.1);
-for n = 1:numel(t)
-    x = [zeros(5, 1); k.flight_sequence.land_speed_m_s * (t(n) < touchdown); 1; zeros(6, 1)];
-    est = estimator.truthToEstimate(plant.truthTopics(x, zeros(13, 1), t(n)), estimator.truthToEstimateInit(filters), filters, p.dt3);
-    thrust = struct("timestamp", uint64(0), "timestamp_sample", uint64(0), "xyz", [0; 0; -throttle(n)]);
-    [land, s] = ctrl.landDetector(est.vehicle_local_position, est.vehicle_angular_velocity, est.vehicle_acceleration, thrust, target, true, NaN, s, k.gains);
-    flags(:, n) = [land.ground_contact; land.maybe_landed; land.landed];
-end
-tiledlayout(2, 1, TileSpacing="compact")
-nexttile
-plot(t, throttle, LineWidth=1.5)
-ylabel("Throttle (1)")
-grid on
-nexttile
-stairs(t, (flags + [0; 1.5; 3])', LineWidth=1.5)
-yticks([0.5 2 3.5])
-yticklabels(["Ground contact" "Maybe landed" "Landed"])
-xlabel("Time (s)")
-grid on
-%[text] **What the plot shows.** The three states follow one after the other, so the vehicle counts as landed about one second after the touchdown. The motors stop later, after the disarm time.
+%[text] ## 4. Theory
+%[text] %[text:anchor:estimator] ### 4.1 What an accelerometer measures
+%[text] An accelerometer does not feel gravity, only the forces that act on its housing. With the acceleration $ \\vec{a} $ in the world frame and the rotation matrix $ R $ of the attitude,
+%[text]{"align":"center"} $ \\vec{f} = R^T\\,(\\vec{a} - g\\,\\hat{e}\_z) \\qquad (1) $
+%[text] At rest on the ground and in hover it shows one $ g $ upwards. In free fall it shows zero, which section 4.5 uses.
+%[text] ### 4.2 Filters and their delay
+%[text] A low-pass filter removes noise above its cutoff frequency and delays everything below it. The rate passes a filter of second order without overshoot in its frequency response, the angular acceleration one of first order:
+%[text]{"align":"center"} $ \\frac{\\hat{\\omega}}{\\omega} = \\frac{\\Omega\_c^2}{s^2 + \\sqrt{2}\\,\\Omega\_c\\,s + \\Omega\_c^2}, \\qquad \\frac{\\hat{\\alpha}}{\\alpha} = \\frac{\\Omega\_d}{s + \\Omega\_d}, \\qquad \\Omega\_{c,d} = 2\\pi f\_{c,d} \\qquad (2) $
+%[text] A signal that changes slowly comes out later by
+%[text]{"align":"center"} $ t\_\\omega = \\frac{\\sqrt{2}}{2\\pi f\_c}, \\qquad t\_\\alpha = \\frac{1}{2\\pi f\_d} \\qquad (3) $
+%[text] For the rate controller this delay adds to the time constant of the motors. A lower cutoff gives cleaner signals and forces smaller gains.
+%[text] In discrete time, with $ \\gamma = \\tan(\\pi f\_c \\Delta t) $ and $ n = 1 + \\sqrt{2}\\,\\gamma + \\gamma^2 $, the filter for the rate is
+%[text]{"align":"center"} $ \\hat{\\omega}\_k = \\frac{\\gamma^2 (\\omega\_k + 2\\,\\omega\_{k-1} + \\omega\_{k-2}) - 2\\,(\\gamma^2 - 1)\\,\\hat{\\omega}\_{k-1} - (1 - \\sqrt{2}\\,\\gamma + \\gamma^2)\\,\\hat{\\omega}\_{k-2}}{n} \\qquad (4) $
+%[text] %[text:anchor:sequencer] ### 4.3 The course of a flight
+%[text] A flight is a list of phases, each with an end time $ t\_j $ and an offset $ \\Delta\\vec{p}\_j $ from the starting point:
+%[text]{"align":"center"} $ \\vec{p}\_{sp}(t) = \\vec{p}\_{home} + \\Delta\\vec{p}\_j \\quad \\mathrm{for} \\quad t\_{j-1} \\le t \< t\_j \\qquad (5) $
+%[text] In the last phase the vehicle lands. The height then has no setpoint any more; instead the vehicle sinks with the constant speed $ v\_{land} $ until the ground stops it. After the landing is confirmed the motors stop.
+%[text] %[text:anchor:takeoff] ### 4.4 Takeoff ramp
+%[text] On the ground, a controller that asks for height would jump to full thrust. The limit of the climb speed is therefore opened slowly. The thrust request at the climb limit $ v\_{up} $ is, for a vehicle at rest and without integral part,
+%[text]{"align":"center"} $ \\frac{T}{T\_h} = 1 + \\frac{P\_v\\,v\_{up}}{g} \\qquad (6) $
+%[text] It is zero for $ v\_{up} = -g/P\_v $. The ramp starts there and ends at the largest climb speed:
+%[text]{"align":"center"} $ v\_{up}(t) = -\\frac{g}{P\_v} + \\frac{t}{t\_{ramp}} \\left( v\_{max} + \\frac{g}{P\_v} \\right) \\qquad (7) $
+%[text] The vehicle leaves the ground when the thrust equals the weight, that is when $ v\_{up} $ passes zero. After the start of the ramp this takes the time
+%[text]{"align":"center"} $ t\_{lift} = \\frac{t\_{ramp}}{1 + P\_v\\,v\_{max}/g} \\qquad (8) $
+%[text] The mass does not appear: the ramp suits every vehicle whose hover thrust $ T\_h $ is right. Before the ramp the motors idle for the time $ t\_{spool} $, so that all of them turn when the thrust starts to grow.
+%[text] %[text:anchor:land_detector] ### 4.5 Noticing the ground
+%[text] A vehicle that is asked to sink and does not sink stands on something. The decision is made in three steps, each of which has to be true for the time $ t\_c $ before the next one counts:
+%[text] 1. Contact: a descent is asked for, the thrust is low, and the vehicle moves neither vertically nor sideways.
+%[text] 2. Probably landed: contact, the thrust has fallen almost to its minimum, the vehicle does not turn, and it is not in free fall.
+%[text] 3. Landed: step 2 has lasted for $ t\_c $ as well. \
+%[text] Thrust counts as low below a share $ c\_T $ of the way from the least thrust $ T\_{min} $ to the hover thrust:
+%[text]{"align":"center"} $ T \\le T\_{min} + c\_T\\,(T\_h - T\_{min}) \\qquad (9) $
+%[text] Free fall is recognised by (1): the specific force is close to zero. Without this test, a vehicle whose motors have failed in the air would count as landed. Because the times add up, a landing is confirmed at the earliest after
+%[text]{"align":"center"} $ t\_{landed} = 3\\,t\_c \\qquad (10) $
+%[text] A single false signal therefore cannot stop the motors in the air.
+%%
+%[text] ## 5. Results for the values of the form
+mission_character(c)
+%[text] The delays of the filters should be clearly shorter than the time constant of the motors, otherwise they and not the motors limit the control.
+%%
+%[text] ## 6. Experiments
+%[text] The lines are the equations above, the circles the functions of the program. An agreement shows that the program solves the equations correctly; none of the experiments is a measurement.
+%[text] ### 6.1 A jump behind the filters
+%[text] Rate and angular acceleration jump from zero to one at the time zero. Theory: the step responses of (2).
+filters = mission_filters(c);
+%[text] The curves reach their final value only after a few delays (3).
+%%
+%[text] ### 6.2 From arming to flight
+%[text] The motors are armed at the time zero, and the target lies above the vehicle. Left: the limit of the climb speed, theory (7). Right: the thrust request (6) that belongs to it, compared with hover.
+takeoff = mission_takeoff(c);
+%[text] The dotted line marks the moment (8) after the time at idle: the thrust equals the weight and the vehicle lifts off.
+%%
+%[text] ### 6.3 Touchdown
+%[text] The vehicle sinks with $ v\_{land} $ and stands still from the time zero on; the thrust then falls to its minimum at once.
+touchdown = mission_touchdown(c);
+%[text] The three steps follow one after the other. The dotted line is the time (10).
+%%
+%[text] ## 7. Range of validity
+%[text] The delays (3) hold for signals that change slowly compared with the cutoff. The time (8) assumes that the vehicle does not stick to the ground and that $ T\_h $ is right; with too small a value it lifts off later. The landing is recognised on firm ground. On a slope, in strong wind or on a moving platform one of the conditions may fail, and the vehicle then keeps its motors running.
+%%
+%[text] ## Appendix: where the equations are in the program
+%[text:table]
+%[text] | Equations | Block of the model | Function |
+%[text] | --- | --- | --- |
+%[text] | (1), (2), (4) | `flight_stack/estimator/estimator` | [truthToEstimate](../../src/+estimator/truthToEstimate.m) |
+%[text] | (5) | `flight_stack/mode_and_mission/flight_sequencer` | [flightSequencer](../../src/+ctrl/flightSequencer.m) |
+%[text] | setpoints of flights that start in the air | `flight_stack/attitude_loop/attitude_timeline` | [airTrajectory](../../src/+models/airTrajectory.m), [airAttitude](../../src/+models/airAttitude.m) |
+%[text] | (7) | `flight_stack/position_loop/takeoff` | [takeoffStep](../../src/+ctrl/takeoffStep.m) |
+%[text] | (9), three steps | `flight_stack/mode_and_mission/land_detector` | [landDetector](../../src/+ctrl/landDetector.m) |
+%[text:table]
+%[text] The filters can be switched off. The program then hands the true signals to the controllers.
 
 %[appendix]{"version":"1.0"}
 %---
