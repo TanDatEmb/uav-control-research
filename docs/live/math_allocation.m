@@ -103,7 +103,7 @@ curve = allocation_thrust_curve(p);
 %[text] The slope of a curve is the gain that the controller sees. Only the exact factor gives a slope of one everywhere.
 %%
 %[text] ## 7. Range of validity
-%[text] The closed results (4), (7) and (8) hold for four rotors on a rectangle and for one axis at a time. For requests about several axes at once, and for other positions of the rotors, the program uses the matrix $ B $ and the steps (5) and (6) in full. The voltage of the battery, the climb speed and the delay of the motors change the real thrust; the allocation does not know about them, and the controllers have to correct for it.
+%[text] The closed results (4), (7) and (8) hold for four rotors on a rectangle and for one axis at a time. The longer arm may be at most about three and a half times the shorter one: beyond that, a mixer entry (4) is below one fifth, the program no longer reduces the request with these motors, and the thrust changes as well. The form refuses such a vehicle. For requests about several axes at once, and for other positions of the rotors, the program uses the matrix $ B $ and the steps (5) and (6) in full. The voltage of the battery, the climb speed and the delay of the motors change the real thrust; the allocation does not know about them, and the controllers have to correct for it.
 %%
 %[text] ## Appendix: where the equations are in the program
 %[text:table]

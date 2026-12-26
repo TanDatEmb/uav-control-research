@@ -7,7 +7,7 @@ function result = allocation_limits(p)
     thrust = linspace(0, 1, 21);
     result = struct("thrust", thrust, "roll", zeros(size(thrust)), "yaw", zeros(size(thrust)), ...
         "roll_theory", limit(thrust), "yaw_theory", limitYaw(thrust));
-    request = 3 / r.a_r;   % beyond the limit for every geometry
+    request = 3 / r.a_r;   % beyond the limit 1 / (2 a_r)
     for n = 1:numel(thrust)
         [~, status] = alloc.allocate([request; 0; 0], [0; 0; -thrust(n)], p.M, p.alloc);
         result.roll(n) = request - status.unallocated_torque(1);
