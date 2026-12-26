@@ -40,7 +40,7 @@ allocation_parameters(p)
 %[text]{"align":"center"} $ \\vec{F}\_i = T\_i\\,\\hat{a}, \\qquad \\vec{\\tau}\_i = T\_i \\left( \\vec{r}\_i \\times \\hat{a} - s\_i \\kappa\\,\\hat{a} \\right) \\qquad (1) $
 %[text] Each rotor gives one column of the matrix $ B $, which turns four thrusts into moments and forces:
 %[text]{"align":"center"} $ (\\vec{\\tau},\\,\\vec{F}) = B\\,\\vec{T} \\qquad (2) $
-%[text] For the rectangle, with the rotors in the order front right, rear left, front left, rear right, the rows for roll, pitch, yaw and lift (the force against the down axis) read
+%[text] For the rectangle, with the rotors in the order front right, rear left, front left, rear right, the rows of (2) for roll, pitch, yaw and, with the sign reversed, for the force along the down axis read
 %[text]{"align":"center"} $ \\left[ \\begin{array}{c} \\tau\_x \\\\ \\tau\_y \\\\ \\tau\_z \\\\ -F\_z \\end{array} \\right] = \\left[ \\begin{array}{cccc} -l\_y & l\_y & l\_y & -l\_y \\\\ l\_x & -l\_x & l\_x & -l\_x \\\\ \\kappa & \\kappa & -\\kappa & -\\kappa \\\\ 1 & 1 & 1 & 1 \\end{array} \\right] \\vec{T} \\qquad (3) $
 %[text] The rows are perpendicular to one another. This is why a rectangle is convenient: each request can be met without disturbing the others.
 %[text] ### 4.2 The mixer

@@ -36,7 +36,7 @@ function p = motor_data(p, value)
         tau, p.battery_params.bus_voltage_v);
     r = motor_results(p);
     if p.motor_operating_speed_rad_s >= min(r.omega_top, p.propulsion.SIM_GZ_EC_MAX)
-        error("motor_data:operatingSpeed", "The motor cannot reach the operating speed: omega0 %.4g, highest speed %.4g, highest command %.4g rad/s.", ...
+        error("motor_data:operatingSpeed", "The motor cannot reach the operating speed: omega0 %.4g, highest speed at this voltage and current limit %.4g, highest command %.4g rad/s.", ...
             p.motor_operating_speed_rad_s, r.omega_top, p.propulsion.SIM_GZ_EC_MAX)
     end
 end

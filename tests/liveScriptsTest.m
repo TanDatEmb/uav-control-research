@@ -116,6 +116,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             testCase.verifyEqual(motor_results(motors{3}).kp, 0);   % the case without gains is among them
             testCase.verifyLessThan(motor_results(motors{4}).omega_top, project.propulsion.SIM_GZ_EC_MAX);   % and the one limited by the voltage
             testCase.verifyLessThan(motor_results(motors{5}).omega_top, project.propulsion.SIM_GZ_EC_MAX);   % and the one limited by the current
+            testCase.verifyError(@() motor_data(project, imax=5), "motor_data:operatingSpeed");   % too little current to hover
             testCase.verifyEqual(motors{1}.propulsion.motor, project.propulsion.motor, "RelTol", 1e-12);   % an empty form is the project
         end
 
