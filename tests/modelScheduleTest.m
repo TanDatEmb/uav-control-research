@@ -263,14 +263,21 @@ classdef modelScheduleTest < matlab.unittest.TestCase
         end
 
         function theScriptCannotReplaceTheFile(testCase)
-            folder = fullfile(fileparts(fileparts(mfilename("fullpath"))), "models");
-            file = dir(fullfile(folder, "uav_first_flight.slx"));
-            testCase.assertNumElements(file, 1);
+            % On a stand-in in a temporary folder: a broken guard must not reach the real file.
             testCase.verifyError(@() build_first_flight_model(), "build_first_flight_model:frozen");
-            for name = [string(folder), fullfile(folder, "..", "models") + filesep]
-                testCase.verifyError(@() build_first_flight_model(name), "build_first_flight_model:frozen");
+            root = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+            mkdir(fullfile(root, "models"));
+            file = fullfile(root, "models", "uav_first_flight.slx");
+            writelines("the source", file);
+            testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(root));
+            for name = [fullfile(root, "models"), fullfile(root, "models", "..", "models") + filesep, "models"]
+                testCase.verifyError(@() build_first_flight_model(name), "build_first_flight_model:frozen", name);
             end
-            testCase.verifyEqual(dir(fullfile(folder, "uav_first_flight.slx")), file, "the file is untouched");
+            testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(fullfile(root, "models")));
+            for name = ["", "."]
+                testCase.verifyError(@() build_first_flight_model(name), "build_first_flight_model:frozen", "in models/: " + name);
+            end
+            testCase.verifyEqual(strtrim(string(fileread(file))), "the source");
         end
 
         function layoutIsFree(testCase)

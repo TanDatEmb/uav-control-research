@@ -83,7 +83,7 @@ Every MATLAB Function block calls one `src/` function, and `run_loop` calls the 
 Frames, units and quaternion order are fixed in [ADR-0001](docs/adr/0001-foundation-decisions.md), topic names follow PX4 ([ADR-0004](docs/adr/0004-px4-naming-units.md)).
 The controllers read estimate topics only.
 
-`models/uav_first_flight.slx` is the source of the model: it is edited in the Simulink window and never rebuilt ([ADR-0006](docs/adr/0006-simulation-architecture.md) D80).
+`models/uav_first_flight.slx` is the source of the model: it is edited directly, in the Simulink window or by MATLAB commands, and never rebuilt ([ADR-0006](docs/adr/0006-simulation-architecture.md) D80).
 The script it once came from, `tools/build_first_flight_model.m`, is kept as a record.
 
 ## Layout
