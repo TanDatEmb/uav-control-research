@@ -20,7 +20,7 @@ function canvas_action(what, m)
         case "listen"   % at the start of each run, set by openView
             viz.liveView("start");
             listener = add_exec_event_listener(m + "/monitor/signals/flight_readout", "PostOutputs", ...
-                @(block, ~) viz.liveView("draw", double(block.OutputPort(21).Data)));
+                @(block, ~) follow(block));
         case "done", listener = []; viz.liveView("finish"); keepClean(m, "EnablePacing", "off", "StartFcn", "", "StopFcn", "");
         case "fast"
             canvas_action("done", m);
@@ -65,6 +65,14 @@ function openView(m)
     viz.liveView("open", [], [p.rotor.position_frd_m], [p.rotor.spin_dir], ...
         frames.radPerSecToRpm(p.propulsion.SIM_GZ_EC_MAX * max([p.rotor.omega_max_scale])));
     keepClean(m, "StartFcn", "canvas_action('listen', '" + m + "')", "StopFcn", "canvas_action('done', '" + m + "')");
+end
+
+function follow(block)
+    % One sample for the 3D view. The first tick of the Dashboard, 0.25 or 0.5 s of wall time after the start, expands the logged
+    % vector signals in the Simulation Data Inspector and holds the simulation for about 1.4 s (#316). The wait at t = 0 lets that
+    % happen before the vehicle moves; the clock of the view starts after it.
+    viz.liveView("draw", double(block.OutputPort(21).Data));
+    if block.CurrentTime == 0, pause(0.6); viz.liveView("start"); end
 end
 
 function keepClean(m, varargin)

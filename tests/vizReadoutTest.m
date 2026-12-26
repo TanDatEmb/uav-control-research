@@ -121,6 +121,19 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             testCase.verifyEqual(shown(), 5, "AbsTol", 1e-6, "finish ends the throttle");
         end
 
+        function theTrailHasTenMinutes(testCase)
+            % An endless flight must not make the view slower and slower (#316).
+            fig = viz.liveView("open", [], [0.1 -0.1 0.1 -0.1; 0.1 -0.1 -0.1 0.1; 0 0 0 0], [1 1 -1 -1], 10000);
+            testCase.addTeardown(@() delete(fig));
+            [~, view] = vizReadoutTest.readout(vizReadoutTest.sample());
+            curve = @() findall(fig, "Type", "line", "LineStyle", "--");   % the target height
+            for t = 0:10:600, viz.liveView("draw", vizReadoutTest.sampleAt(view, t, 0)); end
+            testCase.verifyEqual(curve().XData([1 end]), [0 600], "up to 10 minutes nothing is cut");
+            viz.liveView("draw", vizReadoutTest.sampleAt(view, 610, 0));
+            testCase.verifyEqual(curve().XData, 70:10:610);
+            testCase.verifyEqual(ancestor(curve(), "axes").XLim, [70 610]);
+        end
+
         function analysisOfAFlight(testCase)
             cfg = runLoopGoldenTest.firstFlight();
             log = sharedFlight.model(cfg);
