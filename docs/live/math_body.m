@@ -1,171 +1,121 @@
-%[text] # Body: from the forces to the motion
-%[text] All forces on the vehicle are added, the rigid body moves under them, and the ground pushes back when the feet touch it.
-%[text] Every section has the same four parts: the equations, the lines of `src/` that compute them, the parameters, and a run of the same functions with a plot. The values come from `config/` when you run the page.
-[p, k] = home_setup();
+%[text] # Motion of the rigid body and contact with the ground
+%[text] Forces and moments set the vehicle in motion. This chapter collects them, derives the equations of motion of a rigid body and adds the forces of the ground on the landing gear. Section 3 is a form: put in the numbers of a vehicle, run the page, and every result and plot below is computed for it.
+%[text:tableOfContents]{"heading":"Contents"}
 %%
-%[text] %[text:anchor:wrench_sum] ## Sum of forces and moments
-%[text] Block: `vehicle/physics/wrench_sum`, function: [wrenchSum.m](../../src/+plant/wrenchSum.m). $ \\vec{F}\_i $ and $ \\vec{M}\_i $ come from the hub of rotor $ i $ at the position $ \\vec{r}\_i $, the index $ a $ is the drag of the airframe and $ e $ an external push:
-%[text]{"align":"center"} $ \\vec{F} = \\vec{F}\_a + \\vec{F}\_e + \\sum\_i \\vec{F}\_i, \\qquad \\vec{\\tau} = \\vec{\\tau}\_a + \\vec{\\tau}\_e + \\sum\_i \\left(\\vec{r}\_i \\times \\vec{F}\_i + \\vec{M}\_i\\right) $
-%[text] ```matlabCodeExample
-%[text] % src/+plant/wrenchSum.m
-%[text] force_frd_n = force_frd_n + f;
-%[text] torque_frd_nm = torque_frd_nm + cross(p_rotor(i).position_frd_m, f) + rotor_wrench.moment_frd_nm(:, i);
-%[text] ```
-%[text] The external push is the sum of all events that are active at the plant step $ n $. An event is active from its start step up to, but not including, its end step. Block: `scenario/push_events/external_wrench_events`, function: [externalWrench.m](../../src/+plant/externalWrench.m).
-%[text] ```matlabCodeExample
-%[text] % src/+plant/externalWrench.m
-%[text] if k >= events.start_step(e) && k < events.end_step(e)
-%[text]     wrench.force_frd_n = wrench.force_frd_n + events.force_frd_n(:, e);
-%[text]     wrench.torque_frd_nm = wrench.torque_frd_nm + events.torque_frd_nm(:, e);
-%[text] end
-%[text] ```
+%[text] ## 1. Conventions
+%[text] The world frame points north, east and down, so a height above the ground is a negative $ z $. The body frame has its origin in the centre of mass and points forward, right and down. The rotation matrix $ R $ turns vectors from the body frame into the world frame. Position and velocity are written in the world frame; angular velocity, forces and moments on the body in the body frame.
+%[text:table]
+%[text] | Symbol | Meaning | Unit |
+%[text] | --- | --- | --- |
+%[text] | $ \\vec{p} $, $ \\vec{v} $ | position and velocity, world frame | m, m/s |
+%[text] | $ q $, $ R $ | attitude as unit quaternion and as rotation matrix | 1 |
+%[text] | $ \\vec{\\omega} $ | angular velocity, body frame | rad/s |
+%[text] | $ \\vec{F} $, $ \\vec{\\tau} $ | sum of the forces without gravity, sum of the moments, body frame | N, N m |
+%[text] | $ m $, $ I $, $ g $ | mass, inertia matrix, gravity | kg, kg m², m/s² |
+%[text] | $ n $, $ \\vec{r}\_j $ | number of feet, position of foot $ j $ in the body frame | 1, m |
+%[text] | $ k $, $ c $ | stiffness and damping of one foot | N/m, N s/m |
+%[text] | $ \\mu $ | friction coefficient | 1 |
+%[text:table]
 %%
-%[text] %[text:anchor:rigid_body] ## Rigid body
-%[text] Block: `vehicle/physics/rigid_body`, functions: [rigidBodyStep.m](../../src/+plant/rigidBodyStep.m), [rk4Step.m](../../src/+plant/rk4Step.m) and [rigidBodyDerivativeCore.m](../../src/+plant/private/rigidBodyDerivativeCore.m).
-%[text] ### Equations of motion
-%[text] The state holds the position and velocity in NED, the attitude quaternion $ q $ (body to world) and the body rates $ \\vec{\\omega} $ in FRD:
-%[text]{"align":"center"} $ \\dot{\\vec{p}} = \\vec{v}, \\qquad \\dot{\\vec{v}} = g\\,\\hat{e}\_3 + \\frac{1}{m}R(q)\\,\\vec{F} $
-%[text]{"align":"center"} $ \\dot{q} = \\frac{1}{2}\\,q \\otimes (0,\\; \\vec{\\omega}), \\qquad \\dot{\\vec{\\omega}} = I^{-1}\\left(\\vec{\\tau} - \\vec{\\omega} \\times I\\vec{\\omega}\\right) $
-%[text] ```matlabCodeExample
-%[text] % src/+plant/private/rigidBodyDerivativeCore.m
-%[text] dpos = vel;
-%[text] dvel = [0; 0; g] + frames.rotateBodyToWorld(q, forceBody) / m;
-%[text] dq = frames.quatDerivative(q, w);
-%[text] dw = I \\ (torqueBody - cross(w, I * w));
-%[text] ```
-%[text] ### One step: Runge-Kutta of fourth order
-%[text] The forces of the rotors stay constant during the step $ \\Delta t $. The force of the ground is computed anew at each of the four stages, because the feet are stiff springs. At the end the quaternion gets its unit length back:
-%[text]{"align":"center"} $ k\_1 = f(x), \\quad k\_2 = f\\left(x + \\frac{\\Delta t}{2}k\_1\\right), \\quad k\_3 = f\\left(x + \\frac{\\Delta t}{2}k\_2\\right), \\quad k\_4 = f(x + \\Delta t\\,k\_3) $
-%[text]{"align":"center"} $ x^{+} = x + \\frac{\\Delta t}{6}(k\_1 + 2k\_2 + 2k\_3 + k\_4), \\qquad q^{+} \\leftarrow \\frac{q^{+}}{\\left\\|q^{+}\\right\\|} $
-%[text] ```matlabCodeExample
-%[text] % src/+plant/rk4Step.m
-%[text] k1 = stage(x);
-%[text] k2 = stage(x + 0.5 * dt * k1);
-%[text] k3 = stage(x + 0.5 * dt * k2);
-%[text] k4 = stage(x + dt * k3);
-%[text] xNext = x + (dt / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
-%[text] % ...
-%[text] xNext(7:10) = frames.quatNormalize(xNext(7:10));
-%[text] ```
-%[text] ### Symbols
-%[text:table]
-%[text] | Symbol | Meaning | Unit | Parameter |
-%[text] | --- | --- | --- | --- |
-%[text] | $ m $ | mass of the whole vehicle | kg | `mass_properties.mass_kg` |
-%[text] | $ I $ | inertia about the body axes | kg m² | `mass_properties.inertia_kg_m2` |
-%[text] | $ g $ | gravity | m/s² | `vehicle.gravity_m_s2` |
-%[text] | $ \\Delta t $ | plant step | s | `dt0` |
-%[text:table]
-home_values(p, k, ["p.mass_properties.mass_kg" "p.mass_properties.inertia_kg_m2" "p.vehicle.gravity_m_s2" "p.dt0"])
-%[text] ### Run it: a short roll torque in hover
-%[text] The thrust carries the weight all the time. A torque acts to the right for a moment and then to the left for the same time.
-torque = 0.05;
-pulse = 0.2;
-t = 0:p.dt0:1;
-x = [zeros(6, 1); 1; zeros(6, 1)];
-weight = p.mass_properties.mass_kg * p.vehicle.gravity_m_s2;
-states = zeros(13, numel(t));
-for n = 1:numel(t)
-    states(:, n) = x;
-    tau = torque * ((t(n) < pulse) - (t(n) >= pulse && t(n) < 2 * pulse));
-    x = plant.rk4Step(x, [0; 0; -weight], [tau; 0; 0], p.dt0, plant.withMassProperties(p.vehicle, p.mass_properties));
-end
-angles = frames.radToDeg(frames.quatToEuler(states(7:10, :)));
-tiledlayout(2, 1, TileSpacing="compact")
-nexttile
-yyaxis left
-plot(t, frames.radToDeg(states(11, :)), LineWidth=1.5)
-ylabel("Roll rate (deg/s)")
-yyaxis right
-plot(t, angles(1, :), LineWidth=1.5)
-ylabel("Roll angle (deg)")
-grid on
-nexttile
-plot(t, states(5, :), t, states(6, :), LineWidth=1.5)
-xlabel("Time (s)")
-ylabel("Velocity (m/s)")
-legend("East", "Down", Location="northwest")
-grid on
-%[text] **What the plot shows.** The rate is the integral of the torque, the angle the integral of the rate. With the roll angle the thrust pulls the vehicle to the east, and because it is no longer straight up the vehicle also begins to sink.
+%[text] ## 2. Assumptions
+%[text] 1. The vehicle is rigid, and its mass and inertia are constant.
+%[text] 2. The earth is flat and does not turn; gravity is constant.
+%[text] 3. The ground is flat and level. It touches the vehicle only at the feet.
+%[text] 4. A foot acts like a spring with a damper, and it slides with dry friction. \
 %%
-%[text] %[text:anchor:contact] ## Ground contact
-%[text] Four feet stand on flat ground, each one a spring with a damper and friction. The force is part of the rigid body block. Functions: [contactWrench.m](../../src/+plant/contactWrench.m) and [contactWrenchCore.m](../../src/+plant/private/contactWrenchCore.m).
-%[text] ### Equations
-%[text] For the foot $ j $ at $ \\vec{r}\_j $ in the body frame, the depth $ d\_j $ below the ground and the speed in the world frame are:
-%[text]{"align":"center"} $ d\_j = z + \\left(R\\,\\vec{r}\_j\\right)\_z - z\_{ground}, \\qquad \\vec{v}\_j = \\vec{v} + R\\,(\\vec{\\omega} \\times \\vec{r}\_j) $
-%[text] The ground pushes up with $ N\_j $ and never pulls. The damping fades in over the first small depth $ d\_0 $, so the force has no jump at touchdown:
-%[text]{"align":"center"} $ N\_j = \\max\\left(0,\\; k\\,d\_j + c\\,S(d\_j)\\,v\_{j,z}\\right), \\qquad S = u^2(3 - 2u), \\quad u = \\mathrm{clamp}\\left(\\frac{d\_j}{d\_0},\\; 0,\\; 1\\right) $
-%[text] Friction acts against the sliding speed $ \\vec{v}\_{t,j} $ along the ground. The small speed $ v\_s $ makes it smooth around zero:
-%[text]{"align":"center"} $ \\vec{f}\_j = \\left(-\\mu N\_j\\frac{\\vec{v}\_{t,j}}{\\sqrt{\\left\\|\\vec{v}\_{t,j}\\right\\|^2 + v\_s^2}},\\; -N\_j\\right) $
-%[text]{"align":"center"} $ \\vec{F}\_c = \\sum\_j R^T\\vec{f}\_j, \\qquad \\vec{\\tau}\_c = \\sum\_j \\vec{r}\_j \\times R^T\\vec{f}\_j $
-%[text] ```matlabCodeExample
-%[text] % src/+plant/private/contactWrenchCore.m
-%[text] u = min(max(depth / cp.ramp, 0, "includenan"), 1, "includenan");
-%[text] % ...
-%[text] s = vt / sqrt(vt.' * vt + cp.vs^2);   % |s| < 1: smooth regularised direction
-%[text] fWorld = [-cp.mu * normal(i) * s; -normal(i)];            % friction opposes sliding, normal pushes up (-z)
-%[text] fBody = frames.rotateWorldToBody(q, fWorld);
-%[text] force = force + fBody;
-%[text] torque = torque + cross(cp.feet(:, i), fBody);
-%[text] ```
-%[text] ### At rest on the ground
-%[text] A run that starts on the ground begins at the depth where the $ N $ springs carry the weight, so nothing moves at the start ([groundRestState.m](../../src/+plant/groundRestState.m)):
-%[text]{"align":"center"} $ d\_{rest} = \\frac{m\\,g}{N\\,k} $
-%[text] ```matlabCodeExample
-%[text] % src/+plant/groundRestState.m
-%[text] depth = m * g / (n * k);
-%[text] ```
-%[text] ### Symbols
-%[text:table]
-%[text] | Symbol | Meaning | Unit | Parameter |
-%[text] | --- | --- | --- | --- |
-%[text] | $ \\vec{r}\_j $ | position of the feet, one column per foot | m | `contact_pos_frd_m` |
-%[text] | $ k $, $ c $ | stiffness and damping of a foot | N/m, N s/m | `stiffness_n_m`, `damping_n_s_m` |
-%[text] | $ d\_0 $ | depth over which the damping fades in | m | `damping_ramp_depth_m` |
-%[text] | $ \\mu $, $ v\_s $ | friction coefficient, smoothing speed | 1, m/s | `friction_coefficient`, `friction_regularization_speed_m_s` |
-%[text] | $ z\_{ground} $ | height of the ground, down positive | m | `ground_z_ned_m` |
-%[text:table]
-home_values(p, k, "p.contact." + ["contact_pos_frd_m" "stiffness_n_m" "damping_n_s_m" "damping_ramp_depth_m" "friction_coefficient" "friction_regularization_speed_m_s" "ground_z_ned_m"])
-%[text] ### Run it: a fall from a small height
-%[text] The motors are off and the vehicle falls while it moves to the north.
-dropHeight = 0.05;
-t = 0:p.dt0:0.6;
-vehicle = plant.withMassProperties(p.vehicle, p.mass_properties);
-x = plant.groundRestState(vehicle, p.contact);
-restZ = x(3);
-x(3) = x(3) - dropHeight;
-x(4) = 0.3;
-[height, north, push] = deal(zeros(size(t)));
-for n = 1:numel(t)
-    force = plant.contactWrench(x, p.contact);
-    [height(n), north(n), push(n)] = deal(restZ - x(3), x(4), -force(3));
-    x = plant.rk4Step(x, zeros(3, 1), zeros(3, 1), p.dt0, vehicle, p.contact);
-end
-tiledlayout(3, 1, TileSpacing="compact")
-nexttile
-plot(t, 1000 * height, LineWidth=1.5)
-ylabel("Height (mm)")
-grid on
-nexttile
-plot(t, push / (p.mass_properties.mass_kg * p.vehicle.gravity_m_s2), LineWidth=1.5)
-ylabel("Ground force / weight (1)")
-grid on
-nexttile
-plot(t, north, LineWidth=1.5)
-xlabel("Time (s)")
-ylabel("Speed north (m/s)")
-grid on
-%[text] **What the plot shows.** At touchdown the force is many times the weight for a very short time, then it settles at the weight. The friction stops the motion to the north only while the feet press on the ground.
+%[text] ## 3. Parameters: the form
+%[text] Replace `[]` by a number to describe a vehicle. An empty field keeps the value of this project. The three moments of inertia hold for the forward, right and down axis.
+project = home_setup();
+p = body_data(project, ...
+    m = [], ...      % kg, mass
+    Ixx = [], ...    % kg m^2, moment of inertia, forward axis
+    Iyy = [], ...    % kg m^2, moment of inertia, right axis
+    Izz = [], ...    % kg m^2, moment of inertia, down axis
+    g = [], ...      % m/s^2, gravity
+    k = [], ...      % N/m, stiffness of one foot
+    c = [], ...      % N s/m, damping of one foot
+    mu = []);        % 1, friction coefficient
+body_parameters(p)
 %%
-%[text] %[text:anchor:truth] ## Truth: what the vehicle really does
-%[text] The truth topics hold the state and its derivative at the start of a step. They go to the log and to the estimator of the next page, never directly to a controller. Block: `vehicle/wind_and_truth/truth_publisher`, functions: [truthPublisher.m](../../src/+plant/truthPublisher.m) and [truthTopics.m](../../src/+plant/truthTopics.m).
-%[text] The acceleration uses the sum of forces of the step before, plus the ground force at the state of now:
-%[text]{"align":"center"} $ \\dot{x} = f\\left(x\_n,\\; \\vec{F}\_{n-1} + \\vec{F}\_c(x\_n),\\; \\vec{\\tau}\_{n-1} + \\vec{\\tau}\_c(x\_n)\\right) $
-%[text] ```matlabCodeExample
-%[text] % src/+plant/truthPublisher.m
-%[text] dx = plant.rigidBodyDerivative(x, force_frd_n + contactForce, torque_frd_nm + contactTorque, ...
-%[text]     plant.withMassProperties(vehicle, mass_properties));
-%[text] ```
+%[text] ## 4. Theory
+%[text] ### 4.1 Sum of the forces and moments
+%[text] Rotor $ i $ sits at $ \\vec{r}\_i $ and passes the force $ \\vec{F}\_i $ and the moment $ \\vec{M}\_i $ to the body. With the drag of the airframe (index $ a $) and an external push (index $ e $) the sums are
+%[text]{"align":"center"} $ \\vec{F} = \\vec{F}\_a + \\vec{F}\_e + \\sum\_i \\vec{F}\_i, \\qquad \\vec{\\tau} = \\vec{\\tau}\_a + \\vec{\\tau}\_e + \\sum\_i \\left( \\vec{r}\_i \\times \\vec{F}\_i + \\vec{M}\_i \\right) \\qquad (1) $
+%[text] ### 4.2 Translation
+%[text] The centre of mass moves as if all mass and all forces were there:
+%[text]{"align":"center"} $ \\dot{\\vec{p}} = \\vec{v}, \\qquad \\dot{\\vec{v}} = g\\,\\hat{e}\_z + \\frac{1}{m}\\,R\\,\\vec{F} \\qquad (2) $
+%[text] A multicopter can push only along its own thrust axis. It has to tilt to move sideways: if the thrust just carries the weight and the vehicle rolls by $ \\varphi $, it accelerates by
+%[text]{"align":"center"} $ \\dot{v}\_{side} = g\\,\\sin\\varphi, \\qquad \\dot{v}\_{down} = g\\,(1 - \\cos\\varphi) \\qquad (3) $
+%[text] Mass and thrust have dropped out; every vehicle that hovers behaves like this.
+%[text] %[text:anchor:rigid_body] ### 4.3 Rotation
+%[text] The angular momentum $ I\\,\\vec{\\omega} $ changes with the moment. Written in the turning body frame, the change contains a second term:
+%[text]{"align":"center"} $ I\\,\\dot{\\vec{\\omega}} = \\vec{\\tau} - \\vec{\\omega} \\times I\\,\\vec{\\omega} \\qquad (4) $
+%[text] The product couples the three axes when the vehicle turns about more than one of them. The attitude follows from the angular velocity by the quaternion equation
+%[text]{"align":"center"} $ \\dot{q} = \\frac{1}{2}\\,q \\otimes (0,\\;\\vec{\\omega}) \\qquad (5) $
+%[text] Without a moment, the angular momentum in the world frame and the energy of the rotation stay constant, although the angular velocity itself may change all the time:
+%[text]{"align":"center"} $ \\vec{H} = R\\,I\\,\\vec{\\omega} = \\mathrm{const}, \\qquad E = \\frac{1}{2}\\,\\vec{\\omega}^T I\\,\\vec{\\omega} = \\mathrm{const} \\qquad (6) $
+%[text] %[text:anchor:contact] ### 4.4 Ground contact
+%[text] Foot $ j $ is the depth $ d\_j $ below the ground, which lies at $ z\_g $, and moves with the velocity $ \\vec{v}\_j $:
+%[text]{"align":"center"} $ d\_j = z + \\left( R\\,\\vec{r}\_j \\right)\_z - z\_g, \\qquad \\vec{v}\_j = \\vec{v} + R\\,(\\vec{\\omega} \\times \\vec{r}\_j) \\qquad (7) $
+%[text] The ground pushes up with $ N\_j $ and never pulls. The factor $ S $ rises smoothly from zero to one over a small depth $ d\_0 $, so that the damping force does not jump at touchdown:
+%[text]{"align":"center"} $ N\_j = \\max\\left( 0,\\; k\\,d\_j + c\\,S(d\_j)\\,v\_{j,z} \\right), \\qquad S = u^2\\,(3 - 2u), \\quad u = \\min\\left( \\frac{d\_j}{d\_0},\\,1 \\right) \\qquad (8) $
+%[text] Friction acts against the sliding velocity $ \\vec{u}\_j $, the horizontal part of $ \\vec{v}\_j $. The small speed $ v\_s $ makes it smooth around zero:
+%[text]{"align":"center"} $ \\vec{f}\_j = -\\mu\\,N\_j\\,\\frac{\\vec{u}\_j}{\\sqrt{\|\\vec{u}\_j\|^2 + v\_s^2}} \\qquad (9) $
+%[text] ### 4.5 Two numbers describe the landing gear
+%[text] With all feet on the ground, the vertical motion is that of one mass on $ n $ springs. Its behaviour is given by the natural frequency and the damping ratio:
+%[text]{"align":"center"} $ \\omega\_c = \\sqrt{\\frac{n\\,k}{m}}, \\qquad \\zeta = \\frac{n\\,c}{2\\,\\sqrt{n\\,k\\,m}} \\qquad (10) $
+%[text] At rest the springs carry the weight at the depth
+%[text]{"align":"center"} $ d\_{rest} = \\frac{m\\,g}{n\\,k} = \\frac{g}{\\omega\_c^2} \\qquad (11) $
+%[text] A vehicle that falls from the height $ h $ presses the springs far deeper. Without damping, the balance of energy gives the largest force compared with the weight:
+%[text]{"align":"center"} $ \\frac{N\_{max}}{m\\,g} = 1 + \\sqrt{1 + \\frac{2\\,h}{d\_{rest}}} \\qquad (12) $
+%[text] A stiff landing gear therefore causes hard impacts even from small heights. Damping changes the peak and lets the vehicle come to rest.
+%[text] ### 4.6 Sliding
+%[text] A vehicle that slides on level ground carries its weight on the feet, so friction slows it down by $ \\mu g $, whatever its mass is. From the speed $ v\_0 $ it stops after
+%[text]{"align":"center"} $ t\_{stop} = \\frac{v\_0}{\\mu\\,g} \\qquad (13) $
+%[text] Friction acts below the centre of mass and tries to tip the vehicle over. With the centre of mass at the height $ h\_c $ above the feet and the distance $ b $ from it to the line through the front feet, the vehicle stays on all feet while
+%[text]{"align":"center"} $ \\mu\\,h\_c \< b \\qquad (14) $
+%%
+%[text] ## 5. Results for the vehicle of the form
+body_character(p)
+%[text] The simulation advances in steps $ \\Delta t $. It can follow the springs only if $ \\omega\_c\\,\\Delta t $ is well below one. The tipping ratio $ \\mu h\_c / b $ should lie below one, otherwise the vehicle falls over when it slides.
+%%
+%[text] ## 6. Experiments
+%[text] The simulation solves (2), (4) and (5) with the Runge-Kutta method of fourth order and computes the ground forces (7) to (9) anew at each of its four stages. The theory curves come from the equations named in each experiment. An agreement shows that the program solves the equations correctly; it is not a measurement.
+%[text] ### 6.1 Tilt and sideways motion
+%[text] The thrust carries the weight. A moment about the forward axis acts for a short time and then in the opposite direction for the same time, so that the vehicle ends at a constant roll angle. The size of the moment is chosen for the same angle with every inertia. Theory: (4) for one axis, integrated twice, and (3).
+tilt = body_tilt(p);
+%[text] The rate rises and falls in a straight line. The sideways speed keeps growing at a constant angle, and the vehicle slowly sinks because the thrust is no longer vertical.
+%%
+%[text] ### 6.2 Free rotation
+%[text] The vehicle turns about all three axes without any moment. Left: the angular velocity in the body frame. Right: the angular momentum in the world frame, divided by its initial magnitude. By (6) the lines on the right have to be horizontal.
+free = body_free_rotation(p);
+%[text] The angular velocity changes although no moment acts; this is the coupling in (4). The angular momentum does not change.
+%%
+%[text] ### 6.3 Fall onto the ground
+%[text] The vehicle falls from a height of twenty times $ d\_{rest} $ without thrust. The theory curve is the vertical motion of one mass on $ n $ springs with (8), solved by a different method with its own step size. The dashed line is the peak (12) without damping.
+fall = body_fall(p);
+%[text] At touchdown the force is several times the weight. In the end it equals the weight, and the depth is $ d\_{rest} $.
+%%
+%[text] ### 6.4 Sliding to rest
+%[text] The vehicle stands on the ground and starts with a horizontal speed. The theory line is the constant deceleration $ \\mu g $ of (13).
+slide = body_slide(p);
+%[text] The speed falls in a straight line. Just before the end, the smooth friction law (9) rounds off the corner.
+%%
+%[text] ## 7. Range of validity
+%[text] The equations of motion are exact for a rigid body. Arms that bend, moving loads and the elastic parts of a real landing gear are not covered. The springs and dampers of the ground are a substitute for a hard contact: their stiffness is chosen so that the depth stays small and the simulation stays stable, not from a measurement. Peak forces at touchdown are therefore only a rough guide, while the state at rest and the sliding distance do not depend on the stiffness.
+%%
+%[text] ## Appendix: where the equations are in the program
+%[text:table]
+%[text] | Equations | Block of the model | Function |
+%[text] | --- | --- | --- |
+%[text] | (1) | `vehicle/physics/wrench_sum` | [wrenchSum](../../src/+plant/wrenchSum.m) |
+%[text] | external push in (1) | `scenario/push_events/external_wrench_events` | [externalWrench](../../src/+plant/externalWrench.m) |
+%[text] | (2), (4), (5) | `vehicle/physics/rigid_body` | [rigidBodyStep](../../src/+plant/rigidBodyStep.m), [rk4Step](../../src/+plant/rk4Step.m) |
+%[text] | (7) to (9) | the same | [contactWrench](../../src/+plant/contactWrench.m) |
+%[text] | (11) | computed once | [groundRestState](../../src/+plant/groundRestState.m) |
+%[text] | state and acceleration for the log | `vehicle/wind_and_truth/truth_publisher` | [truthPublisher](../../src/+plant/truthPublisher.m) |
+%[text:table]
+%[text] An external push is active from its start step up to, but not including, its end step.
 
 %[appendix]{"version":"1.0"}
 %---

@@ -148,6 +148,62 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             end
         end
 
+        function theBodyChapterHoldsForOtherVehicles(testCase)
+            % Theory and model agree for vehicles from light to heavy, with three different moments of inertia and little damping.
+            visible = get(groot, "defaultFigureVisible");
+            testCase.addTeardown(@() set(groot, "defaultFigureVisible", visible));
+            set(groot, "defaultFigureVisible", "off");
+            before = findall(groot, "Type", "figure");
+            testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
+            project = home_setup();
+            vehicles = {body_data(project), body_data(project, m=0.3, Ixx=4e-4, Iyy=6e-4, Izz=9e-4, k=3000, c=30, mu=0.8), ...
+                body_data(project, m=12, Ixx=0.5, Iyy=0.7, Izz=1.1, g=3.7, k=6e4, c=300, mu=0.3)};
+            for n = 1:numel(vehicles)
+                p = vehicles{n};
+                label = "vehicle " + n;
+                tilt = body_tilt(p);
+                testCase.verifyEqual(tilt.angle, tilt.angle_theory, "AbsTol", 1e-3 * max(tilt.angle_theory), label);
+                testCase.verifyEqual(tilt.velocity, tilt.velocity_theory, "AbsTol", 1e-3 * max(tilt.velocity_theory, [], "all"), label);
+                free = body_free_rotation(p);
+                testCase.verifyEqual(free.momentum, repmat(free.momentum(:, 1), 1, numel(free.time)), "AbsTol", 1e-6, label);
+                testCase.verifyEqual(free.energy, ones(size(free.energy)), "AbsTol", 1e-6, label);
+                fall = body_fall(p);
+                testCase.verifyEqual(fall.depth, fall.depth_theory, "AbsTol", 0.01 * max(abs(fall.depth_theory)), label);
+                testCase.verifyEqual(fall.force(end), 1, "AbsTol", 0.05, label);
+                slide = body_slide(p);
+                testCase.verifyEqual(slide.speed, slide.theory, "AbsTol", 0.05 * slide.speed(1), label);
+            end
+            testCase.verifyError(@() body_data(project, Izz=1), "body_data:inertia");
+        end
+
+        function theEnvironmentChapterHoldsForOtherValues(testCase)
+            % Theory and model agree for calm and strong wind, light and heavy vehicles, small and large batteries.
+            visible = get(groot, "defaultFigureVisible");
+            testCase.addTeardown(@() set(groot, "defaultFigureVisible", visible));
+            set(groot, "defaultFigureVisible", "off");
+            before = findall(groot, "Type", "figure");
+            testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
+            project = home_setup();
+            cases = {environment_data(project), ...
+                environment_data(project, dT=20, W=12, h=100, m=12, Az=0.3, Ns=12, Np=2, C=16, Rc=1e-3, tau1=60), ...
+                environment_data(project, dT=-15, W=2, h=4, m=0.3, Az=0.01, Ns=3, C=0.8, Rc=0.02, R1=0.01, tau1=10)};
+            for n = 1:numel(cases)
+                p = cases{n};
+                r = environment_results(p);
+                label = "case " + n;
+                density = environment_density(p);
+                testCase.verifyEqual(density.density, density.theory, "RelTol", 1e-9, label);
+                [scale, sigma] = env.drydenParameters(p.gust_height_m, p.environment.wind_ned_m_s(1));
+                testCase.verifyEqual([scale sigma], [r.length r.sigma], "RelTol", 1e-9, label);
+                gusts = environment_gusts(p);
+                testCase.verifyEqual([gusts.along gusts.vertical], [gusts.along_theory gusts.vertical_theory], "AbsTol", 0.15, label);
+                falling = environment_fall(p);
+                testCase.verifyEqual(falling.speed, falling.theory, "AbsTol", 0.005 * r.fall, label);
+                loaded = environment_battery(p);
+                testCase.verifyEqual(loaded.voltage, loaded.theory, "RelTol", 1e-6, label);
+            end
+        end
+
         function pageRuns(testCase, page)
             % Each page runs on its own from its first line and leaves no figure window behind.
             before = findall(groot, "Type", "figure");
