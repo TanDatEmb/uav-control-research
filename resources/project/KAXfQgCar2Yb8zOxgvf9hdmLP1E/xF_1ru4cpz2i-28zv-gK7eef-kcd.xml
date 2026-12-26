@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Info File="tools/shortcuts/home_at_project_start.m" GroupUUID="default" Icon="" Name="home_at_project_start" Type="StartUp" Visible="0">
+    <Extension Name="StartUpPrev" Value="2c3d30c7-64c0-4185-a4eb-918db0c72d71"/>
+</Info>

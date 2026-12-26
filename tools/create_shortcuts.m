@@ -2,6 +2,7 @@ function create_shortcuts()
 %CREATE_SHORTCUTS Write the shortcuts of the open MATLAB project (issue #102): one click for the common jobs.
 %   This table is their only source: change it, run create_shortcuts and commit resources/project/. A shortcut that is not
 %   in the table is removed. The scripts in tools/shortcuts/ hold no parameter values (ADR-0006 D51).
+%   It also makes sure that the project home page is a startup file of the project (#321).
 %   Error ids: create_shortcuts:project (another project is open), create_shortcuts:file (a file of the table is missing).
     list = [ ...   % group, name, file
         "Fly", "Fly first flight", "tools/shortcuts/fly_first_flight.m"; ...
@@ -19,8 +20,10 @@ function create_shortcuts()
         error("create_shortcuts:project", "The open project is %s, not %s.", project.RootFolder, root);
     end
     files = fullfile(root, list(:, 3));
-    if ~all(isfile(files))
-        error("create_shortcuts:file", "Missing: %s", join(files(~isfile(files)), ", "));
+    atStart = fullfile(root, "tools", "shortcuts", "home_at_project_start.m");
+    needed = [files; atStart];
+    if ~all(isfile(needed))
+        error("create_shortcuts:file", "Missing: %s", join(needed(~isfile(needed)), ", "));
     end
     for old = reshape(project.Shortcuts, 1, [])
         if ~ismember(old.File, files)
@@ -40,5 +43,11 @@ function create_shortcuts()
         end
         if shortcut.Name ~= list(k, 2), shortcut.Name = list(k, 2); end
         if shortcut.Group ~= list(k, 1), shortcut.Group = list(k, 1); end
+    end
+    if isempty(findFile(project, atStart))
+        addFile(project, atStart);
+    end
+    if ~any(string(project.StartupFiles) == atStart)
+        addStartupFile(project, atStart);
     end
 end
