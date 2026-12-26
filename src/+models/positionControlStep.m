@@ -1,5 +1,5 @@
 function [vehicle_attitude_setpoint, vel_sp, s] = positionControlStep(vehicle_local_position, trajectory_setpoint, ...
-    mission_attitude_setpoint, takeoff_status, speed_up, vehicle_land_detected, offboard_control_mode, s, sequence, gains, dt)
+    mission_attitude_setpoint, takeoff_status, speed_up, offboard_control_mode, vehicle_land_detected, s, sequence, gains, dt)
 %POSITIONCONTROLSTEP Block mc_pos_control: ctrl.positionControl; vel_sp is its velocity setpoint, m/s NED.
 %   The hover thrust estimate is NaN (none) with a flight sequence or a mission, else MPC_THR_HOVER.
 %   In an attitude segment of a mission (offboard_control_mode.attitude) the attitude setpoint of the mission passes through,
