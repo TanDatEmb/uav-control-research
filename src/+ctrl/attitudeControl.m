@@ -25,19 +25,7 @@ function [rates_sp, s] = attitudeControl(q, q_sp, yawspeed_ff, s, p, dt)
 %   approximately the same reference at the 20 ms instants (0.0593858 vs 0.0593813 rad at 40 ms for a 0.1 rad step: the
 %   model is exact in the error 2 sin(theta / 2), not in theta); the samples in between are smoother here.
 %   Error ids: ctrl:input, ctrl:params.
-%   Home:
-%     order | 40
-%     eq | \vec{e}_q = 2\,\mathrm{Im}\left(\mathrm{canon}\left(q^{-1} \otimes q_d\right)\right)
-%     eq | \vec{\omega}_{sp} = P \circ \vec{e}_q + R(q^{-1} q_{ref})\,\vec{\omega}_{cmd} + \mathrm{clamp}\left(K_{ff}\,R(q^{-1} q_{ref})\,\vec{\omega}_{corr},\; \pm\omega_{ff,max}\right)
-%     eq | a = (1 + \omega_n\,\Delta t)\,e^{-\omega_n \Delta t}, \qquad b = \Delta t\,e^{-\omega_n \Delta t}
-%     text | Reduced attitude control (tilt first, yaw angle scaled by $w_{yaw}$) with the PX4 v1.18 reference model; the result is clamped to the rate limits. The coefficients $a$ and $b$ are the exact step of the critically damped second-order reference.
-%     sym | P | attitude P gain (roll) | 1/s | k.gains.MC_ROLL_P
-%     sym | w_{yaw} | yaw weight | 1 | k.gains.MC_YAW_WEIGHT
-%     sym | \omega_n | reference model frequency | rad/s | k.gains.MC_REF_W_N
-%     sym | K_{ff} | reference feed-forward gain | 1 | k.gains.MC_REF_FF
-%     sym | \omega_{ff,max} | feed-forward limit | deg/s | k.gains.MC_REF_FF_MAX
-%     sym | \omega_{max} | roll rate limit | deg/s | k.gains.MC_ROLLRATE_MAX
-%   Doc: docs/project_home.m#ctrl_attitudeControl
+%   Doc: docs/live/math_control.m#attitude_control
     checkInputs(q, q_sp, yawspeed_ff, s, dt);
     q = q / vecNorm(q);   % checkInputs allows 1e-3 off unit norm: PX4 inverts with 1/|q|^2, the conjugate needs a unit quaternion
     g = attitudeParams(p);
