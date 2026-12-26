@@ -1,7 +1,7 @@
-function actuator_saturation = actuatorSaturation(control, timestamp_us)
-%ACTUATORSATURATION Which motor commands are at a limit (PX4 control_allocator_status.actuator_saturation).
-%   actuator_saturation = alloc.actuatorSaturation(control [, timestamp_us])
-%     control       4x1 from alloc.allocate or alloc.allocateAirmode, limits 0 and 1
+function actuator_saturation = saturationState(control, timestamp_us)
+%SATURATIONSTATE Which motor commands are at a limit (PX4 control_allocator_status.actuator_saturation).
+%   actuator_saturation = alloc.saturationState(control [, timestamp_us])
+%     control       4x1 from alloc.allocate or alloc.allocateAirmode, limits 0 and 1; NaN (a stopped motor) gives 0
 %     timestamp_us  optional uint64 (default 0: the caller sets it)
 %   Returns the ActuatorSaturation bus struct: timestamp, actuator_saturation (int8 16x1): 2 = at the maximum, -2 = at the
 %   minimum, 0 = neither, as in ControlAllocator::publish_control_allocator_status (v1.18.0) with its margin FLT_EPSILON.

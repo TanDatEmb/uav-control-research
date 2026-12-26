@@ -1,5 +1,5 @@
 classdef allocAirmodeTest < matlab.unittest.TestCase
-    % MC_AIRMODE 0, 1, 2 (alloc.allocateAirmode), the saturation state of each motor (alloc.actuatorSaturation) and the
+    % MC_AIRMODE 0, 1, 2 (alloc.allocateAirmode), the saturation state of each motor (alloc.saturationState) and the
     % choice of the airmode in models.loopSetup (issue #318). Oracles: the 65 vectors per airmode of the PX4 v1.18.0 unit
     % test (ControlAllocationSequentialDesaturationTest.cpp, PreviousMixingTests*, BSD-3-Clause; only the numbers, in
     % tests/fixtures/px4_airmode_vectors.csv), alloc.allocate for airmode 0, and hand calculation.
@@ -92,6 +92,8 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             [u, status] = allocAirmodeTest.solve([0; 0; 0.2], 0, alloc.Airmode.rollPitchYaw);
             testCase.verifyEqual(u, [0.4; 0.4; 0; 0], "AbsTol", 1e-4);
             testCase.verifyTrue(status.torque_setpoint_achieved);
+            testCase.verifyFalse(status.thrust_setpoint_achieved);
+            testCase.verifyEqual(status.unallocated_thrust, [0; 0; 0.2], "AbsTol", 1e-4);
         end
 
         function commandsStayInRange(testCase, airmode)
@@ -107,18 +109,18 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
 
         function saturationStateAtAndNextToTheLimits(testCase)
             e = double(eps("single"));   % PX4 FLT_EPSILON; strict comparisons
-            s = alloc.actuatorSaturation([1; 0; 0.5; 1 - 2 * e]);
+            s = alloc.saturationState([1; 0; 0.5; 1 - 2 * e]);
             testCase.verifyEqual(s.actuator_saturation, int8([2; -2; 0; 0; zeros(12, 1)]));
-            s = alloc.actuatorSaturation([1 - e / 2; e / 2; 1 - e; e]);
+            s = alloc.saturationState([1 - e / 2; e / 2; 1 - e; e]);
             testCase.verifyEqual(s.actuator_saturation(1:4), int8([2; -2; 0; 0]));
-            s = alloc.actuatorSaturation([NaN; 0.5; 0.5; 0.5]);
+            s = alloc.saturationState([NaN; 0.5; 0.5; 0.5]);
             testCase.verifyEqual(s.actuator_saturation, zeros(16, 1, "int8"), "a stopped motor is not saturated, as in PX4");
         end
 
         function saturationFitsTheBus(testCase)
-            s = alloc.actuatorSaturation([0; 1; 0.5; 0.5], uint64(4000));
+            s = alloc.saturationState([0; 1; 0.5; 0.5], uint64(4000));
             testCase.verifyEqual(s.timestamp, uint64(4000));
-            testCase.verifyEqual(alloc.actuatorSaturation(0.5 * ones(4, 1)).timestamp, uint64(0));
+            testCase.verifyEqual(alloc.saturationState(0.5 * ones(4, 1)).timestamp, uint64(0));
             root = fileparts(fileparts(mfilename("fullpath")));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "icd")));
             elements = icd_buses().ActuatorSaturation.Elements;
@@ -133,9 +135,9 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
         function saturationOfAnAllocatedCommand(testCase)
             % The hand case above: right motors at the minimum. Full thrust plus roll: left motors at the maximum.
             u = allocAirmodeTest.solve([0.2; 0; 0], 0, alloc.Airmode.rollPitch);
-            testCase.verifyEqual(alloc.actuatorSaturation(u).actuator_saturation(1:4), int8([-2; 0; 0; -2]));
+            testCase.verifyEqual(alloc.saturationState(u).actuator_saturation(1:4), int8([-2; 0; 0; -2]));
             u = allocAirmodeTest.solve([0.2; 0; 0], -1, alloc.Airmode.rollPitch);
-            testCase.verifyEqual(alloc.actuatorSaturation(u).actuator_saturation(1:4), int8([0; 2; 2; 0]));
+            testCase.verifyEqual(alloc.saturationState(u).actuator_saturation(1:4), int8([0; 2; 2; 0]));
         end
 
         function badInputIsRejected(testCase)
@@ -148,9 +150,9 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             testCase.verifyError(@() alloc.allocateAirmode(zeros(3, 1), single(t), M, p, mode), "alloc:input");
             testCase.verifyError(@() alloc.allocateAirmode(zeros(3, 1), t, M(:, 1:5), p, mode), "alloc:params");
             testCase.verifyError(@() alloc.allocateAirmode(zeros(3, 1), t, M, p, 1), "alloc:params");
-            testCase.verifyError(@() alloc.actuatorSaturation([0; 0; 0]), "alloc:input");
-            testCase.verifyError(@() alloc.actuatorSaturation(single([0; 0; 0; 0])), "alloc:input");
-            testCase.verifyError(@() alloc.actuatorSaturation(zeros(4, 1), 5), "alloc:input");
+            testCase.verifyError(@() alloc.saturationState([0; 0; 0]), "alloc:input");
+            testCase.verifyError(@() alloc.saturationState(single([0; 0; 0; 0])), "alloc:input");
+            testCase.verifyError(@() alloc.saturationState(zeros(4, 1), 5), "alloc:input");
         end
 
         function theDefaultIsAirmodeZero(testCase)
@@ -172,11 +174,15 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             p = models.firstFlightSetup(cfg);
             testCase.verifyEqual(p.alloc.level.airmode, airmode);
             torque = [0.2; 0; 0.1];
-            [control, achieved, unallocated] = models.controlAllocatorStep(torque, zeros(3, 1), p);
+            [control, achieved, unallocated, sat_pos, sat_neg] = models.controlAllocatorStep(torque, zeros(3, 1), p);
             [expected, status] = alloc.allocateAirmode(torque, zeros(3, 1), p.M, p.alloc, airmode);
             testCase.verifyEqual(control, expected);
             testCase.verifyEqual(achieved, status.torque_setpoint_achieved);
             testCase.verifyEqual(unallocated, status.unallocated_torque);
+            % Which integrals the rate controller stops: roll and yaw, only yaw, none.
+            stopped = [true false true; false false true; false false false];
+            testCase.verifyEqual(sat_pos, stopped(int32(airmode) + 1, :)');
+            testCase.verifyEqual(sat_neg, false(3, 1));
             p.alloc.level.airmode = alloc.Airmode.disabled;
             testCase.verifyEqual(p, before, "nothing else in p");
         end
@@ -197,11 +203,11 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             entries = string(split(saved, pathsep));
             path(strjoin(entries(~startsWith(entries, fullfile(root, ["config", "src"]))), pathsep));
             addpath(fullfile(copy, "src"), fullfile(copy, "config", "alloc"));
-            for value = [2 3]
+            for value = ["2" "3" "NaN" "[0; 99]" "true"]
                 writelines(replace(text, old, "p.MC_AIRMODE = " + value + ";"), file);
                 clear("allocation_params");
                 testCase.assertTrue(startsWith(string(which("models.firstFlightSetup")), copy));
-                if value == 2
+                if value == "2"
                     testCase.verifyEqual(models.firstFlightSetup().alloc.level.airmode, alloc.Airmode.rollPitchYaw);
                 else
                     testCase.verifyError(@() models.firstFlightSetup(), "loop:config");

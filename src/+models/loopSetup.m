@@ -49,7 +49,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
             pAlloc.(names{i}) = source{1}.(names{i});
         end
     end
-    if ~any(pAlloc.MC_AIRMODE == [0 1 2])
+    if ~isa(pAlloc.MC_AIRMODE, "double") || ~isscalar(pAlloc.MC_AIRMODE) || ~any(pAlloc.MC_AIRMODE == [0 1 2])
         error("loop:config", "MC_AIRMODE must be 0, 1 or 2.");
     end
     pAlloc.level = struct("airmode", alloc.Airmode(pAlloc.MC_AIRMODE));
