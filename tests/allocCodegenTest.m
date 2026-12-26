@@ -111,6 +111,21 @@ classdef allocCodegenTest < matlab.unittest.TestCase
             end
         end
 
+        function outputStageStepGeneratesAndMatchesMatlab(testCase)
+            p = allocCodegenTest.params("x500_corrected");
+            codegen("-config:mex", "models.outputStageStep", "-args", {zeros(4, 1), true, p}, "-o", "outputStageMex");
+            testCase.addTeardown(@() clear("outputStageMex"));
+            for control = [1 0 0.5; 0 0.3 0.5; 0.4 1 0.5; 0.999 0.2 0.5]
+                for armed = [true false]
+                    [motors, outputs, saturation] = models.outputStageStep(control, armed, p);
+                    [mexMotors, mexOutputs, mexSaturation] = outputStageMex(control, armed, p);
+                    allocCodegenTest.verifyBusClose(testCase, mexMotors, motors);
+                    allocCodegenTest.verifyBusClose(testCase, mexOutputs, outputs);
+                    testCase.verifyEqual(mexSaturation, saturation);
+                end
+            end
+        end
+
         function motorOutputGeneratesAndMatchesMatlab(testCase)
             p = allocCodegenTest.params("x500_corrected");
             codegen("-config:mex", "alloc.motorOutput", "-args", {ones(4, 1), true, p, uint64(0)}, "-o", "motorOutputMex");

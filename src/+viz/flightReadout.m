@@ -1,7 +1,9 @@
-function [readout, view] = flightReadout(position, setpoint, attitude, takeoff, armed, telemetry, power, charge)
+function [readout, view] = flightReadout(position, setpoint, attitude, takeoff, armed, telemetry, power, charge, saturation)
 %FLIGHTREADOUT Values for the monitor page, from the estimate, setpoint and rotor topics.
 %   readout is a struct of real scalars for Dashboard blocks, which show one scalar each: height up in m, angles in degrees,
-%   motors in rpm. view is the 21x1 vector of viz.liveView (SI units). A pure observer: nothing in the loop reads it.
+%   motors in rpm; motor_n_limit is 2 at the maximum of the command, -2 at the minimum, else 0. view is the 21x1 vector of
+%   viz.liveView (SI units). A pure observer: nothing in the loop reads it. It runs at the rate of the monitor page, so a
+%   lamp can miss a shorter limit; the logged signal actuator_saturation has every allocator step.
     angles = frames.radToDeg(frames.quatToEuler(attitude.q));
     target = setpoint.position;
     if ~all(isfinite(target)), target = [position.x; position.y; position.z]; end
@@ -17,7 +19,9 @@ function [readout, view] = flightReadout(position, setpoint, attitude, takeoff, 
         "roll_deg", show(angles(1)), "pitch_deg", show(angles(2)), "yaw_deg", show(angles(3)), ...
         "motor_1_rpm", rpm(1), "motor_2_rpm", rpm(2), "motor_3_rpm", rpm(3), "motor_4_rpm", rpm(4), ...
         "voltage_v", power.bus_voltage_v, "current_a", show(current), "charge_percent", show(100 * charge(1)), ...
-        "armed", double(armed.armed), "phase", double(takeoff.takeoff_state));
+        "armed", double(armed.armed), "phase", double(takeoff.takeoff_state), ...
+        "motor_1_limit", double(saturation.actuator_saturation(1)), "motor_2_limit", double(saturation.actuator_saturation(2)), ...
+        "motor_3_limit", double(saturation.actuator_saturation(3)), "motor_4_limit", double(saturation.actuator_saturation(4)));
     view = [double(position.timestamp) * 1e-6; position.x; position.y; position.z; attitude.q; target; speed; ...
         double(takeoff.takeoff_state); power.bus_voltage_v; -position.vz; angles];
 end

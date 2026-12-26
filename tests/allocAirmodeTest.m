@@ -150,6 +150,18 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             testCase.verifyEqual(alloc.saturationState(u).actuator_saturation(1:4), int8([0; 2; 2; 0]));
         end
 
+        function outputStageGivesOutputsAndState(testCase)
+            % Block output_stage: the motor outputs unchanged; the state is that of the command, armed or not.
+            p = allocAirmodeTest.params("x500_corrected");
+            control = [0; 1; 0.5; 0.25];
+            for armed = [true false]
+                [motors, outputs, saturation] = models.outputStageStep(control, armed, p);
+                [expectedMotors, expectedOutputs] = alloc.motorOutput(control, armed, p);
+                testCase.verifyEqual({motors, outputs}, {expectedMotors, expectedOutputs});
+                testCase.verifyEqual(saturation.actuator_saturation, [int8([-2; 2; 0; 0]); zeros(12, 1, "int8")]);
+            end
+        end
+
         function badInputIsRejected(testCase)
             p = allocAirmodeTest.params("x500_corrected");
             M = alloc.mixMatrix(alloc.effectivenessMatrix(p));

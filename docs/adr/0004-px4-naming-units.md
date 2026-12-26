@@ -59,6 +59,7 @@ Unchanged: `run_experiment` output `time_s` (a non-PX4 log time vector, already 
 keeps its four fields: a changed layout is a MAJOR change (ADR-0007 D2), a new bus is not. Unused slots are 0; PX4 gives 2
 there, because both limits of an unused slot are 0. Data that PX4 does not have, such as saturation by measured motor
 current, goes on this bus and not on a PX4-named one (D23).
+
 **Additions** (2026-12-26, #319): bus `OffboardControlMode` (PX4 `msg/OffboardControlMode.msg`, topic
 `offboard_control_mode`, 20 ms) with `timestamp`, `position`, `velocity`, `acceleration` and `attitude`. It says which setpoints
 a mission in segments sets. `attitude` true opens position control and hands the attitude setpoint of the mission to the
