@@ -106,7 +106,7 @@ function h = build(hubs, spin, max_rpm)
     h.heightLine = plot(h.strip, NaN, NaN, "-", "Color", [0.18 0.45 0.75], "LineWidth", 2);
     am = axes(h.fig, "Position", [0.70 0.06 0.27 0.15], "Color", panel, "XColor", white, "YColor", white);
     h.motors = barh(am, 1:size(hubs, 2), zeros(1, size(hubs, 2)), 0.6, "FaceColor", [0.18 0.45 0.75], "EdgeColor", "none");
-    set(am, "YDir", "reverse", "Color", panel, "XColor", white, "YColor", white); xlim(am, [0 1000 * ceil(1.03 * max_rpm / 1000)]); xline(am, max_rpm, "Color", [0.84 0.38 0.33], "LineWidth", 2); xlabel(am, "rpm"); title(am, "Motor speed, red line: maximum", "Color", white, "FontWeight", "normal");
+    set(am, "YDir", "reverse", "Color", panel, "XColor", white, "YColor", white); xlim(am, [0 1000 * ceil(frames.rpmToKrpm(1.03 * max_rpm))]); xline(am, max_rpm, "Color", [0.84 0.38 0.33], "LineWidth", 2); xlabel(am, "rpm"); title(am, "Motor speed, red line: maximum", "Color", white, "FontWeight", "normal");
 end
 
 function draw(h, view)
