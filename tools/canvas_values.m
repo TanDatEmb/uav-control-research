@@ -2,10 +2,11 @@ function canvas_values(m)
 %CANVAS_VALUES Everything on the canvas of the model that shows a parameter: the scales of dials and charts, and the values in the
 %   texts. A text with {name} keeps that template in its Tag. Runs as InitFcn of the model, so a change in the model workspace is on the canvas at the next start.
     m = string(m); dirty = get_param(m, "Dirty");
+    flown_parameters(m);   % the analysis of this flight reads them
     restore = onCleanup(@() set_param(m, "Dirty", dirty)); %#ok<NASGU>
     w = get_param(m, "ModelWorkspace"); p = w.getVariable("p"); k = w.getVariable("k").Value;
     top = frames.radPerSecToRpm(p.propulsion.SIM_GZ_EC_MAX * max([p.rotor.omega_max_scale]));
-    full = 1000 * ceil(1.03 * top / 1000);
+    full = 1000 * ceil(1.03 * top / 1000);   % rounded up to the next 1000 rpm
     for i = 1:4, scale(m + "/monitor/motor_" + i, [0 full], 2000, [0.9 * top, top, 244, 190, 90; top, full, 214, 96, 84]); end
     v = p.battery_params.bus_voltage_v;
     if p.battery_params.level.battery ~= power.BatteryModel.idealSource, v = p.battery_params.cells_in_series * max(p.battery_params.ocv_cell_v); end
@@ -18,7 +19,7 @@ function canvas_values(m)
     range = @(x) [min([0, x]) - 1, max([0, x]) + 1];
     page = m + "/flight_analysis/chart_";
     motors = [compose("motor_%d_krpm", (1:4)'); "motor_krpm"];
-    for motor = motors', set_param(page + motor, "YLimits", [0 full / 1000]); end
+    for motor = motors', set_param(page + motor, "YLimits", [0 frames.rpmToKrpm(full)]); end
     for c = {"voltage_v", volts; "up_m", [-0.5 height]; "north_m", range(offset(1, :)); "east_m", range(offset(2, :))}'
         set_param(page + c{1}, "YLimits", c{2});
     end

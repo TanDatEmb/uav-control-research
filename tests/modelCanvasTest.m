@@ -47,6 +47,19 @@ classdef modelCanvasTest < matlab.unittest.TestCase
                 @Simulink.match.allVariants, "Type", "annotation"), 1, []);
         end
 
+        function result = pressRun(testCase, m)
+            % A short flight started like the Run button does; it leaves its result in the base workspace.
+            stop = get_param(m, "StopTime");
+            restore = onCleanup(@() set_param(m, "StopTime", stop));
+            set_param(m, "StopTime", "0.2");
+            evalin("base", "clear out");
+            set_param(m, "SimulationCommand", "start");
+            clock = tic;
+            while (evalin("base", "exist('out', 'var')") == 0 || string(get_param(m, "SimulationStatus")) ~= "stopped") && toc(clock) < 300, pause(0.05); end
+            testCase.assertEqual(evalin("base", "exist('out', 'var')"), 1, "the run left its result");
+            result = evalin("base", "out");
+        end
+
         function speed = shownMaximum(m, out)
             % Greatest motor speed (rad/s) in the analysis window of a result: the label of its limit line, in rpm.
             assignin("base", "out", out);
@@ -273,7 +286,7 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             p = getVariable(workspace, "p"); usual = p.propulsion.SIM_GZ_EC_MAX;
             p.propulsion.SIM_GZ_EC_MAX = 0.9 * usual;
             assignin(workspace, "p", p);
-            first = sim(m, "StopTime", "0.2", "ReturnWorkspaceOutputs", "on");
+            first = modelCanvasTest.pressRun(testCase, m);
             settings_choose(m, flight, levels);
             testCase.assertEqual(getVariable(workspace, "p").propulsion.SIM_GZ_EC_MAX, usual, "Settings puts its own p");
             testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), 0.9 * usual, "RelTol", 1e-3, "after a choice in Settings");
@@ -282,6 +295,9 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             second = sim(m, "StopTime", "0.2", "ReturnWorkspaceOutputs", "on");
             testCase.verifyEqual(modelCanvasTest.shownMaximum(m, second), usual, "RelTol", 1e-3, "the second flight");
             testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), 0.9 * usual, "RelTol", 1e-3, "the first flight again");
+            clear flown_parameters
+            assignin("base", "out", first);
+            testCase.verifyWarning(@() canvas_action("analyze", m), "flown_parameters:unknown", "a flight without a note is not shown in silence");
         end
 
         function theReplayLinkPlaysAndAVideoIsWrittenOnRequest(testCase)
