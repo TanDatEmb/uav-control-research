@@ -74,10 +74,10 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 ["#DDEBF7", "#FBE5D6", "#E2F0D9", "#EDEDED", "#EDEDED", "#EDEDED"]);
             electrical = ["battery", "battery_current_sum", "esc", "motor_electrical"];   % K1: physics by its domain, the rest mechanical
             air = ["wind", "air_density", "rotor_environment_step", "body_aero", "propeller_aero", "ground_effect", "vortex_ring"];
-            tags = dictionary(["trajectory_setpoint", "vehicle_attitude_setpoint", "thrust_sp", ...                 % setpoints
+            tags = dictionary(["trajectory_setpoint", "vehicle_attitude_setpoint", "mission_attitude_setpoint", "thrust_sp", ...   % setpoints
                 "vehicle_local_position", "vehicle_acceleration", "vehicle_attitude", "vehicle_angular_velocity", ...   % estimates
-                "actuator_armed", "vehicle_land_detected", "sat_pos"], ...                                              % status flags
-                [repmat("#BDD7EE", 1, 3), repmat("#C6E0B4", 1, 4), repmat("#FFE699", 1, 3)]);
+                "actuator_armed", "vehicle_land_detected", "offboard_control_mode", "sat_pos"], ...                                              % status flags
+                [repmat("#BDD7EE", 1, 4), repmat("#C6E0B4", 1, 4), repmat("#FFE699", 1, 4)]);
             truth = testCase.Model + "/" + ["flight_stack/estimator", "flight_stack/estimator/estimator", "vehicle/wind_and_truth/truth_publisher"];   % K4: the one path of the truth (ADR-0004)
             testCase.assertTrue(all(ismember(truth, testCase.blocks())), "the truth path is not where this test looks");
             below = testCase.blocks(); below = regexprep(below(startsWith(below, testCase.Model + "/vehicle/")), ".*/", "");

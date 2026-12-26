@@ -1,6 +1,7 @@
 function settings_choose(m, name, levels)
 %SETTINGS_CHOOSE Put a flight and the model levels into the open model (issue #201); the block settings calls it.
-%   settings_choose(m, name, levels): name is a case of config/scenario/first_flight_cases.m, levels a struct with one enum
+%   settings_choose(m, name, levels): name is a case of config/scenario/first_flight_cases.m or a
+%   mission of tools/mission_names.m, levels a struct with one enum
 %   member per part (tools/variant_sets.m). p, ic and k come from models.firstFlightSetup, so the next run is the one of
 %   tools/run_flight.m with cfg.levels. The selector of each Variant Subsystem takes the level in p (ADR-0006 D77 rule 5).
 %   A choice that fails leaves the model as it was. The choice lives in the open model and the open dictionary: no file is written, and the model is not marked as changed.
@@ -16,8 +17,13 @@ function settings_choose(m, name, levels)
     addpath(genpath(fullfile(root, "config")));
     cases = first_flight_cases();
     c = cases([cases.name] == name);
-    if isempty(c), error("settings_choose:name", "No flight %s. Flights: %s.", name, join([cases.name], ", ")); end
-    cfg = case_config(c);
+    if any(name == mission_names())
+        cfg = mission_config(feval(name));
+    elseif isempty(c)
+        error("settings_choose:name", "No flight %s. Flights: %s.", name, join([cases.name, mission_names()], ", "));
+    else
+        cfg = case_config(c);
+    end
     cfg.levels = levels;
     [p, ic, ~, k] = models.firstFlightSetup(cfg);   % checks everything before the model changes
     dirty = get_param(m, "Dirty");

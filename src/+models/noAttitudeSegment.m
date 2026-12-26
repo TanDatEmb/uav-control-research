@@ -1,0 +1,9 @@
+function [mission_attitude_setpoint, offboard_control_mode] = noAttitudeSegment(trajectory_setpoint)
+%NOATTITUDESEGMENT The outputs of flight_sequencer that only a mission in segments needs, for the other flights (issue #319).
+%   offboard_control_mode says what trajectory_setpoint sets, attitude false; mission_attitude_setpoint is level, not used.
+    mission_attitude_setpoint = struct("timestamp", trajectory_setpoint.timestamp, "yaw_sp_move_rate", 0, ...
+        "q_d", [1; 0; 0; 0], "thrust_body", zeros(3, 1));
+    offboard_control_mode = struct("timestamp", trajectory_setpoint.timestamp, "position", any(isfinite(trajectory_setpoint.position)), ...
+        "velocity", any(isfinite(trajectory_setpoint.velocity)), "acceleration", any(isfinite(trajectory_setpoint.acceleration)), ...
+        "attitude", false);
+end

@@ -23,7 +23,7 @@ Roles (owner / implementer / advisor / review bot): `AGENTS.md`, ADR-0001 D16.
 | `models` top-level `.slx` (`models/uav_first_flight.slx`, edited directly, ADR-0006 D80; `tools/build_first_flight_model.m` is the record of how it began) and the loop setup shared with `tools/run_loop.m` (`src/+models/loopSetup.m`) | TanDatEmb | all buses | logged buses | 0.25 ms base; rate groups 2 ms, 4 ms, 20 ms | compiles, no algebraic loops, matches `tools/run_loop.m` (#56) |
 
 Folders without a row (ADR-0006 D56, D65, D66), created with their first content:
-- `config/scenario/`: one file per scenario set; returns a case array with event timeline and seed. Read by the run tools, owner TanDatEmb.
+- `config/scenario/`: one file per scenario set; returns a case array with event timeline and seed. Read by the run tools, owner TanDatEmb. A mission in segments (`mission_step_responses.m`, #319) returns one struct for `tools/mission_config.m` instead.
 - `examples/`: walkthroughs as plain-text live scripts, outputs cleared before commit. Nothing in `src/`, `tools/` or `tests/` depends on it, owner TanDatEmb.
 
 Update this table only through a PR that touches it, with the owner's approval.
