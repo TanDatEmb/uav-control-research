@@ -57,38 +57,35 @@ classdef ctrlMissionCodegenTest < matlab.unittest.TestCase
 
     methods (Test)
         function blocksGenerateAndMatchMatlab(testCase)
-            % The step functions of the new rows, chained over the example mission, takeoff state flight.
+            % The step functions of the blocks flight_sequencer and mc_pos_control, chained over the example mission, takeoff state flight.
             k = struct("gains", px4_default_gains().px4_default_gains);
             k.gains.MPC_THR_HOVER = 0.59;
             mission = mission_step_responses();
             k.mission = ctrl.missionTable(mission.arm_time_s, mission.segments);
-            p = struct("sequence", true, "dt3", 0.02);
             s = ctrl.missionSetpointInit(k.gains);
             c = ctrl.positionControlInit(k.gains, true);
             lpos = ctrlMissionCodegenTest.vehicle(0);
             landed = struct("landed", false, "ground_contact", false);
             status = struct("takeoff_state", uint8(5));
-            [traj, att, mode] = models.missionSetpointStep(lpos, landed, s, k, 0.02);
-            codegen("-config:mex", "models.missionSetpointStep", "-args", {lpos, landed, s, k, 0.02}, "-o", "setpointMex");
-            codegen("-config:mex", "models.missionPositionControlStep", "-args", {lpos, traj, status, 3, landed, mode, c, p, k}, "-o", "controlMex");
-            codegen("-config:mex", "models.selectAttitudeSetpoint", "-args", {mode, att, att}, "-o", "selectMex");
-            testCase.addTeardown(@() clear("setpointMex", "controlMex", "selectMex"));
+            [traj, att, ~, ~, ~, mode] = models.flightSequencerStep(lpos, landed, s, k, 0.02);
+            codegen("-config:mex", "models.flightSequencerStep", "-args", {lpos, landed, s, k, 0.02}, "-o", "setpointMex");
+            codegen("-config:mex", "models.positionControlStep", "-args", {lpos, traj, att, status, 3, landed, mode, c, true, k.gains, 0.02}, "-o", "controlMex");
+            testCase.addTeardown(@() clear("setpointMex", "controlMex"));
             sC = s;
             cC = c;
             for i = 0:4749
                 lpos = ctrlMissionCodegenTest.vehicle(i);
-                [traj, att, mode, armed, off, done, s] = models.missionSetpointStep(lpos, landed, s, k, 0.02);
-                [trajC, attC, modeC, armedC, offC, doneC, sC] = setpointMex(lpos, landed, sC, k, 0.02);
-                [own, vel, c] = models.missionPositionControlStep(lpos, traj, status, 3, landed, mode, c, p, k);
-                [ownC, velC, cC] = controlMex(lpos, trajC, status, 3, landed, modeC, cC, p, k);
-                used = models.selectAttitudeSetpoint(mode, own, att);
-                testCase.assertEqual({trajC, attC, modeC, armedC, offC, doneC, sC, ownC, velC, cC, selectMex(modeC, ownC, attC)}, ...
-                    {traj, att, mode, armed, off, done, s, own, vel, c, used}, "AbsTol", 1e-12, "i = " + i);
+                [traj, att, armed, off, done, mode, s] = models.flightSequencerStep(lpos, landed, s, k, 0.02);
+                [trajC, attC, armedC, offC, doneC, modeC, sC] = setpointMex(lpos, landed, sC, k, 0.02);
+                [used, vel, c] = models.positionControlStep(lpos, traj, att, status, 3, landed, mode, c, true, k.gains, 0.02);
+                [usedC, velC, cC] = controlMex(lpos, trajC, attC, status, 3, landed, modeC, cC, true, k.gains, 0.02);
+                testCase.assertEqual({trajC, attC, modeC, armedC, offC, doneC, sC, usedC, velC, cC}, ...
+                    {traj, att, mode, armed, off, done, s, used, vel, c}, "AbsTol", 1e-12, "i = " + i);
                 if mode.attitude
                     testCase.assertEqual(used, att, "the mission sets the attitude");
                     testCase.assertEqual(c.vel_int, zeros(3, 1), "integrators at zero");
                 else
-                    testCase.assertEqual(used, own, "the position controller sets the attitude");
+                    testCase.assertNotEqual(used.thrust_body, att.thrust_body, "the position controller sets the attitude");
                 end
             end
             testCase.verifyGreaterThan(norm(c.vel_int), 0, "the integrators work outside attitude segments");

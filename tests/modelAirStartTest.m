@@ -97,8 +97,8 @@ classdef modelAirStartTest < matlab.unittest.TestCase
             column = [1 1 2 2];
             t = uint64([0 480000 500000 2000000]);
             for k = 1:4
-                [trajectory, armed] = trajectoryMex(t(k), air);
-                [expected, expectedArmed] = models.airTrajectory(t(k), air);
+                [trajectory, ~, armed] = trajectoryMex(t(k), air);
+                [expected, ~, expectedArmed] = models.airTrajectory(t(k), air);
                 testCase.verifyEqual(trajectory, expected);
                 testCase.verifyEqual(armed, expectedArmed);
                 testCase.verifyEqual(trajectory.position, air.position_sp(:, column(k)));

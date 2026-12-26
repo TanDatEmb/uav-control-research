@@ -82,16 +82,6 @@ classdef loopMissionTest < matlab.unittest.TestCase
             bad = cfg;
             bad.mission = rmfield(cfg.mission, "segments");
             testCase.verifyError(@() run_loop(bad), "loop:config");
-            testCase.verifyError(@() flight_input(cfg), "run_flight:config", "the model cannot fly it yet");
-        end
-
-        function scheduleKeepsTheOtherRows(testCase)
-            usual = models.firstFlightSchedule();
-            rows = models.missionSchedule();
-            changed = ["mission_setpoint", "mc_pos_control", "attitude_setpoint_select"];
-            testCase.verifyTrue(all(ismember(changed, [rows.block])));
-            same = rows(~ismember([rows.block], changed));
-            testCase.verifyEqual(same, usual(~ismember([usual.block], ["flight_sequencer", "mc_pos_control"])));
         end
     end
 end

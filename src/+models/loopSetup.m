@@ -15,7 +15,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         (ExternalWrench), wrench_events (cfg.external_wrench_events in G0 steps, see plant.externalWrench; one event that
 %         never acts when there is none), wind_white_noise (3xN unit normal numbers from
 %         cfg.seed), flight_sequence or mission (ctrl.missionTable; only with one) or air (without one: the setpoint timelines of cfg, position_sp the start position without position control). A new k needs its own ic: take both from one call.
-%     ic  initial conditions: x0, est (truthToEstimate state), wind (drydenStep state), battery (batteryStep state), battery_current_total_a, rate, att, pos / seq / tko / land (when used; mission in place of seq),
+%     ic  initial conditions: x0, est (truthToEstimate state), wind (drydenStep state), battery (batteryStep state), battery_current_total_a, rate, att, pos / seq / tko / land (when used; seq is the state of the mission with one),
 %         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, rates_sp, vel_sp,
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
 %         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, rotor_speed and rotor_torque
@@ -108,7 +108,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     if p.sequence
         ic.armed = false;
         if mission
-            ic.mission = ctrl.missionSetpointInit(k.gains);
+            ic.seq = ctrl.missionSetpointInit(k.gains);
         else
             ic.seq = ctrl.flightSequencerInit(k.gains, k.flight_sequence);
         end
