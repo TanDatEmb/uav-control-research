@@ -1,8 +1,10 @@
 function canvas_values(m)
 %CANVAS_VALUES Everything on the canvas of the model that shows a parameter: the scales of dials and charts, and the values in the
 %   texts. A text with {name} keeps that template in its Tag. Runs as InitFcn of the model, so a change in the model workspace is on the canvas at the next start.
+%   The start also sets what an endless flight logs (tools/log_window.m).
     m = string(m); dirty = get_param(m, "Dirty");
     restore = onCleanup(@() set_param(m, "Dirty", dirty)); %#ok<NASGU>
+    log_window(m);
     w = get_param(m, "ModelWorkspace"); p = w.getVariable("p"); k = w.getVariable("k").Value;
     top = frames.radPerSecToRpm(p.propulsion.SIM_GZ_EC_MAX * max([p.rotor.omega_max_scale]));
     full = 1000 * ceil(1.03 * top / 1000);

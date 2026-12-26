@@ -42,6 +42,21 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             if bdIsLoaded(modelCanvasTest.Model), close_system(modelCanvasTest.Model, 0); end
         end
 
+        function forget(names)
+            for name = names, if isappdata(0, name), rmappdata(0, name); end, end
+        end
+
+        function [t, y] = samples(values)
+            % Time and the data of each element, one row per sample.
+            if isstruct(values), parts = struct2cell(values); else, parts = {values}; end
+            t = parts{1}.Time; y = cell(size(parts));
+            for i = 1:numel(parts)
+                d = parts{i}.Data;
+                if ~parts{i}.IsTimeFirst, d = permute(d, [ndims(d), 1:ndims(d) - 1]); end
+                y{i} = reshape(d, numel(t), []);
+            end
+        end
+
         function list = annotations(m)
             list = reshape(find_system(m, "FindAll", "on", "LookUnderMasks", "all", "MatchFilter", ...
                 @Simulink.match.allVariants, "Type", "annotation"), 1, []);
@@ -230,6 +245,118 @@ classdef modelCanvasTest < matlab.unittest.TestCase
                 testCase.verifyTrue(all(source == block), "motor " + k);
                 testCase.verifyEqual(outputs(at), "motor_" + k + ["_krpm", "_sp_krpm"]);
             end
+        end
+
+        function aLiveFlightDoesNotStopAfterItsStart(testCase)
+            % #316: the first Dashboard tick holds the simulation for about 1.4 s. In a live flight that happens at t = 0.
+            canvas_action("view", testCase.Model);
+            testCase.addTeardown(@() canvas_action("done", testCase.Model));
+            testCase.addTeardown(@() delete(findall(groot, "Type", "figure", "Name", "Flight view")));
+            wall = containers.Map("KeyType", "double", "ValueType", "double"); clock = tic;
+            set_param(testCase.Model, "StartFcn", get_param(testCase.Model, "StartFcn") + "; setappdata(0, 'clock_316', add_exec_event_listener('" + ...
+                testCase.Model + "/monitor/signals/flight_readout', 'PostOutputs', getappdata(0, 'note_316')))");
+            setappdata(0, "note_316", @(block, ~) note(block.CurrentTime));
+            testCase.addTeardown(@() modelCanvasTest.forget(["note_316", "clock_316"]));
+            set_param(testCase.Model, "EnablePacing", "on", "PacingRate", 1, "Dirty", "off");
+            out = sim(testCase.Model, "StopTime", "1.5", "ReturnWorkspaceOutputs", "on");
+            t = cell2mat(keys(wall)); at = cell2mat(values(wall));
+            testCase.assertNumElements(t, 38, "25 Hz");
+            testCase.verifyLessThan(max(diff(at(t > 0))), 0.5, "s of wall time between two samples in flight");
+            testCase.verifyGreaterThan(at(end) - at(2), 1.2, "s of wall time for the last 1.44 s: still paced, no fast forward");
+            testCase.verifyNumElements(out.logsout.get("x_k").Values.Time, 6001, "every sample is logged");
+
+            function note(time), wall(time) = toc(clock); end
+        end
+
+        function anEndlessFlightLogsItsLastPart(testCase)
+            % #316: the same values as the end of the full log, and the analysis and the replay read them.
+            m = testCase.Model;
+            testCase.addTeardown(@() evalin("base", "clear out"));
+            full = sim(m, "StopTime", "6", "ReturnWorkspaceOutputs", "on").logsout;
+            log_window(m, 2);
+            out = sim(m, "StopTime", "6", "ReturnWorkspaceOutputs", "on");
+            testCase.assertEqual(out.logsout.numElements, full.numElements);
+            for k = 1:full.numElements
+                name = full.getElement(k).Name;
+                [t, y] = modelCanvasTest.samples(full.getElement(k).Values);
+                [tPart, yPart] = modelCanvasTest.samples(out.logsout.get(name).Values);
+                [found, at] = ismember(round(tPart / 0.00025), round(t / 0.00025));
+                testCase.assertTrue(all(found), name);
+                testCase.verifyEqual(yPart, cellfun(@(d) d(at, :), y, "UniformOutput", false), name);
+                if name == "mass_properties", continue, end
+                testCase.verifyGreaterThan(tPart(end), 6 - 0.0401, name);
+                if name == "in_contact"
+                    testCase.verifyEqual([tPart(1), median(diff(tPart))], [0 0.04], "AbsTol", 1e-9, name);
+                else
+                    testCase.verifyEqual(tPart(end) - tPart(1), 2, "AbsTol", 1e-9, name);
+                    testCase.verifyEqual(median(diff(tPart)), max(0.002, median(diff(t))), "AbsTol", 1e-9, name);
+                end
+            end
+            assignin("base", "out", out);
+            canvas_action("analyze", m);
+            fig = findall(groot, "Type", "figure", "Name", "Flight analysis"); testCase.addTeardown(@() delete(fig));
+            testCase.verifyTrue(any(arrayfun(@(a) isequal(round(a.XLim, 6), [4 6]), findall(fig, "Type", "axes"))), "the time axis is that of the log");
+            canvas_action("replay", m);
+            testCase.addTeardown(@() delete(findall(groot, "Type", "figure", "Tag", "replay3d")));
+            view = findall(groot, "Type", "figure", "Tag", "replay3d");
+            testCase.assertNumElements(view, 1);
+            pause(0.3);
+            shown = regexp(strjoin(string(get(findall(view, "Type", "text"), "String"))), "t = (\S+) s", "tokens", "once");
+            testCase.verifyEqual(str2double(shown(1)), 5, "AbsTol", 1, "the replay runs from 4 to 6 s");
+        end
+
+        function theFirstEndlessRunIsLimitedAndTheNextFlightIsNot(testCase)
+            % Through the InitFcn of the model. Batch MATLAB has no Stop button: TimeOut ends the run, and the log stays.
+            m = testCase.Model; stop = get_param(m, "StopTime");
+            step = @(out) median(diff(out.logsout.get("x_k").Values.Time));
+            set_param(m, "StopTime", "inf");
+            testCase.verifyEqual(step(sim(m, "ReturnWorkspaceOutputs", "on", "TimeOut", 2)), 0.002, "AbsTol", 1e-9, "endless");
+            set_param(m, "StopTime", stop);
+            testCase.verifyEqual(step(sim(m, "StopTime", "0.2", "ReturnWorkspaceOutputs", "on")), 0.00025, "AbsTol", 1e-9, "next flight");
+        end
+
+        function noDashboardBlockReadsALimitedSignal(testCase)
+            % A signal with a limit is not shown during the run, so a dial or lamp on it would stand still in an endless flight.
+            m = testCase.Model; log_window(m, 600);
+            rows = get_param(m, "DataLoggingOverride").Signals;
+            limited = strings(1, 0);
+            for row = reshape(rows([arrayfun(@(r) r.LoggingInfo.LimitDataPoints, rows)]), 1, [])
+                limited(end + 1) = string(row.BlockPath.getBlock(1)) + ":" + row.OutputPortIndex; %#ok<AGROW>
+            end
+            testCase.assertNumElements(limited, numel(rows) - 1, "all but in_contact");
+            read = strings(1, 0);
+            for type = ["DashboardScope", "CustomWebBlock", "LampBlock"]
+                for b = reshape(string(find_system(m, "LookUnderMasks", "all", "MatchFilter", @Simulink.match.allVariants, "BlockType", type)), 1, [])
+                    binding = get_param(b, "Binding"); if ~iscell(binding), binding = {binding}; end
+                    for s = reshape(binding, 1, [])
+                        if isa(s{1}, "Simulink.HMI.SignalSpecification"), read(end + 1) = string(s{1}.BlockPath.getBlock(1)) + ":" + s{1}.OutputPortIndex; end %#ok<AGROW>
+                    end
+                end
+            end
+            testCase.assertGreaterThan(numel(read), 40);
+            testCase.verifyEmpty(intersect(read, limited));
+        end
+
+        function onlyAnEndlessFlightHasALogWindow(testCase)
+            m = testCase.Model; mode = @() string(get_param(m, "DataLoggingOverride").LoggingMode);
+            testCase.verifyEqual(mode(), "LogAllAsSpecifiedInModel");
+            canvas_values(m);   % the InitFcn of the model
+            testCase.verifyEqual(mode(), "LogAllAsSpecifiedInModel", "finite stop time");
+            stop = get_param(m, "StopTime"); set_param(m, "StopTime", "inf", "Dirty", "off");
+            canvas_values(m);
+            testCase.verifyEqual(mode(), "OverrideSignals", "endless");
+            rows = get_param(m, "DataLoggingOverride").Signals;
+            points = dictionary(arrayfun(@(r) string(r.LoggingInfo.LoggingName), rows), arrayfun(@(r) double(r.LoggingInfo.MaxPoints), rows));
+            testCase.verifyEqual(points(["x_k", "vehicle_attitude", "vehicle_attitude_setpoint"]), [300001 300001 30001], "10 minutes");
+            testCase.verifyEqual(string(get_param(m, "Dirty")), "off");
+            set_param(m, "StopTime", stop, "Dirty", "off");
+            canvas_values(m);
+            testCase.verifyEqual(mode(), "LogAllAsSpecifiedInModel", "taken back");
+            testCase.verifyEqual(string(get_param(m, "Dirty")), "off");
+            log_window(m, 5); canvas_values(m);
+            testCase.verifyEqual(mode(), "OverrideSignals", "an override of somebody else stays");
+            foreign = get_param(m, "DataLoggingOverride"); set_param(m, "StopTime", "inf"); canvas_values(m);
+            testCase.verifyEqual(get_param(m, "DataLoggingOverride"), foreign, "also in an endless flight");
         end
 
         function aFlightStoppedEarlyCanBeAnalysed(testCase)
