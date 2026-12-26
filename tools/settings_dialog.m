@@ -20,7 +20,7 @@ function fig = settings_dialog(m)
     uilabel(grid, "Text", "Settings", "FontSize", 17, "FontWeight", "bold", "FontColor", [0.12 0.23 0.37]);
     place(uilabel(grid, "Text", ""), 1, 2);
     place(uilabel(grid, "Text", "Flight"), 2, 1);
-    choice.flight = place(uidropdown(grid, "Items", [cases.name], "Value", flight, "Tag", "flight"), 2, 2);
+    choice.flight = place(uidropdown(grid, "Items", [cases.name, mission_names()], "Value", flight, "Tag", "flight"), 2, 2);
     place(uilabel(grid, "Text", "Model set"), 3, 1);
     names = string(fieldnames(sets))';
     choice.set = place(uidropdown(grid, "Items", [names, "custom"], "Tag", "set", "ValueChangedFcn", @(~, ~) useSet()), 3, 2);

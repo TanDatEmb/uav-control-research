@@ -27,6 +27,9 @@ function expected = expectedBuses()
     expected.VehicleAttitudeSetpoint = {
         "timestamp", "uint64", 1, u; "yaw_sp_move_rate", "double", 1, "rad/s"; "q_d", "double", 4, one
         "thrust_body", "double", 3, one};
+    expected.OffboardControlMode = {
+        "timestamp", "uint64", 1, u; "position", "boolean", 1, none; "velocity", "boolean", 1, none
+        "acceleration", "boolean", 1, none; "attitude", "boolean", 1, none};
     expected.VehicleRatesSetpoint = {
         "timestamp", "uint64", 1, u; "roll", "double", 1, "rad/s"; "pitch", "double", 1, "rad/s"; "yaw", "double", 1, "rad/s"
         "thrust_body", "double", 3, one; "reset_integral", "boolean", 1, none};

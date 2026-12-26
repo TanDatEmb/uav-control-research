@@ -11,7 +11,10 @@ function canvas_values(m)
     if p.battery_params.level.battery ~= power.BatteryModel.idealSource, v = p.battery_params.cells_in_series * max(p.battery_params.ocv_cell_v); end
     volts = [floor(0.7 * v), ceil(1.2 * v)];
     scale(m + "/monitor/voltage", volts, 2, zeros(0, 5));
-    if isfield(k, "flight_sequence"), offset = k.flight_sequence.offset_m; else, offset = k.air.position_sp; end   % a start in the air has setpoints
+    if ~isfield(k, "flight_sequence"), offset = k.air.position_sp;   % a start in the air has setpoints
+    elseif isfield(k.flight_sequence, "offset_m"), offset = k.flight_sequence.offset_m;
+    else, offset = [k.flight_sequence.position_m, [20 -20; 20 -20; 0 0]];   % m, room for the segments without a position
+    end
     height = max(2, ceil(1.6 * max(abs(offset(3, :)))));
     scale(m + "/monitor/height", [0 height], max(1, ceil(height / 6)), zeros(0, 5));
     heights(m + "/monitor/down_offset_m");
