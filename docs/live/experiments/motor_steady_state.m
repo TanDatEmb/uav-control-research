@@ -1,6 +1,6 @@
 function result = motor_steady_state(p)
 %MOTOR_STEADY_STATE Experiment 1 of docs/live/math_motor.m: duty and current at constant speed, theory and model; p from motor_data.
-%   One rotor of the model settles from the operating speed at nine speeds up to the limit of the command or of the voltage.
+%   One rotor of the model settles from the operating speed at nine speeds up to the limit of the command, the voltage or the current.
 %   Fields: speed, duty, duty_theory, current, current_theory (equations (7) and (8)).
     r = motor_results(p);
     m = p.propulsion.motor;

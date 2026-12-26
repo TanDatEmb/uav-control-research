@@ -126,7 +126,7 @@ large = control_large_step(c);
 %[text] | (9) to (12), (15) | `flight_stack/position_loop/mc_pos_control` | [positionControl](../../src/+ctrl/positionControl.m) |
 %[text] | (13) | the same | [thrustToAttitude](../../src/+ctrl/thrustToAttitude.m) |
 %[text:table]
-%[text] The yaw moment passes one more low-pass filter, because the reaction torque of the rotors is slow and noisy. For large rate errors the integral of the rate loop is weakened, so that a fast manoeuvre does not fill it.
+%[text] The yaw moment passes one more low-pass filter, because the reaction torque of the rotors is slow and noisy. For large rate errors the integral of the rate loop is weakened, so that a fast manoeuvre does not fill it. A direct share of the rate setpoint in the moment request is possible and is left out here.
 
 %[appendix]{"version":"1.0"}
 %---

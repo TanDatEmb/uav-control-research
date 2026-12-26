@@ -27,6 +27,9 @@ function p = allocation_data(p, value)
     a.THR_MDL_FAC = pick(value.f, a.THR_MDL_FAC);
     a.SIM_GZ_EC_MIN = pick(value.omegamin, a.SIM_GZ_EC_MIN);
     a.SIM_GZ_EC_MAX = pick(value.omegamax, a.SIM_GZ_EC_MAX);
+    if a.SIM_GZ_EC_MIN >= a.SIM_GZ_EC_MAX
+        error("allocation_data:speeds", "The lowest speed command must be below the highest.")
+    end
     p.alloc = a;
     p.M = alloc.mixMatrix(alloc.effectivenessMatrix(a));
     p.propulsion.motor_thrust_coeff_n_s2 = pick(value.kF, p.propulsion.motor_thrust_coeff_n_s2);

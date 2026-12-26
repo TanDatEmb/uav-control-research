@@ -21,7 +21,7 @@ function result = environment_gusts(p)
     plot(result.lag, result.along, "o", result.lag, result.vertical, "s", LineWidth=1.3)
     xlabel("Distance x = V t/L (1)")
     ylabel("Correlation (1)")
-    legend("Along the wind, theory", "Across the wind, theory", "Along, model", "Vertical, model")
+    legend("Along the wind, theory", "Vertical, theory", "Along the wind, model", "Vertical, model")
     grid on
 
     function c = correlation(axis)

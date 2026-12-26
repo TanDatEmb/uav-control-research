@@ -12,7 +12,7 @@ function p = body_data(p, value)
         value.g double {mustBeScalarOrEmpty, mustBePositive} = []
         value.k double {mustBeScalarOrEmpty, mustBePositive} = []
         value.c double {mustBeScalarOrEmpty, mustBeNonnegative} = []
-        value.mu double {mustBeScalarOrEmpty, mustBeNonnegative} = []
+        value.mu double {mustBeScalarOrEmpty, mustBePositive} = []
     end
     p.mass_properties.mass_kg = pick(value.m, p.mass_properties.mass_kg);
     inertia = p.mass_properties.inertia_kg_m2;

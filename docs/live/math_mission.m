@@ -77,7 +77,7 @@ mission_character(c)
 %[text] ## 6. Experiments
 %[text] The lines are the equations above, the circles the functions of the program. An agreement shows that the program solves the equations correctly; none of the experiments is a measurement.
 %[text] ### 6.1 A jump behind the filters
-%[text] Rate and angular acceleration jump from zero to one at the time zero. Theory: the step responses of (2). The small differences at the start come from the finite time between two samples.
+%[text] Rate and angular acceleration jump from zero to one at the time zero. Theory: the step response of (2) for the rate, and of the discrete filter for the angular acceleration. The small differences of the rate at the start come from the finite time between two samples.
 filters = mission_filters(c);
 %[text] The curves reach their final value only after a few delays (3).
 %%

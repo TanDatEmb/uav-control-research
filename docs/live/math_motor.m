@@ -52,8 +52,9 @@ motor_schematic()
 %[text] At constant speed the left side of (5) is zero. The current follows from the load, and the duty from (1):
 %[text]{"align":"center"} $ i\_s(\\omega) = \\frac{k\_Q\\,\\omega^2}{K} + i\_0 \\qquad (7) $
 %[text]{"align":"center"} $ d\_s(\\omega) = \\frac{K\\,\\omega + R\\,i\_s(\\omega)}{V} \\qquad (8) $
-%[text] The supply delivers the current $ d\\,i $, because the speed controller has no losses. The duty cannot exceed one. With $ d\_s = 1 $, (8) is a quadratic equation for the highest speed at the voltage $ V $:
-%[text]{"align":"center"} $ \\omega\_{top} = \\frac{-K + \\sqrt{K^2 + 4\\,c\\,(V - R\\,i\_0)}}{2\\,c}, \\qquad c = \\frac{R\\,k\_Q}{K} \\qquad (9) $
+%[text] The supply delivers the current $ d\\,i $, because the speed controller has no losses. The duty cannot exceed one. With $ d\_s = 1 $, (8) is a quadratic equation for the highest speed $ \\omega\_V $ at the voltage $ V $:
+%[text]{"align":"center"} $ \\omega\_V = \\frac{-K + \\sqrt{K^2 + 4\\,c\\,(V - R\\,i\_0)}}{2\\,c}, \\qquad c = \\frac{R\\,k\_Q}{K} \\qquad (9) $
+%[text] The speed controller also limits the current to $ i\_{max} $. By (7) this gives a second bound, $ \\omega\_I = \\sqrt{K\\,(i\_{max} - i\_0)/k\_Q} $. The highest speed is the smaller one, $ \\omega\_{top} = \\min(\\omega\_V,\\,\\omega\_I) $.
 %[text] A command above $ \\omega\_{top} $ cannot be followed, whatever the speed controller does.
 %[text] ### 3.4 Speed control
 %[text] The speed controller applies the duty that the commanded speed $ \\omega\_{ref} $ needs according to (8). It corrects the remaining error $ e = \\omega\_{ref} - \\omega $ with a proportional and an integral part:
@@ -72,9 +73,9 @@ motor_schematic()
 motor_universal(p)
 %[text] **Figure 2.** Left: response (14) for three ratios of the time constants and for the motor of the form. Right: overshoot over the ratio; the circle marks the motor of the form.
 %%
-%[text] ### 3.6 Limit of the current
-%[text] The current is limited to $ i\_{max} $ when driving and to $ i\_{brake} $ when braking. By (5) and (7) the shaft then accelerates at the operating speed with at most
-%[text]{"align":"center"} $ \\alpha\_{max} = \\frac{K\\,\\left( i\_{max} - i\_s(\\omega\_0) \\right)}{J} \\qquad (15) $
+%[text] ### 3.6 Limits of current and voltage
+%[text] The current is limited to $ i\_{max} $ when driving and to $ i\_{brake} $ when braking, and at full duty the voltage leaves at most $ (V - K \\omega\_0)/R $. By (5) and (7) the shaft then accelerates at the operating speed with at most
+%[text]{"align":"center"} $ \\alpha\_{max} = \\frac{K\\,\\left( \\min\\left( i\_{max},\\,(V - K \\omega\_0)/R \\right) - i\_s(\\omega\_0) \\right)}{J} \\qquad (15) $
 %[text] The linear response (14) begins with the slope $ \\Delta\\omega/\\tau $. It is possible only while this slope stays below $ \\alpha\_{max} $. This gives the largest step that is still followed linearly:
 %[text]{"align":"center"} $ \\Delta\\omega\_{lin} = \\alpha\_{max}\\,\\min(\\tau,\\,\\tau\_0) \\qquad (16) $
 %[text] Beyond it the time for a step grows with its size. A shorter $ \\tau $ makes small steps faster but shrinks the range in which it holds.
@@ -92,7 +93,7 @@ motor_character(p)
 %[text] ### 5.1 Constant speed
 %[text] The motor settles at nine speeds, up to the highest one that it can be commanded to and can reach. The red lines are the limits of duty and current.
 steady = motor_steady_state(p);
-%[text] The current grows with the square of the speed, starting from $ i\_0 $. The duty has a part proportional to the speed, from the induced voltage, and a curved part from the voltage across the winding. Where the duty meets the red line lies $ \\omega\_{top} $.
+%[text] The current grows with the square of the speed, starting from $ i\_0 $. The duty has a part proportional to the speed, from the induced voltage, and a curved part from the voltage across the winding. The first curve that meets its red line sets $ \\omega\_{top} $.
 %%
 %[text] ### 5.2 A step inside the linear range
 %[text] The step is smaller than $ \\Delta\\omega\_{lin} $.
@@ -102,7 +103,7 @@ small = motor_small_step(p);
 %[text] ### 5.3 A step beyond the linear range
 %[text] The step is four times $ \\Delta\\omega\_{lin} $, or smaller if the motor cannot reach that speed, and is then taken back.
 large = motor_large_step(p);
-%[text] While the current is at its limit, the speed rises along the red line at best and falls behind the simple lag.
+%[text] While the current or the duty is at its limit, the speed rises along the red line at best and falls behind the simple lag.
 %%
 %[text] ## 6. Range of validity
 %[text] Three effects are left out: losses in the speed controller, losses in the iron that grow with the speed, and the higher resistance of a warm winding. All three act in the same direction. A real motor draws more current from the supply and reaches a lower speed than calculated, most of all near full duty. The time response depends directly on $ J $ by (12) and (15), so an error of the moment of inertia appears in full in the largest acceleration.

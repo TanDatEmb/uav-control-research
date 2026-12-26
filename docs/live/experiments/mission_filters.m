@@ -1,6 +1,6 @@
 function result = mission_filters(c)
 %MISSION_FILTERS Experiment 1 of docs/live/math_mission.m: a jump behind the two filters, theory and program; c from mission_data.
-%   Fields: time (s), rate, acceleration (program), rate_theory, acceleration_theory (step responses of equation (2)).
+%   Fields: time (s), rate, acceleration (program), rate_theory, acceleration_theory (step response of equation (2), of the discrete filter).
     r = mission_results(c);
     time = (0:ceil(8 * max(r.delay_rate, r.delay_acceleration) / c.dt1)) * c.dt1;
     filters = models.estimatorParams(true, c.g, c.gains);
@@ -18,9 +18,9 @@ function result = mission_filters(c)
     end
     result.time = time;
     w = 2 * pi * c.gains.IMU_GYRO_CUTOFF / sqrt(2);
-    later = time + c.dt1 / 2;   % the sampled jump begins half a sample before the first sample for (4), a whole one for the other filter
+    later = time + c.dt1 / 2;   % the sampled jump begins half a sample before the first sample
     result.rate_theory = 1 - exp(-w * later) .* (cos(w * later) + sin(w * later));
-    result.acceleration_theory = 1 - exp(-2 * pi * c.gains.IMU_DGYRO_CUTOFF * (time + c.dt1));
+    result.acceleration_theory = 1 - (1 - c.dt1 / (r.delay_acceleration + c.dt1)).^(1:numel(time));   % in discrete time
     clf
     plot(1000 * time, result.rate_theory, "-", 1000 * time, result.acceleration_theory, "-", LineWidth=1.5)
     hold on

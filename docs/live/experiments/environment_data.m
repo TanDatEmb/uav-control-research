@@ -7,7 +7,7 @@ function p = environment_data(p, value)
         p (1, 1) struct
         value.dT double {mustBeScalarOrEmpty, mustBeInRange(value.dT, -60, 60)} = []
         value.W (1, 1) double {mustBePositive} = 5
-        value.h (1, 1) double {mustBePositive} = 10
+        value.h (1, 1) double {mustBeInRange(value.h, 3.048, 304.8)} = 10   % range of equation (5)
         value.m double {mustBeScalarOrEmpty, mustBePositive} = []
         value.Ax double {mustBeScalarOrEmpty, mustBePositive} = []
         value.Ay double {mustBeScalarOrEmpty, mustBePositive} = []

@@ -24,11 +24,11 @@ classdef liveScriptsTest < matlab.unittest.TestCase
         function theoryNamesNoProductOrProgram(testCase, page)
             % The chapters are a general form: product, simulator and block names stand in the appendix only (Owner, issue #321).
             text = extractBefore(join(testCase.lines(page), newline) + newline + "%[text] ## Appendix", "%[text] ## Appendix");
-            if page == "reference.m"
+            if page == "reference"
                 return   % the reference page is about the program
             end
             prose = join(splitlines(text), " ");
-            names = regexp(prose, "(?i)px4|gazebo|x500|simulink|ardupilot|adr-\d|\w+/\w+/\w+|src/", "match");
+            names = regexp(prose, "(?i)px4|gazebo|x500|simulink|matlab|ardupilot|adr-\d|\<iso\>|\<mil-|\<apc\>|uiuc|dryden|\<(plant|ctrl|alloc|propulsion|env|power|aero|frames|estimator|models)\.\w|\w+/\w+/\w+|src/", "match");
             testCase.verifyEmpty(names, page + ": " + join(string(names), ", "));
         end
 
@@ -76,7 +76,8 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             values = values(isfinite(values) & values ~= 0 & ~(values == round(values) & abs(values) <= 10));
             prose = testCase.lines(page);
             prose = regexprep(prose(startsWith(prose, "%[text]")), "\([^)]*\.m\)", "");
-            prose = regexprep(prose, ["(#+) [\d.]+ ", "\(\d+\)"], ["$1 ", ""]);
+            equations = unique(string(regexp(join(prose, " "), "(?<=qquad )\(\d+\)(?= \$)", "match")));   % "(12)" at the end of an equation
+            prose = replace(regexprep(prose, "(#+) [\d.]+ ", "$1 "), equations, "");
             numbers = str2double(string(regexp(join(prose, " "), "(?<![\w.])-?\d+(\.\d+)?([eE][+-]?\d+)?(?![\d.])", "match")));
             typed = intersect(round(numbers, 6), values);
             testCase.verifyEmpty(typed, page + ": a value of config/ is typed: " + join(string(typed), ", "));
@@ -92,7 +93,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
             project = home_setup();
             large = {"Kv", 400, "R", 0.067, "i0", 1.3, "imax", 30, "ibrake", 30, "J", 2.5e-4, "V", 22.2, "kQ", 6.1e-7, "omega0", 550};
-            motors = {motor_data(project), motor_data(project, J=1.1e-4), motor_data(project, R=0.04), motor_data(project, V=11.1), ...
+            motors = {motor_data(project), motor_data(project, J=1.1e-4), motor_data(project, R=0.04), motor_data(project, V=11.1), motor_data(project, imax=12), ...
                 motor_data(project, Kv=1750, R=0.05, i0=1.2, imax=40, ibrake=40, J=1e-5, V=22.2, kQ=2e-8, omega0=1000, omegamax=3000), ...
                 motor_data(project, large{:}, omegamax=700), motor_data(project, large{:}, omegamax=1000, tau=0.05)};
             for n = 1:numel(motors)
@@ -107,10 +108,14 @@ classdef liveScriptsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(small.dc, small.theory, "AbsTol", 0.01 * small.step, label);
                 big = motor_large_step(p);
                 testCase.verifyLessThanOrEqual(max(diff(big.dc)) / p.dt0, big.slope * (1 + 1e-6), label);
+                if max(big.command) - min(big.command) > 1.5 * big.linear_step
+                    testCase.verifyGreaterThan(max(diff(big.dc)) / p.dt0, 0.9 * big.slope, label);   % and the limit is reached
+                end
                 testCase.verifyLessThanOrEqual(max(big.current), p.propulsion.motor.esc_current_max_a * (1 + 1e-9), label);
             end
             testCase.verifyEqual(motor_results(motors{3}).kp, 0);   % the case without gains is among them
             testCase.verifyLessThan(motor_results(motors{4}).omega_top, project.propulsion.SIM_GZ_EC_MAX);   % and the one limited by the voltage
+            testCase.verifyLessThan(motor_results(motors{5}).omega_top, project.propulsion.SIM_GZ_EC_MAX);   % and the one limited by the current
             testCase.verifyEqual(motors{1}.propulsion.motor, project.propulsion.motor, "RelTol", 1e-12);   % an empty form is the project
         end
 
@@ -283,14 +288,15 @@ classdef liveScriptsTest < matlab.unittest.TestCase
                 label = "set " + n;
                 filters = mission_filters(c);
                 testCase.verifyEqual(filters.rate, filters.rate_theory, "AbsTol", 0.05, label);
-                share = c.dt1 / (mission_results(c).delay_acceleration + c.dt1);   % first-order filter in discrete time, section 4.2
-                testCase.verifyEqual(filters.acceleration, 1 - (1 - share).^(1:numel(filters.time)), "AbsTol", 1e-9, label);
+                testCase.verifyEqual(filters.acceleration, filters.acceleration_theory, "AbsTol", 1e-9, label);
                 takeoff = mission_takeoff(c);
                 climbing = takeoff.time > c.gains.COM_SPOOLUP_TIME + 0.1;
                 rise = c.gains.MPC_Z_VEL_MAX_UP + c.g / c.gains.MPC_Z_VEL_P_ACC;
                 testCase.verifyEqual(takeoff.limit(climbing), takeoff.theory(climbing), "AbsTol", 0.02 * rise, label);
                 touchdown = mission_touchdown(c);
-                testCase.verifyEqual(touchdown.time(find(touchdown.flags(3, :), 1)), touchdown.theory, "AbsTol", 5 * c.dt3, label);
+                for stage = 1:3
+                    testCase.verifyEqual(touchdown.time(find(touchdown.flags(stage, :), 1)), stage / 3 * touchdown.theory, "AbsTol", 5 * c.dt3, label);
+                end
             end
         end
 

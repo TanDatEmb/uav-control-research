@@ -38,6 +38,7 @@ function c = control_data(p, k, value)
     g.MPC_XY_P = pick(value.Ppos, g.MPC_XY_P);
     g.MPC_XY_VEL_MAX = pick(value.vmax, g.MPC_XY_VEL_MAX);
     g.MPC_TILTMAX_AIR = pick(value.tilt, g.MPC_TILTMAX_AIR);
+    g.MC_ROLLRATE_FF = 0;   % not in equation (3)
     c.gains = g;
     [c.dt1, c.dt2, c.dt3] = deal(p.dt1, p.dt2, p.dt3);
 end
