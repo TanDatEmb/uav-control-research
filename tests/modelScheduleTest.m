@@ -270,13 +270,11 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             file = fullfile(root, "models", "uav_first_flight.slx");
             writelines("the source", file);
             testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(root));
-            for name = [fullfile(root, "models"), fullfile(root, "models", "..", "models") + filesep, "models"]
-                testCase.verifyError(@() build_first_flight_model(name), "build_first_flight_model:frozen", name);
+            for name = [fullfile(root, "models"), fullfile(root, "models", "..", "models") + filesep, "models", "", " ", "no_such_folder", string(missing)]
+                testCase.verifyError(@() build_first_flight_model(name), "build_first_flight_model:frozen", "folder " + name);
             end
             testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(fullfile(root, "models")));
-            for name = ["", "."]
-                testCase.verifyError(@() build_first_flight_model(name), "build_first_flight_model:frozen", "in models/: " + name);
-            end
+            testCase.verifyError(@() build_first_flight_model("."), "build_first_flight_model:frozen");
             testCase.verifyEqual(strtrim(string(fileread(file))), "the source");
         end
 

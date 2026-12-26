@@ -1,7 +1,7 @@
 # ADR-0007: Release versioning and tag names
 
 Status: **Proposed**; becomes accepted when the Owner merges it (decision issue #240). Owner approved the rule on 2026-12-24 ("Duyệt v1.1").
-Amended 2026-12-25 (#312): D1 names the branch `release/X.Y` instead of `release/simulink-vX` (Owner, chat of 2026-12-25); tag names are unchanged.
+Amended 2026-12-25 (#312): D1 names the branch `release/X.Y` instead of `release/simulink-vX` (Owner, chat of 2026-12-25); tag names are unchanged. D2 follows since #317.
 Scope: which number a release bumps, and how tags and release milestones are named. Rows are the target state.
 
 | # | Decision | Why |

@@ -3,8 +3,8 @@ function file = build_first_flight_model(folder, schedule)
 %   The .slx is the source of the model and is edited directly. This script is not updated for new modules, and nothing in
 %   normal work runs it.
 %   file = build_first_flight_model(folder) builds a model without the hand-made layout into that folder and returns its
-%   file. Without a folder, or with a folder that already holds uav_first_flight.slx (such as models/, however it is named),
-%   it is an error: it never replaces a model file.
+%   file. Without a folder, with models/, or with a folder that already holds uav_first_flight.slx, it is an error: it never
+%   replaces a model file.
 %   Needs the project open (bus types from model_data.sldd, ADR-0001 D7).
 %
 %   Fixed-step discrete, base 0.25 ms, SingleTasking (ADR-0001 D6 as amended by #56); the model has no continuous
@@ -41,13 +41,24 @@ function file = build_first_flight_model(folder, schedule)
 %   workspace, filled by models.firstFlightSetup when the model loads; no literal in a Constant block or a
 %   MATLAB Function body (ADR-0001 D7).
     root = fileparts(fileparts(mfilename("fullpath")));
-    if nargin < 1 || isfile(fullfile(folder, "uav_first_flight.slx"))
-        error("build_first_flight_model:frozen", "models/uav_first_flight.slx is the source and is edited directly: give a folder without a model file.");
+    if nargin < 1 || ~canHoldBuild(folder, fullfile(root, "models"))
+        error("build_first_flight_model:frozen", "models/uav_first_flight.slx is the source and is edited directly: give another folder, without a model file.");
     end
     if nargin < 2
         schedule = models.firstFlightSchedule();
     end
     file = buildModel(root, folder, schedule);
+end
+
+function ok = canHoldBuild(folder, source)
+    % A named, existing folder other than source and without a model file. dir gives the absolute name, so "models" and
+    % "models/../models" count as source even when the file is missing there.
+    ok = isscalar(string(folder)) && strlength(strtrim(folder)) > 0 && isfolder(folder);
+    if ok
+        inside = dir(folder);
+        models = dir(source);
+        ok = ~any(string({inside.name}) == "uav_first_flight.slx") && string(inside(1).folder) ~= string(models(1).folder);
+    end
 end
 
 function file = buildModel(root, folder, schedule)

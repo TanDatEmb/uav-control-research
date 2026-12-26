@@ -43,8 +43,9 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
    `models/uav_first_flight.slx` is its own source on every branch (ADR-0006 D80): it is edited in the Simulink window or
    by MATLAB commands on the file, never as text, and never rebuilt. `tools/build_first_flight_model.m` is only the record
    of how it began. A new block is one row of `models.firstFlightSchedule` and one block in the file, in the same PR.
-   Every change of the file goes through a PR. Open a draft PR before the first edit: only one open PR per target branch
-   may change the file, and the thread that opened it is the only editor until it is merged or closed.
+   Every change of the file goes through a PR. Start from the freshly fetched `origin/<target>` and open a draft PR before
+   the first edit: only one open PR per target branch may change the file, and the thread that opened it is the only
+   editor until it is merged or closed.
 7. Controllers, estimators, allocators consume only ICD sensor/estimate buses. The truth topics
    (`*_groundtruth`, `plant_state`) go to logger and metrics only, plus the one allow-listed
    `estimator.truthToEstimate` (ADR-0001 D10, ADR-0004).
