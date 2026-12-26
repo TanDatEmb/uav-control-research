@@ -242,9 +242,10 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
     methods (Static)
         function p = params(profile)
             p = feval(profile).(profile);
-            source = allocation_params().allocation_params;
-            for name = string(fieldnames(source))'
-                p.(name) = source.(name);
+            for source = {allocation_params().allocation_params, motor_params().motor_params}   % as allocTest.params
+                for name = string(fieldnames(source{1}))'
+                    p.(name) = source{1}.(name);
+                end
             end
         end
 
