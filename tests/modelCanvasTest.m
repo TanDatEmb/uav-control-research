@@ -430,15 +430,38 @@ classdef modelCanvasTest < matlab.unittest.TestCase
         function aFlightKeepsNoClassInMemory(testCase)
             % The note of the parameters must not keep the enum classes of p loaded after the model is closed (issue #322):
             % projectTest needs them gone.
-            sim(testCase.Model, "StopTime", "0.01", "ReturnWorkspaceOutputs", "on");
+            m = testCase.Model;
+            out = sim(m, "StopTime", "0.01", "ReturnWorkspaceOutputs", "on");
+            testCase.verifyWarningFree(@() flown_parameters(m, out), "noted, and read once");
+            clear out
             modelCanvasTest.unload();
             before = path;
             testCase.addTeardown(@() path(before));
             source = string(fileparts(fileparts(mfilename("fullpath")))) + filesep + "src";
             folders = string(split(before, pathsep));
             folders = folders(folders == source | startsWith(folders, source + filesep));
+            testCase.assertNotEmpty(which("propulsion.PropellerModel"));
             rmpath(folders{:});
             testCase.verifyEmpty(which("propulsion.PropellerModel"));
+        end
+
+        function aLostNoteStopsNoFlight(testCase)
+            % The system may delete temporary files during a long session (issue #322).
+            m = testCase.Model;
+            clear flown_parameters   % its folder too
+            folders = @() dir(fullfile(tempdir, "*_flown_" + matlabProcessID));
+            testCase.assertEmpty(folders());
+            fly = @() sim(m, "StopTime", "0.01", "ReturnWorkspaceOutputs", "on");
+            first = fly();
+            made = folders();
+            testCase.assertNumElements(made, 1);
+            rmdir(fullfile(made.folder, made.name), "s");
+            testCase.verifyWarning(@() flown_parameters(m, first), "flown_parameters:unknown");
+            pause(1.1)   % the start of a flight is known in whole seconds
+            second = fly();
+            testCase.verifyWarningFree(@() flown_parameters(m, second), "the next flight is noted again");
+            clear flown_parameters
+            testCase.verifyEmpty(folders(), "nothing is left behind");
         end
 
         function theReplayLinkPlaysAndAVideoIsWrittenOnRequest(testCase)
