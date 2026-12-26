@@ -26,6 +26,7 @@ end
 function restore(name, workspace, k, dirty, previous)
     back = onCleanup(@() warning(previous));   % last, also when a line below fails
     assignin(workspace, "k", k);
+    bind_sliders(name);   % the flight of the input may have had other sliders than the open model
     set_param(name, "Dirty", dirty);
 end
 
