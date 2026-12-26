@@ -17,9 +17,9 @@ classdef scheduleTableTest < matlab.unittest.TestCase
     end
 
     methods (Static)
-        function [control, achieved, unallocated_torque, sat_pos, sat_neg] = allocatorWithYawFlags(torque_sp, thrust_sp, p, pos, neg)
+        function [control, achieved, sat_pos, sat_neg, unallocated_torque] = allocatorWithYawFlags(torque_sp, thrust_sp, p, pos, neg)
             % Called from a changed row of the table (public, because run_loop evaluates the call).
-            [control, achieved, unallocated_torque] = models.controlAllocatorStep(torque_sp, thrust_sp, p);
+            [control, achieved, ~, ~, unallocated_torque] = models.controlAllocatorStep(torque_sp, thrust_sp, p.M, p.alloc);
             sat_pos = [false; false; pos];
             sat_neg = [false; false; neg];
         end
@@ -38,6 +38,29 @@ classdef scheduleTableTest < matlab.unittest.TestCase
             cfg = struct("duration_s", duration, "profile", "x500_corrected", ...
                 "initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], "attitude_control", true, ...
                 "thrust_sp", [0; 0; -loopAttitudeStepTest.hoverThrust("x500_corrected")]);
+        end
+
+        function file = copyWithChangedStep(folder)
+            % A copy of the committed model in folder with 2 * p.dt0 for p.dt0 in the code of motor_mechanical.
+            root = fileparts(fileparts(mfilename("fullpath")));
+            name = "uav_first_flight";
+            bdclose(name);
+            file = fullfile(folder, name + ".slx");
+            copyfile(fullfile(root, "models", name + ".slx"), file);
+            load_system(file);
+            charts = sfroot().find("-isa", "Stateflow.EMChart");
+            block = name + models.pagePath("/vehicle/g0/rotor_group/motor_mechanical") + "/";
+            charts = charts(startsWith(string({charts.Path}) + "/", block));
+            changed = 0;
+            for chart = reshape(charts, 1, [])
+                if contains(string(chart.Script), "p.dt0")
+                    chart.Script = char(replace(string(chart.Script), "p.dt0", "2 * p.dt0"));
+                    changed = changed + 1;
+                end
+            end
+            assert(changed > 0, "scheduleTableTest:copy", "no p.dt0 in the code of motor_mechanical");
+            save_system(name, file);
+            bdclose(name);
         end
 
         function schedule = swapped(first, second)
@@ -153,7 +176,7 @@ classdef scheduleTableTest < matlab.unittest.TestCase
         end
 
         function aChangedRowChangesLoopAndModel(testCase)
-            % Twice the motor step in the table: both logs change, and by the same amount (classes 1a and 1b).
+            % Twice the motor step in the table and in a copy of the model: both logs change, and by the same amount (classes 1a and 1b).
             cfg = scheduleTableTest.air(0.2);
             cfg.attitude_sp_times_s = [0 0.02];
             cfg.attitude_sp_q = [[1; 0; 0; 0], frames.quatFromRotationVector([0.17; 0; 0])];
@@ -165,7 +188,7 @@ classdef scheduleTableTest < matlab.unittest.TestCase
 
             folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
             testCase.addTeardown(@() bdclose("uav_first_flight"));
-            file = build_first_flight_model(folder, schedule);
+            file = scheduleTableTest.copyWithChangedStep(folder);
             a = run_loop(cfg, schedule);
             b = run_flight(cfg, file);
             before = run_loop(cfg);

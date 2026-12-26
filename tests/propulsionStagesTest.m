@@ -190,6 +190,27 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
             end
         end
 
+        function accelerationIsTheSpeedChangeOverTheStep(testCase)
+            % Speeding up, slowing down and at the reference; both motor levels, NaN after the last rotor.
+            dt = 0.00025;
+            for motor = ["gzLag", "dcMotor"]
+                [pr, pp, power] = propulsionStagesTest.parameters("gzHover", motor);
+                s = propulsion.rotorArrayStepInit(pr, 600);
+                reference = [700; 500; 600; 800; NaN(8, 1)];
+                duty = [0.9; 0.1; 0.5; 0.6; NaN(8, 1)];
+                [speed, ~, acceleration] = propulsion.motorMechanicalStep(reference, duty, [0.05 * ones(4, 1); NaN(8, 1)], s, ...
+                    power, pr, pp, dt);
+                testCase.verifyEqual(acceleration, (speed - 600) / dt, motor);
+                testCase.verifyGreaterThan(acceleration(1), 0, motor);
+                testCase.verifyLessThan(acceleration(2), 0, motor);
+                testCase.verifyTrue(all(isnan(acceleration(5:12))), motor);
+                for badStep = [0, -dt, NaN]
+                    testCase.verifyError(@() propulsion.motorMechanicalStep(reference, duty, zeros(12, 1), s, power, pr, pp, badStep), ...
+                        "propulsion:input", motor);
+                end
+            end
+        end
+
         function motorLoadIsTheTorqueOfThePropeller(testCase)
             % The shaft gets the torque of its own slot: 20 % more torque on rotor 3 slows only rotor 3 (duty held by one step).
             [pr, pp, power] = propulsionStagesTest.parameters("gzHover", "dcMotor");
@@ -211,12 +232,12 @@ classdef propulsionStagesTest < matlab.unittest.TestCase
             [reference, duty, s] = propulsion.escStep(command, before, s, power, pr, pp, 0.00025);
             [reference, current, batteryCurrent, temperature] = propulsion.motorElectricalStep(reference, duty, before, s, ...
                 power, pr, pp);
-            [speed, angle, s] = propulsion.motorMechanicalStep(reference, duty, torqueBefore, s, power, pr, pp, 0.00025);
+            [speed, angle, acceleration, s] = propulsion.motorMechanicalStep(reference, duty, torqueBefore, s, power, pr, pp, 0.00025);
             [thrust, torque, drag, rolling, valid] = propulsion.propellerStep(speed, air, pr, pp);
             thrust = propulsion.groundEffectStep(thrust, air, pr, pp);
             valid = propulsion.vortexRingStep(speed, air, valid, pr, pp);
             imbalance = propulsion.imbalanceStep(speed, angle, pr, pp);
-            wrench = propulsion.hubWrench(thrust, torque, drag, rolling, imbalance, speed, before, air, pr, pp, 0.00025);
+            wrench = propulsion.hubWrench(thrust, torque, drag, rolling, imbalance, speed, acceleration, air, pr, pp);
             telemetry = struct("rotor_speed_rad_s", speed, "rotor_thrust_n", thrust, "motor_current_a", current, ...
                 "battery_current_a", batteryCurrent, "esc_duty", duty, "winding_temperature_degc", temperature, ...
                 "propeller_model_valid", valid);

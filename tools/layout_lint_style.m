@@ -24,7 +24,9 @@ function F = layout_lint_style(p, imageFolder)
         end
         if cls ~= "flow", continue; end
         % K3 routing blocks are white
-        if any(b.type == routing) && ~white(b.fill)
+        % the 10 x 10 dot of a bus element port is black on the approved drawings (A4); only the numbered 30 x 14 port is white
+        isDot = any(b.type == ["Inport", "Outport"]) && b.r - b.l <= 10.5 && b.b - b.t <= 10.5;
+        if any(b.type == routing) && ~white(b.fill) && ~isDot
             add("K3", b.name, hexOf(b.fill), "white");
         end
         % K4 the red border belongs to truth_publisher and estimator only

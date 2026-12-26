@@ -1,12 +1,10 @@
 function file = build_first_flight_model(folder, schedule)
-%BUILD_FIRST_FLIGHT_MODEL Build models/uav_first_flight.slx: the only source of the model (issue #56, Owner Q8).
-%   file = build_first_flight_model() builds the model and returns models/uav_first_flight.slx. The committed file is
-%   replaced only when the canonical dump of the build differs from it (a rebuild of an unchanged script leaves
-%   `git status` clean, issue #108). The dump holds no positions: after a layout-only change delete the .slx first.
-%   The committed .slx is a generated file for the GUI:
-%   every change goes through this script and a rebuild, never a hand edit (AGENTS.md).
-%   file = build_first_flight_model(folder) always builds into that folder (step 3 of tools/check.m compares the
-%   canonical dump of such a build with the committed model, tools/repo_build_plan.m and tools/model_dump.m).
+%BUILD_FIRST_FLIGHT_MODEL Record of how models/uav_first_flight.slx began, as of v1.1 (issues #56, #317, ADR-0006 D80).
+%   The .slx is the source of the model and is edited directly. This script is not updated for new modules, and nothing in
+%   normal work runs it.
+%   file = build_first_flight_model(folder) builds a model without the hand-made layout into that folder and returns its
+%   file. Without a folder, with models/, or with a folder that already holds uav_first_flight.slx, it is an error: it never
+%   replaces a model file.
 %   Needs the project open (bus types from model_data.sldd, ADR-0001 D7).
 %
 %   Fixed-step discrete, base 0.25 ms, SingleTasking (ADR-0001 D6 as amended by #56); the model has no continuous
@@ -14,14 +12,14 @@ function file = build_first_flight_model(folder, schedule)
 %   order and with the same delays. Layers (ADR-0006 D43 to D47, #97): top level, one subsystem per rate group, blocks.
 %   All subsystems are virtual, so they do not change the execution order, but for the Variant Subsystems of the swappable
 %   parts (a row with a level, ADR-0006 D77, #152) and their choices.
-%     scenario      mass_properties_l0; g0: clock_g0, external_wrench_events (constant wrench plus events);
+%     scenario      mass_properties; g0: clock_g0, external_wrench_events (constant wrench plus events);
 %                   g1: clock_g1, wind_noise (column of the noise table k.wind_white_noise).
 %     vehicle       g0 0.25 ms: x_delay (state x_k), air_density, rotor_environment_step, battery (reads
 %                   battery_current_total_a of the previous step from battery_current_delay), battery_current_sum, body_aero,
 %                   rotor_group (esc,
 %                   motor_electrical, motor_mechanical, propeller_aero, ground_effect, vortex_ring, imbalance, hub_wrench, telemetry: the stages of
 %                   propulsion.rotorArrayStep plus its telemetry bus; rotor_speed_delay and
-%                   rotor_torque_delay give motor and ESC L1 and hub_wrench L1 the values of the previous step), wrench_sum, rigid_body (plant.rk4Step with
+%                   rotor_torque_delay give motor and ESC L1 the values of the previous step), wrench_sum, rigid_body (plant.rk4Step with
 %                   contact), and the wrench of the previous step (force_delay, torque_delay).
 %                   g1 2 ms: truth_publisher (plant.truthBuses), wind (plant.windStep, held for the g0 steps).
 %     flight_stack  g1 2 ms: estimator, mc_rate_control, control_allocator, output_stage; Unit Delays on
@@ -43,54 +41,26 @@ function file = build_first_flight_model(folder, schedule)
 %   workspace, filled by models.firstFlightSetup when the model loads; no literal in a Constant block or a
 %   MATLAB Function body (ADR-0001 D7).
     root = fileparts(fileparts(mfilename("fullpath")));
-    name = "uav_first_flight";
+    if nargin < 1 || ~canHoldBuild(folder, fullfile(root, "models"))
+        error("build_first_flight_model:frozen", "models/uav_first_flight.slx is the source and is edited directly: give another folder, without a model file.");
+    end
     if nargin < 2
         schedule = models.firstFlightSchedule();
     end
-    if nargin >= 1
-        file = buildModel(root, folder, schedule);
-        return
-    end
-    % Default target: build in a scratch folder and replace the committed file only when the canonical dump differs,
-    % because every save writes different bytes (time stamps) and would dirty `git status` for an unchanged model (#108).
-    file = fullfile(root, "models", name + ".slx");
-    scratch = tempname;
-    mkdir(scratch);
-    cleanScratch = onCleanup(@() rmdir(scratch, "s"));
-    built = buildModel(root, scratch, schedule);
-    if isfile(file) && sameDump(built, file, name)
-        return
-    end
-    if ~isfolder(fileparts(file))
-        mkdir(fileparts(file));
-    end
-    copyfile(built, file);
+    file = buildModel(root, folder, schedule);
 end
 
-function same = sameDump(built, committed, name)
-    % True when both files have the same canonical dump (tools/model_dump.m). A committed file that cannot be loaded
-    % or dumped counts as different, so the build replaces it. The model is closed again either way.
-    same = false;
-    try
-        same = isequal(dumpOf(built, name), dumpOf(committed, name));
-    catch ME
-        warning("build_first_flight_model:committedUnreadable", "committed model not comparable, replacing it: %s", ...
-            ME.message);
-    end
-end
-
-function lines = dumpOf(file, name)
-    if bdIsLoaded(name)
-        close_system(name, 0);
-    end
-    load_system(file);
-    closer = onCleanup(@() closeIfLoaded(name));
-    lines = model_dump(name);
-end
-
-function closeIfLoaded(name)
-    if bdIsLoaded(name)
-        close_system(name, 0);
+function ok = canHoldBuild(folder, source)
+    % A named, existing folder outside source and without a model file. dir gives the absolute name, so "models" and
+    % "models/../models" count as source even when the file is missing there.
+    ok = isscalar(string(folder)) && strlength(strtrim(folder)) > 0 && isfolder(folder);
+    if ok
+        inside = dir(folder);
+        ok = ~any(string({inside.name}) == "uav_first_flight.slx");
+        if ok && isfolder(source)
+            models = dir(source);
+            ok = ~startsWith(string(inside(1).folder) + filesep, string(models(1).folder) + filesep, "IgnoreCase", ispc || ismac);
+        end
     end
 end
 
@@ -261,8 +231,10 @@ function block = addPort(path, direction, signal, type)
     % Bus lines cross a boundary through bus element ports, other lines through Inport and Outport (ADR-0006 D78).
     if startsWith(type, "Bus: ")
         block = signal + "_" + lower(direction);
+        port = signal;
+        if getSimulinkBlockHandle(path + "/" + signal) > 0, port = signal + "_port"; end   % a block and a port cannot share a name
         add_block("simulink/Ports & Subsystems/" + direction + " Bus Element", path + "/" + block, "CreateNewPort", "on", ...
-            "PortName", signal, "Element", "");
+            "PortName", port, "Element", "");
     else
         block = signal;
         add_block("built-in/" + direction + "port", path + "/" + block);

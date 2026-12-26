@@ -20,9 +20,13 @@ function [findings, warnings] = layout_lint(source, options)
     else
         pages = layout_extract(source);
     end
+    holders = strings(0, 1);   % pages that hold a block with a script: the block of that name is a container, not a function block
+    for p = pages(:)'
+        if any(arrayfun(@(b) b.code ~= "", p.blocks)), holders(end + 1, 1) = p.path; end %#ok<AGROW>
+    end
     rows = cell(0, 5);
     for p = pages(:)'
-        parts = {layout_lint_geometry(p), layout_lint_style(p, options.ImageFolder), layout_lint_wiring(p)};
+        parts = {layout_lint_geometry(p), layout_lint_style(p, options.ImageFolder), layout_lint_wiring(p, holders, pages)};
         for k = 1:numel(parts)
             f = parts{k};
             for r = 1:size(f, 1)
@@ -75,9 +79,11 @@ function rows = copyMarkers(p)
     shown = strings(0, 2);   % kind, name
     for b = reshape(p.blocks, 1, [])
         shown = [shown; ["block", b.name]; ["tag", b.tag]]; %#ok<AGROW>
-        if isfield(b, "portName"), shown = [shown; ["port", b.portName]]; end %#ok<AGROW>   % bus element ports (release/simulink-v1)
-        for n = [reshape(b.inLabels, 1, []), reshape(b.outLabels, 1, [])]
-            shown = [shown; ["label", n]]; %#ok<AGROW>
+        if isfield(b, "portName"), shown = [shown; ["port", b.portName]]; end %#ok<AGROW>   % bus element ports (release/1.1)
+        if b.code == ""   % the labels of a MATLAB Function block are its arguments, which keep their names (Owner, 2026-12-25)
+            for n = [reshape(b.inLabels, 1, []), reshape(b.outLabels, 1, [])]
+                shown = [shown; ["label", n]]; %#ok<AGROW>
+            end
         end
     end
     for L = reshape(p.lines, 1, [])

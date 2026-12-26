@@ -74,6 +74,19 @@ classdef layoutExtractTest < matlab.unittest.TestCase
             testCase.verifyEqual(box.inLabels, ["vehicle_state"; "InBus"], "two elements of one bus port are one label");
         end
 
+        function aBusElementPortShowsItsElementNotItsPortName(testCase)
+            % The signal of a bus element port is its Element; PortName is the name of the port itself (I1 reads it, #296).
+            n = "lx_elem";
+            new_system(n);
+            cleanup = onCleanup(@() close_system(n, 0));
+            add_block("built-in/Subsystem", n + "/box", "Position", [100 100 300 200]);
+            add_block("simulink/Sinks/Out Bus Element", n + "/box/out", "PortName", "actuator_outputs_data", "Element", "actuator_outputs");
+            pages = layout_extract(n);
+            found = [];
+            for page = pages(:)', found = [found, page.blocks([page.blocks.name] == "out")]; end %#ok<AGROW>
+            testCase.verifyEqual(string(found(1).portName), "actuator_outputs");
+        end
+
         function refusesAFlowPageWithoutLines(testCase)
             n = "lx_nolines";
             new_system(n);
