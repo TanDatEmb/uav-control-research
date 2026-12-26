@@ -74,6 +74,9 @@ classdef layoutExtractTest < matlab.unittest.TestCase
             testCase.verifyEqual(get_param(n + "/box", "Position"), [250 80 400 160], "with its edit");
             pages = layout_extract(file);   % the file that is loaded: read as it is in memory
             testCase.verifyEqual(pages(1).blocks([pages(1).blocks.name] == "box").r, 400);
+            testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(testCase.Folder));
+            testCase.verifyEqual(layout_extract("./" + testCase.Name + ".slx"), pages, "a relative path");
+            testCase.verifyEqual(layout_extract(testCase.Name + ".slx"), pages, "a file name");
         end
 
         function aBusElementPortIsReadByItsPortName(testCase)

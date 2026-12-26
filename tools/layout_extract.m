@@ -45,7 +45,7 @@ function tf = isSameFile(given, loaded)
     if folder == "", given = string(which(char(given))); end
     [found, a] = fileattrib(char(given));
     [saved, b] = fileattrib(char(loaded));
-    tf = found && saved && strcmp(a.Name, b.Name);
+    tf = found && saved && strcmp(char(java.io.File(a.Name).getCanonicalPath()), char(java.io.File(b.Name).getCanonicalPath()));   % a link is the same file
 end
 
 function tf = isFunctionBlock(path)

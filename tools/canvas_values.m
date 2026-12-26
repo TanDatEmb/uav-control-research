@@ -2,11 +2,10 @@ function canvas_values(m)
 %CANVAS_VALUES Everything on the canvas of the model that shows a parameter: the scales of dials and charts, and the values in the
 %   texts. A text with {name} keeps that template in its Tag. Runs as InitFcn of the model, so a change in the model workspace is on the canvas at the next start.
     m = string(m); dirty = get_param(m, "Dirty");
-    flown_parameters(m);   % the analysis of this flight reads them
     restore = onCleanup(@() set_param(m, "Dirty", dirty)); %#ok<NASGU>
     w = get_param(m, "ModelWorkspace"); p = w.getVariable("p"); k = w.getVariable("k").Value;
     top = frames.radPerSecToRpm(p.propulsion.SIM_GZ_EC_MAX * max([p.rotor.omega_max_scale]));
-    full = 1000 * ceil(1.03 * top / 1000);   % rounded up to the next 1000 rpm
+    full = 1000 * ceil(frames.rpmToKrpm(1.03 * top));   % rounded up to the next 1000 rpm
     for i = 1:4, scale(m + "/monitor/motor_" + i, [0 full], 2000, [0.9 * top, top, 244, 190, 90; top, full, 214, 96, 84]); end
     v = p.battery_params.bus_voltage_v;
     if p.battery_params.level.battery ~= power.BatteryModel.idealSource, v = p.battery_params.cells_in_series * max(p.battery_params.ocv_cell_v); end
@@ -45,6 +44,7 @@ function canvas_values(m)
         "color('black'); text(" + x + ", 0.34, '" + value + "', 'horizontalAlignment', 'center');" + newline;
     display = "image('settings.svg', [0.4244 0.275 0.1513 0.45])" + newline + field(0.212, "Flight", flight) + field(0.788, "Model", settings_name(levels));
     if string(get_param(m + "/settings", "MaskDisplay")) ~= display, set_param(m + "/settings", "MaskDisplay", display); end
+    flown_parameters(m);   % the analysis of this flight reads them
 end
 
 function scale(b, range, step, bands)

@@ -49,8 +49,8 @@ classdef modelCanvasTest < matlab.unittest.TestCase
 
         function result = pressRun(testCase, m)
             % A short flight started like the Run button does; it leaves its result in the base workspace.
-            stop = get_param(m, "StopTime");
-            restore = onCleanup(@() set_param(m, "StopTime", stop));
+            stop = get_param(m, "StopTime"); dirty = get_param(m, "Dirty");
+            restore = onCleanup(@() set_param(m, "StopTime", stop, "Dirty", dirty));
             set_param(m, "StopTime", "0.2");
             evalin("base", "clear out");
             set_param(m, "SimulationCommand", "start");
@@ -61,12 +61,15 @@ classdef modelCanvasTest < matlab.unittest.TestCase
         end
 
         function speed = shownMaximum(m, out)
-            % Greatest motor speed (rad/s) in the analysis window of a result: the label of its limit line, in rpm.
+            % Greatest motor speed (rpm) in the analysis window of a result: the label of its limit line.
             assignin("base", "out", out);
+            lastwarn("");
             canvas_action("analyze", m);
+            [~, id] = lastwarn;
+            assert(~strcmp(id, "flown_parameters:unknown"), "the parameters of this flight are not known");
             fig = findall(groot, "Type", "figure", "Name", "Flight analysis");
             label = string(get(findall(fig, "Type", "ConstantLine"), "Label"));
-            speed = double(extractAfter(label(startsWith(label, "maximum ")), "maximum ")) * pi / 30;
+            speed = double(extractAfter(label(startsWith(label, "maximum ")), "maximum "));
             delete(fig);
         end
 
@@ -284,18 +287,27 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             workspace = get_param(m, "ModelWorkspace");
             [levels, flight] = settings_now(m);
             p = getVariable(workspace, "p"); usual = p.propulsion.SIM_GZ_EC_MAX;
+            rpm = @(speed) round(frames.radPerSecToRpm(speed));
             p.propulsion.SIM_GZ_EC_MAX = 0.9 * usual;
             assignin(workspace, "p", p);
             first = modelCanvasTest.pressRun(testCase, m);
             settings_choose(m, flight, levels);
             testCase.assertEqual(getVariable(workspace, "p").propulsion.SIM_GZ_EC_MAX, usual, "Settings puts its own p");
-            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), 0.9 * usual, "RelTol", 1e-3, "after a choice in Settings");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), rpm(0.9 * usual), "after a choice in Settings");
             set_param(m, "SimulationCommand", "update");
-            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), 0.9 * usual, "RelTol", 1e-3, "after an update of the diagram");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), rpm(0.9 * usual), "after an update of the diagram");
             second = sim(m, "StopTime", "0.2", "ReturnWorkspaceOutputs", "on");
-            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, second), usual, "RelTol", 1e-3, "the second flight");
-            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), 0.9 * usual, "RelTol", 1e-3, "the first flight again");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, second), rpm(usual), "the second flight");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), rpm(0.9 * usual), "the first flight again");
+            both = second.SimulationMetadata.TimingInfo;   % a time that fits the notes of both flights
+            both.WallClockTimestampStart = first.SimulationMetadata.TimingInfo.WallClockTimestampStart;
+            both.InitializationElapsedWallTime = 1e4; both.TotalElapsedWallTime = 0;
+            made = struct("SimulationMetadata", struct("TimingInfo", both));
+            testCase.verifyWarning(@() flown_parameters(m, made), "flown_parameters:unknown", "two flights with different p");
             clear flown_parameters
+            settings_choose(m, flight, levels);
+            set_param(m, "SimulationCommand", "update");
+            testCase.verifyWarning(@() flown_parameters(m, made), "flown_parameters:unknown", "Settings and an update leave no note");
             assignin("base", "out", first);
             testCase.verifyWarning(@() canvas_action("analyze", m), "flown_parameters:unknown", "a flight without a note is not shown in silence");
         end

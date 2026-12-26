@@ -48,8 +48,9 @@ function [log, p] = lastFlight(m)
     % The run that the Run button left in the workspace. The Stop button ends a run early: then it has fewer steps than p.n_steps.
     assert(evalin("base", "exist('out', 'var')") == 1, "canvas_action:noFlight", "Fly first: no result in the workspace.");
     out = evalin("base", "out");
-    p = flown_parameters(m, out);
+    p = struct();
     if isempty(out.ErrorMessage)   % flight_log reports a failed run
+        p = flown_parameters(m, out);
         time = out.logsout.get("x_k").Values.Time;
         assert(time(end) >= 0.1, "canvas_action:tooShort", "The flight ended after %.3f s: too short to show.", time(end));
         p.n_steps = numel(time) - 1;

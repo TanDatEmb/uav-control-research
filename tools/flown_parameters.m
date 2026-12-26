@@ -2,11 +2,11 @@ function p = flown_parameters(m, out)
 %FLOWN_PARAMETERS The parameters p a flight of the open model was flown with (issue #322).
 %   flown_parameters(m) notes the p in the model workspace. canvas_values calls it, so every flight does it in its InitFcn;
 %   a call for a choice in Settings or for an update of the diagram notes nothing.
-%   p = flown_parameters(m, out) returns the p noted between the start and the end of the flight of out. Simulink gives both in
-%   whole seconds: with two flights in one second it is the p of the later one.
-%   The notes last as long as the MATLAB session. A result without a note (from a file, after "clear all", or a second run under
-%   Fast Restart) gets the present p and the warning flown_parameters:unknown. A p that a Simulink.SimulationInput sets for one
-%   run is not seen.
+%   p = flown_parameters(m, out) returns the p noted while the flight of out was initialized. Simulink gives start and stop in
+%   whole seconds, so the search is up to one second wider.
+%   The notes last as long as the MATLAB session. The present p and the warning flown_parameters:unknown come back for a flight
+%   without a note (from a file, after "clear all", a second run under Fast Restart) and for one that fits notes of different p.
+%   A p that a Simulink.SimulationInput sets for one run acts after the InitFcn and is not seen here.
     persistent notes
     if isempty(notes), notes = struct("model", {}, "time", {}, "p", {}); end
     m = string(m);
@@ -19,13 +19,14 @@ function p = flown_parameters(m, out)
     end
     clock = out.SimulationMetadata.TimingInfo;
     second = @(text) datetime(text, "InputFormat", "yyyy-MM-dd HH:mm:ss");
+    start = second(clock.WallClockTimestampStart);
+    latest = min(start, second(clock.WallClockTimestampStop) - seconds(clock.TotalElapsedWallTime)) + seconds(1 + clock.InitializationElapsedWallTime);
     times = [NaT, notes.time];
-    own = find(["", notes.model] == m & times >= second(clock.WallClockTimestampStart) & ...
-        times < second(clock.WallClockTimestampStop) + seconds(1), 1, "last") - 1;
-    if isempty(own)
+    own = find(["", notes.model] == m & times >= start & times < latest) - 1;
+    if isempty(own) || ~all(arrayfun(@(i) isequal(notes(i).p, notes(own(1)).p), own))
         warning("flown_parameters:unknown", "The parameters of this flight are not known: it is shown with the present ones.");
         p = getVariable(get_param(m, "ModelWorkspace"), "p");
     else
-        p = notes(own).p;
+        p = notes(own(1)).p;
     end
 end
