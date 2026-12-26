@@ -62,6 +62,37 @@ classdef allocCodegenTest < matlab.unittest.TestCase
             testCase.verifyLessThan(nnz(saturated), size(torque, 2), "and also the linear region");
         end
 
+        function allocateAirmodeGeneratesAndMatchesMatlab(testCase)
+            p = allocCodegenTest.params("px4_v1_18_sitl");
+            M = alloc.mixMatrix(alloc.effectivenessMatrix(p));
+            codegen("-config:mex", "alloc.allocateAirmode", "-args", {zeros(3, 1), zeros(3, 1), M, p, alloc.Airmode.disabled}, ...
+                "-o", "airmodeMex");
+            testCase.addTeardown(@() clear("airmodeMex"));
+            torque = [0.1 0.5 0 0 0.02 -0.3 0.9 0.2 0; 0 0 0 0 -0.01 0.1 0.7 -0.1 0; 0 0 1.0 0.3 0.4 -1.0 0.6 0 0.2];
+            thrust = [-0.5 -0.9 -0.7287 -0.05 -0.6 -0.3 -0.95 0 0];
+            all = zeros(4, size(torque, 2), 3);
+            for mode = [alloc.Airmode.disabled, alloc.Airmode.rollPitch, alloc.Airmode.rollPitchYaw]
+                for k = 1:size(torque, 2)
+                    [uM, sM] = alloc.allocateAirmode(torque(:, k), [0; 0; thrust(k)], M, p, mode);
+                    [uC, sC] = airmodeMex(torque(:, k), [0; 0; thrust(k)], M, p, mode);
+                    testCase.verifyEqual(uC, uM, "AbsTol", 1e-12);
+                    allocCodegenTest.verifyBusClose(testCase, sC, sM);
+                    all(:, k, int32(mode) + 1) = uM;
+                end
+            end
+            for pair = [1 1 2; 2 3 3]
+                testCase.verifyGreaterThan(max(abs(all(:, :, pair(1)) - all(:, :, pair(2))), [], "all"), 0.1, "the sweep separates the airmodes");
+            end
+        end
+
+        function actuatorSaturationGeneratesAndMatchesMatlab(testCase)
+            codegen("-config:mex", "alloc.actuatorSaturation", "-args", {zeros(4, 1), uint64(0)}, "-o", "saturationMex");
+            testCase.addTeardown(@() clear("saturationMex"));
+            for control = [1 0; 0 1e-8; 0.5 1 - 1e-8; 0.999 NaN]
+                testCase.verifyEqual(saturationMex(control, uint64(7)), alloc.actuatorSaturation(control, uint64(7)));
+            end
+        end
+
         function motorOutputGeneratesAndMatchesMatlab(testCase)
             p = allocCodegenTest.params("x500_corrected");
             codegen("-config:mex", "alloc.motorOutput", "-args", {ones(4, 1), true, p, uint64(0)}, "-o", "motorOutputMex");

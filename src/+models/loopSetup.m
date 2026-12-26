@@ -4,7 +4,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %   fills its defaults and returns:
 %     p   structural parameters, inlined in the model (ADR-0006 D52): step sizes dt0 (G0 0.25 ms), dt1 (G1 2 ms), dt2
 %         (G2 4 ms), dt3 (G3 20 ms), the counts steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
-%         contact, alloc (profile without MPC_THR_HOVER + allocation + motor parameters), M, gyro_filter_on,
+%         contact, alloc (profile without MPC_THR_HOVER + allocation + motor parameters, MC_AIRMODE as level.airmode), M, gyro_filter_on,
 %         rotor (p_rotor), propulsion (p_propulsion), n_rotor,
 %         environment (cfg.environment), battery_params, body_aero_params, mass_properties
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
@@ -21,7 +21,8 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, rotor_speed and rotor_torque
 %         (12x1, propeller torque at these speeds), force and torque (wrench of the initial speeds), sat_pos and sat_neg, thrust_g1 (thrust of the latest G1 tick, for the land detector).
 %   cfg.levels (optional) chooses model levels in place of those in config/ and cfg.environment: a struct with one enum
-%   member for any of the parts of tools/variant_sets.m, e.g. struct("wind", env.WindModel.dryden). They go into p only.
+%   member for any of the parts of tools/variant_sets.m, e.g. struct("wind", env.WindModel.dryden), or for airmode
+%   (alloc.Airmode, in place of MC_AIRMODE). They go into p only.
 %   Motor and ESC levels change together (dcMotor with governor, gzLag with passThrough).
 %   Needs config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power
 %   on the path. Nothing is random or persistent: the same cfg gives the same p, ic and k.
@@ -48,6 +49,11 @@ function [p, ic, cfg, k] = loopSetup(cfg)
             pAlloc.(names{i}) = source{1}.(names{i});
         end
     end
+    if ~any(pAlloc.MC_AIRMODE == [0 1 2])
+        error("loop:config", "MC_AIRMODE must be 0, 1 or 2.");
+    end
+    pAlloc.level = struct("airmode", alloc.Airmode(pAlloc.MC_AIRMODE));
+    pAlloc = rmfield(pAlloc, "MC_AIRMODE");
     p.alloc = pAlloc;
     rotor = rotor_params();
     p.rotor = rotor.p_rotor;
@@ -113,6 +119,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     end
 
     % The loop starts with the rotors at the speed of the hover command and that command pending, no start-up transient.
+    % Without a torque every airmode gives the same command, so alloc.allocate serves all of them.
     [ic.control, ic.status] = alloc.allocate(zeros(3, 1), cfg.thrust_sp, p.M, pAlloc);
     [~, ic.actuator_outputs] = alloc.motorOutput(ic.control, ic.armed, pAlloc);
     cmd = ic.actuator_outputs.output;
@@ -374,7 +381,7 @@ function p = withLevels(p, levels)
     if ~isstruct(levels) || ~isscalar(levels)
         error("loop:config", "levels must be a scalar struct.");
     end
-    owners = ["propulsion", "environment", "body_aero_params", "battery_params"];
+    owners = ["propulsion", "environment", "body_aero_params", "battery_params", "alloc"];
     for part = string(fieldnames(levels))'
         owner = owners(arrayfun(@(o) isfield(p.(o).level, part), owners));
         level = levels.(part);
