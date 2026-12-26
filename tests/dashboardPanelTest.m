@@ -185,7 +185,8 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
         function aFlightWithoutWaypointsRunsWithoutALostSlider(testCase)
             % Run as the button does it, not through a run tool that turns the warning off (#330). In a window the same loss is
             % the error "Unable to evaluate expression 'k.flight_sequence.offset_m(3,2)'".
-            warning("on", "SimulinkHMI:errors:NonExistantBoundVariable");
+            previous = warning("on", "SimulinkHMI:errors:NonExistantBoundVariable");
+            testCase.addTeardown(@() warning(previous));
             testCase.useSetup(modelTunableTest.air());
             testCase.verifyWarningFree(@() sim(testCase.Model, "StopTime", "0.02"));
             testCase.verifyEqual(testCase.boundSliders(), setdiff(testCase.Panel.sliders(:, 1), testCase.offsets()));
@@ -197,8 +198,12 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                 testCase.move("down_offset_m", value);
                 testCase.verifyEqual(testCase.k().flight_sequence.offset_m(3, 2), value);
             end
-            testCase.move("north_offset_m", 4);
-            testCase.verifyEqual(testCase.k().flight_sequence.offset_m(1, 2), 4);
+            for value = [4 1]
+                testCase.move("north_offset_m", value);
+                testCase.verifyEqual(testCase.k().flight_sequence.offset_m(1, 2), value);
+            end
+            testCase.useSetup(modelTunableTest.air());
+            testCase.verifyWarningFree(@() sim(testCase.Model, "StopTime", "0.02"), "once more, from the new binding");
         end
 
         function everySliderIsBoundExactlyWhenTheFlightHasItsValue(testCase)
@@ -229,8 +234,14 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             all = sort(testCase.Panel.sliders(:, 1));
             sim_flight(flight_input(modelTunableTest.air(), testCase.File).setModelParameter("StopTime", "0.02"));
             testCase.verifyEqual(testCase.boundSliders(), all);
-            testCase.move("down_offset_m", -3);
-            testCase.verifyEqual(testCase.k().flight_sequence.offset_m(3, 2), -3);
+            for value = [-3 -4 -2]   % a slider that was connected again passes on only the first (R2025b)
+                testCase.move("down_offset_m", value);
+                testCase.verifyEqual(testCase.k().flight_sequence.offset_m(3, 2), value);
+            end
+            testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), "off");
+            failed = flight_input(modelTunableTest.air(), testCase.File).setModelParameter("StopTime", "-1");
+            testCase.assertTrue(testCase.fails(failed));
+            testCase.verifyEqual(testCase.boundSliders(), all, "after a failed run");
             in = flight_input(modelSettingsTest.flight("first_flight"), testCase.File).setModelParameter("StopTime", "0.02");
             testCase.useSetup(modelTunableTest.air());
             sim_flight(in);

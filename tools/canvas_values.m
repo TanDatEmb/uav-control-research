@@ -5,7 +5,7 @@ function canvas_values(m)
     m = string(m); dirty = get_param(m, "Dirty");
     restore = onCleanup(@() set_param(m, "Dirty", dirty)); %#ok<NASGU>
     log_window(m);
-    bind_sliders(m);
+    if warning("query", "SimulinkHMI:errors:NonExistantBoundVariable").state == "on", bind_sliders(m); end   % off: a run tool has its k in the model for one run only
     w = get_param(m, "ModelWorkspace"); p = w.getVariable("p"); k = w.getVariable("k").Value;
     top = frames.radPerSecToRpm(p.propulsion.SIM_GZ_EC_MAX * max([p.rotor.omega_max_scale]));
     full = 1000 * ceil(frames.rpmToKrpm(1.03 * top));   % rounded up to the next 1000 rpm
