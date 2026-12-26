@@ -204,27 +204,26 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             end
             testCase.useSetup(modelTunableTest.air());
             testCase.verifyWarningFree(@() sim(testCase.Model, "StopTime", "0.02"), "once more, from the new binding");
+            % A mission has a flight sequence, but no waypoints in it.
+            testCase.useSetup(modelSettingsTest.flight("first_flight"));
+            testCase.verifyWarningFree(@() sim(testCase.Model, "StopTime", "0.02"));
+            testCase.useSetup(mission_config(mission_step_responses()));
+            testCase.verifyWarningFree(@() sim(testCase.Model, "StopTime", "0.02"), "mission");
+            testCase.verifyEqual(testCase.boundSliders(), setdiff(testCase.Panel.sliders(:, 1), testCase.offsets()), "mission");
         end
 
         function everySliderIsBoundExactlyWhenTheFlightHasItsValue(testCase)
-            % All flights of Settings, in turn, and k of a mission: a flight sequence without offset_m.
+            % All flights of Settings, in turn: from the ground, in the air, and missions (a flight sequence without offset_m).
             before = arrayfun(@(b) {testCase.binding(b)}, testCase.offsets());
             levels = settings_now(testCase.Model);
-            for name = [first_flight_cases().name]
+            for name = [first_flight_cases().name, mission_names()]
                 settings_choose(testCase.Model, name, levels);
                 k = testCase.k();
                 gone = testCase.offsets();
-                if isfield(k, "flight_sequence"), gone = strings(0, 1); end
+                if isfield(k, "flight_sequence") && isfield(k.flight_sequence, "offset_m"), gone = strings(0, 1); end
                 testCase.verifyEqual(testCase.boundSliders(), setdiff(testCase.Panel.sliders(:, 1), gone), name);
                 testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), "off", name);
             end
-            settings_choose(testCase.Model, "first_flight", levels);
-            k = testCase.k();
-            k.flight_sequence = rmfield(k.flight_sequence, "offset_m");
-            workspace = get_param(testCase.Model, "ModelWorkspace");
-            assignin(workspace, "k", models.tunable(k));
-            bind_sliders(testCase.Model);
-            testCase.verifyEqual(testCase.boundSliders(), setdiff(testCase.Panel.sliders(:, 1), testCase.offsets()), "mission");
             settings_choose(testCase.Model, "first_flight", levels);
             testCase.verifyEqual(arrayfun(@(b) {testCase.binding(b)}, testCase.offsets()), before, "bound as in the file");
             set_param(testCase.Model, "SimulationCommand", "update");
