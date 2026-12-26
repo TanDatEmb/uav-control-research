@@ -427,6 +427,20 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.verifyWarning(@() canvas_action("analyze", m), "flown_parameters:unknown", "a flight without a note is not shown in silence");
         end
 
+        function aFlightKeepsNoClassInMemory(testCase)
+            % The note of the parameters must not keep the enum classes of p loaded after the model is closed (issue #322):
+            % projectTest needs them gone.
+            sim(testCase.Model, "StopTime", "0.01", "ReturnWorkspaceOutputs", "on");
+            modelCanvasTest.unload();
+            before = path;
+            testCase.addTeardown(@() path(before));
+            source = string(fileparts(fileparts(mfilename("fullpath")))) + filesep + "src";
+            folders = string(split(before, pathsep));
+            folders = folders(folders == source | startsWith(folders, source + filesep));
+            rmpath(folders{:});
+            testCase.verifyEmpty(which("propulsion.PropellerModel"));
+        end
+
         function theReplayLinkPlaysAndAVideoIsWrittenOnRequest(testCase)
             % #259: the link writes no video and gives MATLAB back at once; the pages open while the replay plays.
             view = @() findall(groot, "Type", "figure", "Tag", "replay3d");
