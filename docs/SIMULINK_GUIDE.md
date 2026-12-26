@@ -30,9 +30,11 @@ The list "Start here" on the canvas links to the actions below.
 Both ways fly the flight that the `settings` block shows. The default is `config/scenario_first_flight.m`: arm, take off to 2.5 m, move 2 m north, rise 0.5 m, land (45 s).
 
 - **Fly in real time with the 3D view.** Link "Fly in real time" on the top page, or "Fly live in 3D" on the monitor.
-  The run is paced to the clock and a 3D window follows the vehicle.
+  The run is paced to the clock and a 3D window follows the vehicle. It waits 1 to 2 s at t = 0, while Simulink prepares its log.
 - **Fly at full speed.** Link "fly at full speed" on the top page, or press Run in Simulink.
   A 45 s flight takes a few seconds once the model is compiled; the first compile takes 1 to 2 minutes (92 to 110 s measured, [issue #197](https://github.com/TanDatEmb/uav-control-research/issues/197)).
+
+With the stop time `inf` a flight goes on until you press Stop. Its log keeps the last 10 minutes, and the signals of the 4 kHz physics are logged at 500 Hz. A flight with any other stop time logs every sample.
 
 Both leave the model unchanged: pacing and the 3D view last for one run and are never saved.
 

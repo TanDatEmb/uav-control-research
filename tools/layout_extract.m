@@ -3,7 +3,9 @@ function pages = layout_extract(model)
 %   pages = layout_extract("uav_first_flight") returns a struct array, one element per page (the model, every
 %   subsystem and every variant choice; the inside of a MATLAB Function block is not a page); see layout_item for
 %   the fields. The model is only read: it is loaded when it is not (and closed again), and nothing is set.
-%   model is a model name or the path of a .slx file.
+%   model is a model name or the path of a .slx file. A model that is loaded is read as it is in memory. Simulink holds one
+%   model per name, so a path is refused while another file of that name is loaded.
+%   Error ids: layout_extract:otherFile, layout_extract:noLines.
     model = string(model);
     [folder, name, ext] = fileparts(model);
     name = string(name);
@@ -15,6 +17,11 @@ function pages = layout_extract(model)
             load_system(char(model));
         end
         closer = onCleanup(@() close_system(char(name), 0));
+    elseif ext ~= "" || folder ~= ""
+        loaded = string(get_param(char(name), "FileName"));
+        if ~isSameFile(model, loaded)
+            error("layout_extract:otherFile", "%s cannot be read while %s is loaded: close that model first.", model, loaded);
+        end
     end
     paths = string(find_system(char(name), "LookUnderMasks", "all", "FollowLinks", "off", ...
         "MatchFilter", @Simulink.match.allVariants, "BlockType", "SubSystem"));
@@ -30,6 +37,18 @@ function pages = layout_extract(model)
     for path = paths'
         pages(end + 1) = readPage(path, name); %#ok<AGROW>
     end
+end
+
+function tf = isSameFile(given, loaded)
+    [folder, ~, ext] = fileparts(given);
+    if ext == "", given = given + ".slx"; end
+    if folder == "" && isfile(given), given = fullfile(pwd, given);   % the current folder comes first
+    elseif folder == "", given = string(which(char(given))); end
+    tf = false;
+    if given == "" || loaded == "", return, end   % not on the path, or never saved
+    [found, a] = fileattrib(char(given));
+    [saved, b] = fileattrib(char(loaded));
+    tf = found && saved && strcmp(char(java.io.File(a.Name).getCanonicalPath()), char(java.io.File(b.Name).getCanonicalPath()));   % a link is the same file
 end
 
 function tf = isFunctionBlock(path)

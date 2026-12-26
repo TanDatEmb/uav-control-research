@@ -20,7 +20,7 @@ function canvas_action(what, m)
         case "listen"   % at the start of each run, set by openView
             viz.liveView("start");
             listener = add_exec_event_listener(m + "/monitor/signals/flight_readout", "PostOutputs", ...
-                @(block, ~) viz.liveView("draw", double(block.OutputPort(21).Data)));
+                @(block, ~) follow(block));
         case "done", listener = []; viz.liveView("finish"); keepClean(m, "EnablePacing", "off", "StartFcn", "", "StopFcn", "");
         case "fast"
             canvas_action("done", m);
@@ -48,8 +48,9 @@ function [log, p] = lastFlight(m)
     % The run that the Run button left in the workspace. The Stop button ends a run early: then it has fewer steps than p.n_steps.
     assert(evalin("base", "exist('out', 'var')") == 1, "canvas_action:noFlight", "Fly first: no result in the workspace.");
     out = evalin("base", "out");
-    p = get_param(m, "ModelWorkspace").getVariable("p");
+    p = struct();
     if isempty(out.ErrorMessage)   % flight_log reports a failed run
+        p = flown_parameters(m, out);
         time = out.logsout.get("x_k").Values.Time;
         assert(time(end) >= 0.1, "canvas_action:tooShort", "The flight ended after %.3f s: too short to show.", time(end));
         p.n_steps = numel(time) - 1;
@@ -64,6 +65,14 @@ function openView(m)
     viz.liveView("open", [], [p.rotor.position_frd_m], [p.rotor.spin_dir], ...
         frames.radPerSecToRpm(p.propulsion.SIM_GZ_EC_MAX * max([p.rotor.omega_max_scale])));
     keepClean(m, "StartFcn", "canvas_action('listen', '" + m + "')", "StopFcn", "canvas_action('done', '" + m + "')");
+end
+
+function follow(block)
+    % One sample for the 3D view. The first tick of the Dashboard, 0.25 or 0.5 s of wall time after the start, expands the logged
+    % vector signals in the Simulation Data Inspector and holds the simulation for about 1.4 s (#316). The wait at t = 0 lets that
+    % happen before the vehicle moves; the clock of the view starts after it.
+    viz.liveView("draw", double(block.OutputPort(21).Data));
+    if block.CurrentTime == 0, pause(0.6); viz.liveView("start"); end
 end
 
 function keepClean(m, varargin)

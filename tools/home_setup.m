@@ -4,7 +4,7 @@ function [p, k] = home_setup()
 %   and the tunable values k of models.loopSetup for the case first_flight of config/scenario/first_flight_cases.m.
 %   Every value the page shows comes from here, so it follows config/. Error id: home:case.
     root = string(fileparts(fileparts(mfilename("fullpath"))));
-    addpath(fullfile(root, "src"), genpath(fullfile(root, "config")), fullfile(root, "tools"));
+    addpath(fullfile(root, "src"), genpath(fullfile(root, "config")), fullfile(root, "tools"), fullfile(root, "docs", "live", "experiments"));
     cases = first_flight_cases();
     c = cases([cases.name] == "first_flight");
     if isscalar(c) == false

@@ -10,12 +10,5 @@ catch err
     rethrow(err);
 end
 
-% Desktop start only: the project home page and the model (issue #250). matlab -batch and check open nothing. Switch it off
-% with open_project_home("off") or the shortcut "Home at start on/off". A failure here must not undo the project start.
-if usejava("desktop") && ~batchStartupOptionUsed
-    try
-        open_project_home("startup");
-    catch err
-        warning("startup:home", "The project home did not open: %s", err.message);
-    end
-end
+% The project home page opens from the startup files of the project (tools/shortcuts/home_at_project_start.m), so it also opens
+% when the project is opened in a running MATLAB (#321).

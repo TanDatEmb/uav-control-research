@@ -13,6 +13,7 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             "Model", "Home at start on/off", "tools/shortcuts/toggle_home_at_start.m"; ...
             "Model", "Open model", "models/uav_first_flight.slx"; ...
             "Model", "Full check (about 1 h)", "tools/check.m"]
+        AtStart = "tools/shortcuts/home_at_project_start.m"
     end
 
     properties
@@ -49,6 +50,12 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(isfile(fullfile(testCase.Root, testCase.Expected(:, 3)))));
         end
 
+        function theHomePageOpensWithTheProject(testCase)
+            % The project runs its startup files however it is opened; startup.m runs only when MATLAB starts in this folder.
+            files = string(matlab.project.rootProject().StartupFiles);
+            testCase.verifyEqual(nnz(files == fullfile(testCase.Root, testCase.AtStart)), 1);
+        end
+
         function theScriptRepairsTheShortcutsOfItsOwnProjectOnly(testCase)
             before = pwd;
             testCase.addTeardown(@() testCase.reopen(before));   % runs last
@@ -56,7 +63,7 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             root = string(fixture.Folder);
             testCase.addTeardown(@cd, before);   % out of the folder before it is deleted
-            for file = [testCase.Expected(:, 3)', "extra.m"]
+            for file = [testCase.Expected(:, 3)', testCase.AtStart, "extra.m"]
                 [~, ~] = mkdir(fileparts(fullfile(root, file)));
                 writelines("x = 1;", fullfile(root, file));
             end
@@ -82,6 +89,7 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             for run = 1:2   % the second run changes nothing
                 create_shortcuts();
                 testCase.verifyEqual(testCase.shortcuts(root), sortrows(testCase.Expected));
+                testCase.verifyEqual(string(project.StartupFiles), fullfile(root, testCase.AtStart));
             end
         end
 

@@ -12,17 +12,7 @@ function [actuator_motors, actuator_outputs] = motorOutput(control, armed, p, ti
 %   (0, 1], x solves f x^2 + (1 - f) x = control, x = -b/(2f) + sqrt(b^2/(4 f^2) + control/f) with b = 1 - f, x = control
 %   for f = 0 or control <= FLT_EPSILON (as FunctionMotors); output = SIM_GZ_EC_MIN + x (SIM_GZ_EC_MAX - SIM_GZ_EC_MIN). A disarmed or NaN motor gives
 %   SIM_GZ_EC_DIS (0). Error ids: alloc:input, alloc:params.
-%   Home:
-%     order | 70
-%     eq | f\,x^2 + (1 - f)\,x = u
-%     eq | x = -\frac{b}{2f} + \sqrt{\frac{b^2}{4f^2} + \frac{u}{f}}, \qquad b = 1 - f
-%     eq | \omega_{cmd} = \omega_{min} + x\,\left(\omega_{max} - \omega_{min}\right)
-%     text | The inverse of the PX4 thrust model turns the normalised motor thrust $u$ into the normalised command $x$, which is scaled to the rotor speed range of the simulated ESC. A disarmed or stopped motor gets the disarmed value.
-%     sym | f | thrust model factor (THR_MDL_FAC) | 1 | p.alloc.THR_MDL_FAC
-%     sym | \omega_{min} | lowest command (SIM_GZ_EC_MIN) | rad/s | p.alloc.SIM_GZ_EC_MIN
-%     sym | \omega_{max} | highest command (SIM_GZ_EC_MAX) | rad/s | p.alloc.SIM_GZ_EC_MAX
-%     try | [~, out] = alloc.motorOutput(0.5 * ones(4, 1), true, p.alloc); out.output(1:4)'
-%   Doc: docs/project_home.m#alloc_motorOutput
+%   Doc: docs/live/math_allocation.m#motor_output
     if ~isa(control, "double") || ~isreal(control) || ~isequal(size(control), [4 1]) || any(isinf(control)) ...
             || any(control < 0) || any(control > 1)   % comparisons with NaN are false: NaN passes
         error("alloc:input", "control must be a real 4x1 double in [0, 1] (NaN = stopped motor).");

@@ -4,8 +4,8 @@ function c = chartReadout(position, setpoint, attitude, attitudeSp, rates, rates
 %   A pure observer: nothing in the loop reads it.
     angles = frames.radToDeg(frames.quatToEuler(attitude.q));
     target = frames.radToDeg(frames.quatToEuler(attitudeSp.q_d));
-    krpm = frames.radPerSecToRpm(telemetry.rotor_speed_rad_s(1:4)) / 1000;   % the chart writes ten thousand as 1.0e+4
-    target_krpm = frames.radPerSecToRpm(outputs.output(1:4)) / 1000;   % speed command of the output stage
+    krpm = frames.rpmToKrpm(frames.radPerSecToRpm(telemetry.rotor_speed_rad_s(1:4)));   % the chart writes ten thousand as 1.0e+4
+    target_krpm = frames.rpmToKrpm(frames.radPerSecToRpm(outputs.output(1:4)));   % speed command of the output stage
     r = frames.radToDeg(rates.xyz);
     c = struct( ...
         "north_m", position.x, "north_sp_m", setpoint.position(1), "east_m", position.y, "east_sp_m", setpoint.position(2), ...
