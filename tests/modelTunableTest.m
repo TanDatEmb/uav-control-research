@@ -95,12 +95,12 @@ classdef modelTunableTest < matlab.unittest.TestCase
 
         function cfg = mission()
             % Every kind of segment (#319): up, a smoothed way up and to the side with a turn, one back down, a velocity, an
-            % attitude and a hold where the vehicle is.
+            % attitude, a step from where the vehicle is and an acceleration.
             m = mission_step_responses();
             hold = m.segments(1);
             hold.position_m = [0; 0; -1.5];
-            seg = repmat(hold, 1, 6);
-            start = num2cell([0 5 8 10 10.6 11]);
+            seg = repmat(hold, 1, 7);
+            start = num2cell([0 5 8 10 10.6 11 11.5]);
             [seg.start_s] = start{:};
             [seg(2:3).shaped] = deal(true);
             seg(2).position_m = [3; 1; -3];
@@ -110,8 +110,10 @@ classdef modelTunableTest < matlab.unittest.TestCase
             seg(5).position_m = NaN(3, 1);
             seg(5).attitude_rad = [0.1; 0; 0];
             seg(5).thrust = 0.6;
-            seg(6).position_m = zeros(3, 1);
+            seg(6).position_m = [0; 0; -0.5];
             seg(6).origin = "here";
+            seg(7).position_m = [NaN; NaN; -1.5];
+            seg(7).acceleration_m_s2 = [1; 0; NaN];
             m.arm_time_s = 0.1;
             m.duration_s = 12;
             m.segments = seg;
@@ -120,7 +122,7 @@ classdef modelTunableTest < matlab.unittest.TestCase
 
         function changes = segmentChanges(seg)
             % The segments with one setpoint changed, for every field of ctrl.missionTable.
-            changes = repmat({seg}, 1, 11);
+            changes = repmat({seg}, 1, 12);
             changes{1}(2).start_s = 5.5;
             changes{2}(1).position_m(3) = -1.2;
             changes{3}(4).velocity_m_s(1:2) = [0; 0.5];
@@ -129,13 +131,13 @@ classdef modelTunableTest < matlab.unittest.TestCase
             changes{5}(4).velocity_m_s = NaN(3, 1);               % position in place of velocity
             changes{5}(4).position_m = [1; 0; -1.5];
             changes{6}(2).yaw_rad = 0.5;
-            changes{7}(6).position_m = [0; 0; -1.5];              % back home, not here
             changes{7}(6).origin = "home";
             changes{8}(2).shaped = false;
             changes{9}(5).attitude_rad = [0; 0.1; 0];
             changes{10}(5).thrust = 0.65;
             changes{11}(5) = setfield(seg(6), "start_s", seg(5).start_s);   % no attitude segment
-            changes = [repmat({"mission", ["mission", "segments"]}, 11, 1), cellfun(@(c) {c}, changes, "UniformOutput", false)'];
+            changes{12}(7).acceleration_m_s2 = [0; 1; NaN];
+            changes = [repmat({"mission", ["mission", "segments"]}, 12, 1), cellfun(@(c) {c}, changes, "UniformOutput", false)'];
         end
 
         function y = outputs(out)
@@ -288,7 +290,7 @@ classdef modelTunableTest < matlab.unittest.TestCase
             [y, logs] = testCase.fast([{base}, cfgs, {base, coupled}], keepIc);
             testCase.verifyEqual(y{end - 1}, y{1}, "the base run is back after the changes");
             for i = 1:numel(names)
-                testCase.verifyFalse(isequaln(y{i + 1}, y{1}), names(i) + " moves an output");
+                testCase.verifyFalse(isequaln(y{i + 1}, y{1}), names(i) + " (change " + i + ") moves an output");
             end
             [~, expected] = testCase.separate(coupled);
             testCase.verifyTrue(isequaln(logs, expected), own + ": every logged signal, bit for bit");
