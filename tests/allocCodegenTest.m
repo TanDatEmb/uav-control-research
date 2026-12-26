@@ -88,17 +88,17 @@ classdef allocCodegenTest < matlab.unittest.TestCase
         function allocatorStepGeneratesAndMatchesMatlab(testCase)
             % The step function of the block, with p.alloc in the layout of models.loopSetup (level.airmode).
             p = models.firstFlightSetup();
-            codegen("-config:mex", "models.controlAllocatorStep", "-args", {zeros(3, 1), zeros(3, 1), p}, "-o", "stepMex");
+            codegen("-config:mex", "models.controlAllocatorStep", "-args", {zeros(3, 1), zeros(3, 1), p.M, p.alloc}, "-o", "stepMex");
             testCase.addTeardown(@() clear("stepMex"));
             for mode = [alloc.Airmode.disabled, alloc.Airmode.rollPitch, alloc.Airmode.rollPitchYaw]
                 p.alloc.level.airmode = mode;
                 for torque = [0.2 0 0.1; 0 -0.1 0; 0 0.2 0.05]
                     expected = cell(1, 5);
                     actual = cell(1, 5);
-                    [expected{:}] = models.controlAllocatorStep(torque, [0; 0; -0.05], p);
-                    [actual{:}] = stepMex(torque, [0; 0; -0.05], p);
-                    testCase.verifyEqual(actual([1 3]), expected([1 3]), "AbsTol", 1e-12);
-                    testCase.verifyEqual(actual([2 4 5]), expected([2 4 5]));
+                    [expected{:}] = models.controlAllocatorStep(torque, [0; 0; -0.05], p.M, p.alloc);
+                    [actual{:}] = stepMex(torque, [0; 0; -0.05], p.M, p.alloc);
+                    testCase.verifyEqual(actual([1 5]), expected([1 5]), "AbsTol", 1e-12);
+                    testCase.verifyEqual(actual(2:4), expected(2:4));
                 end
             end
         end

@@ -2,7 +2,7 @@ classdef modelDumpTest < matlab.unittest.TestCase
     % tools/model_dump.m (issue #241): a change that can alter a run, a callback or a logged signal changes the dump, a change
     % of place, size or route does not. An unchanged dump lets a layout PR skip the full check, so a missed change is the
     % worse fault. The seeds run on a small model built here, on every branch, and on the committed model, where each of the
-    % eight of the criterion must find its block when the file is the hand-laid one of release/simulink-v1.
+    % eight of the criterion must find its block when the file is the hand-laid one of release/1.1.
     % Nothing is compiled or saved in the repo.
 
     properties (Constant)

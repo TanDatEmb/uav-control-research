@@ -24,17 +24,18 @@ classdef windNoiseWrapTest < matlab.unittest.TestCase
             [p, ~, ~, k] = models.firstFlightSetup();
             schedule = models.firstFlightSchedule();
             call = char(schedule([schedule.block] == "wind_noise").call);
-            table = k.wind_white_noise;
-            n = size(table, 2);
+            n = size(k.wind_white_noise, 2);
             testCase.assertEqual(n, round(60 / p.dt1) + 1, "one minute of columns (the default flight is 45 s)");
-            for t = [0, p.dt1, 12.345, 45, 59.999, 60]
-                testCase.verifyEqual(windNoiseWrapTest.column(call, t, p, k), table(:, round(t / p.dt1) + 1), ...
-                    "the first minute is the old expression bit for bit, t = " + t);
+            k.wind_white_noise = [1; -1; 2] .* (1:n);   % the default wind is steady, its table all zeros: here every column is another one
+            at = @(t) windNoiseWrapTest.column(call, t, p, k);
+            for tick = [0, 1, 6172, n - 2, n - 1]
+                testCase.verifyEqual(at(tick * p.dt1), k.wind_white_noise(:, tick + 1), "the first minute reads column by column, tick " + tick);
             end
-            for t = [60 + p.dt1, 60 + 12.345, 120, 3600, 3 * 3600 + 0.5]   % past the table: back at the start, never an index error
-                testCase.verifyEqual(windNoiseWrapTest.column(call, t, p, k), table(:, mod(round(t / p.dt1), n) + 1), "t = " + t);
-            end
-            testCase.verifyEqual(windNoiseWrapTest.column(call, 60 + p.dt1, p, k), table(:, 1), "one tick after the last column: the first");
+            testCase.verifyEqual(at(60 + p.dt1), [1; -1; 2], "one tick after the last column: the first");
+            testCase.verifyEqual(at(60 + 2 * p.dt1), 2 * [1; -1; 2], "then the second");
+            testCase.verifyEqual(at(61), round(1 / p.dt1) * [1; -1; 2], "one tick behind the seconds after one round");
+            testCase.verifyEqual(at(2 * (60 + p.dt1)), [1; -1; 2], "the second round starts at the first column");
+            testCase.verifySize(at(3 * 3600 + 0.5), [3 1], "three hours: never past the table");
         end
     end
 end

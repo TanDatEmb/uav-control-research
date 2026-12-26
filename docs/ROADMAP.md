@@ -79,11 +79,11 @@ One Simulink model that a researcher reads and tunes block by block. The core ma
 In order: decisions (#151), one schedule table and the hierarchy of small blocks (#97), Variant Subsystems (#152), shortcut groups
 that load vehicle, environment, mission and controller sets (#102), one parameter source with Fast Restart and the Dashboard
 (#98), live scripts (#102).
-Then the file is frozen on `release/1.1` (ADR-0006 D80, #199) and finished there by direct edits: layout, description
+Then the `.slx` became the source (ADR-0006 D80, #199, on `main` since #317) and is finished by direct edits: layout, description
 and icons (#200), one settings block (#201), scopes (#202), one walkthrough "Getting started" (#102); acceptance and tag #203.
 Accept:
-- The top canvas shows `scenario`, `flight_stack`, `vehicle` and `logging` on `main` (five blocks on the release branch, ADR-0006 D43); no block combines two physical steps (D76).
-- Every line that crosses a subsystem is named and the display settings are as in ADR-0006 D78 (test on the built model on `main`; on the release branch the tests of D80 rule 2).
+- The top canvas shows the six blocks of ADR-0006 D43; no block combines two physical steps (D76).
+- Every line that crosses a subsystem is named and the display settings are as in ADR-0006 D78 (the tests of D80 rule 2).
 - Every swappable part is a Variant Subsystem whose choice a shortcut sets (a vehicle profile that differs only in values is a config set); with the L0 choices the output is bit for bit the
   output before the change (D77).
 - The model matches `tools/run_loop.m` within the #56 split 1a-1d tolerances (ADR-0006 D60). #94 is merged, but model and `run_loop` are not bit for bit (`tests/modelEquivalenceTest.m`), so the D60 tolerances apply.

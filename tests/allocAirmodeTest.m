@@ -185,7 +185,7 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             p = models.firstFlightSetup(cfg);
             testCase.verifyEqual(p.alloc.level.airmode, airmode);
             torque = [0.2; 0; 0.1];
-            [control, achieved, unallocated, sat_pos, sat_neg] = models.controlAllocatorStep(torque, zeros(3, 1), p);
+            [control, achieved, sat_pos, sat_neg, unallocated] = models.controlAllocatorStep(torque, zeros(3, 1), p.M, p.alloc);
             [expected, status] = alloc.allocateAirmode(torque, zeros(3, 1), p.M, p.alloc, airmode);
             testCase.verifyEqual(control, expected);
             testCase.verifyEqual(achieved, status.torque_setpoint_achieved);

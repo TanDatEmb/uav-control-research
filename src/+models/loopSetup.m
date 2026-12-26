@@ -93,7 +93,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 
     ic = struct();
     ic.x0 = cfg.initial_state;
-    ic.est = estimator.truthToEstimateInit(models.estimatorParams(p, k));
+    ic.est = estimator.truthToEstimateInit(models.estimatorParams(p.gyro_filter_on, p.vehicle.gravity_m_s2, k.gains));
     ic.wind = env.drydenStepInit();
     ic.rate = ctrl.rateControlInit(k.gains);
     ic.att = ctrl.attitudeControlInit(k.gains);
