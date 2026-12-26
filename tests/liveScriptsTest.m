@@ -16,7 +16,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             testCase.Root = liveScriptsTest.root();
             original = path;
             testCase.addTeardown(@() path(original));
-            addpath(fullfile(testCase.Root, "tools"), fullfile(testCase.Root, "src"), genpath(fullfile(testCase.Root, "config")));
+            addpath(fullfile(testCase.Root, "docs", "live", "experiments"), fullfile(testCase.Root, "tools"), fullfile(testCase.Root, "src"), genpath(fullfile(testCase.Root, "config")));
         end
     end
 
@@ -88,6 +88,38 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             numbers = str2double(string(regexp(join(prose, " "), "(?<![\w.])-?\d+(\.\d+)?([eE][+-]?\d+)?(?![\d.])", "match")));
             typed = intersect(round(numbers, 6), values);
             testCase.verifyEmpty(typed, page + ": a value of config/ is typed: " + join(string(typed), ", "));
+        end
+
+        function theMotorChapterHoldsForOtherMotors(testCase)
+            % Theory and model agree for motors, propellers and batteries far from the configured one, also where the gains are
+            % zero (a motor faster than wanted) and where the voltage and not the command limits the speed.
+            visible = get(groot, "defaultFigureVisible");
+            testCase.addTeardown(@() set(groot, "defaultFigureVisible", visible));
+            set(groot, "defaultFigureVisible", "off");
+            before = findall(groot, "Type", "figure");
+            testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
+            p = home_setup();
+            large = {"speedConstant", 400, "resistance", 0.067, "noLoadCurrent", 1.3, "currentLimit", 30, "inertia", 2.5e-4, ...
+                "voltage", 22.2, "mass", 4, "thrustCoefficient", 3.2e-5, "torquePerThrust", 0.019};
+            motors = {p, motor_variant(p, inertia=1.1e-4), motor_variant(p, resistance=0.04), motor_variant(p, voltage=11.1), ...
+                motor_variant(p, speedConstant=1750, resistance=0.05, noLoadCurrent=1.2, currentLimit=40, inertia=1e-5, voltage=22.2, ...
+                mass=0.7, thrustCoefficient=1.6e-6, torquePerThrust=0.0125, commandLimit=3000), ...
+                motor_variant(p, large{:}, commandLimit=700), motor_variant(p, large{:}, commandLimit=1000, timeConstant=0.05)};
+            for n = 1:numel(motors)
+                q = motors{n};
+                steady = motor_steady_state(q);
+                testCase.verifyEqual(steady.duty, steady.duty_theory, "RelTol", 0.01, "Duty of motor " + n);
+                testCase.verifyLessThanOrEqual(max(steady.duty_theory), 1 + 1e-9);
+                small = motor_small_step(q, 0.01);
+                testCase.verifyEqual(small.dc, small.theory, "AbsTol", 0.01 * 0.01 * hover_speed(q), "Small step of motor " + n);
+                large_ = motor_large_step(q);
+                testCase.verifyLessThanOrEqual(max(diff(large_.dc)) / q.dt0, large_.slope * (1 + 1e-6), "Acceleration of motor " + n);
+                testCase.verifyLessThanOrEqual(max(large_.current), q.propulsion.motor.esc_current_max_a * (1 + 1e-9));
+            end
+            testCase.verifyEqual(motors{3}.propulsion.motor.governor_kp, 0);   % the case without gains is among them
+            testCase.verifyLessThan(motor_top_speed(motors{4}), p.propulsion.SIM_GZ_EC_MAX);   % and the one limited by the voltage
+            same = motor_variant(p);
+            testCase.verifyEqual(same.propulsion.motor, p.propulsion.motor, "RelTol", 1e-12);
         end
 
         function pageRuns(testCase, page)

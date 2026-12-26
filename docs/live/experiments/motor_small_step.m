@@ -1,7 +1,7 @@
 function result = motor_small_step(p, step)
 %MOTOR_SMALL_STEP Experiment 2 of docs/live/math_motor.m: answer to a small speed step around hover, theory and model.
 %   result = motor_small_step(p, step) raises the speed command of one rotor from hover by the share step. The two levels of the
-%   model stand next to the solution of the linear equations (9) and (10) of the page. Fields: time (s, from the step), lag, dc, theory
+%   model stand next to the solution of the linear equations (10) and (11) of the page. Fields: time (s, from the step), lag, dc, theory
 %   (rad/s above hover).
     m = p.propulsion.motor;
     voltage = p.battery_params.bus_voltage_v;
@@ -9,7 +9,7 @@ function result = motor_small_step(p, step)
     time = 0:p.dt0:12 * p.propulsion.time_constant_up_s;
     command = hover * (1 + step) * ones(size(time));
 
-    % Linear loop: state [speed error; integrator], equations (9) and (10)
+    % Linear loop: state [speed error; integrator], equations (10) and (11)
     gain = m.torque_constant_nm_a * voltage / m.winding_resistance_ohm;
     damping = m.torque_constant_nm_a^2 / m.winding_resistance_ohm + 2 * p.propulsion.rotor_moment_coeff_nm_s2 * hover;
     A = [-(damping + gain * m.governor_kp) / m.rotor_inertia_kg_m2, -gain / m.rotor_inertia_kg_m2; m.governor_ki, 0];

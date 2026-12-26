@@ -1,7 +1,9 @@
-function result = propeller_climb(p, climb)
-%PROPELLER_CLIMB Experiment 2 of docs/live/math_propeller.m: thrust at the hover speed against the climb speed.
+function result = propeller_climb(p)
+%PROPELLER_CLIMB Experiment 2 of docs/live/math_propeller.m: thrust at the hover speed, climbing up to 1.4 times the
+%   induced velocity in hover.
 %   Fields: climb (m/s), thrust (model, level bemt), theory (equations (4) and (5)), both in N.
     speed = hover_speed(p);
+    climb = linspace(0, 1.4, 9) * p.propulsion.blade.hover_inflow_ratio * speed * p.propulsion.blade.radius_m;
     result = struct("climb", climb, "thrust", zeros(size(climb)), "theory", climbTheory(p.propulsion.blade, speed, climb));
     for n = 1:numel(climb)
         result.thrust(n) = rotor_in_climb(p, propulsion.PropellerModel.bemt, speed, climb(n));

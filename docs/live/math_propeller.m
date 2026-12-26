@@ -1,7 +1,7 @@
 %[text] # Propeller
 %[text] The propeller turns the torque of the motor into thrust. This chapter derives thrust and torque from the momentum of the air and from the lift of the blades, and then adds what changes them: climb, forward flight and the ground. The last part collects the forces and moments that a rotor passes to the body.
 %[text:tableOfContents]{"heading":"Contents"}
-[p, k] = home_setup();
+p = home_setup();
 %%
 %[text] ## 1. Conventions
 %[text] The unit vector $ \\hat{a} $ points along the thrust axis, upwards in hover. $ V\_c > 0 $ is a climb, that is a motion along $ \\hat{a} $ through the air. The sense of rotation is $ s = 1 $ for counter-clockwise and $ s = -1 $ for clockwise, seen from above. Speeds are often divided by the speed of the blade tip $ \\omega R $; the results are the ratios $ \\mu $, $ \\lambda $ and $ \\lambda\_c $.
@@ -26,7 +26,7 @@
 %[text] 3. The blades are rigid, and their lift grows linearly with the angle of attack. There is no stall.
 %[text] 4. The rotors do not disturb one another, and the body does not disturb the rotors. \
 %[text] Radius and hover coefficients belong to the simulated propeller; the blade data are typical values and not measured:
-home_values(p, k, "p.propulsion." + ["motor_thrust_coeff_n_s2" "rotor_moment_coeff_nm_s2" "blade.radius_m" "blade.solidity" "blade.lift_slope_per_rad" "blade.pitch_75_rad" "blade.profile_drag_coeff" "blade.induced_power_factor" "blade.reference_density_kg_m3"])
+propeller_parameters(p)
 %%
 %[text] %[text:anchor:propeller] ## 3. Theory
 %[text] ### 3.1 Momentum of the air
@@ -71,15 +71,15 @@ home_values(p, k, "p.propulsion." + ["motor_thrust_coeff_n_s2" "rotor_moment_coe
 %[text] The force $ \\vec{F}\_u $ comes from a propeller mass $ m\_p $ whose centre lies the distance $ e $ off the axis. It has the magnitude $ m\_p\\,e\\,\\omega^2 $, turns with the rotor and makes the vehicle vibrate.
 %%
 %[text] ## 4. Experiments
-%[text] The theory curves use the equations above and the values of section 2. The circles are results of the simulation model.
+%[text] The theory curves use the equations above and the values of section 2. The circles are results of the simulation model. An agreement shows that the program solves the equations correctly; none of the experiments is a measurement.
 %[text] ### 4.1 Hover
 %[text] Thrust and torque over the rotor speed: equation (7) and the blade theory of the model.
 hovering = propeller_hover(p, linspace(0.15, 1, 9) * p.propulsion.SIM_GZ_EC_MAX);
-%[text] The square law and the blade theory give the same values. Four times the thrust needs twice the speed. The dotted line is the thrust that carries a quarter of the weight, so it meets the curve at the hover speed.
+%[text] The square law and the blade theory give the same values, because pitch and drag were computed from hover. Four times the thrust needs twice the speed. The dotted line is the thrust that carries a quarter of the weight, so it meets the curve at the hover speed.
 %%
 %[text] ### 4.2 Vertical climb
-%[text] The rotor keeps its hover speed while the vehicle climbs. The curve is equation (5) put into (4); the model finds the inflow with Newton's method.
-climbing = propeller_climb(p, linspace(0, 8, 9));
+%[text] The rotor keeps its hover speed while the vehicle climbs, at most 1.4 times as fast as the induced velocity in hover. The curve is equation (5) put into (4); the model finds the inflow with Newton's method.
+climbing = propeller_climb(p);
 %[text] The thrust falls as the climb gets faster, because the inflow reduces the angle of attack of the blades. This damps vertical motion. The square law does not contain the effect.
 %%
 %[text] ### 4.3 Ground effect
@@ -88,7 +88,7 @@ ground = propeller_ground_effect(p, [0.5 0.6 0.75 1 1.5 2 3 4 5 6 7 8 9]);
 %[text] The gain is large only below about one radius. A vehicle that hovers at a constant rotor speed therefore floats just before it touches the ground.
 %%
 %[text] ## 5. Range of validity
-%[text] The theory holds for hover, climb, slow descent and moderate forward flight. It does not cover the ring vortex, the influence of one rotor on another, or the bending of the blades. Level gzHover uses (7) only; gzFull adds (9); bemt uses (3) to (6) and (9); advanceRatioTable uses (8) and (9). The effects of the ground, the imbalance and the warning (11) have their own switches.
+%[text] The theory holds for hover, climb, slow descent and moderate forward flight. Thrust and torque in hover come from the given coefficients; how thrust falls in a climb follows from assumed blade data and has not been measured. For another propeller, the coefficients, the radius and the blade data have to be replaced together. The theory does not cover the ring vortex, the influence of one rotor on another, or the bending of the blades. Level gzHover uses (7) only; gzFull adds (9); bemt uses (3) to (6) and (9); advanceRatioTable uses (8) and (9). The effects of the ground, the imbalance and the warning (11) have their own switches.
 %%
 %[text] ## Appendix: where the equations are in the program
 %[text:table]
