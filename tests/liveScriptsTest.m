@@ -77,7 +77,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
 
         function pageHoldsNoParameterValue(testCase, page)
             % Every number in the text and the equations differs from every value of p and k, except whole numbers up to 10. The numbers of
-            % sections ("### 4.8 ...") and of equations ("(12)") are not values.
+            % sections ("### 4.8 ...") and of equations ("(12)") are not values, nor is the 60 in the conversion from rpm to rad/s.
             [p, k] = home_setup();
             values = unique(round([leaves(p), leaves(k)], 6));
             values = values(isfinite(values) & values ~= 0 & ~(values == round(values) & abs(values) <= 10));
@@ -85,6 +85,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             prose = regexprep(prose(startsWith(prose, "%[text]")), "\([^)]*\.m\)", "");
             equations = unique(string(regexp(join(prose, " "), "(?<=qquad )\(\d+\)(?= \$)", "match")));   % "(12)" at the end of an equation
             prose = replace(regexprep(prose, "(#+) [\d.]+ ", "$1 "), equations, "");
+            prose = replace(prose, "\\frac{60}{2\\pi", "\\frac{}{2\\pi");   % seconds of a minute over radians of a turn
             numbers = str2double(string(regexp(join(prose, " "), "(?<![\w.])-?\d+(\.\d+)?([eE][+-]?\d+)?(?![\d.])", "match")));
             typed = intersect(round(numbers, 6), values);
             testCase.verifyEmpty(typed, page + ": a value of config/ is typed: " + join(string(typed), ", "));
