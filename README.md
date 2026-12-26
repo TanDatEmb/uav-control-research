@@ -21,7 +21,7 @@ git config core.hooksPath .githooks
 3. On the top page click "Fly in real time". A 3D window follows the quadcopter.
 4. Click "Open the monitor" to see the gauges and sliders while it flies.
 
-On a desktop start the project opens the model and, in front of it, the live script [`docs/project_home.m`](docs/project_home.m). It links to one live script per part of the model in [`docs/live/`](docs/live): each section shows the equations, the code that computes them, a run and a plot, with the values read from `config/`. The "Project home" shortcut opens the page again, "Home at start on/off" (or `open_project_home("off")`) turns the opening at start off.
+On a desktop start the project opens the model and, in front of it, the live script [`docs/project_home.m`](docs/project_home.m). It links to the chapters in [`docs/live/`](docs/live), one live script per topic: conventions and assumptions, theory, a form for the numbers of any vehicle (empty fields are read from `config/`), and experiments that compare the theory with the model. The "Project home" shortcut opens the page again, "Home at start on/off" (or `open_project_home("off")`) turns the opening at start off.
 
 The [Simulink guide](docs/SIMULINK_GUIDE.md) shows the pages, the sliders and how to change the flight.
 

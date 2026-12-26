@@ -5,7 +5,7 @@ Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/1.1` ([ADR-0
 ## simulink-v1.1.1
 
 **Changed**
-- Project home: a short first page and one live script per part of the model in `docs/live/`, each section with the equations, the code that computes them, a run and a plot (#321).
+- Project home: a short first page and one live script per topic in `docs/live/`, each a chapter of theory with conventions, assumptions, derivation, a form for your own numbers and experiments that compare theory and model (#321).
 
 ## simulink-v1.1.0
 
