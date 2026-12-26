@@ -7,15 +7,25 @@ function p = flown_parameters(m, out)
 %   The notes last as long as the MATLAB session. The present p and the warning flown_parameters:unknown come back for a flight
 %   without a note (from a file, of another model, after "clear all", a later run under Fast Restart, which compiles only once)
 %   and for one that fits notes of different p.
+%   The notes keep p in files of a temporary folder, not in memory: p holds enum values, and a value in memory keeps its class
+%   loaded after the project is closed. The folder goes with the notes.
 %   A p that a Simulink.SimulationInput sets for one run acts after the InitFcn and is not seen here.
-    persistent notes
-    if isempty(notes), notes = struct("model", {}, "time", {}, "p", {}); end
+    persistent notes folder cleanup   % cleanup deletes the folder at "clear" and at the end of the session
+    if isempty(folder)
+        notes = struct("model", {}, "time", {}, "file", {});
+        folder = string(tempname); mkdir(folder);
+        cleanup = onCleanup(@() rmdir(folder, "s"));
+    end
     m = string(m);
     if nargin < 2
         if any(string(get_param(m, "SimulationStatus")) == ["stopped", "updating", "compiled", "paused"]), return, end   % no start of a flight
         p = getVariable(get_param(m, "ModelWorkspace"), "p");
-        if ~isempty(notes) && isequal(notes(end).p, p), p = notes(end).p; end   % one copy in memory for flights with the same p
-        notes(end + 1) = struct("model", m, "time", datetime("now"), "p", p);
+        if ~isempty(notes) && isequal(read(notes(end)), p)
+            file = notes(end).file;   % one file for flights with the same p
+        else
+            file = fullfile(folder, "p" + (numel(notes) + 1) + ".mat"); save(file, "p");
+        end
+        notes(end + 1) = struct("model", m, "time", datetime("now"), "file", file);
         return
     end
     clock = out.SimulationMetadata.TimingInfo;
@@ -25,10 +35,14 @@ function p = flown_parameters(m, out)
     times = [NaT, notes.time];
     own = find(["", notes.model] == m & times >= start & times < latest) - 1;
     if string(out.SimulationMetadata.ModelInfo.ModelName) ~= m, own = []; end   % a result of another model
-    if isempty(own) || ~all(arrayfun(@(i) isequal(notes(i).p, notes(own(1)).p), own))
+    if isempty(own) || ~all(arrayfun(@(i) isequal(read(notes(i)), read(notes(own(1)))), own))
         warning("flown_parameters:unknown", "The parameters of this flight are not known: it is shown with the present ones.");
         p = getVariable(get_param(m, "ModelWorkspace"), "p");
     else
-        p = notes(own(1)).p;
+        p = read(notes(own(1)));
     end
+end
+
+function p = read(note)
+    p = load(note.file, "p").p;
 end
