@@ -91,35 +91,61 @@ classdef liveScriptsTest < matlab.unittest.TestCase
         end
 
         function theMotorChapterHoldsForOtherMotors(testCase)
-            % Theory and model agree for motors, propellers and batteries far from the configured one, also where the gains are
-            % zero (a motor faster than wanted) and where the voltage and not the command limits the speed.
+            % Theory and model agree for motors far from the configured one, also where the gains are zero (a motor faster than
+            % wanted) and where the voltage and not the command limits the speed.
             visible = get(groot, "defaultFigureVisible");
             testCase.addTeardown(@() set(groot, "defaultFigureVisible", visible));
             set(groot, "defaultFigureVisible", "off");
             before = findall(groot, "Type", "figure");
             testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
-            p = home_setup();
-            large = {"speedConstant", 400, "resistance", 0.067, "noLoadCurrent", 1.3, "currentLimit", 30, "inertia", 2.5e-4, ...
-                "voltage", 22.2, "mass", 4, "thrustCoefficient", 3.2e-5, "torquePerThrust", 0.019};
-            motors = {p, motor_variant(p, inertia=1.1e-4), motor_variant(p, resistance=0.04), motor_variant(p, voltage=11.1), ...
-                motor_variant(p, speedConstant=1750, resistance=0.05, noLoadCurrent=1.2, currentLimit=40, inertia=1e-5, voltage=22.2, ...
-                mass=0.7, thrustCoefficient=1.6e-6, torquePerThrust=0.0125, commandLimit=3000), ...
-                motor_variant(p, large{:}, commandLimit=700), motor_variant(p, large{:}, commandLimit=1000, timeConstant=0.05)};
+            project = home_setup();
+            large = {"Kv", 400, "R", 0.067, "i0", 1.3, "imax", 30, "ibrake", 30, "J", 2.5e-4, "V", 22.2, "kQ", 6.1e-7, "omega0", 550};
+            motors = {motor_data(project), motor_data(project, J=1.1e-4), motor_data(project, R=0.04), motor_data(project, V=11.1), ...
+                motor_data(project, Kv=1750, R=0.05, i0=1.2, imax=40, ibrake=40, J=1e-5, V=22.2, kQ=2e-8, omega0=1000, omegamax=3000), ...
+                motor_data(project, large{:}, omegamax=700), motor_data(project, large{:}, omegamax=1000, tau=0.05)};
             for n = 1:numel(motors)
-                q = motors{n};
-                steady = motor_steady_state(q);
-                testCase.verifyEqual(steady.duty, steady.duty_theory, "RelTol", 0.01, "Duty of motor " + n);
-                testCase.verifyLessThanOrEqual(max(steady.duty_theory), 1 + 1e-9);
-                small = motor_small_step(q, 0.01);
-                testCase.verifyEqual(small.dc, small.theory, "AbsTol", 0.01 * 0.01 * hover_speed(q), "Small step of motor " + n);
-                large_ = motor_large_step(q);
-                testCase.verifyLessThanOrEqual(max(diff(large_.dc)) / q.dt0, large_.slope * (1 + 1e-6), "Acceleration of motor " + n);
-                testCase.verifyLessThanOrEqual(max(large_.current), q.propulsion.motor.esc_current_max_a * (1 + 1e-9));
+                p = motors{n};
+                r = motor_results(p);
+                label = "motor " + n;
+                testCase.verifyEqual([r.kp r.ki], [p.propulsion.motor.governor_kp p.propulsion.motor.governor_ki], "RelTol", 1e-9, label);
+                steady = motor_steady_state(p);
+                testCase.verifyEqual(steady.duty, steady.duty_theory, "RelTol", 0.01, label);
+                testCase.verifyLessThanOrEqual(max(steady.duty_theory), 1 + 1e-9, label);
+                small = motor_small_step(p);
+                testCase.verifyEqual(small.dc, small.theory, "AbsTol", 0.01 * small.step, label);
+                big = motor_large_step(p);
+                testCase.verifyLessThanOrEqual(max(diff(big.dc)) / p.dt0, big.slope * (1 + 1e-6), label);
+                testCase.verifyLessThanOrEqual(max(big.current), p.propulsion.motor.esc_current_max_a * (1 + 1e-9), label);
             end
-            testCase.verifyEqual(motors{3}.propulsion.motor.governor_kp, 0);   % the case without gains is among them
-            testCase.verifyLessThan(motor_top_speed(motors{4}), p.propulsion.SIM_GZ_EC_MAX);   % and the one limited by the voltage
-            same = motor_variant(p);
-            testCase.verifyEqual(same.propulsion.motor, p.propulsion.motor, "RelTol", 1e-12);
+            testCase.verifyEqual(motor_results(motors{3}).kp, 0);   % the case without gains is among them
+            testCase.verifyLessThan(motor_results(motors{4}).omega_top, project.propulsion.SIM_GZ_EC_MAX);   % and the one limited by the voltage
+            testCase.verifyEqual(motors{1}.propulsion.motor, project.propulsion.motor, "RelTol", 1e-12);   % an empty form is the project
+        end
+
+        function thePropellerChapterHoldsForOtherPropellers(testCase)
+            % Theory and model agree for propellers from small and fast to large and slow, and the one climb curve holds for all.
+            visible = get(groot, "defaultFigureVisible");
+            testCase.addTeardown(@() set(groot, "defaultFigureVisible", visible));
+            set(groot, "defaultFigureVisible", "off");
+            before = findall(groot, "Type", "figure");
+            testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
+            project = home_setup();
+            propellers = {propeller_data(project), propeller_data(project, sigma=0.05, a=4.5), ...
+                propeller_data(project, R=0.0635, kF=1.6e-6, kQ=2e-8, sigma=0.13, omega0=1000), ...
+                propeller_data(project, R=0.19, kF=3.2e-5, kQ=6.1e-7, rho0=1, omega0=550)};
+            for n = 1:numel(propellers)
+                p = propellers{n};
+                r = propeller_results(p);
+                label = "propeller " + n;
+                testCase.verifyEqual([r.pitch r.drag], [p.propulsion.blade.pitch_75_rad p.propulsion.blade.profile_drag_coeff], "RelTol", 1e-9, label);
+                hover = propeller_hover(p);
+                testCase.verifyEqual([hover.thrust hover.torque], [hover.thrust_theory hover.torque_theory], "RelTol", 1e-6, label);
+                climb = propeller_climb(p);
+                testCase.verifyEqual(climb.thrust, climb.theory, "RelTol", 1e-6, label);
+                testCase.verifyEqual(climb.thrust, r.thrust * climb_thrust(climb.climb / r.v_h, r.q), "RelTol", 1e-6, label);
+                step = 1e-4;
+                testCase.verifyEqual((1 - climb_thrust(step, r.q)) / step * r.thrust / r.v_h, r.damping, "RelTol", 1e-3, label);
+            end
         end
 
         function pageRuns(testCase, page)

@@ -1,0 +1,6 @@
+function result = value_table(rows)
+%VALUE_TABLE Table for docs/live from rows {quantity, symbol, value, unit}, values with four significant digits.
+    result = table(categorical(string(rows(:, 1))), categorical(string(rows(:, 2))), ...
+        categorical(compose("%.4g", cell2mat(rows(:, 3)))), categorical(string(rows(:, 4))), ...
+        VariableNames=["Quantity" "Symbol" "Value" "Unit"]);
+end
