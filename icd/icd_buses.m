@@ -20,7 +20,7 @@ function buses = icd_buses()
 %
 %   Every element MUST carry units and frame: this function errors if one is missing. Units are strings Simulink knows
 %   (ADR-0004 D25): '' for a flag, count, bitfield or index, '1' for a dimensionless value, never '-' (Simulink R2025b
-%   rejects it). So boolean, uint8, uint16 and uint32 elements have no unit, all others have one. A frame that does not apply is '-'.
+%   rejects it). So boolean, int8, uint8, uint16 and uint32 elements have no unit, all others have one. A frame that does not apply is '-'.
 %   Additions come through an issue labelled `decision` plus an ADR update.
 
     E = @(name, dim, type, units, frame, desc) ...
@@ -165,6 +165,11 @@ function buses = icd_buses()
         E('torque_body_nm', 3, 'double', 'N*m', 'FRD', 'Total torque on the body including contact'),
         E('in_contact', 1, 'boolean', '', '-', 'Ground contact active (ADR-0003 contact model)') ]);
 
+    defs(end+1) = struct('name', 'ActuatorSaturation', 'ts', 0.002, 'tsGt', NaN, ...
+        'desc', 'Motor commands at a limit, not a PX4 message; the field is that of PX4 control_allocator_status (ADR-0004, #318)', 'elems', [ ...
+        E('timestamp', 1, 'uint64', 'us', '-', US),
+        E('actuator_saturation', 16, 'int8', '', 'rotor index', '2 at the maximum, -2 at the minimum, 0 neither, unused slots 0') ]);
+
     % Rotor-group interface buses (ADR-0005 D35): not PX4 messages, 12 rotor slots of which CA_ROTOR_COUNT are used;
     % unused slots are NaN in numeric fields and false in propeller_model_valid. No timestamp field (D35).
 
@@ -247,7 +252,7 @@ function buses = icd_buses()
             e = d.elems(k);
             % Enforced here, on the raw definition (a check on the built Description would be vacuous).
             noUnit = strlength(string(e.units)) == 0;
-            unitless = ismember(string(e.type), ["boolean", "uint8", "uint16", "uint32"]);   % flag, count, bitfield, index
+            unitless = ismember(string(e.type), ["boolean", "int8", "uint8", "uint16", "uint32"]);   % flag, count, bitfield, index, state
             if noUnit ~= unitless || string(e.units) == "-" || strlength(string(e.frame)) == 0
                 error('icd_buses:incomplete', ...
                     ['Element %s.%s needs units and frame (units: '''' exactly for a flag, count, bitfield or index, ' ...

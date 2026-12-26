@@ -62,6 +62,55 @@ classdef allocCodegenTest < matlab.unittest.TestCase
             testCase.verifyLessThan(nnz(saturated), size(torque, 2), "and also the linear region");
         end
 
+        function allocateAirmodeGeneratesAndMatchesMatlab(testCase)
+            p = allocCodegenTest.params("px4_v1_18_sitl");
+            M = alloc.mixMatrix(alloc.effectivenessMatrix(p));
+            codegen("-config:mex", "alloc.allocateAirmode", "-args", {zeros(3, 1), zeros(3, 1), M, p, alloc.Airmode.disabled}, ...
+                "-o", "airmodeMex");
+            testCase.addTeardown(@() clear("airmodeMex"));
+            torque = [0.1 0.5 0 0 0.02 -0.3 0.9 0.2 0; 0 0 0 0 -0.01 0.1 0.7 -0.1 0; 0 0 1.0 0.3 0.4 -1.0 0.6 0 0.2];
+            thrust = [-0.5 -0.9 -0.7287 -0.05 -0.6 -0.3 -0.95 0 0];
+            commands = zeros(4, size(torque, 2), 3);
+            for mode = [alloc.Airmode.disabled, alloc.Airmode.rollPitch, alloc.Airmode.rollPitchYaw]
+                for k = 1:size(torque, 2)
+                    [uM, sM] = alloc.allocateAirmode(torque(:, k), [0; 0; thrust(k)], M, p, mode);
+                    [uC, sC] = airmodeMex(torque(:, k), [0; 0; thrust(k)], M, p, mode);
+                    testCase.verifyEqual(uC, uM, "AbsTol", 1e-12);
+                    allocCodegenTest.verifyBusClose(testCase, sC, sM);
+                    commands(:, k, int32(mode) + 1) = uM;
+                end
+            end
+            for pair = [1 1 2; 2 3 3]
+                testCase.verifyGreaterThan(max(abs(commands(:, :, pair(1)) - commands(:, :, pair(2))), [], "all"), 0.1, "the sweep separates the airmodes");
+            end
+        end
+
+        function allocatorStepGeneratesAndMatchesMatlab(testCase)
+            % The step function of the block, with p.alloc in the layout of models.loopSetup (level.airmode).
+            p = models.firstFlightSetup();
+            codegen("-config:mex", "models.controlAllocatorStep", "-args", {zeros(3, 1), zeros(3, 1), p.M, p.alloc}, "-o", "stepMex");
+            testCase.addTeardown(@() clear("stepMex"));
+            for mode = [alloc.Airmode.disabled, alloc.Airmode.rollPitch, alloc.Airmode.rollPitchYaw]
+                p.alloc.level.airmode = mode;
+                for torque = [0.2 0 0.1; 0 -0.1 0; 0 0.2 0.05]
+                    expected = cell(1, 5);
+                    actual = cell(1, 5);
+                    [expected{:}] = models.controlAllocatorStep(torque, [0; 0; -0.05], p.M, p.alloc);
+                    [actual{:}] = stepMex(torque, [0; 0; -0.05], p.M, p.alloc);
+                    testCase.verifyEqual(actual([1 5]), expected([1 5]), "AbsTol", 1e-12);
+                    testCase.verifyEqual(actual(2:4), expected(2:4));
+                end
+            end
+        end
+
+        function saturationStateGeneratesAndMatchesMatlab(testCase)
+            codegen("-config:mex", "alloc.saturationState", "-args", {zeros(4, 1), uint64(0)}, "-o", "saturationMex");
+            testCase.addTeardown(@() clear("saturationMex"));
+            for control = [1 0; 0 1e-8; 0.5 1 - 1e-8; 0.999 NaN]
+                testCase.verifyEqual(saturationMex(control, uint64(7)), alloc.saturationState(control, uint64(7)));
+            end
+        end
+
         function motorOutputGeneratesAndMatchesMatlab(testCase)
             p = allocCodegenTest.params("x500_corrected");
             codegen("-config:mex", "alloc.motorOutput", "-args", {ones(4, 1), true, p, uint64(0)}, "-o", "motorOutputMex");

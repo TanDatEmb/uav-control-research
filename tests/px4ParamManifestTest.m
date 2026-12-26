@@ -76,10 +76,10 @@ classdef px4ParamManifestTest < matlab.unittest.TestCase
         end
 
         function fixedParamRejectsOtherValue(testCase)
-            testCase.verifyError(@() px4_check_params(struct("MC_AIRMODE", 1)), "px4param:unsupported");
+            testCase.verifyError(@() px4_check_params(struct("CA_METHOD", 0)), "px4param:unsupported");
             testCase.verifyError(@() px4_check_params(struct("CA_ROTOR_COUNT", 6)), "px4param:unsupported");
             testCase.verifyError(@() px4_check_params(struct("MPC_XY_VEL_ALL", 5)), "px4param:unsupported");
-            testCase.verifyWarningFree(@() px4_check_params(struct("MC_AIRMODE", 0, "CA_ROTOR_COUNT", 4, ...
+            testCase.verifyWarningFree(@() px4_check_params(struct("CA_METHOD", 2, "MC_AIRMODE", 1, "CA_ROTOR_COUNT", 4, ...
                 "MPC_XY_VEL_ALL", -10, "MC_ROLLRATE_P", 0.3, "mass_kg", 2)), "the held value and impl values pass");
             testCase.verifyError(@() px4_check_params(struct("CA_SERVO_TYPO", 1)), "px4param:unsupported");
             testCase.verifyError(@() px4_check_params(struct("MC_NOT_A_PARAM", 1)), "px4param:unknown");
