@@ -1,8 +1,10 @@
-function F = layout_lint_wiring(p)
+function F = layout_lint_wiring(p, holders, pages)
 %LAYOUT_LINT_WIRING Rules W1 to W6 and I1, I3 to I8 of ADR-0008 on one page (issue #242). Called by layout_lint.
 %   F is an Nx4 cell array {rule, item, measured, expected}. I2 needs every page and lives in layout_lint.
 %   A path counts as a line between two blocks when it runs through Unit Delay, Delay or Rate Transition blocks
 %   only; Goto and From pairs of one tag are the tag path (ADR-0008 "Line, tag or dot").
+    if nargin < 2, holders = strings(0, 1); end
+    if nargin < 3, pages = p; end
     F = cell(0, 4);
     B = p.blocks;
     if isempty(B) || p.cls ~= "flow", return; end
@@ -132,7 +134,7 @@ function F = layout_lint_wiring(p)
         toSub = ~isempty(users) && all(arrayfun(@(n) isSub(n), users));
         directSub = ~isempty(sinks) && ~any([sinks{:, 3}]) && all(arrayfun(@(n) n ~= "" && isSub(n), string(sinks(:, 1))));   % no tag, no Goto in between
         if any(b.type == delays)
-            if ~(fromSub && toSub)
+            if ~(fromSub && toSub) && ~tagFedBeforeItsReader(into, toSub && directSub)
                 add("W5", b.name, "producer or consumer not a peer here", "on the line between peers");
             end
         elseif b.type == "RateTransition" && ~inBox(i)
@@ -154,6 +156,9 @@ function F = layout_lint_wiring(p)
         end
     end
     keep = ~ismember(types, breakers);
+    if isfield(p, "top") && p.top   % the top page shows no delay: a subsystem with a Unit Delay at one of its ports breaks the loop (Owner, 2026-12-25)
+        keep = keep & ~(types == "SubSystem" & arrayfun(@(n) delayAtItsPort(pages, p.path, n), names));
+    end
     live = names(keep);
     sel = ismember(from, live) & ismember(to, live);
     if any(sel)
@@ -178,9 +183,9 @@ function F = layout_lint_wiring(p)
     end
     for L = p.lines
         if L.name == "" || L.src == "" && L.dst == "", continue; end
-        if L.src ~= "" && byName(L.src).type == "Inport" && byName(L.src).name ~= L.name
+        if L.src ~= "" && byName(L.src).type == "Inport" && portSignal(byName(L.src)) ~= L.name
             add("I1", L.src, "port " + L.src + " signal " + L.name, "one name");
-        elseif L.dst ~= "" && byName(L.dst).type == "Outport" && byName(L.dst).name ~= L.name
+        elseif L.dst ~= "" && byName(L.dst).type == "Outport" && portSignal(byName(L.dst)) ~= L.name
             add("I1", L.dst, "port " + L.dst + " signal " + L.name, "one name");
         elseif L.dst ~= "" && byName(L.dst).type == "Goto" && byName(L.dst).tag ~= L.name
             add("I1", L.dst, "tag " + byName(L.dst).tag + " signal " + L.name, "one name");
@@ -199,6 +204,8 @@ function F = layout_lint_wiring(p)
                     if isnan(g)
                         add("I3", B(i).name + ":" + labels(q), "not in tools/layout_signals.m", "a listed signal");
                         g = 0;
+                    elseif side == "in" && fedByDelay(pages, p.path, B(i).name, q, 0)
+                        g = 8;   % a previous-step value is the input that a Unit Delay feeds, whatever the name says (ADR-0008 I3)
                     end
                     groups(q) = g;
                 end
@@ -211,11 +218,13 @@ function F = layout_lint_wiring(p)
     end
 
     % I4 to I7 on the text a block reads
+    % A block whose own page holds a block with a script is a container (ADR-0008 I2): it reads nothing itself; the function block inside does.
     for b = B
+        if b.type == "SubSystem" && any(holders == p.path + "/" + b.name), b.code = ""; end
         if ~contains(p.path, "/scenario") && contains(b.code + " " + b.value, "k.air")
             add("I4", b.name, "reads k.air", "only scenario blocks read the experiment series");
         end
-        if b.code ~= "" && ~isempty(regexp(b.code, "[(,]\s*(p|k)\s*[,)]", "once"))
+        if b.code ~= "" && ~isempty(regexp(bodyOf(b.code), "[(,]\s*(p|k)\s*[,)]", "once"))
             add("I5", b.name, "passes p or k whole", "a field such as k.gains");
         end
         if b.type == "SubSystem" && b.code ~= ""
@@ -262,6 +271,22 @@ function F = layout_lint_wiring(p)
         n = strings(0, 1);
         for q = 1:size(sinks, 1)
             if sinks{q, 1} ~= "" && byName(sinks{q, 1}).type ~= "Goto", n(end + 1, 1) = sinks{q, 1}; end %#ok<AGROW>
+        end
+    end
+    function tf = tagFedBeforeItsReader(into, directReader)
+        % A delay straight in front of its reader, fed by a From of the signal's tag, when the page also has a reader of the current value.
+        % It cannot sit before the Goto: the tag would then carry the delayed and the current value under one name (#281, Owner 2026-12-25).
+        tf = false;
+        if ~directReader || ~isscalar(into) || into.src == "" || byName(into.src).type ~= "From", return; end
+        tag = byName(into.src).tag;
+        if tag == "", return; end
+        producers = find(types == "Goto" & [B.tag] == tag);   % the tag is made on this page by a functional block
+        if isempty(producers) || ~any(arrayfun(@(g) chainStartsAtSub(B(g).name), producers)), return; end
+        for f = find(types == "From" & [B.tag] == tag & names ~= into.src)
+            for q = 1:numel(p.lines)
+                L = p.lines(q);
+                if L.src == B(f).name && L.dst ~= "" && ~any(byName(L.dst).type == [carry, "Goto", "Terminator"]), tf = true; return; end
+            end
         end
     end
     function tf = chainStartsAtSub(name)
@@ -311,4 +336,75 @@ function y = rowBottom(B, x, y2)
     spanL = min(x.l, y2.l); spanR = max(x.r, y2.r);
     inRow = sub([sub.r] > spanL & [sub.l] < spanR & [sub.t] < bot & [sub.b] > top);
     y = max([inRow.b, bot]);
+end
+
+function yes = delayAtItsPort(pages, parent, name)
+%DELAYATITSPORT True when the page of the subsystem NAME of page PARENT has a Unit Delay straight after an Inport or straight before an Outport.
+    yes = false;
+    at = find([pages.path] == parent + "/" + name, 1);
+    if isempty(at), return, end
+    inner = pages(at);
+    if isempty(inner.blocks) || isempty(inner.lines), return, end
+    kinds = containers.Map(cellstr([inner.blocks.name]), cellstr([inner.blocks.type]));
+    for L = reshape(inner.lines, 1, [])
+        if L.src == "" || L.dst == "" || ~isKey(kinds, char(L.src)) || ~isKey(kinds, char(L.dst)), continue, end
+        if (kinds(char(L.dst)) == "UnitDelay" && kinds(char(L.src)) == "Inport") || (kinds(char(L.src)) == "UnitDelay" && kinds(char(L.dst)) == "Outport")
+            yes = true; return
+        end
+    end
+end
+
+function body = bodyOf(code)
+%BODYOF The script without its "function" line: there p, ic and k are arguments by necessity (I5 looks at what the body passes on).
+    lines = splitlines(code);
+    body = join(lines(~startsWith(strtrim(lines), "function" + whitespacePattern)), newline);
+end
+
+function s = portSignal(b)
+%PORTSIGNAL The name of the signal a port shows: the PortName of a bus element port (its block name cannot be the same), else the block name.
+    s = b.name;
+    if b.portName ~= "", s = b.portName; end
+end
+
+function yes = fedByDelay(pages, path, block, port, depth)
+%FEDBYDELAY True when the line into input PORT of BLOCK on page PATH comes from a Unit Delay, Delay or Memory block, through Goto and From pairs of one tag,
+%   Rate Transition blocks and ports of pages (the delay may sit on a page above).
+    yes = false;
+    if depth > 12, return; end
+    at = find([pages.path] == path, 1);
+    if isempty(at), return; end
+    pg = pages(at);
+    lines = pg.lines;
+    k = find([lines.dst] == block & [lines.dp] == port, 1);
+    if isempty(k), return; end
+    src = lines(k).src;
+    names = [pg.blocks.name];
+    b = pg.blocks(find(names == src, 1));
+    if isempty(b), return; end
+    switch b.type
+        case {"UnitDelay", "Delay", "Memory"}
+            yes = true;
+        case "RateTransition"
+            yes = fedByDelay(pages, path, b.name, 1, depth + 1);
+        case "From"
+            if b.tag == "", return; end
+            g = pg.blocks([pg.blocks.type] == "Goto" & [pg.blocks.tag] == b.tag);
+            yes = ~isempty(g) && fedByDelay(pages, path, g(1).name, 1, depth + 1);
+        case "Inport"
+            cut = find(char(path) == '/', 1, "last");
+            if isempty(cut), return; end
+            shown = portSignal(b);
+            parentPath = extractBefore(path, cut);
+            parent = pages(find([pages.path] == parentPath, 1));
+            if isempty(parent), return; end
+            owner = parent.blocks(find([parent.blocks.name] == extractAfter(path, cut), 1));
+            if isempty(owner), return; end
+            % two ports of one name (a signal and its delayed copy now carry the same name): the n-th Inport of that name is the n-th port
+            earlier = 0;
+            for m = 1:find(names == b.name, 1) - 1
+                if pg.blocks(m).type == "Inport" && portSignal(pg.blocks(m)) == shown, earlier = earlier + 1; end
+            end
+            cand = find(owner.inLabels == shown);
+            if earlier + 1 <= numel(cand), yes = fedByDelay(pages, parentPath, owner.name, cand(earlier + 1), depth + 1); end
+    end
 end

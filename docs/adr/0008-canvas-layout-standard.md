@@ -4,7 +4,7 @@ Status: **Proposed**; becomes accepted when the Owner merges it (decision issue 
 plan on 2026-12-24 ("Duyệt v1.1") and its rules A1 to A13 (A14 added by C3), I1 to I9 (I10 added by #278, Owner, 2026-12-25), K1 to K6 and W1 to W6 (W5 as revised) in chat the same day.
 The wording and the numbers marked "drawing" are the Implementer's and open to the Owner's review.
 Scope: where blocks, lines, tags and dots sit, how they are coloured and labelled, and how a script decides each rule, on
-`models/uav_first_flight.slx` of `release/1.1` (ADR-0006 D80). Rows are the target state; the lint (C3, #242) tests each row
+`models/uav_first_flight.slx` (ADR-0006 D80). Rows are the target state; the lint (C3, #242) tests each row
 with one seeded fault. Source: plan sections 14 to 21 (Claude Doc, 2026-12-24); the sizes and colours come from `layout/v2_drawings/target_csv` and its drawing scripts (48 pages, approved 2026-12-24; the files are not part of the repo). Where a plan rule and the drawing differ, the drawing wins (D6).
 
 ## How to read a page

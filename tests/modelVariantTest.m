@@ -63,7 +63,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             for row = rows
                 names = split(row.level, ".");
                 slots(end + 1) = struct("part", names(end), "level", row.level, "owner", names(1), ...
-                    "block", row.scope + "/" + row.block, "rate", "dt" + regexp(row.scope, "(?<=/g)\d", "match", "once")); %#ok<AGROW>
+                    "block", models.pagePath(row.scope + "/" + row.block), "rate", "dt" + regexp(row.scope, "(?<=/g)\d", "match", "once")); %#ok<AGROW>
             end
         end
 

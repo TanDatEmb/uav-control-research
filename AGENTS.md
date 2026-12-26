@@ -40,12 +40,11 @@ Single source of truth; `CLAUDE.md` only imports it. Precedence: ADR (`docs/adr/
    Need a change elsewhere -> separate issue.
 6. Every `.slx` has one owner (MODULES.md); never edit one you do not own.
    Algorithms live in `src/` as code (functions / System objects); models only wire them.
-   A model built by a script (e.g. `tools/build_first_flight_model.m`) is changed only through that script and a
-   rebuild; never edit its `.slx` by hand or as text.
-   Exception, on `release/1.1` and PRs that target it (ADR-0006 D80): `models/uav_first_flight.slx` is edited in
-   the Simulink window or by MATLAB commands on the file, never as text, and never rebuilt. Every change of the file goes
-   through a PR, including a merge of `main`. Open a draft PR before the first edit: only one PR at a time may change the
-   file, and the thread that opened it is the only editor until it is merged or closed.
+   `models/uav_first_flight.slx` is its own source on every branch (ADR-0006 D80): it is edited in the Simulink window or
+   by MATLAB commands on the file, never as text, and never rebuilt. `tools/build_first_flight_model.m` is only the record
+   of how it began. A new block is one row of `models.firstFlightSchedule` and one block in the file, in the same PR.
+   Every change of the file goes through a PR. Open a draft PR before the first edit: only one open PR per target branch
+   may change the file, and the thread that opened it is the only editor until it is merged or closed.
 7. Controllers, estimators, allocators consume only ICD sensor/estimate buses. The truth topics
    (`*_groundtruth`, `plant_state`) go to logger and metrics only, plus the one allow-listed
    `estimator.truthToEstimate` (ADR-0001 D10, ADR-0004).

@@ -1,31 +1,39 @@
 # uav-control-research
 
 A multirotor flight simulator in MATLAB and Simulink with a PX4-style autopilot, built for control research.
-Fly a quadcopter through take off, hold, move and land, on a Simulink model with parts at several fidelity levels.
+Open the model, click "Fly in real time" and watch a quadcopter take off, hold, move and land, with live gauges and a 3D view.
 
-![The flight monitor of the model on the branch release/1.1: attitude, height, motor speeds, position, power and sliders](docs/assets/simulink_monitor_flight.png)
+![The flight monitor: attitude, height, motor speeds, position, power and sliders for the controller](docs/assets/simulink_monitor_flight.png)
 
-The pictures show the Simulink model on the branch [`release/1.1`](https://github.com/TanDatEmb/uav-control-research/tree/release/1.1), with its gauges and sliders.
-Clone that branch to open it: `git clone -b release/1.1 https://github.com/TanDatEmb/uav-control-research` ([guide there](https://github.com/TanDatEmb/uav-control-research/blob/release/1.1/docs/SIMULINK_GUIDE.md)).
-`main` holds the same `src/` code and the script that builds the model, so its model has no such pages.
-
-![The top page of that model: flight software, simulated world and what you look at](docs/assets/simulink_top_readme.png)
-
-[Fly it](#fly-it) · [What it models](#what-it-models) · [How it is built](#how-it-is-built) · [Docs](#documentation) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+[Fly it](#fly-it) · [Guide](docs/SIMULINK_GUIDE.md) · [What it models](#what-it-models) · [How it is built](#how-it-is-built) · [Docs](#documentation) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 Needs MATLAB and Simulink **R2025b** (that exact release). Reference vehicle: the PX4 gz x500.
 
 ## Fly it
 
 ```bash
-git clone https://github.com/TanDatEmb/uav-control-research && cd uav-control-research
+git clone -b release/1.1 https://github.com/TanDatEmb/uav-control-research && cd uav-control-research
 git config core.hooksPath .githooks
 ```
 
-Start MATLAB in the repository folder; it opens the project.
-In the Project Shortcuts tab press "Fly first flight": it flies the full flight on the model and plots it.
-"Fly a case..." lets you pick one of the ten cases, "Run campaign" flies all ten, "3D replay" shows the last flight.
+1. Start MATLAB in the repository folder. It opens the project.
+2. In the Project Shortcuts tab press "Open model".
+3. On the top page click "Fly in real time". A 3D window follows the quadcopter.
+4. Click "Open the monitor" to see the gauges and sliders while it flies.
+
 On a desktop start the project opens the model and, in front of it, the live script [`docs/project_home.m`](docs/project_home.m): every equation and variable of the model, with the values read from `config/`. The "Project home" shortcut opens it again, "Home at start on/off" (or `open_project_home("off")`) turns the opening at start off. Rebuild the page after a change of a help text or the schedule: `build_project_home`.
+
+The [Simulink guide](docs/SIMULINK_GUIDE.md) shows the pages, the sliders and how to change the flight.
+
+![The top page of the model: flight software, simulated world and what you look at](docs/assets/simulink_top_readme.png)
+
+The top page has four coloured areas.
+Blue is the flight software (the autopilot), orange the simulated world (the vehicle and its air), green the experiment (the mission and the wind) and grey what you look at: the monitor during the flight, the charts during and after it.
+
+The monitor (the picture at the top) shows the flight as it happens.
+After the flight the charts page shows every signal of the run on one time axis:
+
+![The charts page: position, velocity, attitude, rates, commands, motor speeds and battery over the 45 s flight](docs/assets/simulink_charts.png)
 
 Without the desktop, the same flight and the ten acceptance cases:
 
@@ -75,7 +83,8 @@ Every MATLAB Function block calls one `src/` function, and `run_loop` calls the 
 Frames, units and quaternion order are fixed in [ADR-0001](docs/adr/0001-foundation-decisions.md), topic names follow PX4 ([ADR-0004](docs/adr/0004-px4-naming-units.md)).
 The controllers read estimate topics only.
 
-On `main` the script `tools/build_first_flight_model.m` builds `models/uav_first_flight.slx`; the release branch edits the file directly and never rebuilds it ([ADR-0006](docs/adr/0006-simulation-architecture.md) D80).
+`models/uav_first_flight.slx` is the source of the model: it is edited in the Simulink window and never rebuilt ([ADR-0006](docs/adr/0006-simulation-architecture.md) D80).
+The script it once came from, `tools/build_first_flight_model.m`, is kept as a record.
 
 ## Layout
 
@@ -93,6 +102,7 @@ On `main` the script `tools/build_first_flight_model.m` builds `models/uav_first
 
 | If you want to | Read |
 |---|---|
+| fly the model and read its pages | [`docs/SIMULINK_GUIDE.md`](docs/SIMULINK_GUIDE.md) |
 | see what is planned and when a milestone counts as done | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 | understand the plant blocks, levels and equations | [`docs/PLANT_ARCHITECTURE.md`](docs/PLANT_ARCHITECTURE.md) |
 | find out why something is built this way | [`docs/adr/`](docs/adr/): decisions, each with its reason and the cost of reversing it |
@@ -103,7 +113,7 @@ On `main` the script `tools/build_first_flight_model.m` builds `models/uav_first
 ## Status
 
 Milestones follow the PX4 flight stack: first flight (done), propulsion and power, environment and sensors, estimation, commander and failsafes, experiment framework.
-The Simulink model is being finished first on `release/1.1`, as the versions of the GitHub milestones ([`docs/ROADMAP.md`](docs/ROADMAP.md)).
+The Simulink model is being finished first, as the versions of the GitHub milestones ([`docs/ROADMAP.md`](docs/ROADMAP.md)).
 
 ## License
 
