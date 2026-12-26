@@ -42,5 +42,4 @@ function fill(m, values)
     settings_follow(values.p);
     for name = string(fieldnames(values))', assignin(workspace, name, values.(name)); end
     canvas_values(m);
-    bind_sliders(m);
 end

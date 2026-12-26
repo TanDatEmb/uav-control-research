@@ -4,7 +4,6 @@ function out = sim_flight(in)
 %   the Dashboard sliders off k, and they move without effect until the next compile (measured in R2025b). After the run, also
 %   after a failed one, the workspace has its own k again, moved sliders included, and the model is not marked as changed by it.
 %   A cfg without waypoints has no element for the two offset sliders; the warning about that is off during the run only.
-%   tools/canvas_values.m reads that state: while it is off, the sliders keep the connection they have in the open model.
     name = in.ModelName;
     workspace = get_param(name, "ModelWorkspace");
     k = models.tunable(getVariable(workspace, "k").Value);   % made anew: a copy of a parameter may lose its storage class
@@ -26,8 +25,9 @@ end
 
 function restore(name, workspace, k, dirty, previous)
     back = onCleanup(@() warning(previous));   % last, also when a line below fails
+    clean = onCleanup(@() set_param(name, "Dirty", dirty)); %#ok<NASGU>
     assignin(workspace, "k", k);
-    set_param(name, "Dirty", dirty);
+    bind_sliders(name);   % the flight of the input may have had other sliders than the open model
 end
 
 function bindAgain(name, dirty)

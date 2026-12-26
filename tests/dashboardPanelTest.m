@@ -227,7 +227,8 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.boundSliders(), setdiff(testCase.Panel.sliders(:, 1), testCase.offsets()), "mission");
             settings_choose(testCase.Model, "first_flight", levels);
             testCase.verifyEqual(arrayfun(@(b) {testCase.binding(b)}, testCase.offsets()), before, "bound as in the file");
-            for value = [-3 -4 -2]   % before the next run
+            set_param(testCase.Model, "SimulationCommand", "update");
+            for value = [-3 -4 -2]
                 testCase.move("down_offset_m", value);
                 testCase.verifyEqual(testCase.k().flight_sequence.offset_m(3, 2), value, "slider at " + value);
             end
@@ -238,11 +239,14 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             all = sort(testCase.Panel.sliders(:, 1));
             sim_flight(flight_input(modelTunableTest.air(), testCase.File).setModelParameter("StopTime", "0.02"));
             testCase.verifyEqual(testCase.boundSliders(), all);
-            for value = [-3 -4 -2]   % a slider that was connected again passes on only the first (R2025b)
+            testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), "off");
+            testCase.move("down_offset_m", -5);
+            testCase.verifyEqual(testCase.k().flight_sequence.offset_m(3, 2), -5, "the first move, without an update");
+            set_param(testCase.Model, "SimulationCommand", "update");
+            for value = [-3 -4 -2]
                 testCase.move("down_offset_m", value);
                 testCase.verifyEqual(testCase.k().flight_sequence.offset_m(3, 2), value);
             end
-            testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), "off");
             failed = flight_input(modelTunableTest.air(), testCase.File).setModelParameter("StopTime", "-1");
             testCase.assertTrue(testCase.fails(failed));
             testCase.verifyEqual(testCase.boundSliders(), all, "after a failed run");
