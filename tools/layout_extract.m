@@ -42,7 +42,10 @@ end
 function tf = isSameFile(given, loaded)
     [folder, ~, ext] = fileparts(given);
     if ext == "", given = given + ".slx"; end
-    if folder == "", given = string(which(char(given))); end
+    if folder == "" && isfile(given), given = fullfile(pwd, given);   % the current folder comes first
+    elseif folder == "", given = string(which(char(given))); end
+    tf = false;
+    if given == "" || loaded == "", return, end   % not on the path, or never saved
     [found, a] = fileattrib(char(given));
     [saved, b] = fileattrib(char(loaded));
     tf = found && saved && strcmp(char(java.io.File(a.Name).getCanonicalPath()), char(java.io.File(b.Name).getCanonicalPath()));   % a link is the same file

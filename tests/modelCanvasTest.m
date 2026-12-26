@@ -50,10 +50,9 @@ classdef modelCanvasTest < matlab.unittest.TestCase
         function speed = shownMaximum(m, out)
             % Greatest motor speed (rpm) in the analysis window of a result: the label of its limit line.
             assignin("base", "out", out);
-            lastwarn("");
+            previous = warning("error", "flown_parameters:unknown");
+            restore = onCleanup(@() warning(previous));
             canvas_action("analyze", m);
-            [~, id] = lastwarn;
-            assert(~strcmp(id, "flown_parameters:unknown"), "the parameters of this flight are not known");
             fig = findall(groot, "Type", "figure", "Name", "Flight analysis");
             label = string(get(findall(fig, "Type", "ConstantLine"), "Label"));
             speed = double(extractAfter(label(startsWith(label, "maximum ")), "maximum "));
@@ -288,9 +287,11 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), rpm(0.9 * usual), "the first flight again");
             both = second.SimulationMetadata.TimingInfo;   % a time that fits the notes of both flights
             both.WallClockTimestampStart = first.SimulationMetadata.TimingInfo.WallClockTimestampStart;
-            both.InitializationElapsedWallTime = 1e4; both.TotalElapsedWallTime = 0;
-            made = struct("SimulationMetadata", struct("TimingInfo", both));
+            both.InitializationElapsedWallTime = 1e4;
+            made = struct("SimulationMetadata", struct("TimingInfo", both, "ModelInfo", struct("ModelName", char(m))));
             testCase.verifyWarning(@() flown_parameters(m, made), "flown_parameters:unknown", "two flights with different p");
+            other = struct("SimulationMetadata", struct("TimingInfo", first.SimulationMetadata.TimingInfo, "ModelInfo", struct("ModelName", 'other')));
+            testCase.verifyWarning(@() flown_parameters(m, other), "flown_parameters:unknown", "a result of another model");
             clear flown_parameters
             settings_choose(m, flight, levels);
             set_param(m, "SimulationCommand", "update");
