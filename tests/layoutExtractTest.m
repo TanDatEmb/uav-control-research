@@ -58,6 +58,24 @@ classdef layoutExtractTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(get_param(char(testCase.Name), "Dirty")), "off");
         end
 
+        function neverReadsAnotherLoadedFileOfTheSameName(testCase)
+            % Simulink holds one model per name: a base file must not be answered with the model that is open (issue #322).
+            n = char(testCase.Name);
+            file = fullfile(testCase.Folder, testCase.Name + ".slx");
+            folder = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+            other = fullfile(folder, testCase.Name + ".slx");
+            copyfile(file, other);
+            load_system(file);
+            testCase.addTeardown(@() close_system(n, 0));
+            set_param(n + "/box", "Position", [250 80 400 160]);   % an edit that is not saved
+            testCase.verifyError(@() layout_extract(other), "layout_extract:otherFile");
+            testCase.verifyEqual(string(get_param(n, "FileName")), file, "the loaded model stays");
+            testCase.verifyEqual(string(get_param(n, "Dirty")), "on");
+            testCase.verifyEqual(get_param(n + "/box", "Position"), [250 80 400 160], "with its edit");
+            pages = layout_extract(file);   % the file that is loaded: read as it is in memory
+            testCase.verifyEqual(pages(1).blocks([pages(1).blocks.name] == "box").r, 400);
+        end
+
         function aBusElementPortIsReadByItsPortName(testCase)
             n = "lx_bus";
             new_system(n);

@@ -47,6 +47,16 @@ classdef modelCanvasTest < matlab.unittest.TestCase
                 @Simulink.match.allVariants, "Type", "annotation"), 1, []);
         end
 
+        function speed = shownMaximum(m, out)
+            % Greatest motor speed (rad/s) in the analysis window of a result: the label of its limit line, in rpm.
+            assignin("base", "out", out);
+            canvas_action("analyze", m);
+            fig = findall(groot, "Type", "figure", "Name", "Flight analysis");
+            label = string(get(findall(fig, "Type", "ConstantLine"), "Label"));
+            speed = double(extractAfter(label(startsWith(label, "maximum ")), "maximum ")) * pi / 30;
+            delete(fig);
+        end
+
         function text = plain(h)
             text = regexprep(string(get_param(h, "Text")), "<style.*?</style>|<[^>]*>", "");
         end
@@ -250,6 +260,28 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             end
             assignin("base", "out", sim(testCase.Model, "StopTime", "0.02", "ReturnWorkspaceOutputs", "on"));
             testCase.verifyError(@() canvas_action("analyze", testCase.Model), "canvas_action:tooShort");
+        end
+
+        function theLastFlightIsShownWithTheParametersItFlewWith(testCase)
+            % A choice in Settings, another flight or an update of the diagram after the flight changes nothing (issue #322).
+            m = testCase.Model;
+            figures = @() findall(groot, "Type", "figure", "Name", "Flight analysis"); delete(figures());
+            testCase.addTeardown(@() delete(figures()));
+            testCase.addTeardown(@() evalin("base", "clear out"));
+            workspace = get_param(m, "ModelWorkspace");
+            [levels, flight] = settings_now(m);
+            p = getVariable(workspace, "p"); usual = p.propulsion.SIM_GZ_EC_MAX;
+            p.propulsion.SIM_GZ_EC_MAX = 0.9 * usual;
+            assignin(workspace, "p", p);
+            first = sim(m, "StopTime", "0.2", "ReturnWorkspaceOutputs", "on");
+            settings_choose(m, flight, levels);
+            testCase.assertEqual(getVariable(workspace, "p").propulsion.SIM_GZ_EC_MAX, usual, "Settings puts its own p");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), 0.9 * usual, "RelTol", 1e-3, "after a choice in Settings");
+            set_param(m, "SimulationCommand", "update");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), 0.9 * usual, "RelTol", 1e-3, "after an update of the diagram");
+            second = sim(m, "StopTime", "0.2", "ReturnWorkspaceOutputs", "on");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, second), usual, "RelTol", 1e-3, "the second flight");
+            testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), 0.9 * usual, "RelTol", 1e-3, "the first flight again");
         end
 
         function theReplayLinkPlaysAndAVideoIsWrittenOnRequest(testCase)
