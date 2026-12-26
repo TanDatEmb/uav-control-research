@@ -11,6 +11,8 @@ function entries = px4_default_gains()
 %     src/modules/mc_pos_control/multicopter_position_control_gain_params.yaml and ..._limits_params.yaml,
 %       ..._position_control_params.yaml (MPC_THR_XY_MARG, MPC_VELD_LP), ..._takeoff_land_params.yaml (MPC_TKO_*,
 %       MPC_LAND_SPEED): gains per second, speeds in m/s, tilt in deg, thrust normalised 0..1.
+%     src/modules/mc_pos_control/multicopter_autonomous_params.yaml and multicopter_altitude_mode_params.yaml: limits of
+%       the goto smoother (ctrl.gotoStep, shaped mission segments only).
 %     src/modules/land_detector/land_detector_params_mc.yaml: LNDMC_*; src/modules/commander/commander_params.yaml:
 %       COM_SPOOLUP_TIME, COM_DISARM_LAND (s); src/modules/sensors/vehicle_angular_velocity/imu_gyro_parameters.yaml:
 %       gyro and D-term low-pass cut-offs in Hz.
@@ -31,6 +33,9 @@ function entries = px4_default_gains()
         "MPC_THR_XY_MARG", 0.3, "MPC_VELD_LP", 5, ...                                                 % -, Hz
         "MPC_TKO_RAMP_T", 3, "MPC_TKO_SPEED", 1.5, "MPC_LAND_SPEED", 0.7, ...                         % s, m/s, m/s
         "LNDMC_Z_VEL_MAX", 0.25, "LNDMC_XY_VEL_MAX", 1.5, "LNDMC_ROT_MAX", 20, ...                    % m/s, m/s, deg/s
+        "MPC_XY_CRUISE", 5, "MPC_Z_V_AUTO_UP", 3, "MPC_Z_V_AUTO_DN", 1.5, "MPC_XY_ERR_MAX", 2, ...     % m/s, m/s, m/s, m (goto)
+        "MPC_ACC_HOR", 3, "MPC_ACC_UP_MAX", 4, "MPC_ACC_DOWN_MAX", 3, "MPC_JERK_AUTO", 4, ...         % m/s^2 (3x), m/s^3
+        "MPC_YAWRAUTO_MAX", 60, "MPC_YAWRAUTO_ACC", 20, ...                                           % deg/s, deg/s^2
         "COM_SPOOLUP_TIME", 1, "COM_DISARM_LAND", 2, ...                                              % s, s
         "IMU_GYRO_CUTOFF", 40, "IMU_DGYRO_CUTOFF", 20);                                               % Hz, Hz
     entries.px4_default_gains = g;

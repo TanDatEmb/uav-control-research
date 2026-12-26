@@ -14,8 +14,8 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         stay the same. gains (px4_default_gains, MPC_THR_HOVER of the profile, then cfg.gains), external_wrench
 %         (ExternalWrench), wrench_events (cfg.external_wrench_events in G0 steps, see plant.externalWrench; one event that
 %         never acts when there is none), wind_white_noise (3xN unit normal numbers from
-%         cfg.seed), flight_sequence (only with one) or air (without one: the setpoint timelines of cfg, position_sp the start position without position control). A new k needs its own ic: take both from one call.
-%     ic  initial conditions: x0, est (truthToEstimate state), wind (drydenStep state), battery (batteryStep state), battery_current_total_a, rate, att, pos / seq / tko / land (when used),
+%         cfg.seed), flight_sequence or mission (ctrl.missionTable; only with one) or air (without one: the setpoint timelines of cfg, position_sp the start position without position control). A new k needs its own ic: take both from one call.
+%     ic  initial conditions: x0, est (truthToEstimate state), wind (drydenStep state), battery (batteryStep state), battery_current_total_a, rate, att, pos / seq / tko / land (when used; mission in place of seq),
 %         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, rates_sp, vel_sp,
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
 %         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, rotor_speed and rotor_torque
@@ -64,12 +64,15 @@ function [p, ic, cfg, k] = loopSetup(cfg)
         "inertia_kg_m2", cfg.inertia_factor * p.vehicle.inertia_kg_m2, "cg_frd_m", zeros(3, 1));
     p.gyro_filter_on = estimator_params().estimator_params.gyro_filter_on;
     p.M = alloc.mixMatrix(alloc.effectivenessMatrix(pAlloc));
-    p.sequence = ~isempty(cfg.flight_sequence);
+    mission = isfield(cfg, "mission");
+    p.sequence = ~isempty(cfg.flight_sequence) || mission;
     p.position_loop = cfg.position_control;
     p.attitude_loop = cfg.attitude_control;
     p.attitude_timeline = cfg.attitude_control && ~cfg.position_control;   % run_loop reads the attitude timeline at 250 Hz
     p.contact = ground_contact_params().ground_contact_params;
-    if p.sequence
+    if mission
+        k.mission = ctrl.missionTable(cfg.mission.arm_time_s, cfg.mission.segments);
+    elseif p.sequence
         k.flight_sequence = cfg.flight_sequence;   % without what ctrl.flightSequencer does not read
         unread = ["seed", "duration_s"];
         k.flight_sequence = rmfield(k.flight_sequence, unread(isfield(k.flight_sequence, unread)));
@@ -104,7 +107,11 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     end
     if p.sequence
         ic.armed = false;
-        ic.seq = ctrl.flightSequencerInit(k.gains, k.flight_sequence);
+        if mission
+            ic.mission = ctrl.missionSetpointInit(k.gains);
+        else
+            ic.seq = ctrl.flightSequencerInit(k.gains, k.flight_sequence);
+        end
         ic.tko = ctrl.takeoffStepInit(k.gains, false);
         ic.land = ctrl.landDetectorInit(k.gains, false);
         ic.land_detected.ground_contact = true;
@@ -301,12 +308,20 @@ function cfg = checkConfig(cfg)
     if ~isempty(cfg.flight_sequence) && (~isstruct(cfg.flight_sequence) || ~cfg.position_control)
         error("loop:config", "flight_sequence must be a scenario struct and needs position_control.");
     end
+    if isfield(cfg, "mission")
+        if ~isempty(cfg.flight_sequence) || ~cfg.position_control
+            error("loop:config", "a mission needs position_control and replaces flight_sequence.");
+        end
+        if ~isstruct(cfg.mission) || ~isscalar(cfg.mission) || ~all(isfield(cfg.mission, ["arm_time_s", "segments"]))
+            error("loop:config", "mission must be a struct with arm_time_s and segments.");
+        end
+    end
     if cfg.position_control
         if ~cfg.attitude_control
             error("loop:config", "position_control needs attitude_control.");
         end
     end
-    if cfg.position_control && isempty(cfg.flight_sequence)
+    if cfg.position_control && isempty(cfg.flight_sequence) && ~isfield(cfg, "mission")
         if ~isfield(cfg, "position_sp"), error("loop:config", "cfg lacks position_sp."); end
         if ~isfield(cfg, "position_sp_times_s"), cfg.position_sp_times_s = 0; end
         if ~isfield(cfg, "yaw_sp"), cfg.yaw_sp = 0; end

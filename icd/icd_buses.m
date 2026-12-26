@@ -91,6 +91,14 @@ function buses = icd_buses()
         E('q_d', 4, 'double', '1', 'FRD to NED', 'Desired quaternion [w x y z], unit norm'),
         E('thrust_body', 3, 'double', '1', 'FRD', 'Normalised thrust, -1 to 1 (hover = [0 0 -MPC_THR_HOVER])') ]);
 
+    defs(end+1) = struct('name', 'OffboardControlMode', 'ts', 0.02, 'tsGt', NaN, ...
+        'desc', 'Which setpoints a mission sets (PX4 offboard_control_mode)', 'elems', [ ...
+        E('timestamp', 1, 'uint64', 'us', '-', US),
+        E('position', 1, 'boolean', '', '-', 'A position setpoint is set'),
+        E('velocity', 1, 'boolean', '', '-', 'A velocity setpoint is set'),
+        E('acceleration', 1, 'boolean', '', '-', 'An acceleration setpoint is set'),
+        E('attitude', 1, 'boolean', '', '-', 'Attitude setpoint from the mission, position control off') ]);
+
     defs(end+1) = struct('name', 'VehicleRatesSetpoint', 'ts', 0.004, 'tsGt', NaN, ...
         'desc', 'Body-rate setpoint from the attitude controller (PX4 vehicle_rates_setpoint)', 'elems', [ ...
         E('timestamp', 1, 'uint64', 'us', '-', US),

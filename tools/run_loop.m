@@ -45,6 +45,9 @@ function [log, events] = run_loop(cfg, schedule)
 %   of config/vehicle acts on the plant and on the truth acceleration, a disarmed vehicle has stopped rotors and a zero rate
 %   integrator (the yaw torque filter is kept), and the rate integrator is frozen while maybe landed or landed. Without it
 %   the loop is in the air.
+%   mission (optional, in place of flight_sequence; struct with arm_time_s and segments, see ctrl.missionTable and
+%   config/scenario/mission_step_responses.m): the same start on the ground, setpoints from ctrl.missionSetpoint and the rows of
+%   models.missionSchedule.
 %   log fields at 4 kHz, N + 1 rows from t = 0 (G1 values held between ticks): time_s, state (13 columns),
 %   rotor_speed_rad_s (4), motor_cmd_rad_s (4, applied command), rates_sp (3), torque_sp (3), control (4, allocator
 %   output; actuator_motors is NaN when disarmed),
@@ -58,6 +61,7 @@ function [log, events] = run_loop(cfg, schedule)
 %   Error id: loop:config.
     if nargin < 2
         schedule = models.firstFlightSchedule();
+        if isfield(cfg, "mission"), schedule = models.missionSchedule(); end
     end
     [p, ic, ~, tunable] = models.loopSetup(cfg);   % parameters, initial conditions and cfg defaults, shared with the model
     nSteps = p.n_steps;
