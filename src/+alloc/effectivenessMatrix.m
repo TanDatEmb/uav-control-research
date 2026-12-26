@@ -6,14 +6,7 @@ function B = effectivenessMatrix(p)
 %   column i = [CT (r_i x a) - CT KM a; CT a]. Rotor order and spin signs: PX4 order (ADR-0002 D18); KM carries the
 %   sign. The columns are in thrust units of CT; the allocator normalisation cancels CT.
 %   Error id: alloc:params.
-%   Home:
-%     order | 60
-%     eq | B_{1:3,i} = C_T^{CA}\,\left(\vec{r}_i \times \vec{a}\right) - C_T^{CA} K_M\,\vec{a}, \qquad B_{4:6,i} = C_T^{CA}\,\vec{a}, \qquad \vec{a} = (0, 0, -1)
-%     text | One column per rotor i; rows 1 to 3 are the moments Mx My Mz and rows 4 to 6 the forces Fx Fy Fz in FRD. Rotor order and spin signs follow PX4; $K_M$ carries the spin sign. The mixer is the normalised pseudo-inverse of B (alloc.mixMatrix).
-%     sym | \vec{r}_i | rotor 0 position x (y, z alike) | m | p.alloc.CA_ROTOR0_PX
-%     sym | K_M | rotor 0 torque per thrust | m | p.alloc.CA_ROTOR0_KM
-%     sym | C_T^{CA} | rotor 0 thrust coefficient | 1 | p.alloc.CA_ROTOR0_CT
-%   Doc: docs/project_home.m#alloc_effectivenessMatrix
+%   Doc: docs/live/math_allocation.m#effectiveness
     if ~isstruct(p) || ~isscalar(p)
         error("alloc:params", "p must be a scalar struct.");
     end

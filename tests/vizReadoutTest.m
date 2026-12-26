@@ -121,6 +121,19 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             testCase.verifyEqual(shown(), 5, "AbsTol", 1e-6, "finish ends the throttle");
         end
 
+        function theTrailHasTenMinutes(testCase)
+            % An endless flight must not make the view slower and slower (#316).
+            fig = viz.liveView("open", [], [0.1 -0.1 0.1 -0.1; 0.1 -0.1 -0.1 0.1; 0 0 0 0], [1 1 -1 -1], 10000);
+            testCase.addTeardown(@() delete(fig));
+            [~, view] = vizReadoutTest.readout(vizReadoutTest.sample());
+            curve = @() findall(fig, "Type", "line", "LineStyle", "--");   % the target height
+            for t = 0:10:600, viz.liveView("draw", vizReadoutTest.sampleAt(view, t, 0)); end
+            testCase.verifyEqual(curve().XData([1 end]), [0 600], "up to 10 minutes nothing is cut");
+            viz.liveView("draw", vizReadoutTest.sampleAt(view, 610, 0));
+            testCase.verifyEqual(curve().XData, 70:10:610);
+            testCase.verifyEqual(ancestor(curve(), "axes").XLim, [70 610]);
+        end
+
         function analysisOfAFlight(testCase)
             cfg = runLoopGoldenTest.firstFlight();
             log = sharedFlight.model(cfg);
@@ -132,6 +145,21 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             for tab = tabs'
                 testCase.verifyNotEmpty(findall(tab, "Type", "line"), tab.Title + " has curves");
             end
+        end
+
+        function theGreatestAnglesCountEverySample(testCase)
+            % The curves keep one sample of several; a peak of one sample between them is in the numbers (issue #322).
+            cfg = runLoopGoldenTest.firstFlight();
+            log = sharedFlight.model(cfg);
+            q = log.signals.vehicle_attitude.q;
+            q(2, :) = [cosd(20) * cosd(-15), sind(20) * cosd(-15), cosd(20) * sind(-15), -sind(20) * sind(-15)];   % roll 40, pitch -30 deg
+            log.signals.vehicle_attitude.q = q;
+            panels = viz.plotData(log);
+            curves = panels(1).series;
+            testCase.assertLessThan([max(abs(curves(1).y)), max(abs(curves(3).y))], [40 30] - 1, "the curves miss the peaks");
+            f = viz.flightAnalysis(log, models.firstFlightSetup(cfg), Visible = false);
+            testCase.addTeardown(@() delete(f));
+            testCase.verifySubstring(strjoin(string(get(findall(f, "Type", "text"), "String"))), "40.0 and 30.0 deg");
         end
     end
 end
