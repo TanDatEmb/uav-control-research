@@ -82,6 +82,9 @@ classdef loopMissionTest < matlab.unittest.TestCase
             bad = cfg;
             bad.mission = rmfield(cfg.mission, "segments");
             testCase.verifyError(@() run_loop(bad), "loop:config");
+            bad = cfg;
+            bad.mission.segments(2).start_s = 15.001;   % between two ticks of 20 ms
+            testCase.verifyError(@() run_loop(bad), "loop:config");
         end
     end
 end

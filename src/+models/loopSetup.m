@@ -74,6 +74,10 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     if mission
         k.flight_sequence = ctrl.missionTable(cfg.mission.arm_time_s, cfg.mission.segments);
         p.mission_segments = numel(cfg.mission.segments);
+        ticks = k.flight_sequence.start_s / p.dt3;
+        if any(abs(ticks - round(ticks)) > 1e-6)   % the segments switch at 50 Hz, eval.missionMetrics reads the same instant
+            error("loop:config", "start_s of a mission segment must be a multiple of 20 ms.");
+        end
     elseif p.sequence
         k.flight_sequence = cfg.flight_sequence;   % without what ctrl.flightSequencer does not read
         unread = ["seed", "duration_s"];

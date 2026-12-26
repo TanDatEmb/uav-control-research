@@ -1,7 +1,7 @@
 function m = missionTable(arm_time_s, segments)
 %MISSIONTABLE The segments of a mission as arrays for ctrl.missionSetpoint, checked.
 %   m = ctrl.missionTable(arm_time_s, segments) takes the arming time (s) and a struct array, one element per segment:
-%     start_s              s, 0 for the first segment, ascending; a segment holds until the next one starts
+%     start_s              s, 0 for the first segment, ascending (on a 20 ms tick, models.loopSetup); holds until the next one starts
 %     position_m           3x1 m NED from the origin, NaN = not controlled
 %     velocity_m_s         3x1 m/s NED, NaN = not controlled; added to the position loop where both are set, as in PX4
 %     acceleration_m_s2    3x1 m/s^2 NED, NaN = not controlled; feed-forward where a position or velocity is set
