@@ -162,6 +162,7 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             testCase.verifyError(@() alloc.allocateAirmode(zeros(3, 1), t, M, p, 1), "alloc:params");
             testCase.verifyError(@() alloc.saturationState([0; 0; 0]), "alloc:input");
             testCase.verifyError(@() alloc.saturationState(single([0; 0; 0; 0])), "alloc:input");
+            testCase.verifyError(@() alloc.saturationState([Inf; 0; 0; 0]), "alloc:input");
             testCase.verifyError(@() alloc.saturationState(zeros(4, 1), 5), "alloc:input");
         end
 
@@ -213,7 +214,7 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             entries = string(split(saved, pathsep));
             path(strjoin(entries(~startsWith(entries, fullfile(root, ["config", "src"]))), pathsep));
             addpath(fullfile(copy, "src"), fullfile(copy, "config", "alloc"));
-            for value = ["2" "3" "NaN" "[0; 99]" "true"]
+            for value = ["2" "3" "NaN" "[0; 99]" "true" "complex(1, 0)"]
                 writelines(replace(text, old, "p.MC_AIRMODE = " + value + ";"), file);
                 clear("allocation_params");
                 testCase.assertTrue(startsWith(string(which("models.firstFlightSetup")), copy));

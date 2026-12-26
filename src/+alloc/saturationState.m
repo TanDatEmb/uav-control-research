@@ -8,8 +8,8 @@ function actuator_saturation = saturationState(control, timestamp_us)
 %   Unused slots are 0 (PX4 gives 2 there, because their limits are both 0). The value describes the command, not the motor:
 %   a motor can be at its current limit while the command is inside the range.
 %   Error id: alloc:input.
-    if ~isa(control, "double") || ~isreal(control) || ~isequal(size(control), [4 1])
-        error("alloc:input", "control must be a real 4x1 double.");
+    if ~isa(control, "double") || ~isreal(control) || ~isequal(size(control), [4 1]) || any(isinf(control))
+        error("alloc:input", "control must be a real 4x1 double without Inf.");
     end
     if nargin >= 2
         if ~isa(timestamp_us, "uint64") || ~isscalar(timestamp_us)
