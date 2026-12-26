@@ -204,6 +204,54 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             end
         end
 
+        function theFramesChapterHoldsForOtherAttitudes(testCase)
+            visible = get(groot, "defaultFigureVisible");
+            testCase.addTeardown(@() set(groot, "defaultFigureVisible", visible));
+            set(groot, "defaultFigureVisible", "off");
+            before = findall(groot, "Type", "figure");
+            testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
+            home_setup();
+            for c = {[0 0 0 1 0 0], [20 -15 40 1 2 3], [-170 80 -100 -5 0.5 2]}
+                q = attitude_from_angles(c{1}(1), c{1}(2), c{1}(3));
+                testCase.verifyEqual(frames.radToDeg(frames.quatToEuler(q)), c{1}(1:3)', "AbsTol", 1e-9);
+                v = [1; -2; 3];
+                turned = frames.quatMultiply(frames.quatMultiply(q, [0; v]), frames.quatConjugate(q));   % equation (3)
+                testCase.verifyEqual(frames.rotateBodyToWorld(q, v), turned(2:4), "AbsTol", 1e-12);
+                turning = turning_attitude(q, c{1}(4:6)');
+                testCase.verifyEqual(turning.attitude, turning.theory, "AbsTol", 1e-4);
+                err = attitude_error(c{1}(4:6)');
+                testCase.verifyEqual(err.error, err.theory, "AbsTol", 1e-9);
+            end
+        end
+
+        function theAllocationChapterHoldsForOtherVehicles(testCase)
+            % The closed results agree with the program for a square, a wide and a long vehicle, light and heavy.
+            visible = get(groot, "defaultFigureVisible");
+            testCase.addTeardown(@() set(groot, "defaultFigureVisible", visible));
+            set(groot, "defaultFigureVisible", "off");
+            before = findall(groot, "Type", "figure");
+            testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
+            project = home_setup();
+            vehicles = {allocation_data(project), allocation_data(project, lx=0.1, ly=0.15, m=1.2, omegamin=0), ...
+                allocation_data(project, lx=0.3, ly=0.2, kappa=0.03, kF=3e-5, m=8, omegamin=100, omegamax=900, f=0.4)};
+            for n = 1:numel(vehicles)
+                p = vehicles{n};
+                r = allocation_results(p);
+                label = "vehicle " + n;
+                testCase.verifyEqual(abs(p.M(:, [1 2 3])), repmat([r.a_r r.a_p 1], 4, 1), "AbsTol", 1e-9, label);
+                growing = allocation_roll(p);
+                testCase.verifyEqual([growing.roll; growing.thrust], [growing.roll_theory; growing.thrust_theory], "AbsTol", 1e-9, label);
+                limits = allocation_limits(p);
+                testCase.verifyEqual([limits.roll; limits.yaw], [limits.roll_theory; limits.yaw_theory], "AbsTol", 1e-9, label);
+                curve = allocation_thrust_curve(p);
+                testCase.verifyEqual(curve.share, curve.theory, "AbsTol", 1e-9, label);
+                testCase.verifyEqual(curve.share(3, :), curve.command, "AbsTol", 1e-9, label);   % exactly linear
+                full = r.high - r.low;
+                B = alloc.effectivenessMatrix(p.alloc) / p.alloc.CA_ROTOR0_CT;
+                testCase.verifyEqual(sum(abs(B(1:3, :)), 2) / 2 * full, [r.roll; r.pitch; r.yaw], "RelTol", 1e-9, label);
+            end
+        end
+
         function pageRuns(testCase, page)
             % Each page runs on its own from its first line and leaves no figure window behind.
             before = findall(groot, "Type", "figure");

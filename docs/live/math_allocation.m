@@ -1,201 +1,120 @@
-%[text] # Control allocation: from torque and thrust to four motor commands
-%[text] The rate controller asks for a torque, the position controller for a thrust. This part shares them among the four motors and gives way in a fixed order when a motor reaches its limit, after PX4 v1.18.0.
-%[text] Every section has the same four parts: the equations, the lines of `src/` that compute them, the parameters, and a run of the same functions with a plot. The values come from `config/` when you run the page.
-[p, k] = home_setup();
+%[text] # Sharing the control among the motors
+%[text] The controllers ask for a moment about three axes and a thrust. Four motors have to produce all of it together, and none can give more than its maximum or less than nothing. This chapter derives how the request is shared, how large it can be, and what gives way when it is too large. Section 3 is a form: put in the numbers of a vehicle, run the page, and every result and plot below is computed for it.
+%[text:tableOfContents]{"heading":"Contents"}
 %%
-%[text] %[text:anchor:effectiveness] ## Effectiveness: what each motor does to the body
-%[text] The matrix $ B $ has one column per rotor: the torque and the force that the rotor gives for a full command. It is computed once, before the run. Function: [effectivenessMatrix.m](../../src/+alloc/effectivenessMatrix.m).
-%[text] ### Equations
-%[text] A rotor at the position $ \\vec{r}\_i $ pushes along $ \\vec{a} = (0,\\; 0,\\; -1) $, up in the FRD frame. Its torque has two parts, the lever arm and the reaction of the propeller:
-%[text]{"align":"center"} $ B\_{1:3,i} = C\_T\\,(\\vec{r}\_i \\times \\vec{a}) - C\_T K\_M\\,\\vec{a}, \\qquad B\_{4:6,i} = C\_T\\,\\vec{a} $
-%[text] The rows are the torques about x, y, z and the forces along x, y, z. The sign of $ K\_M $ is the direction of rotation.
-%[text] ```matlabCodeExample
-%[text] % src/+alloc/effectivenessMatrix.m
-%[text] B(1:3, i) = ct(i) * cross(pos(:, i), axisA) - ct(i) * km(i) * axisA;
-%[text] B(4:6, i) = ct(i) * axisA;
-%[text] ```
-%[text] ### Symbols
-%[text] The table names rotor 0; the other rotors have the same names with their own number.
+%[text] ## 1. Conventions
+%[text] The body frame points forward, right and down, so the thrust of a rotor is a force along $ -\\hat{z} $. A motor command $ u\_i $ lies between zero and one and stands for the share of the usable thrust of that motor. The controllers give their requests $ r $, $ p $ and $ y $ for roll, pitch and yaw and $ c $ for the thrust without units, in the same scale.
 %[text:table]
-%[text] | Symbol | Meaning | Unit | Parameter |
-%[text] | --- | --- | --- | --- |
-%[text] | $ \\vec{r}\_i $ | rotor position in FRD | m | `CA_ROTOR0_PX`, `CA_ROTOR0_PY`, `CA_ROTOR0_PZ` |
-%[text] | $ K\_M $ | torque per thrust, with the spin sign | m | `CA_ROTOR0_KM` |
-%[text] | $ C\_T $ | thrust coefficient of PX4; it cancels in the next section | 1 | `CA_ROTOR0_CT` |
+%[text] | Symbol | Meaning | Unit |
+%[text] | --- | --- | --- |
+%[text] | $ l\_x $, $ l\_y $ | distance of the rotors from the centre of mass, forward and sideways | m |
+%[text] | $ \\kappa $ | reaction torque of a rotor divided by its thrust | m |
+%[text] | $ s\_i $ | sense of rotation, 1 for counter-clockwise and -1 for clockwise, seen from above | 1 |
+%[text] | $ T\_{min} $, $ T\_{max} $ | thrust of one rotor at the lowest and highest speed | N |
+%[text] | $ B $, $ M $ | effectiveness matrix, mixer | |
+%[text] | $ f $ | factor of the thrust curve | 1 |
 %[text:table]
-home_values(p, k, "p.alloc.CA_ROTOR" + [0 1 2 3]' + "_" + ["PX" "PY" "KM"])
-%[text] ### Run it: the part of each rotor
-%[text] Each group of bars is one row of $ B $, divided by its largest entry so that the rows can be compared.
-B = alloc.effectivenessMatrix(p.alloc);
-rows = [1 2 3 6];
-bar(["Roll" "Pitch" "Yaw" "Force z"], B(rows, :) ./ max(abs(B(rows, :)), [], 2))
-ylabel("Share of the largest entry (1)")
-legend("Rotor " + (0:3), Location="southoutside", Orientation="horizontal")
-grid on
-%[text] **What the plot shows.** Rotors on the left side roll the vehicle to the right, rotors in front pitch the nose up, and the two directions of rotation turn it to opposite sides. The force is negative for all four: z points down.
 %%
-%[text] %[text:anchor:mixer] ## Mixer: the normalised inverse
-%[text] The mixer $ M $ is the pseudo-inverse of $ B $, scaled so that a command of one means the same for every vehicle. It is computed once, before the run. Function: [mixMatrix.m](../../src/+alloc/mixMatrix.m).
-%[text] ### Equations
-%[text]{"align":"center"} $ M = (B^T B)^{-1} B^T $
-%[text] Each column is divided by its scale $ s $. Roll and pitch share the larger of their two values, $ n $ counts the entries that are not zero:
-%[text]{"align":"center"} $ s\_{roll} = s\_{pitch} = \\max\_{j = 1, 2}\\sqrt{\\frac{\\sum\_i M\_{ij}^2}{n\_j/2}}, \\qquad s\_{yaw} = \\max\_i M\_{i3}, \\qquad s\_{thrust} = \\frac{1}{n}\\sum\_i \\left\\|M\_{i6}\\right\\| $
-%[text] The columns of the forces x and y are zero for this vehicle and take the scale of z. After the division, very small entries are set to zero.
-%[text] ```matlabCodeExample
-%[text] % src/+alloc/mixMatrix.m
-%[text] G = B' * B;
-%[text] % ...
-%[text] M = G \\ B';
-%[text] % ...
-%[text] rollScale = sqrt(sum(M(:, 1) .^ 2) / (nRoll / 2));
-%[text] % ...
-%[text] scale(1) = max(rollScale, pitchScale);
-%[text] scale(2) = scale(1);
-%[text] scale(3) = max(M(:, 3));
-%[text] ```
-%[text] ### Run it: the mixer of this vehicle
-[M, scale] = alloc.mixMatrix(B);
-array2table(M, VariableNames=["Roll" "Pitch" "Yaw" "Fx" "Fy" "Fz"], RowNames="Rotor " + (0:3))
-bar("Rotor " + (0:3), M(:, [1 2 3 6]))
-ylabel("Mixer entry (1)")
-legend("Roll", "Pitch", "Yaw", "Force z", Location="southoutside", Orientation="horizontal")
-grid on
-%[text] **What the plot shows.** A yaw command moves every motor by the full amount, a roll or pitch command by less. A negative force z (up) raises all four motors by the same amount.
+%[text] ## 2. Assumptions
+%[text] 1. The vehicle has four rotors at the corners of a rectangle, with all thrust axes parallel. Rotors at opposite corners turn in the same sense.
+%[text] 2. The centre of mass lies in the middle of the rectangle.
+%[text] 3. The thrust grows with the square of the rotor speed, and the motors follow their commands at once. \
 %%
-%[text] %[text:anchor:allocate] ## Allocation with desaturation
-%[text] When the sum of all commands asks a motor for more than it can give, something has to give way. PX4 decides the order: thrust first, yaw last in line for what is left. Block: `flight_stack/allocation_and_output/control_allocator`, function: [allocate.m](../../src/+alloc/allocate.m).
-%[text] ### Step 1: mix without yaw
-%[text] $ \\vec{c} $ holds the setpoints of torque and thrust, $ \\vec{m}\_j $ is column $ j $ of the mixer:
-%[text]{"align":"center"} $ \\vec{u} = \\sum\_{j \\ne yaw} \\vec{m}\_j\\,c\_j $
-%[text] ```matlabCodeExample
-%[text] % src/+alloc/allocate.m
-%[text] u = M(:, 1) * cs(1) + M(:, 2) * cs(2) + M(:, 4) * cs(4) + M(:, 5) * cs(5) + M(:, 6) * cs(6);
-%[text] ```
-%[text] ### Step 2: the desaturation step
-%[text] To bring the motors back into their range, the commands move along one column $ \\vec{m} $. For each motor outside the range, $ k\_i $ is the move that puts it exactly on its limit:
-%[text]{"align":"center"} $ k\_i = \\frac{u\_{lim,i} - u\_i}{m\_i}, \\qquad K(\\vec{u}) = \\min(0,\\; \\min\_i k\_i) + \\max(0,\\; \\max\_i k\_i) $
-%[text] The move is made once in full, then once more by half of what is still needed. This leaves the error in the middle when one motor is too high and another too low:
-%[text]{"align":"center"} $ \\vec{u} \\leftarrow \\vec{u} + K(\\vec{u})\\,\\vec{m}, \\qquad \\vec{u} \\leftarrow \\vec{u} + \\frac{1}{2}K(\\vec{u})\\,\\vec{m} $
-%[text] Motors with a very small entry $ m\_i $ are skipped.
-%[text] ```matlabCodeExample
-%[text] % src/+alloc/allocate.m
-%[text] u = u + gain * vec;
-%[text] gain = 0.5 * desaturationGain(vec, u, lo, hi);
-%[text] u = u + gain * vec;
-%[text] % ...
-%[text] if u(i) < lo(i)
-%[text]     k = (lo(i) - u(i)) / vec(i);
-%[text]     kMin = min(kMin, k);
-%[text]     kMax = max(kMax, k);
-%[text] end
-%[text] if u(i) > hi(i)
-%[text]     k = (hi(i) - u(i)) / vec(i);
-%[text]     kMin = min(kMin, k);
-%[text]     kMax = max(kMax, k);
-%[text] end
-%[text] % ...
-%[text] gain = kMin + kMax;
-%[text] ```
-%[text] ### Step 3: the order
-%[text] The thrust may only be reduced, never raised, to save roll and pitch. Then roll and pitch give way, then yaw is added and gives way. For yaw the upper limit is a little higher, and the thrust is reduced once more to make room for it. At the end every command is cut to its range.
-%[text] ```matlabCodeExample
-%[text] % src/+alloc/allocate.m
-%[text] u = desaturate(u, M(:, 6), lo, hi, true);
-%[text] u = desaturate(u, M(:, 1), lo, hi, false);
-%[text] u = desaturate(u, M(:, 2), lo, hi, false);
-%[text]
-%[text] % mixYaw
-%[text] u = u + M(:, 3) * cs(3);
-%[text] u = desaturate(u, M(:, 3), lo, hi + (hi - lo) * yawMargin, false);
-%[text] u = desaturate(u, M(:, 6), lo, hi, true);
-%[text]
-%[text] control = min(max(u, lo), hi);
-%[text] ```
-%[text] ### Step 4: what was not delivered
-%[text] The rate controller must know which part of its torque is missing, so that its integrator does not wind up:
-%[text]{"align":"center"} $ \\vec{c}\_{miss} = \\vec{c} - \\vec{s} \\circ (B\\,\\vec{u}) $
-%[text] The torque counts as achieved when the squared length of its missing part is very small. Otherwise the sign of each axis tells the rate controller in which direction it is saturated.
-%[text] ```matlabCodeExample
-%[text] % src/+alloc/allocate.m
-%[text] unallocated = cs - scale .* (B * control);
-%[text] ```
-%[text] ### Run it: a growing roll command at hover
-%[text] The thrust setpoint stays at the hover thrust while the roll command grows from zero to one.
-roll = linspace(0, 1, 101);
-motors = zeros(4, numel(roll));
-[rollDone, thrustDone] = deal(zeros(size(roll)));
-for n = 1:numel(roll)
-    [motors(:, n), status] = alloc.allocate([roll(n); 0; 0], [0; 0; -k.gains.MPC_THR_HOVER], p.M, p.alloc);
-    rollDone(n) = roll(n) - status.unallocated_torque(1);
-    thrustDone(n) = k.gains.MPC_THR_HOVER + status.unallocated_thrust(3);
-end
-tiledlayout(2, 1, TileSpacing="compact")
-nexttile
-plot(roll, motors([1 2], :), LineWidth=1.5)
-ylabel("Motor command (1)")
-legend("Right side (rotor 0)", "Left side (rotor 1)", Location="west")
-grid on
-nexttile
-plot(roll, roll, "k--", roll, rollDone, roll, thrustDone, LineWidth=1.5)
-xlabel("Roll command (1)")
-ylabel("Delivered (1)")
-legend("Roll command", "Roll", "Thrust", Location="northwest")
-grid on
-%[text] **What the plot shows.** At first the two sides move apart by the same amount. When the left motors reach their limit, the thrust goes down to keep the roll torque. When the right motors reach zero as well, no room is left and the roll torque stays below the command.
+%[text] ## 3. Parameters: the form
+%[text] Replace `[]` by a number. An empty field keeps the value of this project.
+project = home_setup();
+p = allocation_data(project, ...
+    lx = [], ...        % m, rotors in front of the centre of mass
+    ly = [], ...        % m, rotors beside the centre of mass
+    kappa = [], ...     % m, reaction torque divided by thrust
+    kF = [], ...        % N s^2/rad^2, thrust divided by the square of the speed
+    omegamin = [], ...  % rad/s, lowest speed command
+    omegamax = [], ...  % rad/s, highest speed command
+    f = [], ...         % 1, factor of the thrust curve
+    m = []);            % kg, mass of the vehicle
+allocation_parameters(p)
 %%
-%[text] %[text:anchor:motor_output] ## Motor output: from thrust to rotor speed
-%[text] The allocator works with thrust, the ESC takes a speed. This step inverts the thrust curve of PX4 and scales the result to the speed range of the ESC. Block: `flight_stack/allocation_and_output/output_stage`, function: [motorOutput.m](../../src/+alloc/motorOutput.m).
-%[text] ### Equations
-%[text] PX4 assumes that the thrust $ u $ is a mix of a linear and a square function of the command $ x $, with the factor $ f $:
-%[text]{"align":"center"} $ u = f\\,x^2 + (1 - f)\\,x $
-%[text] The positive solution is, with $ b = 1 - f $:
-%[text]{"align":"center"} $ x = -\\frac{b}{2f} + \\sqrt{\\frac{b^2}{4f^2} + \\frac{u}{f}}, \\qquad x = u \\;\\; (f = 0) $
-%[text]{"align":"center"} $ \\omega\_{cmd} = \\omega\_{min} + x\\,(\\omega\_{max} - \\omega\_{min}) $
-%[text] A motor that is disarmed or stopped gets the disarmed value.
-%[text] ```matlabCodeExample
-%[text] % src/+alloc/motorOutput.m
-%[text] b = 1 - f;
-%[text] t1 = b / (2 * f);
-%[text] t2 = b * b / (4 * f * f);
-%[text] % ...
-%[text] x(i) = -t1 + sqrt(t2 + x(i) / f);
-%[text] % ...
-%[text] outputs(i) = p.SIM_GZ_EC_MIN + x(i) * (p.SIM_GZ_EC_MAX - p.SIM_GZ_EC_MIN);
-%[text] ```
-%[text] ### Symbols
+%[text] ## 4. Theory
+%[text] %[text:anchor:effectiveness] ### 4.1 What one rotor does to the body
+%[text] Rotor $ i $ at the position $ \\vec{r}\_i $ pushes with the thrust $ T\_i $ along $ \\hat{a} = -\\hat{z} $. It produces a moment by its lever arm and, against its rotation, by the reaction torque:
+%[text]{"align":"center"} $ \\vec{F}\_i = T\_i\\,\\hat{a}, \\qquad \\vec{\\tau}\_i = T\_i \\left( \\vec{r}\_i \\times \\hat{a} - s\_i \\kappa\\,\\hat{a} \\right) \\qquad (1) $
+%[text] Each rotor gives one column of the matrix $ B $, which turns four thrusts into moments and forces:
+%[text]{"align":"center"} $ (\\vec{\\tau},\\,\\vec{F}) = B\\,\\vec{T} \\qquad (2) $
+%[text] For the rectangle, with the rotors in the order front right, rear left, front left, rear right, the rows for roll, pitch, yaw and lift read
+%[text]{"align":"center"} $ \\left[ \\begin{array}{c} \\tau\_x \\\\ \\tau\_y \\\\ \\tau\_z \\\\ -F\_z \\end{array} \\right] = \\left[ \\begin{array}{cccc} -l\_y & l\_y & l\_y & -l\_y \\\\ l\_x & -l\_x & l\_x & -l\_x \\\\ \\kappa & \\kappa & -\\kappa & -\\kappa \\\\ 1 & 1 & 1 & 1 \\end{array} \\right] \\vec{T} \\qquad (3) $
+%[text] The rows are perpendicular to one another. This is why a rectangle is convenient: each request can be met without disturbing the others.
+%[text] ### 4.2 The mixer
+%[text] The inverse question, which thrusts give a wanted moment and lift, has the pseudo-inverse of $ B $ as its answer. Its columns are scaled, so that the same request means the same share of the motor range on every vehicle. Roll and pitch share the larger of their two scales. For the rectangle the motor commands become
+%[text]{"align":"center"} $ u\_i = c \\pm a\_r\\,r \\pm a\_p\\,p \\pm y, \\qquad a\_r = \\frac{\\min(l\_x,\\,l\_y)}{\\sqrt{2}\\,l\_y}, \\qquad a\_p = \\frac{\\min(l\_x,\\,l\_y)}{\\sqrt{2}\\,l\_x} \\qquad (4) $
+%[text] with the signs of (3). Mass, thrust and size of the vehicle have dropped out; only the shape of the rectangle remains.
+%[text] ### 4.3 When the request is too large
+%[text] A command outside zero to one cannot be carried out. The request is then moved along one column $ \\vec{m} $ of the mixer. The step that brings motor $ i $ back to its limit $ u\_{lim,i} $, and the step for all motors, are
+%[text]{"align":"center"} $ k\_i = \\frac{u\_{lim,i} - u\_i}{m\_i}, \\qquad K(\\vec{u}) = \\min(0,\\,\\min\_i k\_i) + \\max(0,\\,\\max\_i k\_i) \\qquad (5) $
+%[text] taken over the motors outside their range. The step is made once in full and once more by half of what is then still needed:
+%[text]{"align":"center"} $ \\vec{u} \\leftarrow \\vec{u} + K(\\vec{u})\\,\\vec{m}, \\qquad \\vec{u} \\leftarrow \\vec{u} + \\frac{1}{2}\\,K(\\vec{u})\\,\\vec{m} \\qquad (6) $
+%[text] If one motor is too high and another too low, this leaves the error in the middle between them. The order decides who gives way:
+%[text] 1. The thrust is reduced to make room for roll and pitch. It is never raised.
+%[text] 2. Roll is reduced, then pitch.
+%[text] 3. Yaw is added last and is reduced first. It may use a small margin $ \\varepsilon $ above the full command, and the thrust is then reduced once more. \
+%[text] Roll and pitch come first because they hold the direction of the thrust and with it the vehicle in the air. A wrong heading does no harm.
+%[text] ### 4.4 The largest moment
+%[text] For a request about one axis, the steps above lead to a closed result. The delivered roll, yaw and thrust are
+%[text]{"align":"center"} $ r\_d = \\min\\left( r,\\; \\frac{1}{a\_r}\\,\\min\\left( c,\\,\\frac{1}{2} \\right) \\right), \\qquad c\_d = \\min(c,\\; 1 - a\_r\\,r\_d) \\qquad (7) $
+%[text]{"align":"center"} $ y\_d = \\min\\left( y,\\; c,\\; \\frac{1}{2},\\; 1 + \\varepsilon - c \\right), \\qquad c\_d = \\min(c,\\; 1 - y\_d) \\qquad (8) $
+%[text] Pitch follows (7) with $ a\_p $. Two things can be read from this. At low thrust the moment is limited by the thrust itself, because no motor can push downwards; with the motors at idle there is no control at all. At high thrust, roll keeps its full strength at the cost of lift, while yaw fades away.
+%[text] In physical units, the largest moments, reached with half of the motors at full and half at the lowest thrust, are
+%[text]{"align":"center"} $ \\tau\_{x,max} = 2\\,l\_y\\,(T\_{max} - T\_{min}), \\qquad \\tau\_{y,max} = 2\\,l\_x\\,(T\_{max} - T\_{min}), \\qquad \\tau\_{z,max} = 2\\,\\kappa\\,(T\_{max} - T\_{min}) \\qquad (9) $
+%[text] Since $ \\kappa $ is much smaller than the arms, yaw is always the weakest axis of a multicopter.
+%[text] ### 4.5 What was not delivered
+%[text] The controllers have to know which part of their request is missing, or their integrators would keep growing. With the scales $ \\vec{\\sigma} $ of the mixer, the missing part of the request $ \\vec{q} $ is
+%[text]{"align":"center"} $ \\vec{q}\_{miss} = \\vec{q} - \\vec{\\sigma} \\circ (B\\,\\vec{u}) \\qquad (10) $
+%[text] %[text:anchor:motor_output] ### 4.6 From thrust to rotor speed
+%[text] The mixer works with thrust, but the motor controller takes a speed. The speed command runs linearly from the lowest to the highest speed with a number $ x $ between zero and one, and the thrust follows the square law:
+%[text]{"align":"center"} $ \\omega = \\omega\_{min} + x\\,(\\omega\_{max} - \\omega\_{min}), \\qquad T = k\_F\\,\\omega^2 \\qquad (11) $
+%[text] The share $ u $ of the usable thrust is taken as a mix of a square and a linear part, and $ x $ follows from the inverse:
+%[text]{"align":"center"} $ u = f\\,x^2 + (1 - f)\\,x, \\qquad x = -\\frac{1 - f}{2 f} + \\sqrt{ \\frac{(1 - f)^2}{4 f^2} + \\frac{u}{f} } \\qquad (12) $
+%[text] This mix is not only an approximation. Putting (11) into $ u = (T - T\_{min})/(T\_{max} - T\_{min}) $ gives exactly the form (12), with the factor
+%[text]{"align":"center"} $ f^{\*} = \\frac{\\omega\_{max} - \\omega\_{min}}{\\omega\_{max} + \\omega\_{min}} \\qquad (13) $
+%[text] With $ f = f^{\*} $ the thrust is exactly linear in the command, and the controller sees the same gain at every thrust. With $ f = 0 $ the gain is too small near idle and too large near full thrust.
+%[text] ### 4.7 The command in hover
+%[text] In hover the four rotors carry the weight together. With a linear thrust curve this needs the command
+%[text]{"align":"center"} $ c\_h = \\frac{m g/4 - T\_{min}}{T\_{max} - T\_{min}} \\qquad (14) $
+%[text] A value near one half leaves as much room upwards as downwards and, by (7), allows the full roll moment without losing lift.
+%%
+%[text] ## 5. Results for the vehicle of the form
+allocation_character(p)
+%[text] The factor of the form should be close to $ f^{\*} $; a difference makes the control gain depend on the thrust. The command in hover should lie well inside the range from zero to one. A vehicle with a hover command near one cannot climb.
+%%
+%[text] ## 6. Experiments
+%[text] The theory curves come from (7), (8), (11) and (13). The circles are results of the program, which carries out the steps (5) and (6) one by one. An agreement shows that the closed results and the program describe the same thing.
+%[text] ### 6.1 A growing roll request
+%[text] The thrust request stays at the hover command (14) while the roll request grows.
+growing = allocation_roll(p);
+%[text] The two sides move apart by the same amount until a motor reaches a limit. If the hover command is above one half, the upper limit comes first and the lift is reduced; if it is below, the lower limit comes first and the roll stops growing.
+%%
+%[text] ### 6.2 The largest moment at every thrust
+%[text] A very large request is made for roll and for yaw, one at a time, at each thrust.
+limits = allocation_limits(p);
+%[text] The curve for roll holds for every vehicle after division by $ 1/a\_r $. The curve for yaw is the same for all.
+%%
+%[text] ### 6.3 Is the thrust linear in the command?
+%[text] The share of the usable thrust over the command, for the factor of the form, for $ f = 0 $ and for the exact factor (13).
+curve = allocation_thrust_curve(p);
+%[text] The slope of a curve is the gain that the controller sees. Only the exact factor gives a slope of one everywhere.
+%%
+%[text] ## 7. Range of validity
+%[text] The closed results (4), (7) and (8) hold for four rotors on a rectangle and for one axis at a time. For requests about several axes at once, and for other positions of the rotors, the program uses the matrix $ B $ and the steps (5) and (6) in full. The voltage of the battery, the climb speed and the delay of the motors change the real thrust; the allocation does not know about them, and the controllers have to correct for it.
+%%
+%[text] ## Appendix: where the equations are in the program
 %[text:table]
-%[text] | Symbol | Meaning | Unit | Parameter |
-%[text] | --- | --- | --- | --- |
-%[text] | $ f $ | thrust model factor | 1 | `THR_MDL_FAC` |
-%[text] | $ \\omega\_{min} $, $ \\omega\_{max} $ | speed range of the ESC | rad/s | `SIM_GZ_EC_MIN`, `SIM_GZ_EC_MAX` |
-%[text] | $ \\omega\_{cmd} $ when disarmed | disarmed value | rad/s | `SIM_GZ_EC_DIS` |
+%[text] | Equations | Block of the model | Function |
+%[text] | --- | --- | --- |
+%[text] | (1), (2) | computed once | [effectivenessMatrix](../../src/+alloc/effectivenessMatrix.m) |
+%[text] | (4), scales | computed once | [mixMatrix](../../src/+alloc/mixMatrix.m) |
+%[text] | (5), (6), (10) | `flight_stack/allocation_and_output/control_allocator` | [allocate](../../src/+alloc/allocate.m) |
+%[text] | (11), (12) | `flight_stack/allocation_and_output/output_stage` | [motorOutput](../../src/+alloc/motorOutput.m) |
 %[text:table]
-home_values(p, k, "p.alloc." + ["THR_MDL_FAC" "SIM_GZ_EC_MIN" "SIM_GZ_EC_MAX" "SIM_GZ_EC_DIS"])
-%[text] ### Run it: is the real thrust linear in the command?
-%[text] The second plot puts the speed into the thrust law of the propeller, $ T = k\_F\\,\\omega^2 $. A straight line means that the controller sees the same gain at every thrust.
-control = linspace(0, 1, 101);
-linearModel = p.alloc;
-linearModel.THR_MDL_FAC = 0;
-speed = zeros(2, numel(control));
-for n = 1:numel(control)
-    [~, out] = alloc.motorOutput(control(n) * ones(4, 1), true, p.alloc);
-    [~, outLinear] = alloc.motorOutput(control(n) * ones(4, 1), true, linearModel);
-    speed(:, n) = [out.output(1); outLinear.output(1)];
-end
-thrust = p.propulsion.motor_thrust_coeff_n_s2 * speed .^ 2;
-tiledlayout(1, 2, TileSpacing="compact")
-nexttile
-plot(control, speed, LineWidth=1.5)
-xlabel("Motor command u (1)")
-ylabel("Rotor speed command (rad/s)")
-legend("With the factor f", "Without (f = 0)", Location="southeast")
-grid on
-nexttile
-plot(control, thrust, LineWidth=1.5)
-xlabel("Motor command u (1)")
-ylabel("Thrust of one rotor (N)")
-grid on
-%[text] **What the plot shows.** With the factor $ f $ the thrust is much closer to a straight line than without it. It is not exact, because the ESC does not start at zero speed and the thrust curve is an approximation.
+%[text] Motors whose entry in the column of the mixer is very small are skipped in (5). A motor that is disarmed gets its own fixed command instead of (11).
 
 %[appendix]{"version":"1.0"}
 %---
