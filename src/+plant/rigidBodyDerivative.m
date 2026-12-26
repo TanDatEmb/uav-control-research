@@ -8,18 +8,7 @@ function dx = rigidBodyDerivative(x, forceBody, torqueBody, params)
 %     params     struct with mass_kg [kg], inertia_kg_m2 [kg m^2, FRD], gravity_m_s2 [m/s^2]
 %   Does not normalise the quaternion part of x or dx; the force rotation assumes a unit quaternion.
 %   Error ids: plant:type, plant:size, plant:nonfinite, plant:params.
-%   Home:
-%     via | rigidBodyStep
-%     order | 10
-%     eq | \dot{\vec{p}} = \vec{v}
-%     eq | \dot{\vec{v}} = g\,\vec{e}_3 + \frac{1}{m}\,R(q)\,\vec{f}_b
-%     eq | \dot{q} = \frac{1}{2}\,q \otimes (0, \vec{\omega})
-%     eq | I\,\dot{\vec{\omega}} = \vec{\tau}_b - \vec{\omega} \times (I\,\vec{\omega})
-%     text | Position and velocity are NED, the quaternion turns the body (FRD) into the world, body rates are in FRD (ADR-0001). Gravity acts along down, the other forces are given in the body frame and rotated by $R(q)$.
-%     sym | m | mass | kg | p.vehicle.mass_kg
-%     sym | I | inertia matrix, FRD | kg m^2 | p.vehicle.inertia_kg_m2
-%     sym | g | gravity | m/s^2 | p.vehicle.gravity_m_s2
-%   Doc: docs/project_home.m#plant_rigidBodyDerivative
+%   Doc: docs/live/math_body.m#rigid_body
     requireVector(x, [13 1], "x");
     requireVector(forceBody, [3 1], "forceBody");
     requireVector(torqueBody, [3 1], "torqueBody");

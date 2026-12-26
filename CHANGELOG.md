@@ -2,6 +2,11 @@
 
 Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/1.1` ([ADR-0007](docs/adr/0007-release-versioning.md)).
 
+## simulink-v1.1.1
+
+**Changed**
+- Project home: a short first page and one live script per part of the model in `docs/live/`, each section with the equations, the code that computes them, a run and a plot (#321).
+
 ## simulink-v1.1.0
 
 Target: same flights and logs as v1.0.0 (L0 bit for bit), every page drawn to its target layout, and layout checks owned by the repo. All pages have landed; the known limits are below.
