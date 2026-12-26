@@ -134,6 +134,23 @@ classdef envWindPresetTest < matlab.unittest.TestCase
             testCase.verifyEqual(at(6), zeros(3, 1), "AbsTol", 1e-10);
             single = testCase.fly(testCase.gust(size_ned, 2, Inf, 0.1), zeros(3, 700), zeros(3, 1));
             testCase.verifyEqual(single(:, end), [5; 0; 0] + size_ned, "AbsTol", 1e-10, "the single gust stays");
+            spike = testCase.fly(testCase.gust(size_ned, 2, 0, 0), zeros(3, 500), zeros(3, 1)) - [5; 0; 0];
+            testCase.verifyEqual(spike(:, [101 201 301 401]), size_ned * [0.5 1 0.5 0], "AbsTol", 1e-10, "no hold: up and down");
+        end
+
+        function calmAirStillPassesTheVehicle(testCase)
+            % No mean wind at hover: the gust of 0.01 m passes at 0.1 m/s, 2e-4 m per step, half of it after 25 steps.
+            p = testCase.gust([0; 0; 3], 0.01, Inf, 0);
+            p.wind_ned_m_s = zeros(3, 1);
+            wind = testCase.fly(p, zeros(3, 60), zeros(3, 1));
+            testCase.verifyEqual(wind(3, [1 26 51 60]), [0 1.5 3 3], "AbsTol", 1e-10);
+        end
+
+        function sameSeedGivesTheSameWind(testCase)
+            p = testCase.preset("Beaufort", 5, "Turbulence", env.TurbulenceLevel.severe, "GustLength_m", 3);
+            first = testCase.fly(p, env.windWhiteNoise(1, 300), zeros(3, 1));
+            testCase.verifyEqual(testCase.fly(p, env.windWhiteNoise(1, 300), zeros(3, 1)), first);
+            testCase.verifyNotEqual(testCase.fly(p, env.windWhiteNoise(2, 300), zeros(3, 1)), first);
         end
 
         function gustFollowsTheAirspeed(testCase)
@@ -191,12 +208,15 @@ classdef envWindPresetTest < matlab.unittest.TestCase
                 testCase.verifyError(@() testCase.preset("Beaufort", bad{1}), "env:input");
             end
             testCase.verifyError(@() testCase.preset("GustLength_m", 5), "env:input", "a gust needs a turbulence level");
-            for bad = {{0, 10, 5}, {-1, 10, 5}, {5, NaN, 5}, {5, 10, -1}, {5, 10, [1 2]}, {single(5), 10, 5}}
+            testCase.verifyError(@() testCase.preset("GustStart_s", 5), "env:input", "no gust to start");
+            testCase.verifyError(@() testCase.preset("Height_agl_m", -10), "MATLAB:validators:mustBeNonnegative");
+            for bad = {{0, 10, 5}, {-1, 10, 5}, {5, NaN, 5}, {5, -10, 5}, {5, 10, -1}, {5, 10, [1 2]}, {single(5), 10, 5}}
                 testCase.verifyError(@() env.gustMagnitude(bad{1}{:}), "env:input");
             end
             good = testCase.gust([2; 0; 0], 2, Inf, 0);
             step = @(p) plant.windStep(zeros(13, 1), zeros(3, 1), env.drydenStepInit(), p, 0, testCase.Dt);
             for bad = {"wind_speed_20ft_m_s", -1; "wind_speed_20ft_m_s", Inf; "wind_speed_20ft_m_s", single(NaN); ...
+                    "wind_speed_20ft_m_s", complex(NaN, 1); "gust_hold_m", single(Inf); "gust_start_s", single(1); ...
                     "gust_ned_m_s", [1 0 0]; "gust_ned_m_s", [NaN; 0; 0]; "gust_length_m", 0; "gust_length_m", Inf; ...
                     "gust_hold_m", -1; "gust_hold_m", NaN; "gust_start_s", -1; "gust_start_s", Inf}'
                 p = good;

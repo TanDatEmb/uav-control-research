@@ -2,7 +2,7 @@ function magnitude_m_s = gustMagnitude(gust_length_m, height_agl_m, wind_speed_2
 %GUSTMAGNITUDE Size of a discrete gust that fits the turbulence, MIL-F-8785C 3.7.3.5 (issue #336).
 %   magnitude_m_s = env.gustMagnitude(gust_length_m, height_agl_m, wind_speed_20ft_m_s)
 %     gust_length_m        m, > 0, d_m of the gust
-%     height_agl_m         m, height above ground, up positive; limited as in env.drydenParameters
+%     height_agl_m         m, >= 0, height above ground, up positive; limited as in env.drydenParameters
 %     wind_speed_20ft_m_s  m/s, >= 0, W_20
 %     magnitude_m_s        3x1 m/s, V_m of a gust along the mean wind, across it and vertical
 %   Figure 8 of the standard is one curve for the three axes, without a formula. Its formula (F. B. Leahy, NASA MSFC,
@@ -13,8 +13,8 @@ function magnitude_m_s = gustMagnitude(gust_length_m, height_agl_m, wind_speed_2
             error("env:input", "The inputs must be finite real double scalars.");
         end
     end
-    if ~(gust_length_m > 0) || ~(wind_speed_20ft_m_s >= 0)
-        error("env:input", "gust_length_m must be > 0 and wind_speed_20ft_m_s >= 0.");
+    if ~(gust_length_m > 0) || ~(height_agl_m >= 0) || ~(wind_speed_20ft_m_s >= 0)
+        error("env:input", "gust_length_m must be > 0, height_agl_m (up positive) and wind_speed_20ft_m_s >= 0.");
     end
     [lengthScale, sigma] = env.drydenParameters(height_agl_m, wind_speed_20ft_m_s);
     onePercent = sqrt(2) * erfinv(0.99);   % 2.576, two-sided

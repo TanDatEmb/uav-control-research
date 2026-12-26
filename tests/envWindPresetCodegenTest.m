@@ -1,6 +1,10 @@
 classdef envWindPresetCodegenTest < matlab.unittest.TestCase
     % Code generation of plant.windStep with a turbulence level and a discrete gust (issue #336): the MEX matches MATLAB within 1e-12.
 
+    properties (TestParameter)
+        Hold = struct("finite", 1, "stays", Inf);
+    end
+
     methods (TestClassSetup)
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
@@ -13,13 +17,14 @@ classdef envWindPresetCodegenTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function presetWithGustMatchesMatlab(testCase)
+        function presetWithGustMatchesMatlab(testCase, Hold)
             fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(fixture.Folder));
             p = env.windPreset(environment_params().environment_params, wind_presets().wind_presets, Beaufort=3, ...
-                Turbulence=env.TurbulenceLevel.moderate, Heading_rad=1, GustLength_m=2, GustHold_m=1, GustStart_s=0.2);
+                Turbulence=env.TurbulenceLevel.moderate, Heading_rad=1, GustLength_m=2, GustHold_m=Hold, GustStart_s=0.2);
+            if isinf(Hold), p.wind_speed_20ft_m_s = NaN; end   % the strength from the mean wind, with a gust
             dt = 0.002;
-            name = "windPresetMex";
+            name = "windPresetMex" + isinf(Hold);
             codegen("-config:mex", "plant.windStep", "-args", ...
                 {zeros(13, 1), zeros(3, 1), env.drydenStepInit(), coder.Constant(p), 0, coder.Constant(dt)}, "-o", name);
             testCase.addTeardown(@() clear(name));

@@ -1,7 +1,7 @@
 function p_env = windPreset(p_env, presets, options)
 %WINDPRESET Environment with a standard mean wind, turbulence level and gust (issue #336).
 %   p_env = env.windPreset(p_env, presets, Name=Value)
-%     p_env    environment_params (config/env); the wind and gust fields and level.wind are replaced, the others stay
+%     p_env    environment_params (config/env); level.wind, the wind fields and gust_ned_m_s are replaced, the other gust fields only with a gust
 %     presets  wind_presets (config/env)
 %     Beaufort       0 to 7, mean wind; default 0 (0.1 m/s)
 %     Turbulence     env.TurbulenceLevel, default none; does not depend on Beaufort
@@ -14,7 +14,7 @@ function p_env = windPreset(p_env, presets, options)
 %   level.wind becomes dryden with a turbulence level, else steady. A flight at dryden needs a seed (cfg.seed).
 %   Example: cfg.environment = env.windPreset(environment_params().environment_params, wind_presets().wind_presets, ...
 %                Beaufort=4, Turbulence=env.TurbulenceLevel.light);
-%   Error id: env:input. Setup only.
+%   Error ids: env:input, and those of the argument checks of MATLAB. Setup only.
     arguments
         p_env (1, 1) struct
         presets (1, 1) struct
@@ -24,7 +24,7 @@ function p_env = windPreset(p_env, presets, options)
         options.GustLength_m (1, 1) double {mustBeReal, mustBeFinite, mustBeNonnegative} = 0
         options.GustHold_m (1, 1) double {mustBeReal, mustBeNonNan, mustBeNonnegative} = Inf
         options.GustStart_s (1, 1) double {mustBeReal, mustBeFinite, mustBeNonnegative} = 0
-        options.Height_agl_m (1, 1) double {mustBeReal, mustBeFinite} = 10
+        options.Height_agl_m (1, 1) double {mustBeReal, mustBeFinite, mustBeNonnegative} = 10
     end
     at = find(presets.beaufort.force == options.Beaufort);
     if isempty(at)
@@ -33,6 +33,8 @@ function p_env = windPreset(p_env, presets, options)
     gust = options.GustLength_m > 0;
     if gust && options.Turbulence == env.TurbulenceLevel.none
         error("env:input", "The size of a gust follows from a turbulence level: give Turbulence.");
+    elseif ~gust && (isfinite(options.GustHold_m) || options.GustStart_s > 0)
+        error("env:input", "GustHold_m and GustStart_s need a GustLength_m.");
     end
     switch options.Turbulence
         case env.TurbulenceLevel.none, w20 = 0;

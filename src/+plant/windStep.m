@@ -30,13 +30,13 @@ function [wind_ned_m_s, s] = windStep(x, wind_white_noise, s, p_env, ground_z_ne
                 || ~isa(dt, "double") || ~isreal(dt) || ~isscalar(dt) || ~isfinite(dt) || ~(dt > 0)
             error("plant:params", "ground_z_ned_m and dt must be finite real double scalars, dt > 0.");
         end
-        if ~nonnegative(p_env.wind_speed_20ft_m_s) && ~(isa(p_env.wind_speed_20ft_m_s, "double") ...
-                && isscalar(p_env.wind_speed_20ft_m_s) && isnan(p_env.wind_speed_20ft_m_s))
+        if ~realDouble(p_env.wind_speed_20ft_m_s) || p_env.wind_speed_20ft_m_s < 0 || isinf(p_env.wind_speed_20ft_m_s)
             error("plant:params", "wind_speed_20ft_m_s must be a finite real double scalar >= 0, or NaN.");
         end
         if ~isa(p_env.gust_ned_m_s, "double") || ~isreal(p_env.gust_ned_m_s) || ~isequal(size(p_env.gust_ned_m_s), [3 1]) ...
-                || ~all(isfinite(p_env.gust_ned_m_s)) || ~nonnegative(p_env.gust_length_m) || ~(p_env.gust_length_m > 0) ...
-                || ~(nonnegative(p_env.gust_hold_m) || isequal(p_env.gust_hold_m, Inf)) || ~nonnegative(p_env.gust_start_s)
+                || ~all(isfinite(p_env.gust_ned_m_s)) || ~realDouble(p_env.gust_length_m) || ~(p_env.gust_length_m > 0) || isinf(p_env.gust_length_m) ...
+                || ~realDouble(p_env.gust_hold_m) || ~(p_env.gust_hold_m >= 0) ...
+                || ~realDouble(p_env.gust_start_s) || ~(p_env.gust_start_s >= 0) || isinf(p_env.gust_start_s)
             error("plant:params", "The gust needs a finite 3x1 gust_ned_m_s, gust_length_m > 0, gust_hold_m and gust_start_s >= 0.");
         end
         airVelocity = x(4:6) - p_env.wind_ned_m_s;
@@ -51,6 +51,6 @@ function [wind_ned_m_s, s] = windStep(x, wind_white_noise, s, p_env, ground_z_ne
     end
 end
 
-function yes = nonnegative(value)
-    yes = isa(value, "double") && isreal(value) && isscalar(value) && isfinite(value) && value >= 0;
+function yes = realDouble(value)
+    yes = isa(value, "double") && isreal(value) && isscalar(value);
 end
