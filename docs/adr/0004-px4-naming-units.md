@@ -6,6 +6,7 @@ answers Q1 to Q7 in section "Owner answers" below). PX4 reference: **v1.18.0**, 
 Amended by ADR-0006 D53 (2026-12-22, #96): the unit-string rule in D25. Answer Q6 amended by the Owner (2026-12-22, #117).
 Amended 2026-12-26 (#318, Owner's approval of the v1.2 plan): bus `ActuatorSaturation` and type `int8`, see "Motor saturation" below.
 Bus `OffboardControlMode` added (2026-12-26, #319), see "Additions".
+Bus `HoverThrustEstimate` added (2026-12-27, #58), see "Hover thrust estimate".
 Scope: names, types and units of buses, signals, ports, logs, parameters and functions. Replaces ADR-0002 D20.
 Licence note: PX4 names and field lists are facts about an interface; no PX4 code is copied (ADR-0001 D12).
 
@@ -68,6 +69,12 @@ raw segments follow PX4 v1.18.0 offboard control, where `mc_pos_control` reads `
 smoothed segment follows `goto_setpoint` (`mc_pos_control/GotoControl`, limited acceleration and jerk) with two
 differences: `MPC_YAWRAUTO_MAX` and `MPC_YAWRAUTO_ACC` are converted to radians (v1.18.0 hands degrees to a smoother in
 radians), and a new way starts without the durations of the way before.
+
+**Hover thrust estimate** (2026-12-27, #58): bus `HoverThrustEstimate` (PX4 `msg/HoverThrustEstimate.msg`, topic
+`hover_thrust_estimate`, 20 ms) with all nine fields, made by `ctrl.hoverThrustEstimator` after PX4 `mc_hover_thrust_estimator`.
+With level `parameter` (default) the hover thrust stays `MPC_THR_HOVER` as in answer Q2 and the bus stays zero; PX4 has no such
+switch. `dist_bottom` is constant 0 here, so the 1 m that PX4 asks of it is measured from the height at which the land
+detector last said landed.
 
 **Deviations from PX4 recorded here** (D24 and D26): `float32` fields are `double`; `vehicle_rates_setpoint.thrust_body`
 is FRD although the PX4 comment says NED (the PX4 code uses FRD); `vehicle_local_position.z_deriv`, `ax`, `ay`, `az` of

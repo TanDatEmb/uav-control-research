@@ -164,6 +164,18 @@ function buses = icd_buses()
         E('horizontal_movement', 1, 'boolean', '', '-', 'Horizontal movement'),
         E('rotational_movement', 1, 'boolean', '', '-', 'Rotational movement') ]);
 
+    defs(end+1) = struct('name', 'HoverThrustEstimate', 'ts', 0.02, 'tsGt', NaN, ...
+        'desc', 'Hover thrust estimate (PX4 hover_thrust_estimate)', 'elems', [ ...
+        E('timestamp', 1, 'uint64', 'us', '-', US),
+        E('timestamp_sample', 1, 'uint64', 'us', '-', 'Time of the thrust setpoint last used'),
+        E('hover_thrust', 1, 'double', '1', '-', 'Normalised hover thrust, 0.1 to 0.9, use only while valid'),
+        E('hover_thrust_var', 1, 'double', '1', '-', 'Variance of the hover thrust'),
+        E('accel_innov', 1, 'double', 'm/s^2', 'up', 'Innovation of the last acceleration fusion'),
+        E('accel_innov_var', 1, 'double', 'm^2/s^4', 'up', 'Innovation variance of the last acceleration fusion'),
+        E('accel_innov_test_ratio', 1, 'double', '1', '-', 'Normalised innovation squared over the gate, below 1 is accepted'),
+        E('accel_noise_var', 1, 'double', 'm^2/s^4', 'up', 'Vertical acceleration noise variance from the residual'),
+        E('valid', 1, 'boolean', '', '-', 'Estimate valid') ]);
+
     defs(end+1) = struct('name', 'PlantState', 'ts', 0.00025, 'tsGt', NaN, ...
         'desc', 'Plant internals for logger and metrics only, not a PX4 message (ADR-0004 D25)', 'elems', [ ...
         E('timestamp', 1, 'uint64', 'us', '-', US),
