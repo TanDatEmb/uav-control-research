@@ -16,7 +16,8 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
         function filterMatchesThePx4Class(testCase)
             % px4_hover_thrust_ekf.csv: inputs and outputs of the unmodified ZeroOrderHoverThrustEkf (v1.18.0, 935addf1),
             % compiled with g++ and driven as MulticopterHoverThrustEstimator::Run does, dt 0.02 s. True hover thrust 0.78, 0.42
-            % from tick 201 (rejected, then recovery), 0.5 at rising speed from 501, 0.3 (below the limit) from 651.
+            % from tick 201 and 1.0 (above the limit) from 501 (rejected, then recovery, once per sign), 0.5 at rising speed from 801, 0.3 (below the
+            % limit) from 951.
             % PX4 computes in single precision, so the difference is its rounding: 1e-4 of the range of each output.
             root = fileparts(mfilename("fullpath"));
             v = readtable(fullfile(root, "fixtures", "px4_hover_thrust_ekf.csv"));
@@ -33,7 +34,8 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
                 [out, s] = ctrlHoverThrustTest.step(in, s, p, q);
                 got(k, :) = arrayfun(@(n) out.(n), names);
             end
-            testCase.verifyGreaterThan(nnz(v.accel_innov_test_ratio >= 1), 20, "the vectors contain rejected measurements");
+            rejected = v.accel_innov(v.accel_innov_test_ratio >= 1);
+            testCase.verifyGreaterThan([nnz(rejected > 0), nnz(rejected < 0)], [20 20], "with both signs");
             testCase.verifyGreaterThan(nnz(v.hover_thrust < 0.40001), 20, "the vectors reach the lower limit");
             testCase.verifyGreaterThan(nnz(v.speed_xy > 10), 20, "the vectors contain high speed");
             for i = 1:numel(names)
@@ -78,6 +80,12 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
             in.unallocated = [0; 0; -0.2];
             out = ctrlHoverThrustTest.step(in, s, p, q);
             testCase.verifyEqual(out.accel_innov, 9.80665 * (1 - 0.4 / 0.6), "AbsTol", 1e-12);
+            % 30 deg of pitch up turns body x upward: down = -sin(30) x + cos(30) z.
+            in.att.q = [cosd(15); 0; sind(15); 0];
+            in.thrust.xyz = [0.1; 0; -0.5];
+            in.unallocated = zeros(3, 1);
+            out = ctrlHoverThrustTest.step(in, s, p, q);
+            testCase.verifyEqual(out.accel_innov, 9.80665 * (1 - (0.05 + 0.5 * cosd(30)) / 0.6), "AbsTol", 1e-12);
         end
 
         function speedLowersTheWeight(testCase)
@@ -179,7 +187,7 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
                 in.landed = k <= 20;
                 [out, s] = ctrlHoverThrustTest.step(in, s, p, q);
             end
-            testCase.verifyEqual(s.hover, 0.6, "AbsTol", 0);
+            testCase.verifyEqual([s.hover, s.hover_var, s.accel_var], [0.6, 0.1^2, 5], "AbsTol", 0);
             testCase.verifyEqual(out.timestamp, uint64(0), "nothing published");
             in.lpos.timestamp = in.lpos.timestamp + 20000;
             in.thrust.timestamp = in.thrust.timestamp + 20000;
@@ -198,6 +206,45 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
             in.lpos.z = -0.5;
             [~, s] = ctrlHoverThrustTest.step(in, s, p, q);
             testCase.verifyTrue(s.in_air, "low flight stays in the air until landed");
+        end
+
+        function withoutALandedTickTheFirstHeightIsTheGround(testCase)
+            % A start on a hill at z = -5, and a landing without a height: neither counts as in the air.
+            [~, p, q] = ctrlHoverThrustTest.start();
+            s = ctrl.hoverThrustEstimatorInit(p, q, false);
+            heights = [NaN -5 -5.9 -7 -7 NaN -9 -9.9 -10.1];
+            landed = [false false false false true true false false false];
+            air = false(size(heights));
+            for k = 1:numel(heights)
+                in = ctrlHoverThrustTest.inputs(k);
+                in.lpos.z = heights(k);
+                in.landed = landed(k);
+                [~, s] = ctrlHoverThrustTest.step(in, s, p, q);
+                air(k) = s.in_air;
+            end
+            testCase.verifyEqual(air, logical([0 0 0 1 0 0 0 0 1]));
+        end
+
+        function theSamePositionAgainChangesNothing(testCase)
+            [ready, p, q] = ctrlHoverThrustTest.converged();
+            in = ctrlHoverThrustTest.inputs(300, 0.7, 0.55);
+            [out, s] = ctrlHoverThrustTest.step(in, ready, p, q);
+            testCase.verifyEqual(s, ready);
+            testCase.verifyTrue(out.valid);
+            in.landed = true;
+            [~, s] = ctrlHoverThrustTest.step(in, ready, p, q);
+            testCase.verifyFalse(s.in_air, "landed is read before, as in PX4");
+        end
+
+        function aLargeVarianceEndsValidWithNumbers(testCase)
+            % In flight the message keeps its numbers when only the variance ends valid.
+            [s, p, q] = ctrlHoverThrustTest.converged();
+            s.hover_var = 0.02;
+            s.accel_var = 400;
+            out = ctrlHoverThrustTest.step(ctrlHoverThrustTest.inputs(301, 0.55, 0.55), s, p, q);
+            testCase.verifyGreaterThan(out.hover_thrust_var, 0.001);
+            testCase.verifyFalse(out.valid);
+            testCase.verifyTrue(isfinite(out.hover_thrust));
         end
 
         function groundHeightIsThatOfTheLastLanding(testCase)
@@ -220,7 +267,7 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
         function oldOrMissingSetpointsAreNotFused(testCase)
             % Old attitude, old thrust, the same thrust setpoint again, NaN thrust: the variance grows, nothing goes out.
             [ready, p, q] = ctrlHoverThrustTest.converged();
-            for reason = ["attitude", "thrust", "repeated", "nan"]
+            for reason = ["attitude", "thrust", "repeated", "nan", "nan attitude"]
                 in = ctrlHoverThrustTest.inputs(301);
                 switch reason
                     case "attitude"
@@ -233,6 +280,8 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
                         in.att.timestamp = in.lpos.timestamp;
                     case "nan"
                         in.thrust.xyz = NaN(3, 1);
+                    case "nan attitude"
+                        in.att.q = NaN(4, 1);
                 end
                 [out, s] = ctrlHoverThrustTest.step(in, ready, p, q);
                 testCase.verifyEqual(out, ready.hover_thrust_estimate, reason + ": the last message stays");

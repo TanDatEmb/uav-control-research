@@ -11,7 +11,7 @@ function manifest = px4_param_manifest()
 %   Defaults come from the parameter YAML files of PX4-Autopilot tag v1.18.0 (935addf1): mc_rate_control,
 %   mc_att_control, mc_pos_control, mc_hover_thrust_estimator, land_detector, mixer_module, control_allocator, commander,
 %   sensors/vehicle_angular_velocity and simulation/gz_bridge (SIM_GZ_EC_* defaults come from its param_prefix
-%   block); BSD-3-Clause. v1.18 has no MPC_USE_HTE and no MOT_SLEW_MAX (see the HTE_ and CA_R?_SLEW rows).
+%   block); BSD-3-Clause. v1.18 has no MPC_USE_HTE and no MOT_SLEW_MAX (see the HTE_* and CA_R?_SLEW rows).
 %   SIM_GZ_EC_MIN, SIM_GZ_EC_MAX and SIM_GZ_EC_DIS stand for the four channel parameters SIM_GZ_EC_MIN1..4 etc.
 %   (the gz_bridge YAML gives the prefix SIM_GZ_EC; the airframe sets all four channels to one value).
 %   This file lives in config/px4/, which build_dictionary skips: it returns a table, not model data.

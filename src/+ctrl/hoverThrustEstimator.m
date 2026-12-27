@@ -17,6 +17,7 @@ function [hover_thrust_estimate, s] = hoverThrustEstimator(lpos, att, thrust_sp,
 %   out; disarmed also resets h, its variance and the noise. Level parameter: the output stays as in s.
 %   Difference to PX4: dist_bottom is constant 0 here, so "in the air" starts more than 1 m above the height of the last landed
 %   tick (PX4: dist_bottom above 1 m). As in PX4 it ends when landed.
+%   Without a landed tick the first height counts. unallocated_thrust has no time, so its age is not checked.
 %   Error ids: ctrl:input, ctrl:params.
     if p_hover_thrust.level.hover_thrust == ctrl.HoverThrustModel.estimator
         checkInputs(lpos, att, thrust_sp, unallocated_thrust, landed, armed);
@@ -24,9 +25,13 @@ function [hover_thrust_estimate, s] = hoverThrustEstimator(lpos, att, thrust_sp,
         now = lpos.timestamp;
         if landed
             s.in_air = false;
-            if isfinite(lpos.z)
-                s.ground_z_m = lpos.z;
-            end
+        end
+        if now == s.last_us   % no new position: PX4 returns here
+            hover_thrust_estimate = s.hover_thrust_estimate;
+            return
+        end
+        if landed || isnan(s.ground_z_m)
+            s.ground_z_m = lpos.z;   % NaN: the next finite height counts
         elseif s.ground_z_m - lpos.z > 1
             s.in_air = true;
         end
@@ -39,7 +44,7 @@ function [hover_thrust_estimate, s] = hoverThrustEstimator(lpos, att, thrust_sp,
             s.thrust_us = thrust_sp.timestamp;
             if isNew && elapsed(now, thrust_sp.timestamp) < 0.02 && elapsed(now, att.timestamp) < 0.02
                 allocated = thrust_sp.xyz - unallocated_thrust;
-                if all(isfinite(allocated))   % a NaN thrust setpoint stops the motors
+                if all(isfinite(allocated)) && all(isfinite(att.q))   % a NaN thrust setpoint stops the motors
                     thrust = frames.rotateBodyToWorld(att.q, allocated);
                     % less weight at high speed, where drag and propeller inflow bias the acceleration
                     noiseScale = max([vecNorm([lpos.vx; lpos.vy]) - g.vxy + 1, abs(lpos.vz) - g.vz + 1, 1]);

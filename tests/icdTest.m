@@ -18,7 +18,7 @@ classdef icdTest < matlab.unittest.TestCase
         Units = ["s", "us", "kg", "rad", "rad/s", "rad/s^2", "m/s^2", "m^2/s^4", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "kg*m^2", "kg/m^3", "degC", "1", ""];
         % Buses that exchange data inside the control loop: their periods divide each other.
         LoopTypes = ["VehicleAngularVelocity", "VehicleAttitude", "VehicleRatesSetpoint", "VehicleTorqueSetpoint", ...
-            "ActuatorMotors", "VehicleLocalPosition"];
+            "ActuatorMotors", "VehicleLocalPosition", "HoverThrustEstimate"];
     end
 
     methods (Test)
