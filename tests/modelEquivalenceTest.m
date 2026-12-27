@@ -639,6 +639,8 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifyEqual(esc.esc_current(on, 1:4), telemetry.battery_current_a(row, 1:4));
             testCase.verifyEqual(esc.motor_temperature(on, 1:4), int16(round(telemetry.winding_temperature_degc(row, 1:4))));
             testCase.verifyEqual(esc.esc_voltage(on, 1:4), repmat(s.power_bus.bus_voltage_v(row), 1, 4));
+            testCase.verifyEqual(esc.timestamp(on, 1:4), repmat(s.esc_status.timestamp(on), 1, 4));
+            testCase.verifyEqual(s.esc_status.esc_online_flags, uint16(15 * on));
             testCase.verifyGreaterThan(numel(unique(esc.esc_rpm(on, 1))), 100, "the speed changes in this flight");
             for name = ["esc_rpm", "esc_current", "motor_temperature", "esc_voltage", "timestamp"]
                 testCase.verifyFalse(any(esc.(name)(:, 5:12), "all"), name + " of unused slots");

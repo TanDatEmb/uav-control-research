@@ -85,7 +85,7 @@ classdef scheduleTableTest < matlab.unittest.TestCase
             end
             called = rows(contains([rows.state], "("));   % the same start for every flight: from p alone
             testCase.verifyEqual([called.block], "esc_status");
-            testCase.verifyEmpty(regexp([called.state], "(?<![\w.])(ic|k)\.", "match"));
+            testCase.verifyEmpty(regexp(join([called.state], " "), "(?<![\w.])(ic|k)(?!\w)", "match"));
             levels = [rows([rows.level] ~= "").level];
             parts = regexp(levels, "\w+$", "match", "once");
             testCase.verifyEqual(unique(parts'), sort(string(fieldnames(variant_sets().x500_L0))), "every swappable part has a row");
