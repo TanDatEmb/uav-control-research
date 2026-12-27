@@ -186,13 +186,15 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             left = outputs;
             if size(row.outputs, 1) > 1, left = "[" + outputs + "]"; end
             parameters = "p";   % Simulink writes the parameters of the block behind its inputs
-            if row.state ~= "" || contains(row.call + row.fallback, "ic."), parameters(end + 1) = "ic"; end
+            if (row.state ~= "" && ~contains(row.state, "(")) || contains(row.call + row.fallback, "ic."), parameters(end + 1) = "ic"; end
             if ~isempty(regexp(row.call + " " + row.fallback, "(?<![\w.])k(?!\w)", "once")), parameters(end + 1) = "k"; end
             text = "function " + left + " = f(" + strjoin([extractBefore(row.inputs + ":", ":"), parameters], ", ") + ")";
             call = left + " = " + row.call + ";";
             if row.state ~= ""
                 text = [text; "persistent s"];
-                call = ["if isempty(s)"; "s = ic." + row.state + ";"; "end"; "[" + outputs + ", s] = " + row.call + ";"];
+                first = "ic." + row.state;
+                if contains(row.state, "("), first = row.state; end   % the same start for every flight
+                call = ["if isempty(s)"; "s = " + first + ";"; "end"; "[" + outputs + ", s] = " + row.call + ";"];
             end
             if row.level ~= ""   % the choice runs its own level, whatever p holds (ADR-0006 D77 rule 5)
                 owner = extractBefore(row.level, ".");

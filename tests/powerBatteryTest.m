@@ -54,7 +54,7 @@ classdef powerBatteryTest < matlab.unittest.TestCase
         end
 
         function currentStepChargesThePolarizationVoltage(testCase, Parallel)
-            % U_1(t) = R_1,pack I (1 - exp(-t / tau_1)); after 30 s at 1 ms: 63 % of 4 / N_p * 1.8 mOhm * 20 A.
+            % V_1(t) = R_1,pack i_pack (1 - exp(-t / tau_1)); after 30 s at 1 ms: 63 % of 4 / N_p * 1.8 mOhm * 20 A.
             p = powerBatteryTest.level("thevenin");
             p.cells_in_parallel = Parallel;
             settled = 4 / Parallel * 1.8e-3 * 20;

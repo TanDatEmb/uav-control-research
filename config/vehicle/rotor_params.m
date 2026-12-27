@@ -60,8 +60,8 @@ function entries = rotor_params()
         "SIM_GZ_EC_MAX", motor.SIM_GZ_EC_MAX, ...                    % rad/s, rotor speed limit (PX4 name, D27)
         "motor_thrust_coeff_n_s2", kF, ...   % N s^2/rad^2, k_F
         "rotor_moment_coeff_nm_s2", kQ, ...   % N m s^2/rad^2, k_Q
-        "rotor_drag_coeff_n_s2_m", 8.06428e-5, ...                   % N s^2/m, lambda_1 (drag per rad/s and m/s)
-        "rolling_moment_coeff_nm_s2_m", 1e-6, ...                    % N m s^2/m, mu_1 (moment per rad/s and m/s)
+        "rotor_drag_coeff_n_s2_m", 8.06428e-5, ...                   % N s^2/(rad m), k_H (drag per rad/s and m/s)
+        "rolling_moment_coeff_nm_s2_m", 1e-6, ...                    % N m s^2/(rad m), k_roll (moment per rad/s and m/s)
         "blade", blade, ...
         "advance_ratio_table", propulsion.bemtCoefficientTable(blade, 0.02 * (-4:15)'), ...
         "motor", propulsion.escMotorCalibration(motorData, kQ, hoverSpeed, motor.time_constant_up_s, nominalVoltage));

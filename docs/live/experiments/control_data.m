@@ -21,7 +21,7 @@ function c = control_data(p, k, value)
         value.tilt double {mustBeScalarOrEmpty, mustBePositive, mustBeLessThan(value.tilt, 90)} = []
     end
     r = allocation_results(p);
-    c.b = pick(value.b, 2 * r.a_r * r.roll / p.mass_properties.inertia_kg_m2(1, 1));   % u = 1 moves each motor by a_r
+    c.b = pick(value.b, 2 * r.a_x * r.roll / p.mass_properties.inertia_kg_m2(1, 1));   % a request of 1 moves each motor by a_x
     c.taum = pick(value.taum, p.propulsion.time_constant_up_s);
     c.g = p.vehicle.gravity_m_s2;
     g = k.gains;

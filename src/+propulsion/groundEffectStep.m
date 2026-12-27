@@ -4,7 +4,8 @@ function rotor_thrust_n = groundEffectStep(propeller_thrust_n, env, p_rotor, p_p
 %     propeller_thrust_n  12x1 N from propulsion.propellerStep, NaN after rotor N = numel(p_rotor)
 %     env                 RotorEnvironment bus; height_agl_m and down_axis_frd are read when the switch is on
 %   p_propulsion.ground_effect false: the input, unchanged. True: times propulsion.groundEffectFactor at each hub, with
-%   the radius of p_propulsion.blade, at every propeller level. The torque does not change.
+%   the radius of p_propulsion.blade, at every propeller level. The torque does not change
+%   (an approximation, see propulsion.groundEffectFactor).
 %   Error ids: propulsion:input, propulsion:params.
     rotor_thrust_n = propeller_thrust_n;
     if ~p_propulsion.ground_effect

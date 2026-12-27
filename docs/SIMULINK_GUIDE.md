@@ -92,7 +92,7 @@ The block shows the flight and the model set that the next run uses.
 
 - **Flight:** one of the flights in `config/scenario/first_flight_cases.m`.
 - **Model set:** fills in the level of all parts at once. Change a single part and the set shows "custom".
-- **Parts:** propeller, motor and ESC (they change together), rotor on the body, battery, air density, wind, drag of the body.
+- **Parts:** propeller, motor and ESC (they change together), rotor on the body, battery, air density, wind, drag of the body, airmode, ESC telemetry (on or off; nothing in the loop reads it).
 
 Stop the run before you choose; during a run the dialog refuses.
 A choice writes no file. It lasts until the model is closed or loaded again, then the default flight and levels are back.

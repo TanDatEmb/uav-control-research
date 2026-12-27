@@ -1,8 +1,8 @@
 classdef propulsionGroundEffectTest < matlab.unittest.TestCase
     % Ground effect and vortex-ring flag (issue #154, docs/PLANT_ARCHITECTURE.md 7.2 L3), alone and in the rotor group.
-    %   Cheeseman-Bennett: T_IGE / T = 1 / (1 - (R / (4 z_h))^2), z_h / R held at 0.5 below that height; the gain fades to
-    %   exactly 1 between z_h = 4 R and 8 R. Vortex ring: -2 v_h < V_c < -0.5 v_h, v_h = sqrt(T / (2 rho pi R^2)).
-    % Constants typed here, not read from config: R 0.1397 m, k_F 8.54858e-06 N s^2, hub 0.06 m above the origin.
+    %   Cheeseman-Bennett: T_IGE / T = 1 / (1 - (R / (4 h_r))^2), h_r / R held at 0.5 below that height; the gain fades to
+    %   exactly 1 between h_r = 4 R and 8 R. Vortex ring: -2 v_h < V_c < -0.5 v_h, v_h = sqrt(T / (2 rho pi R^2)).
+    % Constants typed here, not read from config: R 0.1397 m, k_F 8.54858e-06 N s^2/rad^2, hub 0.06 m above the origin.
 
     properties (Constant)
         R = 0.1397;
@@ -26,7 +26,7 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
 
     methods (Test)
         function matchesTheFormulaAtThreeHeights(testCase)
-            % z_h = R: 1/(1 - 1/16) = 16/15; z_h = 2 R: 64/63; z_h = 3 R: 144/143.
+            % h_r = R: 1/(1 - 1/16) = 16/15; h_r = 2 R: 64/63; h_r = 3 R: 144/143.
             expected = [16/15, 64/63, 144/143];
             for k = 1:3
                 factor = propulsion.groundEffectFactor(k * testCase.R - 0.06, testCase.Down, testCase.Hub, testCase.R);
@@ -35,13 +35,13 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
         end
 
         function restingOnTheSkidsGivesOnePointFivePercent(testCase)
-            % docs/PLANT_ARCHITECTURE.md 7.2: z_h / R = 2.05 on the skids, +1.5 % thrust.
+            % docs/PLANT_ARCHITECTURE.md 7.2: h_r / R = 2.05 on the skids, +1.5 % thrust.
             factor = propulsion.groundEffectFactor(2.05 * testCase.R - 0.06, testCase.Down, testCase.Hub, testCase.R);
             testCase.verifyEqual(factor, 1.0151, "AbsTol", 5e-5);
         end
 
         function farFromTheGroundIsExactlyOne(testCase)
-            % The current level multiplied by the factor keeps every bit from z_h = 8 R (1.12 m) up.
+            % The current level multiplied by the factor keeps every bit from h_r = 8 R (1.12 m) up.
             entries = rotor_params();
             s = propulsion.rotorArrayStepInit(entries.p_rotor, 769.4);
             env = struct("air_density_kg_m3", 1.225, "air_velocity_frd_m_s", zeros(3, 1), "body_rates_frd_rad_s", zeros(3, 1), ...
@@ -65,9 +65,9 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
             end
             testCase.verifyLessThanOrEqual(max(diff(factor)), 1e-15, "never rises with height");
             testCase.verifyLessThan(max(abs(diff(factor))), 2e-3, "no step");
-            % Second derivative over z_h / R from 3.5 to 9: a step or a kink at 4 R or 8 R would give 0.2 or more.
+            % Second derivative over h_r / R from 3.5 to 9: a step or a kink at 4 R or 8 R would give 0.2 or more.
             testCase.verifyLessThan(max(abs(diff(factor(ratio > 3.5), 2))) / 0.001^2, 0.02, "no kink");
-            % The gain is 1 / ((4 z_h / R)^2 - 1) times 27/32, 1/2, 5/32 at 5 R, 6 R, 7 R.
+            % The gain is 1 / ((4 h_r / R)^2 - 1) times 27/32, 1/2, 5/32 at 5 R, 6 R, 7 R.
             expected = 1 + [27/32 / 399, 1/2 / 575, 5/32 / 783];
             for k = 1:3
                 fade = propulsion.groundEffectFactor((4 + k) * testCase.R, testCase.Down, zeros(3, 1), testCase.R);
@@ -76,7 +76,7 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
         end
 
         function heldBelowHalfARadius(testCase)
-            % 1/(1 - 1/4) = 4/3 at z_h = 0.5 R, held at and below the ground (contact penetration).
+            % 1/(1 - 1/4) = 4/3 at h_r = 0.5 R, held at and below the ground (contact penetration).
             for height = [0.5, 0.25, 0.1, 0, -0.5] * testCase.R
                 factor = propulsion.groundEffectFactor(height, testCase.Down, zeros(3, 1), testCase.R);
                 testCase.verifyEqual(factor, 4/3, "AbsTol", 1e-12);
@@ -88,8 +88,8 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
             down = [0; 1; 0];
             low = propulsion.groundEffectFactor(3 * testCase.R, down, [0; testCase.R; 0], testCase.R);
             high = propulsion.groundEffectFactor(3 * testCase.R, down, [0; -testCase.R / 2; 0], testCase.R);
-            testCase.verifyEqual(low, 64/63, "AbsTol", 1e-12, "z_h = 2 R");
-            testCase.verifyEqual(high, 1 / (1 - (1/14)^2), "AbsTol", 1e-12, "z_h = 3.5 R");
+            testCase.verifyEqual(low, 64/63, "AbsTol", 1e-12, "h_r = 2 R");
+            testCase.verifyEqual(high, 1 / (1 - (1/14)^2), "AbsTol", 1e-12, "h_r = 3.5 R");
         end
 
         function inducedVelocityAtHover(testCase)
@@ -121,7 +121,7 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
         end
 
         function groundEffectActsOnTheThrustOfTheGroup(testCase, level)
-            % Hub at z_h = R, 2 R, 3 R: 16/15, 64/63, 144/143 on the thrust, nothing on the torque and the in-plane drag.
+            % Hub at h_r = R, 2 R, 3 R: 16/15, 64/63, 144/143 on the thrust, nothing on the torque and the in-plane drag.
             [pr, pp] = propulsionGroundEffectTest.params(level);
             on = pp;
             on.ground_effect = true;
@@ -138,7 +138,7 @@ classdef propulsionGroundEffectTest < matlab.unittest.TestCase
             high = propulsionGroundEffectTest.air([4; 0; -1], 8 * testCase.R - 0.06);
             [near, nearTel] = propulsionGroundEffectTest.group(700, high, pr, on);
             [far, farTel] = propulsionGroundEffectTest.group(700, high, pr, pp);
-            testCase.verifyEqual({near, nearTel}, {far, farTel}, "every bit from z_h = 8 R");
+            testCase.verifyEqual({near, nearTel}, {far, farTel}, "every bit from h_r = 8 R");
         end
 
         function rollMakesTheLowRotorsStronger(testCase)

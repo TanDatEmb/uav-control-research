@@ -4,11 +4,11 @@ function [duty, coasting, esc_integrator] = escGovernorStep(command_rad_s, omega
 %       bus_voltage_v, omega_max_rad_s, rotor_moment_coeff_nm_s2, motor, dt)
 %     command_rad_s    speed command (actuator_outputs.output), limited here to [0, omega_max_rad_s]
 %     omega_rad_s      rotor speed at the start of the step, >= 0
-%     esc_integrator   K_i int(e) dt, in duty (state, propulsion.rotorStepInit)
+%     esc_integrator   k_i int(e) dt, in duty (state, propulsion.rotorStepInit)
 %     bus_voltage_v    V_bus > 0;  omega_max_rad_s  SIM_GZ_EC_MAX * omega_max_scale;  rotor_moment_coeff_nm_s2  k_Q
 %     motor            from propulsion.escMotorCalibration;  dt  s, > 0
 %   Feedforward i_ff = k_Q ref^2 / K_t + i_0, d_ff = (K_e ref + R_m i_ff) / V_bus; e = ref - omega;
-%   d = d_ff + K_p e + esc_integrator, limited to i_m <= esc_current_max_a, with esc_braking to
+%   d = d_ff + k_p e + esc_integrator, limited to i_m <= esc_current_max_a, with esc_braking to
 %   i_m >= -esc_brake_current_max_a (without braking the motor current stops at 0, propulsion.dcMotorCurrent), and last
 %   to [0, 1]: a rotor so fast that K_e omega > V_bus + R_m esc_brake_current_max_a brakes harder than the limit at d = 1.
 %   The integrator holds its value while a limit is active. A voltage or load that differs from the feedforward is

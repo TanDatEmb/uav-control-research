@@ -1,7 +1,7 @@
 classdef propulsionPropellerTableTest < matlab.unittest.TestCase
     % Propeller from C_T(J) and C_P(J) tables (issue #155). In the rotor group: tests/propulsionPropellerL2Test.m.
     %   n = omega / (2 pi), J = V_c / (n D), T = C_T rho n^2 D^4, P = C_P rho n^3 D^5, Q = P / omega.
-    % Constants typed here: D 0.2794 m, k_F 8.54858e-06 N s^2, k_Q = 0.016 k_F. The table is synthetic (real data: #137).
+    % Constants typed here: D 0.2794 m, k_F 8.54858e-06 N s^2/rad^2, k_Q = 0.016 k_F. The table is synthetic (real data: #137).
 
     properties (Constant)
         D = 0.2794;

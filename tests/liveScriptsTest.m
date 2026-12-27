@@ -48,7 +48,8 @@ classdef liveScriptsTest < matlab.unittest.TestCase
                 text = join(testCase.lines(page{1}), newline);
                 named = [named, string(regexp(text, "(?<=`)[\w/]+/[\w/]+(?=`)", "match"))]; %#ok<AGROW>
             end
-            noEquation = "vehicle/physics/rotor_group/telemetry";   % packs signals of the other rotor blocks into one bus
+            noEquation = ["vehicle/physics/rotor_group/telemetry", ...   % packs signals of the other rotor blocks into one bus
+                "vehicle/esc_status"];   % reports these signals later, at the rate of the ESC telemetry
             testCase.verifyEmpty(setdiff(blocks, [named, noEquation]), "Blocks without a section.");
             testCase.verifyEmpty(setdiff(named, blocks), "A page names a block that the model does not have.");
         end
@@ -86,6 +87,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             equations = unique(string(regexp(join(prose, " "), "(?<=qquad )\(\d+\)(?= \$)", "match")));   % "(12)" at the end of an equation
             prose = replace(regexprep(prose, "(#+) [\d.]+ ", "$1 "), equations, "");
             prose = replace(prose, "\\frac{60}{2\\pi", "\\frac{}{2\\pi");   % seconds of a minute over radians of a turn
+            prose = replace(prose, "W\_{20}", "W");   % the index of the wind at twenty feet, not a value
             numbers = str2double(string(regexp(join(prose, " "), "(?<![\w.])-?\d+(\.\d+)?([eE][+-]?\d+)?(?![\d.])", "match")));
             typed = intersect(round(numbers, 6), values);
             testCase.verifyEmpty(typed, page + ": a value of config/ is typed: " + join(string(typed), ", "));
@@ -100,10 +102,10 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             before = findall(groot, "Type", "figure");
             testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
             project = home_setup();
-            large = {"Kv", 400, "R", 0.067, "i0", 1.3, "imax", 30, "ibrake", 30, "J", 2.5e-4, "V", 22.2, "kQ", 6.1e-7, "omega0", 550};
-            motors = {motor_data(project), motor_data(project, J=1.1e-4), motor_data(project, R=0.04), motor_data(project, V=11.1), motor_data(project, imax=12), ...
-                motor_data(project, Kv=1750, R=0.05, i0=1.2, imax=40, ibrake=40, J=1e-5, V=22.2, kQ=2e-8, omega0=1000, omegamax=3000), ...
-                motor_data(project, large{:}, omegamax=700), motor_data(project, large{:}, omegamax=1000, tau=0.05)};
+            large = {"Kv", 400, "Rm", 0.067, "i0", 1.3, "imax", 30, "ibrake", 30, "Jr", 2.5e-4, "Vbus", 22.2, "kQ", 6.1e-7, "omegah", 550};
+            motors = {motor_data(project), motor_data(project, Jr=1.1e-4), motor_data(project, Rm=0.04), motor_data(project, Vbus=11.1), motor_data(project, imax=12), ...
+                motor_data(project, Kv=1750, Rm=0.05, i0=1.2, imax=40, ibrake=40, Jr=1e-5, Vbus=22.2, kQ=2e-8, omegah=1000, omegamax=3000), ...
+                motor_data(project, large{:}, omegamax=700), motor_data(project, large{:}, omegamax=1000, taum=0.05)};
             for n = 1:numel(motors)
                 p = motors{n};
                 r = motor_results(p);
@@ -137,8 +139,8 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
             project = home_setup();
             propellers = {propeller_data(project), propeller_data(project, sigma=0.05, a=4.5), ...
-                propeller_data(project, R=0.0635, kF=1.6e-6, kQ=2e-8, sigma=0.13, omega0=1000), ...
-                propeller_data(project, R=0.19, kF=3.2e-5, kQ=6.1e-7, rho0=1, omega0=550)};
+                propeller_data(project, R=0.0635, kF=1.6e-6, kQ=2e-8, sigma=0.13, omegah=1000), ...
+                propeller_data(project, R=0.19, kF=3.2e-5, kQ=6.1e-7, rho0=1, omegah=550)};
             for n = 1:numel(propellers)
                 p = propellers{n};
                 r = propeller_results(p);
@@ -148,9 +150,9 @@ classdef liveScriptsTest < matlab.unittest.TestCase
                 testCase.verifyEqual([hover.thrust hover.torque], [hover.thrust_theory hover.torque_theory], "RelTol", 1e-6, label);
                 climb = propeller_climb(p);
                 testCase.verifyEqual(climb.thrust, climb.theory, "RelTol", 1e-6, label);
-                testCase.verifyEqual(climb.thrust, r.thrust * climb_thrust(climb.climb / r.v_h, r.q), "RelTol", 1e-6, label);
+                testCase.verifyEqual(climb.thrust, r.thrust * climb_thrust(climb.climb / r.v_h, r.q_h), "RelTol", 1e-6, label);
                 step = 1e-4;
-                testCase.verifyEqual((1 - climb_thrust(step, r.q)) / step * r.thrust / r.v_h, r.damping, "RelTol", 1e-3, label);
+                testCase.verifyEqual((1 - climb_thrust(step, r.q_h)) / step * r.thrust / r.v_h, r.damping, "RelTol", 1e-3, label);
             end
         end
 
@@ -192,14 +194,17 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             project = home_setup();
             cases = {environment_data(project), ...
                 environment_data(project, dT=20, W=12, h=100, m=12, Az=0.3), ...
-                environment_data(project, dT=-15, W=2, h=4, m=0.3, Az=0.01)};
+                environment_data(project, dT=-15, W=2, h=4, m=0.3, Az=0.01), ...
+                environment_data(project, W=3, W20=8, h=20)};
+            testCase.verifyEqual(cellfun(@(p) p.environment.wind_speed_20ft_m_s, cases), [NaN NaN NaN 8]);   % NaN: the mean wind
+            strength = [5 12 2 8];   % W_20, m/s
             for n = 1:numel(cases)
                 p = cases{n};
                 r = environment_results(p);
                 label = "case " + n;
                 density = environment_density(p);
                 testCase.verifyEqual(density.density, density.theory, "RelTol", 1e-9, label);
-                [scale, sigma] = env.drydenParameters(p.gust_height_m, p.environment.wind_ned_m_s(1));
+                [scale, sigma] = env.drydenParameters(p.gust_height_m, strength(n));
                 testCase.verifyEqual([scale sigma], [r.length r.sigma], "RelTol", 1e-9, label);
                 gusts = environment_gusts(p);
                 testCase.verifyEqual([gusts.along gusts.vertical], [gusts.along_theory gusts.vertical_theory], "AbsTol", 0.15, label);
@@ -217,9 +222,9 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
             project = home_setup();
             cases = {battery_data(project), ...
-                battery_data(project, Ns=12, Np=2, C=16, Rc=1e-3, Rw=0, tau1=60, P=3000, N=8, Rm=0.1, V=44), ...
-                battery_data(project, Ns=3, C=0.8, S0=0.7, Rc=0.02, R1=0.01, tau1=10, P=60, Rm=0.5), ...
-                battery_data(project, S=[0 0.5 1], U=[2.5 3.2 3.4], R1=0)};
+                battery_data(project, Ns=12, Np=2, Qn=16, R0=1e-3, Rw=0, tau1=60, P=3000, N=8, Rm=0.1, Vbus=44), ...
+                battery_data(project, Ns=3, Qn=0.8, S0=0.7, R0=0.02, R1=0.01, tau1=10, P=60, Rm=0.5), ...
+                battery_data(project, S=[0 0.5 1], Voc=[2.5 3.2 3.4], R1=0)};
             for n = 1:numel(cases)
                 p = cases{n};
                 r = battery_results(p);
@@ -241,7 +246,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(power.checkFeedbackGain(b, p.motor_resistance_ohm, 1, p.motor_count), r.loop, "RelTol", 1e-12, label);
             end
             testCase.verifyError(@() battery_data(project, P=1e6), "battery_data:power");
-            testCase.verifyError(@() battery_data(project, S=[0 1], U=[3.5 3]), "power:params");
+            testCase.verifyError(@() battery_data(project, S=[0 1], Voc=[3.5 3]), "power:params");
         end
 
         function theFramesChapterHoldsForOtherAttitudes(testCase)
@@ -273,13 +278,13 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             testCase.addTeardown(@() close(setdiff(findall(groot, "Type", "figure"), before)));
             project = home_setup();
             vehicles = {allocation_data(project), allocation_data(project, lx=0.1, ly=0.15, m=1.2, omegamin=0), allocation_data(project, lx=0.06, ly=0.2), ...
-                allocation_data(project, lx=0.3, ly=0.2, kappa=0.03, kF=3e-5, m=8, omegamin=100, omegamax=900, f=0.4)};
+                allocation_data(project, lx=0.3, ly=0.2, ctauf=0.03, kF=3e-5, m=8, omegamin=100, omegamax=900, f=0.4)};
             testCase.verifyError(@() allocation_data(project, lx=0.04, ly=0.2), "allocation_data:arms");   % outside the range of (7)
             for n = 1:numel(vehicles)
                 p = vehicles{n};
                 r = allocation_results(p);
                 label = "vehicle " + n;
-                testCase.verifyEqual(abs(p.M(:, [1 2 3])), repmat([r.a_r r.a_p 1], 4, 1), "AbsTol", 1e-9, label);
+                testCase.verifyEqual(abs(p.M(:, [1 2 3])), repmat([r.a_x r.a_y 1], 4, 1), "AbsTol", 1e-9, label);
                 growing = allocation_roll(p);
                 testCase.verifyEqual([growing.roll; growing.thrust], [growing.roll_theory; growing.thrust_theory], "AbsTol", 1e-9, label);
                 limits = allocation_limits(p);
@@ -337,11 +342,17 @@ classdef liveScriptsTest < matlab.unittest.TestCase
                 climbing = takeoff.time > c.gains.COM_SPOOLUP_TIME + 0.1;
                 rise = c.gains.MPC_Z_VEL_MAX_UP + c.g / c.gains.MPC_Z_VEL_P_ACC;
                 testCase.verifyEqual(takeoff.limit(climbing), takeoff.theory(climbing), "AbsTol", 0.02 * rise, label);
+                r = mission_results(c);   % at the lift-off (8), the request (6) with its integral part equals hover
+                ramp = linspace(0, r.lift, 2001);
+                climb = r.start + r.slope * ramp;
+                testCase.verifyEqual(c.gains.MPC_Z_VEL_P_ACC * climb(end) + c.gains.MPC_Z_VEL_I_ACC * trapz(ramp, climb), 0, "AbsTol", 1e-6 * c.g, label);
+                testCase.verifyEqual(liveScriptsTest.liftOff(c), c.gains.COM_SPOOLUP_TIME + r.lift, "AbsTol", 3 * c.dt3, label);   % (8) and the controller itself
                 touchdown = mission_touchdown(c);
                 for stage = 1:3
                     testCase.verifyEqual(touchdown.time(find(touchdown.flags(stage, :), 1)), stage / 3 * touchdown.theory, "AbsTol", 5 * c.dt3, label);
                 end
             end
+            testCase.verifyError(@() mission_data(project, gains, Iv=50), "mission_data:ramp");
         end
 
         function pageRuns(testCase, page)
@@ -362,6 +373,23 @@ classdef liveScriptsTest < matlab.unittest.TestCase
     end
 
     methods (Static)
+        function time = liftOff(c)
+            % Time from arming until the position controller asks for the hover thrust, for a vehicle that stands on the ground.
+            g = c.gains;
+            target = struct("timestamp", uint64(0), "position", [0; 0; -5], "velocity", NaN(3, 1), "acceleration", NaN(3, 1), "yaw", 0, "yawspeed", NaN);
+            ramp = ctrl.takeoffStepInit(g, false);
+            s = ctrl.positionControlInit(g, false);
+            for time = 0:c.dt3:g.COM_SPOOLUP_TIME + g.MPC_TKO_RAMP_T
+                lpos = ideal_position([zeros(6, 1); 1; zeros(6, 1)], time, c.g, g, c.dt3);
+                [status, up, ramp] = ctrl.takeoffStep(true, false, target, lpos, ramp, g, c.dt3);
+                [~, lpos_sp, ~, s] = ctrl.positionControl(lpos, target, status.takeoff_state, up, false, NaN, s, g, c.dt3);
+                if -lpos_sp.thrust(3) >= g.MPC_THR_HOVER
+                    return
+                end
+            end
+            time = NaN;
+        end
+
         function folder = root()
             folder = string(fileparts(fileparts(mfilename("fullpath"))));
         end

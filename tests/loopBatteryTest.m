@@ -102,8 +102,8 @@ classdef loopBatteryTest < matlab.unittest.TestCase
         end
 
         function batteryReadsTheCurrentOfThePreviousStep(testCase, level)
-            % 0.1 s, starting a climb: V = 4 OCV(charge) - 16 mOhm I - U_1 and charge at 3600 * 5 A s, with I the rotor current
-            % one step earlier. U_1 follows 7.2 mOhm I with 30 s (level thevenin), so it is 0.4 mV after 0.1 s.
+            % 0.1 s, starting a climb: V_bus = 4 V_oc(S) - 16 mOhm i_pack - V_1 and S at 3600 * 5 A s, with i_pack the rotor current
+            % one step earlier. V_1 follows 7.2 mOhm i_pack with 30 s (level thevenin), so it is 0.4 mV after 0.1 s.
             testCase.useLevels("dcMotor", level, "3.0e-3");
             cfg = case_config(loopBatteryTest.scenarioCase("trim_hover"));
             cfg.duration_s = 0.1;

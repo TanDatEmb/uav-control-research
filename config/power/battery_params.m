@@ -3,7 +3,7 @@ function entries = battery_params()
 %   4S1P 5000 mAh, the hover test pack of the Holybro X500 V2. The cell values are read from level rint (L1) on, the
 %   polarization values at thevenin (L2). Resistances and time constant are estimates, to be calibrated on hardware later.
 %   ocv_cell_v: Chen and Rincon-Mora 2006, eq. (2) (polymer Li-ion, 850 mAh), at the breakpoints:
-%   OCV = -1.031 exp(-35 SOC) + 3.685 + 0.2156 SOC - 0.1178 SOC^2 + 0.3201 SOC^3. It ends at 4.10 V per cell.
+%   V_oc = -1.031 exp(-35 S) + 3.685 + 0.2156 S - 0.1178 S^2 + 0.3201 S^3, S = state of charge. It ends at 4.10 V per cell.
     soc = [0, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
     entries.battery_params = struct( ...
         "level", struct("battery", power.BatteryModel.idealSource), ...

@@ -93,6 +93,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             "vehicle/g0/rotor_group/hub_wrench/reactionOnly/hub_wrench_step", ...
             "vehicle/g0/rotor_group/hub_wrench/momentum/hub_wrench_step", ...
             "vehicle/g0/rotor_group/telemetry", "vehicle/g0/wrench_sum", ...
+            "vehicle/g0/esc_status/none/esc_status_step", "vehicle/g0/esc_status/can/esc_status_step", ...
             "vehicle/g0/rigid_body", "vehicle/g1/truth_publisher", "flight_stack/g1/estimator", ...
             "flight_stack/g1/mc_rate_control", ...
             "flight_stack/g1/control_allocator/disabled/control_allocator_step", ...
@@ -620,6 +621,47 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(tel.propeller_model_valid(:, 1:4), "all"), "slots 1-4 true at L0");
         end
 
+        function escStatusIsTheDelayedTelemetry(testCase)
+            % The 45 s flight at level can: every publication holds the telemetry and the voltage of one 20 ms sample, 2 ms later (#343).
+            s = testCase.Flight.signals;
+            t = round(seconds(s.esc_status.Time) / 0.00025);   % in steps of 0.25 ms
+            testCase.assertEqual(t, (0:8:8 * (height(s.esc_status) - 1))', "logged every 2 ms");
+            testCase.assertEqual(t(end), size(testCase.Flight.state, 1) - 1, "to the end of the flight");
+            published = floor((t - 8) / 80) + 1;   % 0 before the first one, at 2 ms
+            testCase.verifyEqual(s.esc_status.counter, uint16(published));
+            testCase.verifyEqual(s.esc_status.timestamp, uint64((published > 0) .* ((published - 1) * 80 + 8) * 250));
+            on = published > 0;
+            row = (published(on) - 1) * 80 + 1;   % row of the sample in the 4 kHz signals
+            esc = s.esc_status.esc;
+            testCase.assertSize(esc.esc_rpm, [numel(t), 12]);
+            telemetry = s.rotor_telemetry;
+            testCase.verifyEqual(esc.esc_rpm(on, 1:4), int32(round(telemetry.rotor_speed_rad_s(row, 1:4) * 30 / pi)));
+            testCase.verifyEqual(esc.esc_current(on, 1:4), telemetry.battery_current_a(row, 1:4));
+            testCase.verifyEqual(esc.motor_temperature(on, 1:4), int16(round(telemetry.winding_temperature_degc(row, 1:4))));
+            testCase.verifyEqual(esc.esc_voltage(on, 1:4), repmat(s.power_bus.bus_voltage_v(row), 1, 4));
+            testCase.verifyEqual(esc.timestamp(on, 1:4), repmat(s.esc_status.timestamp(on), 1, 4));
+            testCase.verifyEqual(s.esc_status.esc_online_flags, uint16(15 * on));
+            testCase.verifyGreaterThan(numel(unique(esc.esc_rpm(on, 1))), 100, "the speed changes in this flight");
+            for name = ["esc_rpm", "esc_current", "motor_temperature", "esc_voltage", "timestamp"]
+                testCase.verifyFalse(any(esc.(name)(:, 5:12), "all"), name + " of unused slots");
+                testCase.verifyFalse(any(esc.(name)(~on, :), "all"), name + " before the first publication");
+            end
+        end
+
+        function escStatusOffChangesNothingElse(testCase)
+            % Level none reports nothing, and every other signal stays bit for bit the same (#343).
+            cfg = runLoopGoldenTest.externalWrench();
+            can = run_flight(cfg);
+            cfg.levels = struct("esc_status", propulsion.EscStatusModel.none);
+            none = run_flight(cfg);
+            testCase.verifyGreaterThan(can.signals.esc_status.counter(end), 0);
+            testCase.verifyFalse(any(none.signals.esc_status.counter));
+            testCase.verifyFalse(any(none.signals.esc_status.esc.esc_rpm, "all"));
+            testCase.verifyFalse(any(none.signals.esc_status.esc_online_flags));
+            testCase.verifyEqual(rmfield(none.signals, "esc_status"), rmfield(can.signals, "esc_status"));
+            testCase.verifyEqual(none.state, can.state);
+        end
+
         function rotorParametersAndBusesWork(testCase)
             % p_rotor(i) 3-vector fields reach the blocks and the RotorWrench bus carries 3x12 columns: the logged
             % rotor wrench summed in MATLAB with p_rotor gives the logged block wrench, and the hub positions matter.
@@ -665,7 +707,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             for name = ["plant.airDensity", "env.airDensity", "plant.rotorEnvironment", "propulsion.escStep", ...
                     "propulsion.motorElectricalStep", "propulsion.motorMechanicalStep", "propulsion.propellerStep", ...
                     "propulsion.groundEffectStep", "propulsion.vortexRingStep", "propulsion.imbalanceStep", ...
-                    "propulsion.hubWrench", "plant.wrenchSum", "plant.rk4Step", ...
+                    "propulsion.hubWrench", "propulsion.escStatusStep", "plant.wrenchSum", "plant.rk4Step", ...
                     "plant.contactWrench", "plant.rigidBodyDerivative", "plant.truthTopics", "plant.truthBuses", ...
                     "estimator.truthToEstimate", ...
                     "ctrl.rateControlResetIntegral", "ctrl.rateControl", "alloc.allocate", "alloc.allocateAirmode", ...
@@ -735,7 +777,7 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
                 testCase.verifyTrue(all(startsWith(readers, models.pagePath("flight_stack/g1/estimator/"))), strjoin(readers));
             end
             shown = find_system(model + "/vehicle", "SearchDepth", 1, "BlockType", "Outport", "PortName", "vehicle_data");
-            testCase.verifyEqual(sort(string(get_param(shown, "Element"))), ["power_bus"; "rotor_telemetry"; "state_of_charge"], ...
+            testCase.verifyEqual(sort(string(get_param(shown, "Element"))), ["esc_status"; "power_bus"; "rotor_telemetry"; "state_of_charge"], ...
                 "what the pages that observe get from the vehicle: no truth topic");
         end
 

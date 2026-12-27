@@ -1,7 +1,7 @@
 classdef propulsionBemtTest < matlab.unittest.TestCase
     % Propeller level bemt, its functions (issue #60, docs/PLANT_ARCHITECTURE.md 7.2 L2). The level in the rotor group:
     % tests/propulsionPropellerL2Test.m.
-    % Constants typed here: k_F 8.54858e-06 N s^2, k_Q = 0.016 k_F, R 0.1397 m, sigma 0.0911, a 5.7 1/rad, kappa 1.15.
+    % Constants typed here: k_F 8.54858e-06 N s^2/rad^2, k_Q = 0.016 k_F, R 0.1397 m, sigma 0.0911, a 5.7 1/rad, kappa 1.15.
     % Reference numbers: the table of 7.2 and a separate Python solution of the same equations.
 
     properties (Constant)
@@ -156,7 +156,7 @@ classdef propulsionBemtTest < matlab.unittest.TestCase
         end
 
         function rollingMomentCancelsOverTheVehicle(testCase)
-            % 5 m/s forward: M_roll = -s mu_1 omega v_perp. CCW -3.847e-3 N m about x (rolls left), CW the opposite.
+            % 5 m/s forward: M_roll = -s k_roll omega v_perp. CCW -3.847e-3 N m about x (rolls left), CW the opposite.
             entries = rotor_params();
             entries.p_propulsion.level.propeller = propulsion.PropellerModel.gzFull;
             total = zeros(3, 1);
@@ -166,7 +166,7 @@ classdef propulsionBemtTest < matlab.unittest.TestCase
                 total = total + M;
             end
             testCase.verifyEqual(total, zeros(3, 1), "AbsTol", 1e-15);
-            % L1 has no spin sign: the four moments add to -4 mu_1 omega v_perp.
+            % L1 has no spin sign: the four moments add to -4 k_roll omega v_perp.
             env = struct("air_density_kg_m3", 1.225, "air_velocity_frd_m_s", [5; 0; 0], "body_rates_frd_rad_s", zeros(3, 1), ...
                 "height_agl_m", 10, "down_axis_frd", [0; 0; 1]);
             s = propulsion.rotorArrayStepInit(entries.p_rotor, 769.4);

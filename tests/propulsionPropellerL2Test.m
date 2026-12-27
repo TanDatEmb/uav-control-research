@@ -161,6 +161,65 @@ classdef propulsionPropellerL2Test < matlab.unittest.TestCase
             end
         end
 
+        function shaftPowerAndDragWorkBalanceTheLosses(testCase)
+            % Power balance of one rotor: Q omega + |H| |v_perp| = T V_c + kappa T v_i + P_0, with T, Q and H of the rotor group and
+            % the induced velocity solved here from T = 2 rho A v_i sqrt(v_perp^2 + (V_c + v_i)^2). P_0 is the total profile
+            % power, rho A (omega R)^3 (sigma C_d0 / 8)(1 + 4.65 mu^2). Rows: body velocity FRD, up is -z.
+            [pr, pp] = propulsionPropellerL2Test.params("bemt");
+            omega = propulsionPropellerL2Test.Hover;
+            rho = 1.1;
+            area = pi * 0.1397^2;
+            tip = omega * 0.1397;
+            for velocity = [0 0 0; 0 0 -3; 0 0 1.5; 5 0 0; 0 -10 0; 9 12 0; 8 -6 -2; 6 0 1]'
+                wrench = propulsionPropellerL2Test.oneStep(omega, velocity, rho, pr, pp);
+                climb = -velocity(3);
+                inPlane = norm(velocity(1:2));
+                T = -wrench.force_frd_n(3, 1);
+                Q = pr(1).spin_dir * wrench.moment_frd_nm(3, 1);
+                dragPower = -wrench.force_frd_n(1:2, 1)' * velocity(1:2);
+                induced = fzero(@(v) 2 * rho * area * v * sqrt(inPlane^2 + (climb + v)^2) - T, [0.01, 20], optimset("TolX", 1e-14));
+                profile = rho * area * tip^3 * 0.0911 * pp.blade.profile_drag_coeff / 8 * (1 + 4.65 * (inPlane / tip)^2);
+                testCase.verifyEqual(Q * omega + dragPower, T * climb + 1.15 * T * induced + profile, "RelTol", 1e-9, mat2str(velocity));
+            end
+            % The size: k_H v^2 = 8.06428e-5 * 100 N m at 10 m/s, for every rotor, against the unit functions.
+            wrench = propulsionPropellerL2Test.oneStep(omega, [10; 0; 0], 1.225, pr, pp);
+            [~, total] = propulsion.bemtThrustTorque(omega, 0, 10, 1.225, pp.blade);
+            testCase.verifyEqual([pr.spin_dir] .* wrench.moment_frd_nm(3, 1:4), (total - 8.06428e-3) * ones(1, 4), "RelTol", 1e-12);
+        end
+
+        function stoppedRotorHasNoDragTorque(testCase)
+            % Below 1 rad/s the solve is skipped, so wind across a stopped rotor gives no torque about its axis.
+            [pr, pp] = propulsionPropellerL2Test.params("bemt");
+            wrench = propulsionPropellerL2Test.oneStep(0, [8; 0; 0], 1.225, pr, pp);
+            testCase.verifyEqual(wrench.moment_frd_nm(3, 1:4), zeros(1, 4), "AbsTol", 0);
+            torque = arrayfun(@(omega) propulsion.rotorDragTorque(omega, 8, 2e-4), [0 0.5 1-eps 1 900]);
+            testCase.verifyEqual(torque, [0 0 0 0.0128 0.0128], "RelTol", 1e-14);   % k_H v^2 from 1 rad/s on
+        end
+
+        function rotorWithNegativeTorqueStillSpinsDown(testCase)
+            % 5 m/s across a rotor at 60 rad/s, ESC off: the shaft torque is negative (mu = 0.6), smaller than the friction, so the
+            % rotor slows down all the way. At 50 rad/s the load changes to torque_scale k_Q omega^2: the acceleration jumps, the speed not.
+            [pr, pp] = propulsionPropellerL2Test.params("bemt");
+            pp.level.motor = propulsion.MotorModel.dcMotor;
+            pp.level.esc = propulsion.EscModel.governor;
+            air = struct("air_density_kg_m3", 1.225, "air_velocity_frd_m_s", [5; 0; 0], ...
+                "body_rates_frd_rad_s", zeros(3, 1), "height_agl_m", 10, "down_axis_frd", [0; 0; 1]);
+            s = propulsion.rotorArrayStepInit(pr, 60);
+            [~, torque] = propulsion.propellerStep([60 * ones(4, 1); NaN(8, 1)], air, pr, pp);
+            testCase.verifyLessThan(torque(1:4), 0);
+            speed = zeros(1, 800);   % 0.2 s
+            for n = 1:numel(speed)
+                [~, ~, s] = propulsion.rotorArrayStep(zeros(16, 1), s, air, struct("bus_voltage_v", 14.8), pr, pp, 0.00025);
+                speed(n) = s(1).omega_rad_s;
+            end
+            testCase.verifyLessThan(speed(end), 50);
+            testCase.verifyLessThan(diff([60 speed]), 0);
+            testCase.verifyGreaterThan(diff([60 speed]), -0.1);
+            % The negative torque acts on the shaft: the first step loses less speed than by friction alone (no load at all).
+            frictionOnly = -pp.motor.torque_constant_nm_a * pp.motor.no_load_current_a / pp.motor.rotor_inertia_kg_m2 * 0.00025;
+            testCase.verifyGreaterThan(speed(1) - 60, frictionOnly * (1 - 1e-6));
+        end
+
         function dragIsThatOfGzFull(testCase, physical)
             [pr, l2] = propulsionPropellerL2Test.params(physical);
             [~, l1] = propulsionPropellerL2Test.params("gzFull");
@@ -186,7 +245,7 @@ classdef propulsionPropellerL2Test < matlab.unittest.TestCase
         end
 
         function rollingMomentsCancelInForwardFlight(testCase, physical)
-            % Four equal rotors, v = 5 m/s north: sum 0 at the physical levels, -4 mu_1 omega v at gzFull (no spin sign in gz).
+            % Four equal rotors, v = 5 m/s north: sum 0 at the physical levels, -4 k_roll omega v at gzFull (no spin sign in gz).
             for level = [string(physical), "gzFull"; "0", "1"]
                 [pr, pp] = propulsionPropellerL2Test.params(level(1));
                 wrench = propulsionPropellerL2Test.oneStep(1000, [5; 0; 0], 1.225, pr, pp);

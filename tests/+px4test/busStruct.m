@@ -7,6 +7,8 @@ function st = busStruct(name)
         n = prod(elements(k).Dimensions);
         if string(elements(k).DataType) == "boolean"
             st.(elements(k).Name) = false(n, 1);
+        elseif startsWith(elements(k).DataType, "Bus: ")
+            st.(elements(k).Name) = repmat(px4test.busStruct(extractAfter(string(elements(k).DataType), "Bus: ")), n, 1);
         else
             st.(elements(k).Name) = zeros(n, 1, char(elements(k).DataType));
         end

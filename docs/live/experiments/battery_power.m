@@ -20,14 +20,14 @@ function result = battery_power(p)
     nexttile
     plot(current, result.power_theory, "-", current, result.power, "o", LineWidth=1.5, MarkerSize=5)
     yline(p.load_power_w, "k:", LineWidth=1.5)
-    xlabel("Current i (A)")
+    xlabel("Current i_{pack} (A)")
     ylabel("Power P (W)")
     legend("Theory", "Program", "Load of the form", Location="southoutside")
     grid on
     nexttile
     plot(current, result.voltage_theory, "-", current, result.voltage, "o", LineWidth=1.5, MarkerSize=5)
     ylim([0 1.05 * r.voltage])
-    xlabel("Current i (A)")
-    ylabel("Voltage V (V)")
+    xlabel("Current i_{pack} (A)")
+    ylabel("Voltage V_{bus} (V)")
     grid on
 end
