@@ -24,11 +24,12 @@ New features; what a flight of v1.1 used keeps its name. The tag message and the
 - New README, contributing guide and issue forms (#339).
 
 **Known limits**
+<!-- PROVISIONAL #58: limits from PR 347 -->
 - Wind presets have no menu in Settings; set them through `cfg.environment`. Turbulence and gusts move past the vehicle with its speed through the air, so they are very slow in a hover without mean wind (#336).
 - `esc_status`: the ESC temperature is NaN and the motor temperature is constant, because neither is modelled; the current is 0 with the L0 motor (#343).
 - With airmode 1 or 2 a torque command on the ground raises the motors, as in PX4 (#318).
 - The lamps of the motor limits are sampled at the rate of the monitor page and can miss a very short limit; the log has every sample (#318).
-- Level `bemt` in wind across the rotor: with the ESC off, a rotor that comes from hover stops only below about 8.5 m/s of wind; at hover speed without tilt the shaft torque falls to zero near 32 m/s and is negative beyond. With `dcMotor` the rotor acceleration then jumps at 50 rad/s (`docs/PLANT_ARCHITECTURE.md` 7.2, #345).
+- Level `bemt` in wind across the rotor: with the ESC off, a rotor that comes from hover stops only below about 8.5 m/s of wind; at hover speed without tilt the shaft torque falls to zero near 32 m/s and is negative beyond. With `dcMotor` the rotor acceleration jumps at 50 rad/s while the torque is negative (`docs/PLANT_ARCHITECTURE.md` 7.2, #345).
 - `x500_L1` misses three first-flight limits (#227). 49 layout rows stay on the named list (#276).
 
 ## simulink-v1.1.1
