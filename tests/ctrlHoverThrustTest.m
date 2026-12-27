@@ -340,6 +340,35 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
             end
         end
 
+        function aWrongStartValueIsLeftWithinASecond(testCase)
+            % Take-off: MPC_THR_HOVER is wrong by 0.1 on either side, the first fusion is at k = 1. Times to 95 % and to a
+            % variance below 0.001 from the unmodified PX4 class at each period: 10 ms is EKF2_PREDICT_US, the period of
+            % vehicle_local_position in PX4, 20 ms is the period here. valid follows 2 s after the variance.
+            cases = [0.5 10000 0.39 0.13; 0.7 10000 0.31 0.19; 0.5 20000 0.72 0.24; 0.7 20000 0.58 0.36];
+            for c = cases.'
+                [s, p, q] = ctrlHoverThrustTest.start(struct("MPC_THR_HOVER", c(1)));
+                in = ctrlHoverThrustTest.inputs(1);
+                t95 = NaN;
+                tValid = NaN;
+                for k = 1:(3e6 / c(2))
+                    in.lpos.timestamp = uint64(k * c(2));
+                    in.att.timestamp = in.lpos.timestamp - 2000;
+                    in.thrust.timestamp = in.lpos.timestamp - 2000;
+                    [out, s] = ctrlHoverThrustTest.step(in, s, p, q);
+                    t_s = (k - 1) * c(2) * 1e-6;
+                    if isnan(t95) && (out.hover_thrust - c(1)) / (0.6 - c(1)) >= 0.95
+                        t95 = t_s;
+                    end
+                    if isnan(tValid) && out.valid
+                        tValid = t_s;
+                    end
+                end
+                label = "MPC_THR_HOVER " + c(1) + ", period " + c(2) + " us";
+                testCase.verifyLessThan(t95, 1, label);
+                testCase.verifyEqual([t95 tValid], [c(3), c(4) + 2], "AbsTol", 1.01e-6 * c(2), label);
+            end
+        end
+
         function aLongHoverIsForgottenAtTheRateOfPx4(testCase)
             % After 120 s at 0.6 the hover thrust steps by 5 %. The unmodified PX4 class follows 63 % of it after 17.3 s and
             % 95 % after 53.0 s (single precision, so within 0.2 s here).
@@ -424,15 +453,20 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
                 thrust = 0.6;
                 hover = 0.6;
             end
+            persistent bus   % reading the bus definitions takes far longer than a tick
+            if isempty(bus)
+                bus = struct("lpos", px4test.busStruct("VehicleLocalPosition"), "att", px4test.busStruct("VehicleAttitude"), ...
+                    "thrust", px4test.busStruct("VehicleThrustSetpoint"));
+            end
             now = uint64(k * 20000);
-            lpos = px4test.busStruct("VehicleLocalPosition");
+            lpos = bus.lpos;
             lpos.timestamp = now;
             lpos.z = -10;
             lpos.az = -9.80665 * (thrust / hover - 1);
-            att = px4test.busStruct("VehicleAttitude");
+            att = bus.att;
             att.timestamp = now - 2000;
             att.q = [1; 0; 0; 0];
-            setpoint = px4test.busStruct("VehicleThrustSetpoint");
+            setpoint = bus.thrust;
             setpoint.timestamp = now - 2000;
             setpoint.xyz = [0; 0; -thrust];
             in = struct("lpos", lpos, "att", att, "thrust", setpoint, "unallocated", zeros(3, 1), "landed", false, "armed", true);
