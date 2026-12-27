@@ -20,15 +20,15 @@ New features; what a flight of v1.1 used keeps its name. The default flight chan
 
 **Changed**
 <!-- PROVISIONAL #58: numbers of run_loop; confirm with the Simulink model and the merged PR 347 -->
-- The default flight is no longer that of v1.1.1, because of the hover thrust estimator (#58). Landing is recognised earlier: 1.30 s after touchdown in place of 3.04 s, so the motors stop at 39.62 s in place of 41.36 s. With a valid estimate the land detector, as in PX4, takes the thrust as low up to 60 % of the way from `MPC_THR_MIN` to the hover thrust; before it was 30 %. Touchdown speed is 0.682 m/s in place of 0.712 m/s, and the altitude differs by up to 1.8 mm.
+- The default flight is no longer that of v1.1.1, because of the hover thrust estimator (#58). Landing is recognised earlier: 1.30 s after touchdown in place of 3.04 s, so the vehicle disarms at 39.62 s in place of 41.36 s. With a valid estimate the land detector, as in PX4, takes the thrust as low up to 60 % of the way from `MPC_THR_MIN` to the hover thrust; before it was 30 %. The position controller also uses the estimate: touchdown speed is 0.682 m/s in place of 0.712 m/s, and the altitude differs by up to 1.8 mm.
 <!-- PROVISIONAL #58: planned; the Owner can still choose 2.0.0 -->
-- Version number: these differences are outside the tolerances of ADR-0006 D60, for which ADR-0007 D2 asks a MAJOR version. This release is 1.2.0 as an exception, because no name, unit, scenario or argument that a user relies on is removed or changed.
+- Version number: these differences are outside the tolerances of ADR-0006 D60, for which ADR-0007 D2 asks a MAJOR version. This release is 1.2.0 as an exception, because no ICD name or unit, logged signal name, config field, scenario or `run_loop` argument is removed or changed.
 - `models/uav_first_flight.slx` is now the source on `main` too, so a version is cut from `main`; the old build script refuses to write into `models/` (#317).
 - New README, contributing guide and issue forms (#339).
 
 **Known limits**
 <!-- PROVISIONAL #58: check against the merged PR 347 -->
-- The hover thrust estimator runs on ideal acceleration without sensor noise, every 20 ms (PX4: 10 ms). It learns in the air only, more than 1 m above the last landing height (#58).
+- The hover thrust estimator runs on ideal acceleration without sensor noise, every 20 ms (PX4: 10 ms). It learns in the air only, more than 1 m above the height where the land detector last reported landed (#58).
 - Wind presets have no menu in Settings; set them through `cfg.environment`. Turbulence and gusts move past the vehicle with its speed through the air, so they are very slow in a hover without mean wind (#336).
 - `esc_status`: the ESC temperature is NaN and the motor temperature is constant, because neither is modelled; the current is 0 with the L0 motor (#343).
 - With airmode 1 or 2 a torque command on the ground raises the motors, as in PX4 (#318).
