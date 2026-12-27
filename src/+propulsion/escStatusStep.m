@@ -29,8 +29,9 @@ function [esc_status, s] = escStatusStep(rotor_telemetry, power, time_s, s, p_ro
             checkRotorSlots(rotor_telemetry.rotor_speed_rad_s, n);
             checkRotorSlots(rotor_telemetry.battery_current_a, n);
             checkRotorSlots(rotor_telemetry.winding_temperature_degc, n);   % int16 would turn a NaN into 0 degC
-            if ~isscalar(power.bus_voltage_v) || ~isfinite(power.bus_voltage_v)
-                error("propulsion:input", "The bus voltage must be a finite scalar.");
+            if ~isa(power.bus_voltage_v, "double") || ~isscalar(power.bus_voltage_v) || ~isreal(power.bus_voltage_v) ...
+                    || ~isfinite(power.bus_voltage_v)
+                error("propulsion:input", "The bus voltage must be a finite real double scalar.");
             end
             for i = 1:n
                 s.sampled(i).esc_rpm = int32(round(frames.radPerSecToRpm(rotor_telemetry.rotor_speed_rad_s(i))));

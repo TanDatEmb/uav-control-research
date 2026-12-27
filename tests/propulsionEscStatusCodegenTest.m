@@ -31,13 +31,15 @@ classdef propulsionEscStatusCodegenTest < matlab.unittest.TestCase
                 "-o", "escStatusStepMex");
             testCase.addTeardown(@() clear("escStatusStepMex", "escStatusStepInitMex"));
             p.level.esc_status = propulsion.EscStatusModel.none;
-            [~, first] = escStatusStepMex(sample(0), power, 0, sC, rotor, p, dt);
+            [status, first] = escStatusStepMex(sample(0), power, 0, sC, rotor, p, dt);
             testCase.verifyEqual(first, sC, "level none changes nothing");
+            testCase.verifyEqual(status, sC.esc_status);
             p.level.esc_status = propulsion.EscStatusModel.can;
             for wait = [0, 0.02, 0.002]   % the last one is the default, for the hand values
                 p.esc_status_delay_s = wait;
                 sM = propulsion.escStatusStepInit(p, dt);
-                sC = sM;
+                sC = escStatusStepInitMex(p, dt);
+                testCase.assertEqual(sC, sM);
                 for k = 0:250
                     power.bus_voltage_v = 16 - k / 100;
                     [statusM, sM] = propulsion.escStatusStep(sample(k), power, k * dt, sM, rotor, p, dt);
