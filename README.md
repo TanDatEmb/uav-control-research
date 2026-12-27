@@ -17,6 +17,8 @@ git clone -b release/1.1 https://github.com/TanDatEmb/uav-control-research && cd
 
 This clones the stable branch; [Versions and branches](#versions-and-branches) lists the others.
 
+New here? After step 1, the live script [`examples/getting_started.m`](examples/getting_started.m) takes you through a first flight, its charts and a change of one setting.
+
 1. Start MATLAB in the repository folder. It opens the project.
 2. In the Project Shortcuts tab press "Open model".
 3. On the top page click "Fly in real time". A 3D window follows the quadcopter.
@@ -109,6 +111,7 @@ The script it once came from, `tools/build_first_flight_model.m`, is kept as a r
 
 | If you want to | Read |
 |---|---|
+| make a first flight step by step | [`examples/getting_started.m`](examples/getting_started.m) |
 | fly the model and read its pages | [`docs/SIMULINK_GUIDE.md`](docs/SIMULINK_GUIDE.md) |
 | see what is planned and when a milestone counts as done | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 | understand the plant blocks, levels and equations | [`docs/PLANT_ARCHITECTURE.md`](docs/PLANT_ARCHITECTURE.md) |
