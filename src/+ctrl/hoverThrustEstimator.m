@@ -25,13 +25,14 @@ function [hover_thrust_estimate, s] = hoverThrustEstimator(lpos, att, thrust_sp,
         now = lpos.timestamp;
         if landed
             s.in_air = false;
+            s.ground_z_m = NaN;
         end
         if now == s.last_us   % no new position: PX4 returns here
             hover_thrust_estimate = s.hover_thrust_estimate;
             return
         end
-        if landed || isnan(s.ground_z_m)
-            s.ground_z_m = lpos.z;   % NaN: the next finite height counts
+        if isnan(s.ground_z_m)   % landed, or no height since then
+            s.ground_z_m = lpos.z;
         elseif s.ground_z_m - lpos.z > 1
             s.in_air = true;
         end

@@ -234,6 +234,10 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
             in.landed = true;
             [~, s] = ctrlHoverThrustTest.step(in, ready, p, q);
             testCase.verifyFalse(s.in_air, "landed is read before, as in PX4");
+            in = ctrlHoverThrustTest.inputs(301);
+            in.lpos.z = -50;
+            [~, s] = ctrlHoverThrustTest.step(in, s, p, q);
+            testCase.verifyFalse(s.in_air, "the next height is that of the ground");
         end
 
         function aLargeVarianceEndsValidWithNumbers(testCase)
