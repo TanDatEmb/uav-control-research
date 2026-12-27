@@ -60,6 +60,20 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
             end
         end
 
+        function levelNamesDoNotClashInGeneratedCode(testCase)
+            % C has one name space for enum members: the same name in two parts stops Simulink Coder, unless the class adds its name (#343).
+            names = strings(1, 0);
+            for level = struct2cell(variant_sets().x500_L0)'
+                members = string(enumeration(level{1}))';
+                class_ = metaclass(level{1});
+                if any(string({class_.MethodList.Name}) == "addClassNameToEnumNames") && feval(class(level{1}) + ".addClassNameToEnumNames")
+                    members = extractAfter(class(level{1}), ".") + "_" + members;   % as Coder writes it, without the package
+                end
+                names = [names, members]; %#ok<AGROW>
+            end
+            testCase.verifyEqual(sort(names), unique(names));
+        end
+
         function defaultSetEqualsTheConfigLevels(testCase)
             % ADR-0006 D77 rule 5: selector default and config level are the same member.
             level = rotor_params().p_propulsion.level;
