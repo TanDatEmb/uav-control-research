@@ -71,11 +71,11 @@ Buses `MassProperties`, `RotorEnvironment`, `PowerBus`, `RotorWrench`, `RotorTel
 |---|---|---|---|---|---|
 | Rigid body | CG at origin, diag inertia, constant mass | CG offset + full inertia tensor (params) | mass properties as time-varying signal (payload attach/release) | flexible arm modes (vibration path) | M1 code (extend) |
 | Ground contact | placeholder feet (0.10 m) | x500 skid geometry (0.227 m) | terrain height / slope | | ADR-0003 |
-| Propeller | T = kF w^2, Q = km T | + gz rotor drag and rolling moment (gz full parity) | BEMT: C_T, C_Q vs advance ratio and density; or tables C_T(J), C_P(J) | ground effect, vortex ring state, imbalance vibration (on need) | #59 (L1), #60 (L2), #155 (tables) |
-| Motor + shaft | gz first-order speed lag tau up 12.5 ms / down 25 ms | DC motor: J_r w_dot = Kt i - Q - Q_f, current limit, voltage headroom | + winding inductance, temperature (on need) | | #86 (L1) |
+| Propeller | T = k_F omega^2, Q = c_tauf T | + gz rotor drag and rolling moment (gz full parity) | BEMT: C_T, C_Q vs advance ratio and density; or tables C_T(J), C_P(J) | ground effect, vortex ring state, imbalance vibration (on need) | #59 (L1), #60 (L2), #155 (tables) |
+| Motor + shaft | gz first-order speed lag tau up 12.5 ms / down 25 ms | DC motor: J_r omega_dot = K_t i_m - Q - Q_f, current limit, voltage headroom | + winding inductance, temperature (on need) | | #86 (L1) |
 | ESC | pass-through speed command | closed-loop speed (governor) with active braking | open-loop duty map (BLHeli/AM32 style), efficiency | | #86 (L1), #88 (L2) |
-| Rotor dynamics on body | reaction torque only | + J_r w_dot reaction and gyroscopic -w_b x h_r | | | #87 (L1) |
-| Battery | ideal, constant voltage | OCV(SOC) + R0 + coulomb count | + 1 RC | + temperature, capacity derate | #61 (design: section 10) |
+| Rotor dynamics on body | reaction torque only | + J_r omega_dot reaction and gyroscopic -omega_b x L_r | | | #87 (L1) |
+| Battery | ideal, constant voltage | V_oc(S) + R_0 + coulomb count | + 1 RC | + temperature, capacity derate | #61 (design: section 10) |
 | Atmosphere | ISA sea level constant | ISA vs altitude + temperature offset | | | #119 |
 | Wind | constant (default zero) | constant + Dryden, seeded (D15), discrete gust | shear | | #63 (design: section 11) |
 | Body aero | none | quadratic drag per axis | centre-of-pressure moment, propwash/blockage | | #63 (design: section 11) |
@@ -152,14 +152,14 @@ Reference values from gz (PX4-gazebo-models bb0b9cf9, ISA sea level, m = 2.0643 
 **L1 gzFull** (gz full parity, #59). gz-sim MulticopterMotorModel (Martin and Salaun 2010):
 
 ```text
-H_i      = -lambda_1 omega_i v_perp
-M_roll,i = -mu_1 omega_i v_perp            (gz: no s_i, same sign for every rotor)
+H_i      = -k_H omega_i v_perp
+M_roll,i = -k_roll omega_i v_perp            (gz: no s_i, same sign for every rotor)
 ```
 
 | Param | Value | Source |
 |---|---|---|
-| rotor_drag_coeff_n_s2_m (lambda_1) | 8.06428e-5 N s^2 / m | gz rotorDragCoefficient |
-| rolling_moment_coeff_nm_s2_m (mu_1) | 1e-6 N m s^2 / m | gz rollingMomentCoefficient |
+| rotor_drag_coeff_n_s2_m (k_H) | 8.06428e-5 N s^2/(rad m) | gz rotorDragCoefficient |
+| rolling_moment_coeff_nm_s2_m (k_roll) | 1e-6 N m s^2/(rad m) | gz rollingMomentCoefficient |
 
 Size: at omega_h, H = 0.062 N per rotor per m/s, 0.248 N/(m/s) for the vehicle (linear drag of the rotors); M_roll = 7.7e-4 N m per rotor per m/s. gz uses the rotor link velocity (= v_i above) and the previous physics step speed (not copied).
 
@@ -171,10 +171,10 @@ Acceptance tests, preconditions and estimate: #59.
 U = omega R,  mu = |v_perp| / U,  lambda_c = V_c / U,  lambda = lambda_c + lambda_i
 C_T = (sigma a / 2) [ theta_75 / 3 (1 + 1.5 mu^2) - lambda / 2 ]
 lambda_i = C_T / (2 sqrt(mu^2 + lambda^2))          (solve for the total inflow lambda: Newton from lambda_h, <= 10 iterations, tol 1e-12)
-C_Q = kappa lambda_i C_T + lambda_c C_T + (sigma C_d0 / 8)(1 + 4.65 mu^2)
+C_Q = kappa lambda_i C_T + lambda_c C_T + (sigma C_d0 / 8)(1 + 4.65 mu^2) - mu C_H,   C_H = |H| / (rho A U^2)
 T = rho A U^2 C_T,  Q = rho A U^2 R C_Q
 Calibration (hover): theta_75 = 3 (2 C_T,h / (sigma a) + lambda_h / 2),  C_d0 = 8 (C_Q,h - kappa lambda_h C_T,h) / sigma
-M_roll,i = -s_i mu_1 omega_i v_perp                 (sign fix, see below)
+M_roll,i = -s_i k_roll omega_i v_perp                 (sign fix, see below)
 H_i as L1
 ```
 
@@ -188,9 +188,10 @@ H_i as L1
 | profile_drag_coeff (C_d0) | 0.0268 | derived (calibration) |
 
 Result at omega_h (thrust ratio to hover, sigma 0.064 / 0.091 / 0.118): climb 2 m/s 0.889 / 0.861 / 0.838; descent 1.5 m/s 1.072 / 1.092 / 1.107; forward 5 m/s 1.100 / 1.125 / 1.145; forward 10 m/s 1.284 / 1.358 / 1.417. Sigma (+-30 %) shifts the effects by <= 3 points up to forward 5 m/s and <= 8 points at 10 m/s; hover is exact for any sigma.
-Rolling-moment sign: advancing blade of a CCW rotor (seen from above) is on the right when v_perp points forward, so it rolls left: M = -s_i mu_1 omega v_perp. gz omits s_i, so its four x500 rolling moments add (4 mu_1 omega_h x 5 m/s = 0.015 N m) instead of cancelling. L2 leaves gz parity here on purpose.
+Rotor drag and torque: the first three terms are the total power of the rotor. The motion of the vehicle supplies the part |H| |v_perp| of it, so the shaft torque is smaller by mu C_H, in SI units k_H |v_perp|^2, and the power balance Q omega + |H| |v_perp| = T V_c + kappa T v_i + P_0 closes with the drag that acts on the body. The balance holds for any k_H, but the size follows k_H, which is not from the blade data and does not follow the density: at omega_h without tilt Q falls to zero near mu = 0.3 (T / |H| = 5, a rotor that starts to windmill) and is negative beyond, or for a slow rotor in wind.
+Rolling-moment sign: advancing blade of a CCW rotor (seen from above) is on the right when v_perp points forward, so it rolls left: M = -s_i k_roll omega v_perp. gz omits s_i, so its four x500 rolling moments add (4 k_roll omega_h x 5 m/s = 0.015 N m) instead of cancelling. L2 leaves gz parity here on purpose.
 Validity: Glauert inflow invalid in descent -2 v_h < V_c < 0 at low mu (vortex ring), with the local v_h = lambda_h omega R of the rotor (5.80 m/s only at omega_h). Below V_c = -0.5 v_h, L2 limits lambda_c to -0.5 lambda_h (holding lambda) and sets `propeller_model_valid = false`. The bound shrinks with the speed (3.8 mm/s at 1 rad/s), so a slow rotor can clear the flag on the ground; mu > 0.3 does not clear it. PX4 default auto descent 1.5 m/s = 0.26 v_h at omega_h, inside the range.
-For omega_i < 1 rad/s the inflow solve is skipped (U -> 0): T = (rho / 1.225) k_F omega^2, Q = (rho / 1.225) k_Q omega^2, `propeller_model_valid = true`. The model is meant for mu <= 0.3; a slow rotor in wind is far outside that (to settle with M3 wind).
+For omega_i < 1 rad/s the inflow solve is skipped (U -> 0): T = (rho / 1.225) k_F omega^2, Q = (rho / 1.225) k_Q omega^2, `propeller_model_valid = true`. The model is meant for mu <= 0.3; a slow rotor in wind is far outside that (to settle with M3 wind). Two effects of k_H there: the load of `dcMotor` changes from Q to torque_scale k_Q omega^2 at 50 rad/s, so the rotor acceleration jumps when Q is negative; and with the ESC off a rotor that comes from hover stops only in wind across it below about 8.5 m/s. Above that Q overcomes the friction torque K_t i_0 and the rotor keeps turning (computed: 142 rad/s at 10 m/s).
 In code: `propulsion.propellerStep` at level `bemt`, blade data `p_propulsion.blade` from `propulsion.bemtCalibration` in `config/vehicle/rotor_params.m`. `thrust_scale` and `torque_scale` multiply T and Q after the inflow solution.
 
 **advanceRatioTable** (#155, next to L2): thrust and torque from tables over the advance ratio, propeller convention as in the UIUC and APC data, not the rotor convention of `bemt`:
@@ -207,7 +208,7 @@ Linear between the rows. Outside the table the end row holds and `propeller_mode
 
 | Effect | Model | Params | x500 size | Hours |
 |---|---|---|---|---|
-| ground_effect | T_IGE = T / (1 - (R / (4 z_h))^2), z_h = height_agl_m - r_i . down_axis_frd, clamp z_h / R >= 0.5 (Cheeseman-Bennett); our addition: the gain fades smoothly to 0 between 4 R and 8 R. Thrust only, torque unchanged (#154) | none new | on the real skids (0.227 m) z_h / R = 2.05: +1.5 % thrust; at rest on the feet of `ground_contact_params` (0.10 m) z_h / R = 1.14: +5.0 % | 2 |
+| ground_effect | T_IGE = T / (1 - (R / (4 h_r))^2), h_r = height_agl_m - r_i . down_axis_frd, clamp h_r / R >= 0.5 (Cheeseman-Bennett); our addition: the gain fades smoothly to 0 between 4 R and 8 R. Thrust only, torque unchanged (#154): an approximation, since the formula holds for constant induced power and a free pitch; a fixed pitch at the same speed gains less thrust | none new | on the real skids (0.227 m) h_r / R = 2.05: +1.5 % thrust; at rest on the feet of `ground_contact_params` (0.10 m) h_r / R = 1.14: +5.0 % | 2 |
 | vortex_ring | flag only (#154): propeller_model_valid false for -2 v_h < V_c < -0.5 v_h, v_h from k_F omega^2 rho / rho_0; no effect below 1 rad/s. An empirical induced velocity (Leishman 2006 curve fit) instead of the L2 hold is left for later | none new | matters only for fast vertical descent (> 0.5 v_h = 2.9 m/s) | 4 |
 | imbalance | F = m_p e omega^2 [cos psi, sin psi] in the rotor plane, psi_dot = s_i omega (rotor angle state), e = G / omega_h | prop mass 0.016077 kg (gz), G = 6.3 mm/s (assumed, ISO 21940-11 grade G6.3); per rotor in `p_rotor(i)` with a phase (#153) | 0.078 N at 122 Hz | 2 |
 
@@ -258,14 +259,14 @@ Acceptance tests, preconditions and estimate: #86.
 omega_ref = clip(output_i, 0, SIM_GZ_EC_MAX omega_max_scale)
 omega_ref = 0 (disarmed): the ESC coasts: d = 0, i_m = 0 (no braking), battery_current_a = 0, int(e) = 0; the governor and limits below are skipped
 i_ff = k_Q omega_ref^2 / K_t + i_0,   d_ff = (K_e omega_ref + R_m i_ff) / V_bus
-e = omega_ref - omega,   d = sat(d_ff + K_p e + K_i int(e), 0, 1)
+e = omega_ref - omega,   d = sat(d_ff + k_p e + k_i int(e), 0, 1)
 integrator frozen while saturated: duty at 0 or 1, or a current limit active (including i_m held at 0 with braking off)
 current limit: i_m <= i_max (d reduced to (K_e omega + R_m i_max) / V_bus)
 braking on: i_m >= -i_brake (d raised to (K_e omega - R_m i_brake) / V_bus, at most 1);  off: i_m = max(0, (d V_bus - K_e omega) / R_m)
 battery_current_a = d i_m   (lossless at L1)
-K_p = (J_r / tau_up - 2 k_Q omega_h - K_t K_e / R_m) R_m / (K_t V_nom)   -> small-signal tau at hover = gz tau_up
-K_i = K_p / (5 tau_up)
-K_p >= 0: for J_r < 1.61e-5 kg m^2 the open loop is already faster than tau_up, the formula turns negative (unstable integrator) and both gains are 0
+k_p = (J_r / tau_up - 2 k_Q omega_h - K_t K_e / R_m) R_m / (K_t V_nom)   -> small-signal tau at hover = gz tau_up
+k_i = k_p / (5 tau_up)
+k_p >= 0: for J_r < 1.61e-5 kg m^2 the open loop is already faster than tau_up, the formula turns negative (unstable integrator) and both gains are 0
 ```
 
 | Param | Value | Source |
@@ -360,13 +361,13 @@ Model names follow He, Xiong and Fan (2011): Rint, Thevenin. Discharge current i
 | Level | Member | Equations |
 |---|---|---|
 | L0 | `idealSource` (0) | V_bus = `bus_voltage_v` (14.8 V), as today; the state is held |
-| L1 | `rint` (1) | V_bus = N_s OCV(SOC) - R_pack I ;  dSOC/dt = -I / (3600 N_p Q_n) |
-| L2 | `thevenin` (2) | V_bus = N_s OCV(SOC) - R_pack I - U_1 ;  dU_1/dt = -U_1 / tau_1 + I R_1,pack / tau_1 ;  tau_1 = R_1 C_1 |
-| L3 (on need) | logical switch `battery_temperature`, needs L2 | C_th dT/dt = I^2 (N_s / N_p) R_0 + U_1^2 / R_1,pack - (T - T_amb) / R_th ; tables OCV(SOC, T), R_0(T), Q(T) |
+| L1 | `rint` (1) | V_bus = N_s V_oc(S) - R_pack i_pack ;  dS/dt = -i_pack / (3600 N_p Q_n), S = state of charge (SOC) |
+| L2 | `thevenin` (2) | V_bus = N_s V_oc(S) - R_pack i_pack - V_1 ;  dV_1/dt = -V_1 / tau_1 + i_pack R_1,pack / tau_1 ;  tau_1 = R_1 C_1 |
+| L3 (on need) | logical switch `battery_temperature`, needs L2 | C_th dT/dt = i_pack^2 (N_s / N_p) R_0 + V_1^2 / R_1,pack - (T - T_amb) / R_th ; tables V_oc(S, T), R_0(T), Q_n(T), here T = cell temperature |
 
-R_pack = (N_s / N_p) R_0 + R_w and R_1,pack = (N_s / N_p) R_1, with R_0, R_1 of one cell. I = sum of `RotorTelemetry.battery_current_a` over the
-rotors in use, previous step. I is constant over a step, so the update is exact: SOC_k+1 = SOC_k - I dt / (3600 N_p Q_n) and
-U_1,k+1 = U_1,k + alpha (R_1,pack I - U_1,k), alpha = -expm1(-dt / tau_1), computed once. The output uses SOC_k and U_1,k. The OCV table is read with SOC limited to
+R_pack = (N_s / N_p) R_0 + R_w and R_1,pack = (N_s / N_p) R_1, with R_0, R_1 of one cell. i_pack = sum of `RotorTelemetry.battery_current_a` over the
+rotors in use, previous step. i_pack is constant over a step, so the update is exact: S_k+1 = S_k - i_pack dt / (3600 N_p Q_n) and
+V_1,k+1 = V_1,k + alpha (R_1,pack i_pack - V_1,k), alpha = -expm1(-dt / tau_1), computed once. The output uses S_k and V_1,k. The V_oc table is read with S limited to
 [0, 1]; the state itself is not limited. Not modelled: hysteresis, self-discharge, coulombic efficiency (1), avionics current.
 
 ### 10.2 Names and values (`config/power/battery_params.m`, entry `battery_params`)
@@ -376,14 +377,14 @@ U_1,k+1 = U_1,k + alpha (R_1,pack I - U_1,k), alpha = -expm1(-dt / tau_1), compu
 | N_s, N_p | `cells_in_series`, `cells_in_parallel` | 4, 1 | Holybro X500 V2 (4S) |
 | V_bus at L0 | `bus_voltage_v` | 14.8 | taken from `power_params`, not typed again |
 | Q_n, cell | `cell_capacity_ah` | 5.0 | Holybro X500 V2 hover test pack (5000 mAh) |
-| OCV(SOC), cell | `ocv_soc_breakpoints`, `ocv_cell_v` | breakpoints below | Chen and Rincon-Mora 2006, eq. (2) |
+| V_oc(S), cell | `ocv_soc_breakpoints`, `ocv_cell_v` | breakpoints below | Chen and Rincon-Mora 2006, eq. (2) |
 | R_0, cell | `ohmic_resistance_cell_ohm` | 3.0e-3 | estimate: 1 to 4 mOhm is typical for larger packs (RC guide) |
 | R_w | `wiring_resistance_ohm` | 4.0e-3 | estimate: leads and connector |
 | R_1, cell | `polarization_resistance_cell_ohm` | 1.8e-3 | estimate: 0.6 R_0 (ratio 0.63 in Chen 2006, 0.5 in Honcharenko 2026) |
 | tau_1 | `polarization_time_constant_s` | 30 | estimate: 33 s in Chen 2006 (short branch), 25 s in Honcharenko 2026 |
-| SOC(0) | `initial_state_of_charge` | 1.0 | choice; a scenario overrides it |
+| S(0) | `initial_state_of_charge` | 1.0 | choice; a scenario overrides it |
 
-Chen 2006: OCV = -1.031 exp(-35 SOC) + 3.685 + 0.2156 SOC - 0.1178 SOC^2 + 0.3201 SOC^3 (polymer Li-ion, 850 mAh). The voltage curve belongs to the
+Chen 2006: V_oc = -1.031 exp(-35 S) + 3.685 + 0.2156 S - 0.1178 S^2 + 0.3201 S^3 (polymer Li-ion, 850 mAh). The voltage curve belongs to the
 chemistry, so it is used for the larger cell; the resistances are not. Breakpoints 0, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3 to 1.0 in
 steps of 0.1, computed from the formula in config; linear interpolation, error at most 16 mV per cell, 5.4 mV above SOC 0.1.
 This curve ends at 4.10 V per cell (16.4 V for 4S). A LiPo pack charged to 4.20 V starts at 16.8 V, so a real log begins about 0.4 V higher.
@@ -401,8 +402,8 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 - New delay `battery_current_delay`: `battery_current_total_a` to `battery_current_total_a_prev`, the one-step delay of ADR-0005 D34. No algebraic loop; no bus changes.
   `PowerBus.bus_voltage_v` stays the only field; `state_of_charge` is a named, logged line.
 - Initial condition: `models.loopSetup` iterates bus voltage and hover current to a fixed point and stores the current in `ic.battery_current_total_a` (delay)
-  and the battery state in `ic.battery`. U_1(0) = 0 (rested pack).
-- `BatteryStatus` (10 Hz): `timestamp`, `voltage_v` = V_bus, `current_a` = I, `remaining` = SOC limited to [0, 1], true values without noise. 10 Hz needs a new rate
+  and the battery state in `ic.battery`. V_1(0) = 0 (rested pack).
+- `BatteryStatus` (10 Hz): `timestamp`, `voltage_v` = V_bus, `current_a` = i_pack, `remaining` = SOC limited to [0, 1], true values without noise. 10 Hz needs a new rate
   group g4 (100 ms). Nothing reads it yet; see decision 4 in section 12.
 
 ### 10.4 What the numbers say (x500, Motor and ESC L1)
@@ -414,18 +415,18 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
   cold pack, or 8 rotors (|g| = 1.28), crosses that line. ADR-0005 D34 looked only at the size of the delay error, not at this limit. Setup rejects |g| >= 1 at d = 1 when Motor L1 is on; see decision 8.
 - With the ESC governor (L1) the sag hardly limits flight: the reachable speed is 1173 rad/s at SOC 0.5 and 1153 rad/s at 0.2, above the 1000 rad/s limit, and falls
   below it only under about SOC 0.02. The effect on thrust becomes visible with ESC L2 (#88).
-- Without Motor L1 (#86) every `battery_current_a` is 0, so L1 only shows OCV(SOC(0)).
+- Without Motor L1 (#86) every `battery_current_a` is 0, so L1 only shows V_oc(S(0)).
 
 ### 10.5 Tests
 
 | Test | Limit |
 |---|---|
 | L0 unchanged: 45 s first flight against `main` | bit for bit |
-| Constant current: SOC(t) = SOC(0) - I t / (3600 N_p Q_n), N_p = 1 and 2, and V_bus from 10.1 | 1e-12 relative |
-| L2 current step: U_1(t) = R_1,pack I (1 - exp(-t / tau_1)); R_1 = 0 gives L1 | 1e-12 relative; bit for bit |
-| OCV: breakpoints exact, table rises, SOC outside [0, 1] gives the end values; negative current raises SOC and V_bus | exact |
+| Constant current: S(t) = S(0) - i_pack t / (3600 N_p Q_n), N_p = 1 and 2, and V_bus from 10.1 | 1e-12 relative |
+| L2 current step: V_1(t) = R_1,pack i_pack (1 - exp(-t / tau_1)); R_1 = 0 gives L1 | 1e-12 relative; bit for bit |
+| V_oc: breakpoints exact, table rises, S outside [0, 1] gives the end values; negative current raises S and V_bus | exact |
 | Parameters with \|g\| >= 1 at d = 1 are rejected; at 0.64, with d = 1, SOC held at 1 and the speed held at 1400 rad/s (motor current 11.5 A, so the 20 A limit is not active), a voltage error shrinks by 0.64 per step | error id; 1e-9 |
-| Energy at L1: integral of (V_bus I + R_pack I^2) dt = 3600 N_p Q_n N_s x the exact integral of the OCV table from SOC(T) to SOC(0) (fails for a wrong sign or capacity) | 1e-6 relative |
+| Energy at L1: integral of (V_bus i_pack + R_pack i_pack^2) dt = 3600 N_p Q_n N_s x the exact integral of the V_oc table from S(t_end) to S(0) (fails for a wrong sign or capacity) | 1e-6 relative |
 | Speed limit at d = 1, L1, SOC held: 1153 rad/s at SOC 0.2 and 948 rad/s at SOC 0.01 (predictions) | 1 % |
 | Flight with sag, SOC(0) = 0.3, Motor and ESC L1: the First flight gates, unchanged | FF-xx gates |
 | Model against `run_loop` at each level; compiled against interpreted | ADR-0006 D60 classes; 1e-12 |
@@ -446,8 +447,8 @@ L1 is the Dryden form of MIL-F-8785C, low-altitude model (h below 1000 ft). In m
 c(h) = 0.177 + (0.000823 / 0.3048) h             (0.000823 per ft; computed, not typed)
 L_w = h,  L_u = L_v = h / c^1.2                  (h in m gives L in m)
 sigma_w = 0.1 W_20,  sigma_u = sigma_v = sigma_w / c^0.4
-Phi_u(w) = sigma_u^2 (2 L_u / (pi V)) / (1 + (L_u w / V)^2)                                      (one-sided, w in rad/s)
-Phi_v(w) = sigma_v^2 (L_v / (pi V)) (1 + 3 (L_v w / V)^2) / (1 + (L_v w / V)^2)^2 ;  Phi_w the same with L_w, sigma_w
+Phi_u(Omega) = sigma_u^2 (2 L_u / (pi V)) / (1 + (L_u Omega / V)^2)                              (one-sided, Omega in rad/s)
+Phi_v(Omega) = sigma_v^2 (L_v / (pi V)) (1 + 3 (L_v Omega / V)^2) / (1 + (L_v Omega / V)^2)^2 ;  Phi_w the same with L_w, sigma_w
 ```
 
 - h: height above ground, limited to [3.048, 304.8] m (10 ft to 1000 ft). The first flight at 2.5 to 3 m sits on the lower limit: L_w = 3.05 m, L_u = 23.05 m, sigma_u / sigma_w = 1.96.
@@ -459,17 +460,17 @@ Phi_v(w) = sigma_v^2 (L_v / (pi V)) (1 + 3 (L_v w / V)^2) / (1 + (L_v w / V)^2)^
   MIL-F-8785C uses the relative wind. Both agree at hover; in crosswind flight ours swaps part of the u and v spectra, but the axes do not jump when the vehicle turns.
 - Not modelled: p_g, q_g, r_g (defined with a wing span) and differences between the rotors.
 
-Discrete filters, dt = 2 ms, T = L / V, phi = exp(-dt / T), eta = unit normal numbers; the output before sigma has unit variance:
+Discrete filters, dt = 2 ms, delta_u = V dt / L_u, delta_v = V dt / L_v, delta_w = V dt / L_w, each axis with its own delta, phi = exp(-delta), eta = unit normal numbers; the output before sigma has unit variance (u: for every delta; v, w: for delta much smaller than 1):
 
 ```text
 u:     xi+ = phi xi + sqrt(1 - phi^2) eta,   u_g = sigma_u xi        (every output uses the states before the update)
-v, w:  n = eta sqrt(T / dt)
+v, w:  n = eta / sqrt(delta)
        xi1+ = phi xi1 + (1 - phi) n
-       xi2+ = phi xi2 + (dt / T) phi xi1 + (1 - phi - (dt / T) phi) n       (xi1 of the old step)
+       xi2+ = phi xi2 + delta phi xi1 + (1 - phi - delta phi) n       (xi1 of the old step)
        v_g = sigma_v (sqrt(3) xi1 + (1 - sqrt(3)) xi2) ;  w_g the same with sigma_w, L_w
 ```
 
-1 - phi and 1 - phi^2 are computed with `expm1`. Computed (no simulation): variance within 2e-5 and spectrum within 7e-5 of the formula up to w L / V = 3 for V up to 15 m/s. The first-order update of the MathWorks discrete
+1 - phi and 1 - phi^2 are computed with `expm1`. Computed (no simulation): variance within 2e-5 and spectrum within 7e-5 of the formula up to Omega L / V = 3 for V up to 15 m/s. The first-order update of the MathWorks discrete
 block uses one pole for all three axes; ours keeps the zero and the double pole of the v and w spectra.
 
 Seed: `cfg.seed` of the scenario. `models.loopSetup` draws the 3 x (ticks + 1) numbers eta once from `RandStream("mt19937ar", "Seed", seed)`; model and `run_loop` read the same table.

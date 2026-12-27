@@ -12,7 +12,7 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %     p_propulsion     non-tunable: level (propeller, motor, esc, rotor_body enums), the logical switches of ADR-0005
 %                      D38 (false at L0), time_constant_up_s, time_constant_down_s, SIM_GZ_EC_MAX (rad/s),
 %                      motor_thrust_coeff_n_s2 (k_F, N s^2/rad^2), rotor_moment_coeff_nm_s2 (k_Q, N m s^2/rad^2),
-%                      rotor_drag_coeff_n_s2_m (lambda_1, N s^2/m), rolling_moment_coeff_nm_s2_m (mu_1, N m s^2/m),
+%                      rotor_drag_coeff_n_s2_m (k_H, N s^2/(rad m)), rolling_moment_coeff_nm_s2_m (k_roll, N m s^2/(rad m)),
 %                      blade (propulsion.bemtCalibration), advance_ratio_table (config/vehicle/rotor_params.m),
 %                      motor (propulsion.escMotorCalibration)
 %     dt               s, > 0
@@ -28,9 +28,10 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %                          propulsion.dcMotorSpeedStep, load Q / omega^2 at the start-of-step speed (below 50 rad/s
 %                          torque_scale k_Q); only together with governor; time_constant_scale has no effect
 %     Propeller gzHover    T = thrust_scale k_F omega^2, Q = torque_scale k_Q omega^2, H = 0, M_roll = 0
-%     Propeller gzFull     T and Q as gzHover, H = -lambda_1 omega v_perp, M_roll = -mu_1 omega v_perp (gz: no spin sign);
+%     Propeller gzFull     T and Q as gzHover, H = -k_H omega v_perp, M_roll = -k_roll omega v_perp (gz: no spin sign);
 %                          v_perp = v - (v . a) a, v = air_velocity + body_rates x r_i; the scales do not act on H, M_roll
-%     Propeller bemt       T and Q from propulsion.bemtThrustTorque times the scales, H as gzFull, M_roll with the spin sign
+%     Propeller bemt       T and Q from propulsion.bemtThrustTorque, Q less propulsion.rotorDragTorque, times the
+%                          scales, H as gzFull, M_roll with the spin sign
 %     Propeller advanceRatioTable  as bemt, but T and Q from C_T(J), C_P(J)
 %     Switch ground_effect  T times propulsion.groundEffectFactor at the hub, any propeller level
 %     Switch vortex_ring   propeller_model_valid also false in the vortex-ring range (propulsion.inVortexRing)
@@ -155,8 +156,10 @@ function [thrust, torque, valid] = thrustTorque(omega, env, pr, p_propulsion)
     if p_propulsion.level.propeller == propulsion.PropellerModel.bemt
         v = env.air_velocity_frd_m_s + cross(env.body_rates_frd_rad_s, pr.position_frd_m);
         climb = v' * pr.axis_frd;
-        [thrust, torque, valid] = propulsion.bemtThrustTorque(omega, climb, sqrt(sum((v - climb * pr.axis_frd) .^ 2)), ...
+        inPlaneSpeed = sqrt(sum((v - climb * pr.axis_frd) .^ 2));
+        [thrust, torque, valid] = propulsion.bemtThrustTorque(omega, climb, inPlaneSpeed, ...
             env.air_density_kg_m3, p_propulsion.blade);
+        torque = torque - propulsion.rotorDragTorque(omega, inPlaneSpeed, p_propulsion.rotor_drag_coeff_n_s2_m);
         thrust = pr.thrust_scale * thrust;
         torque = pr.torque_scale * torque;
     end

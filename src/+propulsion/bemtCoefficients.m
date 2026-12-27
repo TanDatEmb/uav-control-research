@@ -4,7 +4,9 @@ function [thrust_coeff, torque_coeff] = bemtCoefficients(advance_ratio_inplane, 
 %     mu, lambda_c, lambda as in propulsion.bemtInflow; blade from propulsion.bemtCalibration
 %   docs/PLANT_ARCHITECTURE.md 7.2 L2 (Leishman, ch. 2 and 3), rotor convention, pitch taken at 0.75 R:
 %     C_T = (sigma a / 2) (theta_75 / 3 (1 + 1.5 mu^2) - lambda / 2)
-%     C_Q = kappa lambda_i C_T + lambda_c C_T + (sigma C_d0 / 8)(1 + 4.65 mu^2),  lambda_i = lambda - lambda_c
+%     C_Q + mu C_H = kappa lambda_i C_T + lambda_c C_T + (sigma C_d0 / 8)(1 + 4.65 mu^2),  lambda_i = lambda - lambda_c
+%   torque_coeff is this sum, the coefficient of the total power. The motion of the vehicle supplies mu C_H of it;
+%   propulsion.rotorDragTorque takes that part off to get the shaft torque (C_Q).
 %   Not the propeller convention of propulsion.propellerCoefficients. Code generation compatible.
     mu2 = advance_ratio_inplane^2;
     thrust_coeff = blade.solidity * blade.lift_slope_per_rad / 2 ...
