@@ -1,0 +1,34 @@
+name: Feature request
+description: Propose a feature or a new module
+title: "feat(scope): "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What do you want to do that you cannot do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What it takes in, what it gives out and how often it runs. See "Add a module" in CONTRIBUTING.md.
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Reference
+      description: How PX4 or a publication does it, with a link.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How to tell that it works
+      description: Criteria that pass or fail.
+  - type: input
+    id: module
+    attributes:
+      label: Module
+      description: From docs/MODULES.md, or the name of the new one.

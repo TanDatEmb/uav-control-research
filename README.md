@@ -5,7 +5,7 @@ Open the model, click "Fly in real time" and watch a quadcopter take off, hold, 
 
 ![The flight monitor: attitude, height, motor speeds, position, power and sliders for the controller](docs/assets/simulink_monitor_flight.png)
 
-[Fly it](#fly-it) · [Guide](docs/SIMULINK_GUIDE.md) · [What it models](#what-it-models) · [How it is built](#how-it-is-built) · [Docs](#documentation) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+[Fly it](#fly-it) · [Versions](#versions-and-branches) · [Releases](https://github.com/TanDatEmb/uav-control-research/releases) · [Guide](docs/SIMULINK_GUIDE.md) · [What it models](#what-it-models) · [How it is built](#how-it-is-built) · [Docs](#documentation) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 Needs MATLAB and Simulink **R2025b** (that exact release). Reference vehicle: the PX4 gz x500.
 
@@ -13,8 +13,9 @@ Needs MATLAB and Simulink **R2025b** (that exact release). Reference vehicle: th
 
 ```bash
 git clone -b release/1.1 https://github.com/TanDatEmb/uav-control-research && cd uav-control-research
-git config core.hooksPath .githooks
 ```
+
+This clones the stable branch; [Versions and branches](#versions-and-branches) lists the others.
 
 1. Start MATLAB in the repository folder. It opens the project.
 2. In the Project Shortcuts tab press "Open model".
@@ -45,14 +46,20 @@ matlab -batch "addpath('tools'); results = run_campaign(); disp(results(:, {'nam
 The first command prints the wall-clock seconds the run took, not the simulated time.
 The cases are in [`config/scenario/first_flight_cases.m`](config/scenario/first_flight_cases.m), their limits in [`docs/requirements.csv`](docs/requirements.csv).
 
-Run the quality gate before you open a PR (there is no CI, see [AGENTS.md](AGENTS.md)):
+## Versions and branches
 
-```bash
-matlab -batch "addpath('tools'); check('Mode','affected')"   # only the tests that your branch affects
-matlab -batch "addpath('tools'); check"                      # everything; takes over an hour
+| Name | What it is | Use it to |
+|---|---|---|
+| `release/1.1` | the stable branch of version 1.1; it takes fixes only, through pull requests | fly and study the model |
+| `simulink-vX.Y.Z` (tag) | one released state; a tag never changes | reproduce a result |
+| `main` | development of the next version; it can change at any time | contribute, or try new features |
 
-The code-generation tests need a MATLAB Coder licence (Simulink Coder for two of them); without it `check` skips them, lists each with its reason and still passes.
-```
+Each release has notes on the [Releases](https://github.com/TanDatEmb/uav-control-research/releases) page, and [`CHANGELOG.md`](CHANGELOG.md) lists what changed.
+Only the newest version gets fixes, so update before you report a problem.
+The version numbers follow [ADR-0007](docs/adr/0007-release-versioning.md).
+
+`main` can also fly a [mission in segments](config/scenario/mission_step_responses.m): position, velocity, attitude and acceleration steps in one flight.
+It is not in version 1.1.
 
 ## What it models
 
@@ -108,12 +115,17 @@ The script it once came from, `tools/build_first_flight_model.m`, is kept as a r
 | find out why something is built this way | [`docs/adr/`](docs/adr/): decisions, each with its reason and the cost of reversing it |
 | see who owns a module and what it consumes and produces | [`docs/MODULES.md`](docs/MODULES.md) |
 | check a number against its limit | [`docs/requirements.csv`](docs/requirements.csv) |
-| work on the repo | [`CONTRIBUTING.md`](CONTRIBUTING.md), [`AGENTS.md`](AGENTS.md), [`docs/ADVISOR_REVIEW.md`](docs/ADVISOR_REVIEW.md) |
+| work on the repo or add a module | [`CONTRIBUTING.md`](CONTRIBUTING.md), [`AGENTS.md`](AGENTS.md), [`docs/ADVISOR_REVIEW.md`](docs/ADVISOR_REVIEW.md) |
 
 ## Status
 
 Milestones follow the PX4 flight stack: first flight (done), propulsion and power, environment and sensors, estimation, commander and failsafes, experiment framework.
 The Simulink model is being finished first, as the versions of the GitHub milestones ([`docs/ROADMAP.md`](docs/ROADMAP.md)).
+
+## Get help and contribute
+
+[Open an issue](https://github.com/TanDatEmb/uav-control-research/issues/new/choose) to report a bug, ask a question or propose a feature.
+To change code or documents, read [`CONTRIBUTING.md`](CONTRIBUTING.md) first; it has a worked example of adding a module.
 
 ## License
 

@@ -1,6 +1,6 @@
 ---
 name: Decision
-about: Change to ICD, frames, units, solver, MATLAB release, layout, or rules
+about: (Maintainer) Change to ICD, frames, units, solver, MATLAB release, layout, or rules
 title: "decision: "
 labels: [decision]
 ---
