@@ -1,16 +1,16 @@
 classdef propulsionPropellerL1Test < matlab.unittest.TestCase
     % Propeller L1 gzFull (issue #59, ADR-0005 D36, docs/PLANT_ARCHITECTURE.md 7.2): rotor drag and rolling moment as in
     % gz-sim MulticopterMotorModel::UpdateForcesAndMoments (gz-sim8, gz-sim9 and gz-sim10 agree on the force code):
-    %   H = -lambda_1 omega v_perp, M_roll = -mu_1 omega v_perp (no spin sign), v_perp = v - (v . a) a,
+    %   H = -k_H omega v_perp, M_roll = -k_roll omega v_perp (no spin sign), v_perp = v - (v . a) a,
     %   v = air velocity at the hub = air_velocity + body_rates x r.
     % Constants typed here from PX4-gazebo-models bb0b9cf9 models/x500/model.sdf, not read from config:
     % rotorDragCoefficient 8.06428e-05, rollingMomentCoefficient 1e-06, motorConstant 8.54858e-06, momentConstant 0.016.
 
     properties (Constant)
         Dt = 0.00025;
-        Lambda = 8.06428e-5;   % N s^2/m
-        Mu = 1e-6;             % N m s^2/m
-        KF = 8.54858e-6;       % N s^2
+        Lambda = 8.06428e-5;   % N s^2/(rad m)
+        Mu = 1e-6;             % N m s^2/(rad m)
+        KF = 8.54858e-6;       % N s^2/rad^2
         KQ = 0.016 * 8.54858e-6;
     end
 

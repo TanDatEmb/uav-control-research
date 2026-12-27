@@ -26,6 +26,8 @@ function [att_sp, lpos_sp, valid, s] = positionControl(lpos, traj_sp, takeoff_st
 %   As in PX4, decoupling is not forced before takeoff or on ground contact: with MPC_ACC_DECOUPLE 0 the no-thrust setpoint
 %   (acceleration [0 0 100]) puts body_z upside down, and limitTilt turns it to the current tilt limit toward +X NED (+pitch
 %   at zero heading); the thrust stays at its minimum.
+%   The thrust direction uses g and not g - a_z (MPC_ACC_DECOUPLE 1), so with a vertical acceleration setpoint a_z (NED) the
+%   horizontal acceleration that results is the setpoint times 1 - a_z / g.
 %   Error ids: ctrl:input, ctrl:params.
     checkInputs(lpos, traj_sp, takeoff_state, speed_up, ground_contact, hover_thrust, s, dt);
     g = positionParams(p);

@@ -21,7 +21,7 @@ classdef propulsionMotorEscL1Test < matlab.unittest.TestCase
     methods (Test)
         function calibrationHandValues(testCase)
             % J_r / tau = 2.557292e-3, 2 k_Q omega_h = 2.104822e-4, K_t^2 / R_m = 1.077376e-3 (N m s), so
-            % K_p = 1.269434e-3 * 0.1 / (K_t 14.8) = 8.26352e-4; K_i = K_p / 0.0625.
+            % k_p = 1.269434e-3 * 0.1 / (K_t 14.8) = 8.26352e-4; k_i = k_p / 0.0625.
             m = testCase.motor();
             testCase.verifyEqual(m.torque_constant_nm_a, testCase.KT, "RelTol", 1e-7);
             testCase.verifyEqual(m.governor_kp, 8.26352e-4, "RelTol", 1e-5);
@@ -125,8 +125,8 @@ classdef propulsionMotorEscL1Test < matlab.unittest.TestCase
         end
 
         function gainsReproduceTheTimeConstantForOtherInertias(testCase)
-            % K_p sets tau_up at hover, so this runs without the integrator (its overshoot shortens the 63 % time);
-            % 5 rad/s, so that no current limit acts. At 0.5 K_p is 0 and the open loop has 12.4 ms.
+            % k_p sets tau_up at hover, so this runs without the integrator (its overshoot shortens the 63 % time);
+            % 5 rad/s, so that no current limit acts. At 0.5 k_p is 0 and the open loop has 12.4 ms.
             for scale = [0.5, 0.75, 1, 3]
                 m = testCase.motor("rotor_inertia_kg_m2", scale * 3.196615e-5);
                 testCase.verifyEqual(m.governor_kp > 0, scale > 0.5);
