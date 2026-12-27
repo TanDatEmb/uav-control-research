@@ -96,7 +96,11 @@ classdef modelVariantTest < matlab.unittest.TestCase
             source = string(fileread(fullfile(folder, testCase.Model + ".c")));
             for slot = testCase.slots()
                 for member = enumeration(variant_sets().x500_L0.(slot.part))'
-                    testCase.verifySubstring(source, "if (variant_" + slot.part + "_" + string(member) + "()) {", "choice in the generated code");
+                    condition = "if (variant_" + slot.part + "_" + string(member) + "()) {";
+                    if slot.part == "esc_status" && member == propulsion.EscStatusModel.none   % its output never changes: Coder leaves out the empty branch
+                        condition = "variant_esc_status_can() + variant_esc_status_none() == 1";   % the choice still exists: exactly one is active
+                    end
+                    testCase.verifySubstring(source, condition, "choice in the generated code");
                 end
             end
             header = fileread(fullfile(folder, testCase.Model + ".h"));

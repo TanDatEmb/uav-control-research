@@ -47,14 +47,22 @@ classdef modelCanvasTest < matlab.unittest.TestCase
         end
 
         function [t, y] = samples(values)
-            % Time and the data of each element, one row per sample.
-            if isstruct(values), parts = struct2cell(values); else, parts = {values}; end
+            % Time and the data of each element, one row per sample; also of the elements of buses in a bus (esc of EscStatus).
+            parts = {values};
+            while any(cellfun(@isstruct, parts))
+                parts = cellfun(@modelCanvasTest.elements, parts, "UniformOutput", false);
+                parts = vertcat(parts{:});
+            end
             t = parts{1}.Time; y = cell(size(parts));
             for i = 1:numel(parts)
                 d = parts{i}.Data;
                 if ~parts{i}.IsTimeFirst, d = permute(d, [ndims(d), 1:ndims(d) - 1]); end
                 y{i} = reshape(d, numel(t), []);
             end
+        end
+
+        function parts = elements(value)
+            if isstruct(value), parts = reshape(struct2cell(value), [], 1); else, parts = {value}; end
         end
 
         function list = annotations(m)

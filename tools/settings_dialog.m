@@ -12,8 +12,9 @@ function fig = settings_dialog(m)
     [now, flight] = settings_now(m);
     sets = variant_sets();
     rows = ["propeller", "Propeller"; "motor", "Motor and ESC"; "rotor_body", "Rotor on the body"; "battery", "Battery"; ...
-        "atmosphere", "Air density"; "wind", "Wind"; "body_aero", "Drag of the body"; "airmode", "Airmode (MC_AIRMODE)"];
-    fig = uifigure("Name", "Settings", "Position", [300 200 560 506], "Color", [0.965 0.97 0.976], "Tag", "settings", "Resize", "off", ...
+        "atmosphere", "Air density"; "wind", "Wind"; "body_aero", "Drag of the body"; "airmode", "Airmode (MC_AIRMODE)"; ...
+        "esc_status", "ESC telemetry"];
+    fig = uifigure("Name", "Settings", "Position", [300 200 560 542], "Color", [0.965 0.97 0.976], "Tag", "settings", "Resize", "off", ...
         "Theme", "light");   % the colours below are for a light window, also when MATLAB is dark
     grid = uigridlayout(fig, [size(rows, 1) + 5, 2], "ColumnWidth", {190, "1x"}, "RowHeight", [repmat({28}, 1, size(rows, 1) + 3), {40, 32}], ...
         "RowSpacing", 8, "Padding", [20 16 20 16], "BackgroundColor", fig.Color);
@@ -29,7 +30,7 @@ function fig = settings_dialog(m)
         place(uilabel(grid, "Text", rows(i, 2)), i + 3, 1);
         members = enumeration(class(now.(part)));
         texts = "L" + string(double(members)) + "  " + string(members);
-        if part == "airmode", texts = string(double(members)) + "  " + string(members); end   % a PX4 setting, no level of detail
+        if any(part == ["airmode", "esc_status"]), texts = string(double(members)) + "  " + string(members); end   % no level of detail
         if part == "motor", texts = texts + " + " + string(enumeration("propulsion.EscModel")); end
         choice.(part) = place(uidropdown(grid, "Items", texts, "ItemsData", 1:numel(members), "UserData", members, "Tag", part, ...
             "ValueChangedFcn", @(~, ~) showSet()), i + 3, 2);
