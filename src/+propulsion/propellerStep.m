@@ -12,9 +12,9 @@ function [thrust_n, torque_nm, drag_frd_n, rolling_frd_nm, valid] = propellerSte
 %   logical, false after rotor N.
 %     gzHover  T = thrust_scale k_F omega^2, Q = torque_scale k_Q omega^2, no drag, no rolling moment
 %     gzFull   T and Q as gzHover, drag = -k_H omega v_perp, rolling = -k_roll omega v_perp (gz: no spin sign);
-%              v_perp = v - (v . a) a, v = air_velocity + body_rates x r_i; the scales do not act on them
-%     bemt     T and Q from propulsion.bemtThrustTorque with V_c = v . a and |v_perp|, Q less
-%              propulsion.rotorDragTorque, then times the scales, drag as gzFull, rolling = propulsion.rollingMoment (with the spin sign);
+%              v_perp = v - (v . axis_frd) axis_frd, v = air_velocity + body_rates x r_i; the scales do not act on them
+%     bemt     T and torque from propulsion.bemtThrustTorque with V_c = v . axis_frd and |v_perp|, the torque
+%              less propulsion.rotorDragTorque, then T and Q times the scales, drag as gzFull, rolling = propulsion.rollingMoment (with the spin sign);
 %              valid false in fast descent
 %     advanceRatioTable  as bemt, but T and Q from C_T(J), C_P(J) (propulsion.propellerCoefficients), no torque subtracted; valid false outside
 %              the table

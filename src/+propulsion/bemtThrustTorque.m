@@ -6,13 +6,13 @@ function [thrust_n, torque_nm, model_valid] = bemtThrustTorque(omega_rad_s, axia
 %     axial_velocity_m_s  m/s, hub air velocity along the thrust axis, > 0 = climb (V_c, docs/PLANT_ARCHITECTURE.md 7.1)
 %     inplane_speed_m_s   m/s, >= 0, size of the hub air velocity in the rotor plane (|v_perp|)
 %     air_density_kg_m3   > 0;  blade  from propulsion.bemtCalibration
-%   T = rho pi R^2 (omega R)^2 C_T,  Q = rho pi R^3 (omega R)^2 C_Q; k_F omega^2 and k_Q omega^2 in hover at the reference
-%   density. Q has no spin sign and can become negative in a windmilling rotor.
+%   T = rho pi R^2 (omega R)^2 C_T,  torque_nm = rho pi R^3 (omega R)^2 (C_Q + mu C_H); k_F omega^2 and k_Q omega^2 in
+%   hover at the reference density. No spin sign.
 %   Descent: below V_c = -0.5 v_h (v_h = lambda_h omega R, local) the climb ratio is held there and model_valid is false.
 %   Below 1 rad/s the solve is skipped: hover coefficients scaled with the density, model_valid true. Meant for mu <= 0.3.
-%   This Q is the total power over omega, with the drag term |H| |v_perp| / omega; the caller subtracts that part
-%   (propulsion.rotorDragTorque) and gets the shaft torque. H is that of gzFull; the
-%   rolling moment is propulsion.rollingMoment.
+%   torque_nm is the total power over omega, Q + |H| |v_perp| / omega; the caller subtracts the last part
+%   (propulsion.rotorDragTorque) and gets the shaft torque Q. H is that of gzFull; the rolling moment is
+%   propulsion.rollingMoment.
 %   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep.
     if omega_rad_s < 1
         densityRatio = air_density_kg_m3 / blade.reference_density_kg_m3;

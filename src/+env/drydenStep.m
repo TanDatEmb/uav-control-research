@@ -13,9 +13,9 @@ function [wind_ned_m_s, s] = drydenStep(height_agl_m, airspeed_m_s, eta, s, p_en
 %   turbulence). Frozen field: the vehicle flies through a fixed gust pattern, weak at hover, where V = |W|.
 %   Filters, delta_u = V dt / L_u, delta_v = V dt / L_v, delta_w = V dt / L_w, each axis with its own delta and phi = exp(-delta).
 %   Unit variance before sigma (u: for every delta; v, w: for delta much smaller than 1):
-%     u     x+ = phi x + sqrt(1 - phi^2) eta,  u_g = sigma_u x
-%     v, w  double pole and zero:  n = eta / sqrt(delta),  x1+ = phi x1 + (1 - phi) n,
-%           x2+ = phi x2 + delta phi x1 + (1 - phi - delta phi) n,  v_g = sigma_v (sqrt(3) x1 + (1 - sqrt(3)) x2)
+%     u     s+ = phi s + sqrt(1 - phi^2) eta,  u_g = sigma_u s
+%     v, w  double pole and zero:  n = eta / sqrt(delta),  s1+ = phi s1 + (1 - phi) n,
+%           s2+ = phi s2 + delta phi s1 + (1 - phi - delta phi) n,  v_g = sigma_v (sqrt(3) s1 + (1 - sqrt(3)) s2)
 %   Wind axes: u_g along the horizontal mean wind, w_g down, v_g completes the right-handed set.
 %   The caller checks the inputs (plant.windStep). Code generation compatible.
     minimumAirspeed = 0.1;   % m/s, keeps the time L / V finite

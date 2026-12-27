@@ -3,7 +3,7 @@
 %[text:tableOfContents]{"heading":"Contents"}
 %%
 %[text] ## 1. Conventions
-%[text] The unit vector $ \\hat{a} $ points along the thrust axis, upwards in hover. $ V\_c > 0 $ is a climb, that is a motion along $ \\hat{a} $ through the air. The sense of rotation is $ s = 1 $ for counter-clockwise and $ s = -1 $ for clockwise, seen from above. Speeds are often divided by the speed of the blade tip $ \\omega R $; the results are the ratios $ \\mu $, $ \\lambda $ and $ \\lambda\_c $.
+%[text] The unit vector $ \\hat{a} $ points along the thrust axis, upwards in hover. $ V\_c > 0 $ is a climb, that is a motion of the hub along $ \\hat{a} $ through the air; a turn of the body adds to the velocity of the hub. The sense of rotation is $ s = 1 $ for counter-clockwise and $ s = -1 $ for clockwise, seen from above. Speeds are often divided by the speed of the blade tip $ \\omega R $; the results are the ratios $ \\mu $, $ \\lambda $ and $ \\lambda\_c $.
 %[text:table]
 %[text] | Symbol | Meaning | Unit |
 %[text] | --- | --- | --- |
@@ -56,7 +56,7 @@ propeller_parameters(p)
 %[text] ### 4.3 Torque
 %[text] The power $ Q\\,\\omega $ lifts the vehicle, accelerates the air and overcomes the drag of the blades. In forward flight the vehicle also does work against the rotor drag $ H $ of section 4.7, with the coefficient $ C\_H = H / (\\rho A\\,(\\omega R)^2) $; this part does not come from the shaft and is subtracted. The four terms appear in this order, divided by $ \\rho A\\,(\\omega R)^3 $:
 %[text]{"align":"center"} $ C\_Q = \\lambda\_c\\,C\_T + \\kappa\\,(\\lambda - \\lambda\_c)\\,C\_T + \\frac{\\sigma\\,C\_{d0}}{8}\\,(1 + 4.65\\,\\mu^2) - \\mu\\,C\_H, \\qquad Q = \\rho A\\,\\omega^2 R^3\\,C\_Q \\qquad (6) $
-%[text] The last term grows with $ \\mu^2 $. Its coefficient $ k\_H $ in (13) is measured on its own and does not come from the blade data. At a large $ \\mu $ the term can therefore exceed the others and make the torque negative, also without tilt. Equations (4) and (6) are meant for $ \\mu $ up to about three tenths.
+%[text] The last term grows with $ \\mu^2 $. Its coefficient $ k\_H $ in (13) is given on its own and does not come from the blade data. If it is larger than the blade data would give, the shaft torque in fast flight comes out too small, and at a large $ \\mu $ even negative without tilt. That is then a result of the size of $ k\_H $, not a sign that the wind drives the rotor. For a $ k\_H $ several times that of a stiff blade, the torque is only a rough estimate above $ \\mu $ of about one tenth. Equations (4) and (6) are meant for $ \\mu $ up to about three tenths.
 %[text] ### 4.4 Hover: the square law
 %[text] In hover $ \\lambda $ and with it both coefficients are constant, so thrust and torque grow with the square of the speed:
 %[text]{"align":"center"} $ T = k\_F\\,\\omega^2, \\qquad Q = k\_Q\\,\\omega^2 \\qquad (7) $
@@ -77,15 +77,15 @@ propeller_universal(p)
 %[text]{"align":"center"} $ J = \\frac{V\_c}{n D}, \\qquad T = C\_T^{\*}(J)\\,\\rho\\,n^2 D^4, \\qquad Q = \\frac{C\_P^{\*}(J)}{2\\pi}\\,\\rho\\,n^2 D^5 \\qquad (12) $
 %[text] The star marks that these coefficients are scaled with $ n D $ and not with $ \\omega R $. Without measured tables, the coefficients follow from (3) to (6).
 %[text] ### 4.7 Forward flight
-%[text] In forward flight the advancing blade meets the air faster than the retreating one. The rotor then feels a drag $ \\vec{H} $ against the motion and a rolling moment $ \\vec{M}\_{roll} $, both proportional to the air velocity $ \\vec{v}\_\\perp $ in the rotor plane:
+%[text] In forward flight the advancing blade meets the air faster than the retreating one. The rotor then feels a drag $ \\vec{H} $ against the motion and a rolling moment $ \\vec{M}\_{roll} $, both proportional to the velocity $ \\vec{v}\_\\perp $ of the hub through the air, in the rotor plane:
 %[text]{"align":"center"} $ \\vec{H} = -k\_H\\,\\omega\\,\\vec{v}\_\\perp, \\qquad \\vec{M}\_{roll} = -s\\,k\_{roll}\\,\\omega\\,\\vec{v}\_\\perp \\qquad (13) $
 %[text] The coefficients $ k\_H $ and $ k\_{roll} $ belong to the product of rotor speed and air speed, not to the square of the rotor speed as $ k\_F $ and $ k\_Q $. At equal speeds the rolling moments of rotors with opposite rotation cancel; the drag forces add.
 %[text] ### 4.8 Near the ground
 %[text] The ground slows the downwash, so the same power gives more thrust. The ground can be replaced by a mirrored rotor below it. For a hub at the height $ h\_r $, at constant induced power and with a pitch that may change, this gives
 %[text]{"align":"center"} $ \\frac{T}{T\_\\infty} = \\frac{1}{1 - \\left( R/(4 h\_r) \\right)^2} \\qquad (14) $
-%[text] The formula fails very close to the ground, so $ h\_r $ is not taken below half a radius. Between four and eight radii the gain, which is then below half a percent, is faded out to zero. The program applies the factor at constant rotor speed. There the real gain is smaller, so the result is an upper estimate.
+%[text] The formula fails very close to the ground, so $ h\_r $ is not taken below half a radius. Between four and eight radii the gain, which is then below half a percent, is faded out to zero. The program applies the factor at constant rotor speed. There blade-element theory gives a smaller gain than (14) for a climb number $ q\_h $ below about two, and the result is an upper estimate; for a larger $ q\_h $ the gain can be larger than (14).
 %[text] ### 4.9 Descent
-%[text] A rotor that descends about as fast as its own downwash sinks into a ring vortex. Momentum theory loses its meaning for every descent slower than $ 2\\,v\_h $, because the air no longer flows through the disk in one direction. Experience shows that its results stay usable in a slow descent down to about $ -v\_h/2 $. The program therefore reports the results as not valid in the range
+%[text] A rotor that descends about as fast as its own downwash sinks into a ring vortex. Momentum theory loses its meaning for every descent slower than $ 2\\,v\_h $, because the air no longer flows through the disk in one direction. Experience shows that its results stay usable in a slow descent down to about $ -v\_h/2 $. The results are therefore not valid in the range
 %[text]{"align":"center"} $ -2\\,v\_h \< V\_c \< -\\frac{v\_h}{2} \\qquad (15) $
 %[text] ### 4.10 Force and moment on the body
 %[text] The body feels the thrust, the drag and, against the rotation, the torque of the propeller. A rotor is also a gyroscope with the angular momentum $ s J\_r \\omega\\,\\hat{a} $. When its speed changes or the body turns with the angular velocity $ \\vec{\\omega}\_b $, the change of this momentum acts on the body:
@@ -107,7 +107,7 @@ hovering = propeller_hover(p);
 %[text] ### 6.2 Vertical climb
 %[text] The rotor keeps its hover speed while the vehicle climbs at up to about the induced velocity $ v\_h $ and somewhat beyond. The curve is equation (5) put into (4); the model finds the inflow with Newton's method.
 climbing = propeller_climb(p);
-%[text] The thrust falls as the climb gets faster, because the inflow reduces the angle of attack of the blades. The slope at the start is (11). The square law does not contain the effect.
+%[text] The thrust falls as the climb gets faster, because the inflow reduces the angle of attack of the blades. The slope at $ V\_c = 0 $ is (11). The square law does not contain the effect.
 %%
 %[text] ### 6.3 Ground effect
 %[text] The thrust factor over the height of the hub, in radii: equation (14) and the model.
@@ -129,7 +129,7 @@ ground = propeller_ground_effect(p);
 %[text] | force of the imbalance | `vehicle/physics/rotor_group/imbalance` | [imbalanceForce](../../src/+propulsion/imbalanceForce.m) |
 %[text] | (16), (17) | `vehicle/physics/rotor_group/hub_wrench` | [hubWrench](../../src/+propulsion/hubWrench.m) |
 %[text:table]
-%[text] The program has four levels of the propeller. Level gzHover uses (7) only; gzFull adds (13), without the sign $ s $ of the rolling moment; bemt uses (3) to (6) and (13); advanceRatioTable uses (12) and (13). Thrust and torque of bemt and advanceRatioTable follow the air density, except the part $ k\_H\\,v\_\\perp^2 $ of the torque at bemt, which is the last term of (6). The square law (7) of gzHover and gzFull and the coefficients of (13) do not follow it; they hold at the density $ \\rho\_0 $. The effects of the ground, of the imbalance and the warning (15) have their own switches.
+%[text] The program has four levels of the propeller. Level gzHover uses (7) only; gzFull adds (13), without the sign $ s $ of the rolling moment; bemt uses (3) to (6) and (13); advanceRatioTable uses (12) and (13). Thrust and torque of bemt and advanceRatioTable follow the air density, except the part $ k\_H\\,v\_\\perp^2 $ of the torque at bemt, which is the last term of (6). The square law (7) of gzHover and gzFull and the coefficients of (13) do not follow it; they hold at the density $ \\rho\_0 $. Only bemt takes the work of the drag (13) off the torque; the other levels with this drag do not balance its power, and bemt does so for equal rotors, without scatter factors on thrust and torque. Level bemt reports its results as not valid for every descent faster than $ v\_h/2 $. The effects of the ground, of the imbalance and the warning (15) for the other levels have their own switches.
 
 %[appendix]{"version":"1.0"}
 %---

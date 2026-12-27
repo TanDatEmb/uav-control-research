@@ -10,7 +10,7 @@ function battery_plot_levels(time, theory, model, count)
         plot(time(few), model(k, few), "o", Color=colors(k, :), MarkerSize=4, HandleVisibility="off")
     end
     hold off
-    ylabel("Voltage V (V)")
+    ylabel("Voltage V_{bus} (V)")
     legend(Location="eastoutside")
     grid on
     box on

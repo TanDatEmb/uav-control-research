@@ -19,7 +19,7 @@
 %[text] ## 2. Assumptions
 %[text] 1. The controllers know position, velocity and attitude exactly.
 %[text] 2. For the design, the axes are independent and all angles are small. The program itself has no such limit.
-%[text] 3. The thrust is linear in the request, and the motors follow a request like a first-order lag.
+%[text] 3. The thrust is proportional to the request, which needs a thrust at idle speed that is small compared with the weight, and the motors follow a request like a first-order lag.
 %[text] 4. The controllers run so often that they act like continuous ones. \
 %%
 %[text] ## 3. Parameters: the form
@@ -59,7 +59,7 @@ control_universal(c)
 %[text]{"align":"center"} $ \\Omega\_\\omega = \\frac{b\\,P\_\\omega}{1 + b\\,D\_\\omega} \\qquad (4) $
 %[text] The motors delay the moment by $ \\tau\_m $. This makes the loop second order with the damping
 %[text]{"align":"center"} $ \\zeta\_\\omega = \\frac{1 + b\\,D\_\\omega}{2\\,\\sqrt{b\\,P\_\\omega\\,\\tau\_m}} \\qquad (5) $
-%[text] The motors are thus the innermost loop, and they set the speed of everything else: a large $ P\_\\omega $ needs fast motors, and $ D\_\\omega $ buys some damping. The integral part removes a lasting error, for example from a centre of mass that is off the middle. When a motor is at its limit, the integral stops growing in the direction of the limit.
+%[text] The motors are thus the innermost loop, and they set the speed of everything else: a large $ P\_\\omega $ needs fast motors, and $ D\_\\omega $ buys some damping. The integral part removes a lasting error, for example from a centre of mass that is off the middle. When the motors cannot deliver the wanted moment, the integral stops growing in the direction of what is missing.
 %[text] %[text:anchor:attitude_control] ### 4.3 Attitude loop
 %[text] The turn that is missing between the attitude $ q $ and the wanted one is $ q^{-1} \\otimes q\_{ref} $. Twice its vector part is an error vector in the body frame, equal to the angle for small errors; of the two signs of the quaternion, the one with a scalar part that is not negative is used. The loop is proportional:
 %[text]{"align":"center"} $ \\vec{\\omega}\_{b,sp} = P\_q\\,2\\,\\mathrm{Im}\\left( q^{-1} \\otimes q\_{ref} \\right), \\qquad \\Omega\_q = P\_q \\qquad (6) $
@@ -78,13 +78,13 @@ control_universal(c)
 %[text] %[text:anchor:thrust_to_attitude] ### 4.5 From the acceleration to thrust and attitude
 %[text] The thrust has to deliver the wanted acceleration and carry the weight. Since it acts along the negative body axis $ \\hat{z}\_b $, its direction fixes the tilt:
 %[text]{"align":"center"} $ \\hat{z}\_b = \\frac{(-a\_x,\\,-a\_y,\\,g)}{\|(-a\_x,\\,-a\_y,\\,g)\|}, \\qquad \\bar{T}\_z = \\bar{T}\_h \\left( \\frac{a\_z}{g} - 1 \\right), \\qquad \\vec{\\bar{T}} = \\frac{\\bar{T}\_z}{\\hat{z}\_b \\cdot \\hat{e}\_z}\\,\\hat{z}\_b \\qquad (12) $
-%[text] The division keeps the vertical part at its wanted value while the vehicle tilts. The direction uses $ g $ and not $ g - a\_z $, so vertical and horizontal motion are decoupled and the tilt does not change when the vehicle climbs. The price is a horizontal acceleration that is the wanted one times $ 1 - a\_z/g $; it is exact only for $ a\_z = 0 $, and $ a\_z $ has to stay below $ g $. The heading $ \\psi\_{sp} $ is still free and gives the other two axes, with $ \\hat{y}\_c = (-\\sin\\psi\_{sp},\\,\\cos\\psi\_{sp},\\,0) $:
+%[text] The division keeps the vertical part at its wanted value while the vehicle tilts. The direction uses $ g $ and not $ g - a\_z $, so the wanted tilt does not depend on the vertical request. The price is a horizontal acceleration that is the wanted one times $ 1 - a\_z/g $; it is exact only for $ a\_z = 0 $, and $ a\_z $ has to stay below $ g $. The heading $ \\psi\_{sp} $ is still free and gives the other two axes, with $ \\hat{y}\_c = (-\\sin\\psi\_{sp},\\,\\cos\\psi\_{sp},\\,0) $:
 %[text]{"align":"center"} $ \\hat{x}\_b = \\frac{\\hat{y}\_c \\times \\hat{z}\_b}{\|\\hat{y}\_c \\times \\hat{z}\_b\|}, \\qquad \\hat{y}\_b = \\hat{z}\_b \\times \\hat{x}\_b \\qquad (13) $
 %[text] The three axes are the columns of the rotation matrix of the attitude setpoint.
 %[text] ### 4.6 Limits
-%[text] Speed, tilt and thrust are limited. With the largest tilt $ \\theta\_{max} $ and the largest thrust request $ \\bar{T}\_{max} $, the vehicle can keep its height only while its horizontal acceleration is at most
+%[text] Speed, tilt, turn rate and thrust are limited. With the largest tilt $ \\theta\_{max} $ and the largest thrust request $ \\bar{T}\_{max} $, the vehicle can keep its height only while its horizontal acceleration is at most
 %[text]{"align":"center"} $ a\_{max} = g\\,\\min\\left( \\tan\\theta\_{max},\\; \\sqrt{\\frac{\\bar{T}\_{max}^2}{\\bar{T}\_h^2} - 1} \\right) \\qquad (14) $
-%[text] When a request exceeds the limits, a small share of the thrust is kept for the horizontal direction; beyond it the height comes first, and the horizontal thrust gets what is left. While a limit is active, the integral part must not collect an error that cannot be corrected. In the horizontal plane, the error that enters $ \\vec{x}\_{I,v} $ is reduced by the missing acceleration:
+%[text] When a request exceeds the limits, a set share of the thrust is kept for the horizontal direction; beyond it the height comes first, and the horizontal thrust gets what is left. The integral part must not collect an error that cannot be corrected. In the horizontal plane, the error that enters $ \\vec{x}\_{I,v} $ is reduced by the missing acceleration whenever the possible acceleration is smaller than the wanted one, also when only the vertical request makes it smaller:
 %[text]{"align":"center"} $ \\vec{e}\_v \\leftarrow \\vec{e}\_v - \\frac{2}{P\_v}\\,(\\vec{a}\_{sp} - \\vec{a}\_{possible}) \\qquad (15) $
 %[text] In the vertical direction the integral simply stops when the thrust is at a limit and the error points further into it.
 %%

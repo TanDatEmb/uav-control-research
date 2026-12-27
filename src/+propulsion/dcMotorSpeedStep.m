@@ -5,7 +5,7 @@ function omega_rad_s = dcMotorSpeedStep(omega_rad_s, duty, coasting, bus_voltage
 %     duty, coasting           from propulsion.escGovernorStep, held over the step, as bus_voltage_v
 %     load_torque_coeff_nm_s2  propeller drag torque / omega^2, held over the step: torque_scale k_Q for gzHover and gzFull
 %     motor                    from propulsion.escMotorCalibration;  dt  s, > 0
-%   One RK4 step of J_r domega/dt = K_t i_m(omega) - K_t i_0 - k_Q omega^2 with i_m from propulsion.dcMotorCurrent.
+%   One RK4 step of J_r domega/dt = K_t i_m(omega) - K_t i_0 - load_torque_coeff_nm_s2 omega^2 with i_m from propulsion.dcMotorCurrent.
 %   omega stays >= 0; a rotor at rest starts only when K_t i_m exceeds the friction torque K_t i_0.
 %   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep.
     a1 = acceleration(omega_rad_s, duty, coasting, bus_voltage_v, load_torque_coeff_nm_s2, motor);

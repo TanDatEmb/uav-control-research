@@ -56,7 +56,7 @@ environment_parameters(p)
 %[text] The other two axes use a filter of second order, whose two time constants are equal: $ L\_v/V $ across the wind and $ L\_w/V $ for the vertical. With $ \\delta $ for the ratio of the axis and $ \\nu = \\eta/\\sqrt{\\delta} $:
 %[text]{"align":"center"} $ s\_1^{+} = e^{-\\delta} s\_1 + (1 - e^{-\\delta})\\,\\nu, \\qquad s\_2^{+} = e^{-\\delta} s\_2 + \\delta\\,e^{-\\delta} s\_1 + (1 - e^{-\\delta} - \\delta\\,e^{-\\delta})\\,\\nu \\qquad (8) $
 %[text]{"align":"center"} $ w\_{v,w} = \\sigma\_{v,w} \\left( \\sqrt{3}\\,s\_1 + (1 - \\sqrt{3})\\,s\_2 \\right) \\qquad (9) $
-%[text] Equation (7) gives the first curve of (6) for every step. Equations (8) and (9) hold the random number during a step, so they give the second curve only when $ \\delta $ is much smaller than one.
+%[text] Equation (7) gives the first curve of (6) for every step. Equations (8) and (9) hold the random number during a step, so they give the second curve only when $ \\delta $ is much smaller than one. The simulation starts without a gust; the gusts reach their full strength only after a flown distance of a few lengths $ L $.
 %[text] %[text:anchor:body_drag] ### 4.4 Drag of the airframe
 %[text] The drag takes energy from the motion through the air. Each body axis has its own drag area, and the full speed multiplies all three:
 %[text]{"align":"center"} $ \\vec{F}\_a = -\\frac{\\rho}{2}\\,\|\\vec{v}\_a\| \\left( A\_x v\_{a,x},\\; A\_y v\_{a,y},\\; A\_z v\_{a,z} \\right) \\qquad (10) $
@@ -65,7 +65,7 @@ environment_parameters(p)
 %[text]{"align":"center"} $ v\_\\infty = \\sqrt{\\frac{2\\,m\\,g}{\\rho\\,A\_z}} \\qquad (11) $
 %[text] Measured in $ v\_\\infty $ and in the time $ v\_\\infty/g $, every body falls in the same way:
 %[text]{"align":"center"} $ \\frac{v}{v\_\\infty} = \\tanh\\left( \\frac{g\\,t}{v\_\\infty} \\right) \\qquad (12) $
-%[text] In level flight the thrust tilts by the angle $ \\varphi $ to overcome the drag. With the drag area $ A $ in the direction of flight, small enough angles and the drag of the rotors left out, the speed is
+%[text] In level flight the thrust tilts by the angle $ \\varphi $ to overcome the drag. For level flight straight forward or sideways, with the drag area of that body axis, $ A = A\_x $ or $ A = A\_y $ and the drag of the rotors left out, the balance along the axis gives the speed at every tilt below a right angle, as long as the rotors can supply the thrust:
 %[text]{"align":"center"} $ v(\\varphi) = \\sqrt{\\frac{2\\,m\\,g\\,\\tan\\varphi}{\\rho\\,A}} \\qquad (13) $
 %%
 %[text] ## 5. Results for the values of the form

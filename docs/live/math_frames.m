@@ -17,7 +17,6 @@
 %[text] | $ \\hat{n} $, $ \\alpha $ | axis (unit vector) and angle of one rotation |
 %[text] | $ \\vec{\\omega}\_b $ | angular velocity in the body frame, rad/s |
 %[text] | $ \\otimes $ | product of two quaternions |
-%[text] | $ \\hat{e}\_z $ | unit vector along the down axis of the world, $ (0,\\,0,\\,1) $ |
 %[text:table]
 %%
 %[text] ## 2. Assumptions

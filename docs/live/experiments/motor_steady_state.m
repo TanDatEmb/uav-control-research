@@ -30,6 +30,6 @@ function result = motor_steady_state(p)
     plot(fine, current(fine), "-", speeds, result.current, "o", LineWidth=1.5)
     yline(m.esc_current_max_a, "r--")
     xlabel("Speed \omega (rad/s)")
-    ylabel("Motor current i (A)")
+    ylabel("Motor current i_m (A)")
     grid on
 end

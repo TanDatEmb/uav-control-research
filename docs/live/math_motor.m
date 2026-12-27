@@ -23,7 +23,7 @@
 %[text] 2. The current settles at once: the electrical time constant of the winding is much shorter than that of the speed.
 %[text] 3. The speed controller has no losses, and the resistance $ R\_m $ is constant.
 %[text] 4. Friction is a constant torque, expressed by the no-load current $ i\_0 $.
-%[text] 5. The load torque grows with the square of the speed, as for a propeller in still air.
+%[text] 5. The load torque grows with the square of the speed, as for a propeller in still air. In the program, the levels of the propeller that compute their own torque replace it above a low speed.
 %[text] 6. The shaft is rigid, and its moment of inertia $ J\_r $ contains everything that turns. \
 %%
 %[text] ## 2. Parameters: the form
@@ -64,7 +64,7 @@ motor_schematic()
 %[text]{"align":"center"} $ J\_r\\,\\dot{\\omega} = \\frac{K\_t}{R\_m}\\,(d\\,V\_{bus} - K\_t\\,\\omega) - K\_t\\,i\_0 - k\_Q\\,\\omega^2 \\qquad (6) $
 %[text] The term $ K\_t^2 \\omega / R\_m $ acts like a brake that the motor carries in itself: the faster it turns, the less current flows.
 %[text] ### 3.3 Constant speed
-%[text] At constant speed the left side of (5) is zero. The current follows from the load, and the duty from (1):
+%[text] Equation (5) holds while the rotor turns; friction alone never starts it. At constant speed the left side of (5) is zero. The current follows from the load, and the duty from (1):
 %[text]{"align":"center"} $ i\_s(\\omega) = \\frac{k\_Q\\,\\omega^2}{K\_t} + i\_0 \\qquad (7) $
 %[text]{"align":"center"} $ d\_s(\\omega) = \\frac{K\_t\\,\\omega + R\_m\\,i\_s(\\omega)}{V\_{bus}} \\qquad (8) $
 %[text] The supply delivers the current $ d\\,i\_m $, because the speed controller has no losses. The duty cannot exceed one. With $ d\_s = 1 $, (8) is a quadratic equation for the highest speed $ \\omega\_V $ at the voltage $ V\_{bus} $:
@@ -84,14 +84,14 @@ motor_schematic()
 %[text] ### 3.5 One response for all motors
 %[text] With the gains (13) at the nominal voltage $ V\_{bus} = V\_{nom} $, and time measured in units of $ \\tau\_m $, all parameters of the motor drop out of (10) and (11) except the ratio $ \\tau\_m/\\tau\_0 $. After a step $ \\Delta\\omega $ of the command, the error is
 %[text]{"align":"center"} $ \\frac{e(t)}{\\Delta\\omega} = \\frac{(1 + s\_2)\\,e^{s\_1 t/\\tau\_m} - (1 + s\_1)\\,e^{s\_2 t/\\tau\_m}}{s\_2 - s\_1}, \\qquad s\_{1,2} = -\\frac{1}{2} \\left( 1 \\pm \\sqrt{1 - \\frac{4}{5} \\left( 1 - \\frac{\\tau\_m}{\\tau\_0} \\right)} \\right) \\qquad (14) $
-%[text] The root is always real, so the speed never oscillates, for no motor. It passes the command once, because the integral part has to empty again, and then returns. The overshoot is largest for a slow motor that is made fast ( $ \\tau\_m/\\tau\_0 \\to 0 $ ), where it reaches about twelve percent of the step, and vanishes for $ \\tau\_m = \\tau\_0 $. Without gains the error is $ e^{-t/\\tau\_0} $.
+%[text] At the nominal voltage the root is real for every motor, so the speed does not oscillate. It passes the command once, because the integral part has to empty again, and then returns. The overshoot is largest for a slow motor that is made fast ( $ \\tau\_m/\\tau\_0 \\to 0 $ ), where it reaches about twelve percent of the step, and vanishes for $ \\tau\_m = \\tau\_0 $. Without gains the error is $ e^{-t/\\tau\_0} $. At a lower voltage, a slow motor that is made fast can oscillate.
 motor_universal(p)
 %[text] **Figure 2.** Left: response (14) for three ratios of the time constants and for the motor of the form. Right: overshoot over the ratio; the circle marks the motor of the form.
 %%
 %[text] ### 3.6 Limits of current and voltage
 %[text] The current is limited to $ i\_{max} $ when driving and to $ i\_{brake} $ when braking, and at full duty the voltage leaves at most $ (V\_{bus} - K\_t \\omega\_h)/R\_m $. By (5) and (7) the shaft then accelerates at the speed in hover with at most
 %[text]{"align":"center"} $ \\alpha\_{max} = \\frac{K\_t\\,\\left( \\min\\left( i\_{max},\\,(V\_{bus} - K\_t \\omega\_h)/R\_m \\right) - i\_s(\\omega\_h) \\right)}{J\_r} \\qquad (15) $
-%[text] The linear response (14) begins with the slope $ \\Delta\\omega/\\tau\_m $. It is possible only while this slope stays below $ \\alpha\_{max} $. This gives the largest step upwards that is still followed linearly. For a step downwards the shaft slows down by at most $ K\_t\\,( \\min(i\_{brake},\\,K\_t \\omega\_h/R\_m) + i\_s(\\omega\_h) )/J\_r $: the motor itself is the voltage source, and the load helps to brake. With the limit of its direction in place of $ \\alpha\_{max} $, the largest step is
+%[text] The linear response (14) begins with the slope $ \\Delta\\omega/\\tau\_m $. It is possible only while this slope stays below $ \\alpha\_{max} $. This gives the largest step upwards that is still followed linearly. For a step downwards the shaft slows down by at most $ K\_t\\,( \\min(i\_{brake},\\,K\_t \\omega\_h/R\_m) + i\_s(\\omega\_h) )/J\_r $: the motor itself is the voltage source, and the load helps to brake. This holds for a command above zero with active braking; at the command zero the motor coasts and only the load and the friction slow it down. With the limit of its direction in place of $ \\alpha\_{max} $, the largest step at the nominal voltage is
 %[text]{"align":"center"} $ \\Delta\\omega\_{lin} = \\alpha\_{max}\\,\\min(\\tau\_m,\\,\\tau\_0) \\qquad (16) $
 %[text] Beyond it the time for a step grows with its size. A shorter $ \\tau\_m $ makes small steps faster but shrinks the range in which it holds.
 %[text] ### 3.7 The simple lag

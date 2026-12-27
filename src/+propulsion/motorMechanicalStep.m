@@ -14,8 +14,9 @@ function [rotor_speed_rad_s, rotor_angle_rad, rotor_acceleration_rad_s2, s] = mo
 %   time_constant_scale; then clamped to [0, SIM_GZ_EC_MAX * omega_max_scale] (the formula of propulsion.motorStep).
 %   dcMotor: propulsion.dcMotorSpeedStep with the load coefficient rotor_torque_nm / omega^2 (below 50 rad/s
 %   torque_scale k_Q: there one step can change the speed by several percent, and a held quotient of a torque that is not
-%   quadratic, or negative in a windmilling rotor, would be wrong; the drag is then below a tenth of the friction); reference 0 means a coasting ESC; no time constant and no
-%   clamp, the ESC limits the reference.
+%   quadratic, or negative, would be wrong; k_Q omega^2 is there below a tenth of the friction, but the torque of bemt in
+%   wind can be larger in size, so the acceleration jumps at 50 rad/s); reference 0 means a coasting ESC; no time constant and
+%   no clamp, the ESC limits the reference.
 %   The angle (propulsion.rotorAngleStep, at the new speed) is integrated only with p_propulsion.imbalance; it stays
 %   at its start value otherwise.
 %   Error ids: propulsion:input, propulsion:params.

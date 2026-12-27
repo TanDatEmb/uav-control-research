@@ -45,7 +45,7 @@ allocation_parameters(p)
 %[text]{"align":"center"} $ \\left[ \\begin{array}{c} \\tau\_x \\\\ \\tau\_y \\\\ \\tau\_z \\\\ -F\_z \\end{array} \\right] = \\left[ \\begin{array}{cccc} -l\_y & l\_y & l\_y & -l\_y \\\\ l\_x & -l\_x & l\_x & -l\_x \\\\ c\_{\\tau f} & c\_{\\tau f} & -c\_{\\tau f} & -c\_{\\tau f} \\\\ 1 & 1 & 1 & 1 \\end{array} \\right] \\vec{T} \\qquad (3) $
 %[text] The rows are perpendicular to one another. This is why a rectangle is convenient: each request can be met without disturbing the others.
 %[text] ### 4.2 The mixer
-%[text] The inverse question, which thrusts give a wanted moment and lift, has the pseudo-inverse of $ B $ as its answer. Each of its columns is divided by a scale, so that the same request means the same share of the motor range on every vehicle; the result is the mixer $ M $, and the scales form the vector $ \\vec{\\sigma} $. The scale of yaw is the largest size of an entry in its column, the scale of the thrust the mean size of the entries. For roll and pitch it is the length of the column divided by $ \\sqrt{N/2} $ for $ N $ rotors, and both use the larger of the two. For the rectangle the motor commands become
+%[text] The inverse question, which thrusts give a wanted moment and lift, has the pseudo-inverse of $ B $ as its answer. Each of its columns is divided by a scale, so that the same request means the same share of the motor range on every vehicle of the same shape; the result is the mixer $ M $, and the scales form the vector $ \\vec{\\sigma} $. The scale of yaw is the largest entry in its column, the scale of the thrust the mean size of the entries. For roll and pitch it is the length of the column divided by $ \\sqrt{N/2} $ for $ N $ rotors, and both use the larger of the two. For the rectangle the motor commands become
 %[text]{"align":"center"} $ u\_i = \\bar{T} \\pm a\_x\\,\\bar{\\tau}\_x \\pm a\_y\\,\\bar{\\tau}\_y \\pm \\bar{\\tau}\_z, \\qquad a\_x = \\frac{\\min(l\_x,\\,l\_y)}{\\sqrt{2}\\,l\_y}, \\qquad a\_y = \\frac{\\min(l\_x,\\,l\_y)}{\\sqrt{2}\\,l\_x} \\qquad (4) $
 %[text] with the signs of (3). Mass, thrust and size of the vehicle have dropped out; only the shape of the rectangle remains.
 %[text] ### 4.3 When the request is too large
@@ -53,7 +53,7 @@ allocation_parameters(p)
 %[text]{"align":"center"} $ k\_i = \\frac{u\_{lim,i} - u\_i}{m\_i}, \\qquad K(\\vec{u}) = \\min(0,\\,\\min\_i k\_i) + \\max(0,\\,\\max\_i k\_i) \\qquad (5) $
 %[text] taken over the motors outside their range. The step is made once in full and once more by half of what is then still needed:
 %[text]{"align":"center"} $ \\vec{u} \\leftarrow \\vec{u} + K(\\vec{u})\\,\\vec{m}, \\qquad \\vec{u} \\leftarrow \\vec{u} + \\frac{1}{2}\\,K(\\vec{u})\\,\\vec{m} \\qquad (6) $
-%[text] If one motor is too high and another too low, this leaves the error in the middle between them. The order decides who gives way:
+%[text] If two motors ask for steps in opposite directions, for example along the thrust when one is too high and another too low, this leaves the error in the middle between them. The order decides who gives way:
 %[text] 1. The thrust is reduced to make room for roll and pitch. It is never raised.
 %[text] 2. Roll is reduced, then pitch.
 %[text] 3. Yaw is added last and is reduced first. It may use a small margin $ \\varepsilon $ above the full command, and the thrust is then reduced once more.

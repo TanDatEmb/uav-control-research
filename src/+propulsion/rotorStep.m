@@ -29,8 +29,8 @@ function [y, s] = rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt
 %                          torque_scale k_Q); only together with governor; time_constant_scale has no effect
 %     Propeller gzHover    T = thrust_scale k_F omega^2, Q = torque_scale k_Q omega^2, H = 0, M_roll = 0
 %     Propeller gzFull     T and Q as gzHover, H = -k_H omega v_perp, M_roll = -k_roll omega v_perp (gz: no spin sign);
-%                          v_perp = v - (v . a) a, v = air_velocity + body_rates x r_i; the scales do not act on H, M_roll
-%     Propeller bemt       T and Q from propulsion.bemtThrustTorque, Q less propulsion.rotorDragTorque, times the
+%                          v_perp = v - (v . axis_frd) axis_frd, v = air_velocity + body_rates x r_i; the scales do not act on H, M_roll
+%     Propeller bemt       T and torque from propulsion.bemtThrustTorque, less propulsion.rotorDragTorque, times the
 %                          scales, H as gzFull, M_roll with the spin sign
 %     Propeller advanceRatioTable  as bemt, but T and Q from C_T(J), C_P(J)
 %     Switch ground_effect  T times propulsion.groundEffectFactor at the hub, any propeller level

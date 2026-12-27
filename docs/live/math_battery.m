@@ -89,7 +89,7 @@ battery_universal(p)
 %[text] ### 4.7 Battery and motors in a loop
 %[text] The current of the motors depends on the voltage, and the voltage on the current. A motor at full duty takes the current $ (V\_{bus} - K\_t\\,\\omega)/R\_m $. An error $ \\varepsilon $ of the voltage therefore changes the current of all $ N $ motors by $ N \\varepsilon / R\_m $, and this current changes the voltage by (4). The simulation breaks the circle with the current of the step before. After each step the error is multiplied by the same factor:
 %[text]{"align":"center"} $ \\varepsilon^{+} = -G\\,\\varepsilon, \\qquad G = \\frac{N\\,R\_{pack}}{R\_m} \\qquad (12) $
-%[text] The error dies out only if $ G < 1 $. At a smaller duty $ d $ the factor is smaller by $ d^2 $, so full duty is the worst case. A speed controller that loses power itself makes $ G $ larger, by the inverse of its efficiency. The limit belongs to the calculation and not to the real battery, where current and voltage settle together.
+%[text] The error dies out only if $ G < 1 $. At a smaller duty $ d $ that is held, the factor is smaller by $ d^2 $, so full duty is the worst case. While the motor drives below full duty, a speed controller that adapts the duty to the voltage makes it smaller still and turns its sign around. A speed controller that loses power itself makes $ G $ larger, by the inverse of its efficiency. The limit belongs to the calculation and not to the real battery, where current and voltage settle together.
 %%
 %[text] ## 5. Results for the battery of the form
 battery_character(p)
@@ -100,7 +100,7 @@ battery_character(p)
 %[text] ### 6.1 Discharge
 %[text] The battery is emptied with the constant current (8). Theory: equation (6) for level 2, and without its last part for level 1.
 discharge = battery_discharge(p);
-%[text] The voltage follows the curve of figure 1, lowered by the resistance. Level 0 stays at its constant voltage and knows no end. Levels 1 and 2 differ by the slow part, which grows to $ (R\_\\Sigma - R\_{pack})\\,i\_{pack} $ within a few $ \\tau\_1 $.
+%[text] The voltage follows the curve of figure 1, lowered by the resistance. Level 0 stays at its constant voltage and knows no end. The program does not stop levels 1 and 2 at $ S = 0 $ either: below it the voltage of a cell without load stays at $ V\_{oc}(0) $, so results from there on have no meaning. Levels 1 and 2 differ by the slow part, which grows to $ (R\_\\Sigma - R\_{pack})\\,i\_{pack} $ within a few $ \\tau\_1 $.
 %%
 %[text] ### 6.2 A step of the load
 %[text] The current of the load flows first, then a larger one, as in a climb, then the first one again. Both are reduced if they would empty a small battery. Theory: equation (5), summed over the steps.

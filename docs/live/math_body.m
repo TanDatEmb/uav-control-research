@@ -72,17 +72,17 @@ body_parameters(p)
 %[text]{"align":"center"} $ \\frac{N\_{max}}{m\\,g} = 1 + \\sqrt{1 + \\frac{2\\,h}{d\_{rest}}} \\qquad (12) $
 %[text] A stiff landing gear therefore causes hard impacts even from small heights. Damping lets the vehicle come to rest. It also changes the peak: strong damping makes it larger than (12), because the damping force adds to that of the springs.
 %[text] ### 4.6 Sliding
-%[text] A vehicle that slides on level ground carries its weight on the feet, so friction slows it down by $ \\mu g $, whatever its mass is. From the speed $ v\_0 $ it stops after
+%[text] A vehicle that slides on level ground carries its weight on the feet, so friction slows it down by $ \\mu g $, whatever its mass is, as long as it is much faster than $ v\_s $. From the speed $ v\_0 $ it stops after
 %[text]{"align":"center"} $ t\_{stop} = \\frac{v\_0}{\\mu\\,g} \\qquad (13) $
-%[text] Friction acts below the centre of mass and tries to tip the vehicle over. With the centre of mass at the height $ h\_c $ above the feet and the distance $ b $ from it to the line through the front feet, the vehicle stays on all feet while
+%[text] Friction acts below the centre of mass and tries to tip the vehicle over. With the centre of mass at the height $ h\_c $ above the feet and the distance $ b $ from it to the line through the front feet, a vehicle with two rows of feet that slides at a right angle to this line stays on all feet while
 %[text]{"align":"center"} $ \\mu\\,h\_c \< b \\qquad (14) $
 %%
 %[text] ## 5. Results for the vehicle of the form
 body_character(p)
-%[text] The simulation advances in steps $ \\Delta t $. It can follow the springs only if $ \\omega\_c\\,\\Delta t $ is well below one, and the dampers only if $ 2\\,\\zeta\\,\\omega\_c\\,\\Delta t $ is too. The tipping ratio $ \\mu h\_c / b $ should lie below one, otherwise the vehicle falls over when it slides.
+%[text] The simulation advances in steps $ \\Delta t $. It can follow the springs only if $ \\omega\_c\\,\\Delta t $ is well below one, and the dampers only if $ 2\\,\\zeta\\,\\omega\_c\\,\\Delta t $ is too. The smoothed friction (9) acts like a damper at small speeds and needs $ \\mu g\\,\\Delta t/v\_s $ well below one; together with roll and pitch it can be the strictest of the three. The tipping ratio $ \\mu h\_c / b $ should lie below one, otherwise the vehicle falls over when it slides.
 %%
 %[text] ## 6. Experiments
-%[text] The simulation solves (2), (4) and (5) with the Runge-Kutta method of fourth order and computes the ground forces (7) to (9) anew at each of its four stages. The theory curves come from the equations named in each experiment. An agreement shows that the program solves the equations correctly; it is not a measurement.
+%[text] The simulation solves (2), (4) and (5) with the Runge-Kutta method of fourth order and computes the ground forces (7) to (9) anew at each of its four stages. The forces and moments of the rotors and the drag of the air are held in the body frame during a step. The theory curves come from the equations named in each experiment. An agreement shows that the program solves the equations correctly; it is not a measurement.
 %[text] ### 6.1 Tilt and sideways motion
 %[text] The thrust carries the weight. A moment about the forward axis acts for a short time and then in the opposite direction for the same time, so that the vehicle ends at a constant roll angle. The size of the moment is chosen for the same angle with every inertia. Theory: (4) for one axis, integrated twice, and (3).
 tilt = body_tilt(p);

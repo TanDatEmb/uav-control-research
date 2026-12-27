@@ -196,7 +196,7 @@ classdef propulsionPropellerL2Test < matlab.unittest.TestCase
             testCase.verifyEqual(torque, [0 0 0 0.0128 0.0128], "RelTol", 1e-14);   % k_H v^2 from 1 rad/s on
         end
 
-        function windmillingRotorStillSpinsDown(testCase)
+        function rotorWithNegativeTorqueStillSpinsDown(testCase)
             % 5 m/s across a rotor at 60 rad/s, ESC off: the shaft torque is negative (mu = 0.6), smaller than the friction, so the
             % rotor slows down all the way. At 50 rad/s the load changes to torque_scale k_Q omega^2: the acceleration jumps, the speed not.
             [pr, pp] = propulsionPropellerL2Test.params("bemt");
@@ -215,6 +215,9 @@ classdef propulsionPropellerL2Test < matlab.unittest.TestCase
             testCase.verifyLessThan(speed(end), 50);
             testCase.verifyLessThan(diff([60 speed]), 0);
             testCase.verifyGreaterThan(diff([60 speed]), -0.1);
+            % The negative torque acts on the shaft: the first step loses less speed than by friction alone (no load at all).
+            frictionOnly = -pp.motor.torque_constant_nm_a * pp.motor.no_load_current_a / pp.motor.rotor_inertia_kg_m2 * 0.00025;
+            testCase.verifyGreaterThan(speed(1) - 60, frictionOnly * (1 - 1e-6));
         end
 
         function dragIsThatOfGzFull(testCase, physical)
