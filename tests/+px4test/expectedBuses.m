@@ -58,6 +58,14 @@ function expected = expectedBuses()
         "force_body_n", "double", 3, "N"; "torque_body_nm", "double", 3, "N*m"; "in_contact", "boolean", 1, none};
     expected.BatteryStatus = {
         "timestamp", "uint64", 1, u; "voltage_v", "double", 1, "V"; "current_a", "double", 1, "A"; "remaining", "double", 1, one};
+    % ESC telemetry (#343, ADR-0004 "Additions"), typed from the issue.
+    expected.EscReport = {
+        "timestamp", "uint64", 1, u; "esc_rpm", "int32", 1, "rpm"; "esc_voltage", "double", 1, "V"; "esc_current", "double", 1, "A"
+        "esc_temperature", "double", 1, "degC"; "motor_temperature", "int16", 1, "degC"; "failures", "uint16", 1, none};
+    expected.EscStatus = {
+        "timestamp", "uint64", 1, u; "counter", "uint16", 1, none; "esc_count", "uint8", 1, none
+        "esc_connectiontype", "uint8", 1, none; "esc_online_flags", "uint16", 1, none; "esc_armed_flags", "uint16", 1, none
+        "esc", "Bus: EscReport", 12, none};
     % Rotor-group interface buses (ADR-0005 D35, issue #84), typed from the D35 table.
     expected.MassProperties = {
         "mass_kg", "double", 1, "kg"; "inertia_kg_m2", "double", [3 3], "kg*m^2"; "cg_frd_m", "double", 3, "m"};

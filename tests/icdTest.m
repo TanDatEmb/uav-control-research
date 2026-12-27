@@ -9,13 +9,14 @@ classdef icdTest < matlab.unittest.TestCase
         Px4Types = ["VehicleLocalPosition", "VehicleAttitude", "VehicleAngularVelocity", "VehicleAcceleration", ...
             "TrajectorySetpoint", "VehicleAttitudeSetpoint", "VehicleRatesSetpoint", "VehicleTorqueSetpoint", ...
             "VehicleThrustSetpoint", "ActuatorMotors", "ActuatorOutputs", "ActuatorArmed", "ControlAllocatorStatus", ...
-            "TakeoffStatus", "VehicleLandDetected", "BatteryStatus", "OffboardControlMode"];
+            "TakeoffStatus", "VehicleLandDetected", "BatteryStatus", "OffboardControlMode", ...
+            "EscReport", "EscStatus"];
         % Rotor-group interface buses (ADR-0005 D35), not PX4 types.
         RotorGroupTypes = ["MassProperties", "RotorEnvironment", "PowerBus", "RotorWrench", "RotorTelemetry", "ExternalWrench"];
         SensorTypes = ["ImuSample", "GnssSample", "BaroSample", "MagSample"];   % renamed when sensors are built (#117)
         % SI units, "us" for timestamps, "1" for dimensionless values (range in the description), "" for
         % flags, counts, bitfields and indices (ADR-0004 D25). "-" is not a Simulink unit.
-        Units = ["s", "us", "kg", "rad", "rad/s", "rad/s^2", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "kg*m^2", "kg/m^3", "degC", "1", ""];
+        Units = ["s", "us", "kg", "rad", "rad/s", "rad/s^2", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "kg*m^2", "kg/m^3", "degC", "rpm", "1", ""];
         % Buses that exchange data inside the control loop: their periods divide each other.
         LoopTypes = ["VehicleAngularVelocity", "VehicleAttitude", "VehicleRatesSetpoint", "VehicleTorqueSetpoint", ...
             "ActuatorMotors", "VehicleLocalPosition"];
@@ -124,6 +125,11 @@ classdef icdTest < matlab.unittest.TestCase
             testCase.verifyEqual(arrayfun(@(n) periodOf(n, "Ts"), names), [0.001 0.02 0.02 0.1 0.1]);
         end
 
+        function escTelemetryPeriodIsTheConfiguredOne(testCase)
+            % 50 Hz, the default ESC_TELEM_RATE of ArduPilot AP_Periph; PX4 sets no rate of its own (#343).
+            testCase.verifyEqual([periodOf("EscReport", "Ts"), periodOf("EscStatus", "Ts")], [0.02 0.02]);
+        end
+
         function loopPeriodsAreIntegerMultiplesOfTheShorterOnes(testCase)
             periods = sort(arrayfun(@(n) periodOf(n, "Ts"), testCase.LoopTypes));
             for i = 1:numel(periods)
@@ -148,6 +154,10 @@ classdef icdTest < matlab.unittest.TestCase
                             testCase.verifyEqual(string(element.DocUnits), "us", tag + " is a timestamp");
                         case {"boolean", "uint8", "uint16", "uint32"}
                             testCase.verifyEqual(string(element.DocUnits), "", tag + " is a flag, count, bitfield or index");
+                        case {"int16", "int32"}   % measured values that PX4 keeps as integers (#343)
+                            testCase.verifyNotEqual(string(element.DocUnits), "", tag + " is a value without a unit");
+                        case "Bus: EscReport"
+                            testCase.verifyEqual(string(element.DocUnits), "", tag + " is a nested bus, its elements have the units");
                         otherwise
                             testCase.verifyFail(tag + " has the type " + element.DataType + " without a unit rule");
                     end
@@ -221,6 +231,8 @@ switch string(px4Type)
         type = "double";
     case "bool"
         type = "boolean";
+    case "EscReport"   % a nested message is a nested bus
+        type = "Bus: EscReport";
     otherwise
         type = string(px4Type);
 end
