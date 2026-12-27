@@ -3,11 +3,13 @@ function f = flightAnalysis(log, p, options)
 %   f = viz.flightAnalysis(log, p, Visible = true) reads a run_flight log. The charts are those of PX4 Flight Review that this
 %   model has signals for. Solid lines are estimates or measurements, dashed lines are setpoints. The grey band is the time
 %   in flight. All time axes are linked: zoom in one chart moves all. Spectra use the time in flight.
+%   HoverThrust is the set value MPC_THR_HOVER of the flight, drawn beside the hover thrust estimate (NaN: no line).
 %   It reads estimate, setpoint and actuator topics only, never a groundtruth topic (AGENTS.md rule 7).
     arguments
         log (1, 1) struct
         p (1, 1) struct
         options.Visible (1, 1) logical = false
+        options.HoverThrust (1, 1) double = NaN
     end
     s = log.signals; d = viz.plotData(log);
     ink = [0.24 0.29 0.35]; color = [0.13 0.44 0.71; 0.90 0.49 0.13; 0.23 0.60 0.33; 0.58 0.40 0.70];
@@ -27,10 +29,11 @@ function f = flightAnalysis(log, p, options)
     chart("North", "m", pos(1:2)); chart("East", "m", pos(3:4)); chart("Height", "m", flip_(pos(5:6)));
     a = chart("Flight phase", "", d(8).series); ylim(a, [-0.2 5.4]); yticks(a, 0:5); yticklabels(a, ["uninit" "disarmed" "spoolup" "ready" "rampup" "flight"]); chart("Velocity north", "m/s", vel(1:2)); chart("Velocity east", "m/s", vel(3:4)); chart("Velocity up", "m/s", flip_(vel(5:6)));
 
-    page("Attitude and control");
-    chart("Roll", "deg", att(1:2)); chart("Pitch", "deg", att(3:4)); chart("Yaw", "deg", att(5:6)); chart("Thrust command", "1", solid(flip_(d(5).series(3))));
+    page("Attitude and control", 3, 3);
+    chart("Roll", "deg", att(1:2)); chart("Pitch", "deg", att(3:4)); chart("Yaw", "deg", att(5:6));
     chart("Roll rate", "deg/s", rate(1:2)); chart("Pitch rate", "deg/s", rate(3:4)); chart("Yaw rate", "deg/s", rate(5:6));
-    chart("Torque commands", "1", solid(d(6).series), ["roll", "pitch", "yaw"]);
+    chart("Thrust command", "1", solid(flip_(d(5).series(3)))); chart("Torque commands", "1", solid(d(6).series), ["roll", "pitch", "yaw"]);
+    hoverChart(flip_(d(5).series(3)));
 
     page("Motors and power");
     a = chart("Motor speeds", "rpm", lines(rotor, rpm), motors);
@@ -77,9 +80,10 @@ function f = flightAnalysis(log, p, options)
         text(box, k - 1, 0.36, numbers(k, 2), "Color", [0.12 0.23 0.37], "FontSize", 12, "FontWeight", "bold");
     end
 
-    function page(name)
+    function page(name, rows, columns)
+        if nargin < 2, rows = 2; columns = 4; end
         tab = uitab(tabs, "Title", name, "BackgroundColor", f.Color); low = 0; if name == "Position", low = 0.12; end
-        grid4 = tiledlayout(uipanel(tab, "Units", "normalized", "Position", [0 low 1 1 - low], "BorderType", "none", "BackgroundColor", f.Color), 2, 4, "TileSpacing", "compact", "Padding", "compact");
+        grid4 = tiledlayout(uipanel(tab, "Units", "normalized", "Position", [0 low 1 1 - low], "BorderType", "none", "BackgroundColor", f.Color), rows, columns, "TileSpacing", "compact", "Padding", "compact");
         title(grid4, name, "FontSize", 16, "FontWeight", "bold", "Color", [0.12 0.23 0.37]);
         subtitle(grid4, "solid: estimate or measurement, dashed: setpoint, grey band: in flight", "Color", ink);
     end
@@ -96,6 +100,23 @@ function f = flightAnalysis(log, p, options)
         if ~isempty(y) && max(y) - min(y) < least, ylim(a, mean([min(y) max(y)]) + least * [-0.5 0.5]); end
         if nargin > 3, names_(a, names); end
         if isempty(y), text(a, 0.5, 0.5, "not modelled at this level", "Units", "normalized", "Color", ink, "HorizontalAlignment", "center"); end
+    end
+    function hoverChart(thrust)
+        % The scale follows the estimate and the set value; the thrust command leaves the chart at take-off and landing.
+        if ~isfield(s, "hover_thrust_estimate")
+            a = chart("Hover thrust estimate", "1", lines(s.takeoff_status, nan(numel(t), 1)));
+            set(findobj(a, "Type", "text"), "String", "not in this log"); return
+        end
+        tt = s.hover_thrust_estimate; h = double(tt.hover_thrust); h(tt.timestamp == 0) = NaN;   % 0 = nothing published yet
+        a = chart("Hover thrust estimate", "1", lines(tt, h));
+        seen = [h(isfinite(h)); options.HoverThrust(isfinite(options.HoverThrust))];
+        if ~isempty(seen), ylim(a, mean([min(seen) max(seen)]) + max(0.1, 1.3 * (max(seen) - min(seen))) * [-0.5 0.5]); end
+        limits = ylim(a);
+        plot(a, thrust.t_s, thrust.y, "--", "Color", [ink 0.5], "LineWidth", 0.8); ylim(a, limits);
+        names_(a, ["estimate", "thrust command"]);
+        yline(a, options.HoverThrust(isfinite(options.HoverThrust)), ":", "MPC_THR_HOVER", "Color", color(2, :), "LineWidth", 1.2, "FontSize", 8, "Interpreter", "none", "LabelHorizontalAlignment", "right", "LabelVerticalAlignment", "bottom", "HandleVisibility", "off");
+        clock_ = seconds(tt.Time); from = clock_(diff([false; logical(tt.valid)]) == 1);   % each time it becomes valid
+        for q = from.', xline(a, q, "-", "valid", "Color", color(3, :), "FontSize", 8, "LabelVerticalAlignment", "bottom", "LabelOrientation", "horizontal", "HandleVisibility", "off"); end
     end
     function spectrum(name, unit, tt, y, names)
         % Mean of windowed amplitude spectra (Hann, half overlap) over the time in flight.

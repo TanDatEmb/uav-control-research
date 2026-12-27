@@ -146,6 +146,33 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             for tab = tabs'
                 testCase.verifyNotEmpty(findall(tab, "Type", "line"), tab.Title + " has curves");
             end
+            if ~isfield(log.signals, "hover_thrust_estimate")
+                testCase.verifyNotEmpty(findall(f, "Type", "text", "String", "not in this log"));
+            end
+        end
+
+        function theHoverThrustChartShowsSetValueEstimateAndValid(testCase)
+            % An estimate from 5 s on that goes from 0.59 to 0.62, valid from 7 s to 12 s, then one NaN message.
+            cfg = runLoopGoldenTest.firstFlight();
+            log = sharedFlight.model(cfg);
+            t = (0:0.02:15).';
+            published = t >= 5;
+            hover = 0.62 - 0.03 * exp(-(t - 5));
+            hover(~published) = 0;
+            hover(t > 12) = NaN;
+            log.signals.hover_thrust_estimate = timetable(seconds(t), uint64(1e6 * t) .* uint64(published), hover, t >= 7 & t <= 12, ...
+                'VariableNames', {'timestamp', 'hover_thrust', 'valid'});
+            f = viz.flightAnalysis(log, models.firstFlightSetup(cfg), Visible = false, HoverThrust = 0.59);
+            testCase.addTeardown(@() delete(f));
+            a = ancestor(findall(f, "Type", "text", "String", "Hover thrust estimate"), "axes");
+            curve = findobj(a, "Type", "line", "LineStyle", "-");
+            drawn = curve.XData(isfinite(curve.YData));
+            testCase.verifyEqual(drawn([1 end]), [5 12], "AbsTol", 1e-9, "nothing before the first message or after the NaN message");
+            fixed = findall(a, "Type", "constantline");
+            testCase.verifyEqual(sort([fixed.Value]), [0.59 7], "AbsTol", 1e-9);
+            testCase.verifyEqual(sort(string({fixed.Label})), ["MPC_THR_HOVER", "valid"]);
+            testCase.verifyLessThan(diff(a.YLim), 0.2, "the scale follows the estimate, not the thrust command");
+            testCase.verifyTrue(a.YLim(1) < 0.59 && a.YLim(2) > 0.62);
         end
 
         function theGreatestAnglesCountEverySample(testCase)
