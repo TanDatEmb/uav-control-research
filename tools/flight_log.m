@@ -22,16 +22,29 @@ function log = flight_log(out, p, ic)
 end
 
 function tt = toTimetable(values)
-    % A timeseries, or a struct of timeseries for a bus: one variable per element, one row per sample.
+    % A timeseries, or a struct of timeseries for a bus: one variable per element, one row per sample. An array of buses in a
+    % bus (esc of EscStatus) gives one column per element of the array and field: esc.esc_rpm(:, 2). Its fields are scalars.
     if isstruct(values)
         names = fieldnames(values);
         first = values.(names{1});
         tt = timetable(seconds(first.Time));
         for k = 1:numel(names)
-            tt.(names{k}) = rows(values.(names{k}));
+            if isstruct(values.(names{k}))
+                tt.(names{k}) = inner(values.(names{k}));
+            else
+                tt.(names{k}) = rows(values.(names{k}));
+            end
         end
     else
         tt = timetable(seconds(values.Time), rows(values), 'VariableNames', {'Data'});
+    end
+end
+
+function t = inner(values)
+    t = table();
+    for name = string(fieldnames(values))'
+        columns = arrayfun(@(v) rows(v.(name)), values(:)', "UniformOutput", false);
+        t.(name) = [columns{:}];
     end
 end
 

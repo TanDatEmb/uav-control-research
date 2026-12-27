@@ -203,7 +203,8 @@ function [run, v, at] = compile(schedule, p, ic, tunable)
             call = row.fallback;
             run.hasState(r) = false;
         end
-        if run.hasState(r), run.state{r} = ic.(row.state); end
+        if run.hasState(r) && ~contains(row.state, "("), run.state{r} = ic.(row.state); end
+        if run.hasState(r) && contains(row.state, "("), run.state{r} = feval(rowFunction(row.state, false, p, ic, tunable), {}); end
         for name = inputs   % the name alone, not a field of the same name and not inside quotes
             call = regexprep(call, "(?<![\w.'])" + name + "(?![\w'])", "v{" + at.(name) + "}");
         end

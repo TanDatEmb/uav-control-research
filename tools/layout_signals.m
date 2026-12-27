@@ -72,6 +72,7 @@ function t = T0()
             "rotor_wrench", "physics", "9"
             "rotor_environment", "physics", "9"
             "rotor_telemetry", "physics", "9"
+            "esc_status", "physics", "9"
             "power_bus", "physics", "9"
             "body_aero", "physics", "9"
             "battery_current_a", "physics", "9"

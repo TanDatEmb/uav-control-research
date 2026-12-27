@@ -6,7 +6,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         (G2 4 ms), dt3 (G3 20 ms), the counts steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
 %         contact, alloc (profile without MPC_THR_HOVER + allocation + motor parameters, MC_AIRMODE as level.airmode), M, gyro_filter_on,
 %         rotor (p_rotor), propulsion (p_propulsion), n_rotor,
-%         environment (cfg.environment), battery_params, body_aero_params, mass_properties
+%         environment (cfg.environment), battery_params, body_aero_params, esc_status_params, mass_properties
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
 %         acceleration read it, vehicle keeps the nominal values), sequence and position_loop (logical), attitude_loop and
 %         attitude_timeline (logical, the rows tools/run_loop.m runs), mission_segments (their number, 0 = no mission).
@@ -22,7 +22,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         (12x1, propeller torque at these speeds), force and torque (wrench of the initial speeds), sat_pos and sat_neg, thrust_g1 (thrust of the latest G1 tick, for the land detector).
 %   cfg.levels (optional) chooses model levels in place of those in config/ and cfg.environment: a struct with one enum
 %   member for any of the parts of tools/variant_sets.m, e.g. struct("wind", env.WindModel.dryden), or for airmode
-%   (alloc.Airmode, in place of MC_AIRMODE). They go into p only.
+%   (alloc.Airmode, in place of MC_AIRMODE) and esc_status (propulsion.EscStatusModel). They go into p only.
 %   Motor and ESC levels change together (dcMotor with governor, gzLag with passThrough).
 %   Needs config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power
 %   on the path. Nothing is random or persistent: the same cfg gives the same p, ic and k.
@@ -63,7 +63,9 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.environment = cfg.environment;   % read by plant.airDensity and plant.windStep
     p.battery_params = battery_params().battery_params;
     p.body_aero_params = body_aero_params().body_aero_params;
+    p.esc_status_params = esc_status_params().esc_status_params;
     if isfield(cfg, "levels"), p = withLevels(p, cfg.levels); end
+    propulsion.escStatusStepInit(p.esc_status_params, p.dt0);   % checks the parameters
     k.external_wrench = cfg.external_wrench;
     k.wind_white_noise = windNoise(cfg, p.environment.level.wind, round(cfg.duration_s / p.dt1), round(60 / p.dt1));
     k.wrench_events = eventSteps(cfg.external_wrench_events, p.dt0);
@@ -403,7 +405,7 @@ function p = withLevels(p, levels)
     if ~isstruct(levels) || ~isscalar(levels)
         error("loop:config", "levels must be a scalar struct.");
     end
-    owners = ["propulsion", "environment", "body_aero_params", "battery_params", "alloc"];
+    owners = ["propulsion", "environment", "body_aero_params", "battery_params", "alloc", "esc_status_params"];
     for part = string(fieldnames(levels))'
         owner = owners(arrayfun(@(o) isfield(p.(o).level, part), owners));
         level = levels.(part);

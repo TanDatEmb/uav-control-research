@@ -36,7 +36,9 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
                 "atmosphere", env.AtmosphereModel.isaAltitude, "wind", env.WindModel.dryden, ...
                 "body_aero", aero.BodyAeroModel.quadraticDrag, "motor", propulsion.MotorModel.dcMotor, ...
                 "esc", propulsion.EscModel.governor, "battery", power.BatteryModel.thevenin, ...
-                "rotor_body", propulsion.RotorBodyModel.momentum, "airmode", alloc.Airmode.disabled));
+                "rotor_body", propulsion.RotorBodyModel.momentum, "airmode", alloc.Airmode.disabled, ...
+                "esc_status", propulsion.EscStatusModel.can));
+            testCase.verifyEqual([sets.x500_L0.esc_status, sets.x500_L1.esc_status], [propulsion.EscStatusModel.can, propulsion.EscStatusModel.can]);
             testCase.verifyEqual([sets.x500_L0.airmode, sets.x500_L1.airmode], [alloc.Airmode.disabled, alloc.Airmode.disabled]);
             testCase.verifyEqual([sets.x500_L0.wind, sets.x500_L1.wind], [env.WindModel.steady, env.WindModel.dryden]);
             testCase.verifyEqual([sets.x500_L0.body_aero, sets.x500_L1.body_aero], ...
@@ -56,6 +58,20 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
                     testCase.verifyTrue(isscalar(sets.(set).(part)) && isa(sets.(set).(part), "Simulink.IntEnumType"));
                 end
             end
+        end
+
+        function levelNamesDoNotClashInGeneratedCode(testCase)
+            % C has one name space for enum members: the same name in two parts stops Simulink Coder, unless the class adds its name (#343).
+            names = strings(1, 0);
+            for level = struct2cell(variant_sets().x500_L0)'
+                members = string(enumeration(level{1}))';
+                class_ = metaclass(level{1});
+                if any(string({class_.MethodList.Name}) == "addClassNameToEnumNames") && feval(class(level{1}) + ".addClassNameToEnumNames")
+                    members = replace(class(level{1}), ".", "_") + "_" + members;   % as Coder writes it: propulsion_EscStatusModel_none
+                end
+                names = [names, members]; %#ok<AGROW>
+            end
+            testCase.verifyEqual(sort(names), unique(names));
         end
 
         function defaultSetEqualsTheConfigLevels(testCase)
