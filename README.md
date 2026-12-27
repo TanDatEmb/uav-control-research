@@ -12,7 +12,7 @@ Needs MATLAB and Simulink **R2025b** (that exact release). Reference vehicle: th
 ## Fly it
 
 ```bash
-git clone -b release/1.1 https://github.com/TanDatEmb/uav-control-research && cd uav-control-research
+git clone -b release/1.2 https://github.com/TanDatEmb/uav-control-research && cd uav-control-research
 ```
 
 This clones the stable branch; [Versions and branches](#versions-and-branches) lists the others.
@@ -50,7 +50,7 @@ The cases are in [`config/scenario/first_flight_cases.m`](config/scenario/first_
 
 | Name | What it is | Use it to |
 |---|---|---|
-| `release/X.Y`, now `release/1.1` | the stable branch of a version; it takes fixes only, through pull requests | fly and study the model |
+| `release/X.Y`, now `release/1.2` | the stable branch of a version; it takes fixes only, through pull requests | fly and study the model |
 | `simulink-vX.Y.Z` (tag) | one released state of `release/X.Y`; a tag never changes | reproduce a result |
 | `main` | development of the next version; it can change at any time | contribute, or try new features |
 
@@ -58,8 +58,7 @@ Each release has notes on the [Releases](https://github.com/TanDatEmb/uav-contro
 Only the newest version gets fixes, so update before you report a problem.
 The version numbers follow [ADR-0007](docs/adr/0007-release-versioning.md).
 
-`main` can also fly a [mission in segments](config/scenario/mission_step_responses.m): position, velocity, attitude and acceleration steps in one flight.
-It is not in version 1.1.
+New in version 1.2: [missions in segments](config/scenario/mission_step_responses.m) with position, velocity, attitude and acceleration steps in one flight, airmode, wind presets, ESC telemetry and a hover thrust estimator.
 
 ## What it models
 

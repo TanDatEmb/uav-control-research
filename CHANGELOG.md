@@ -2,6 +2,34 @@
 
 Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/1.1` ([ADR-0007](docs/adr/0007-release-versioning.md)).
 
+## simulink-v1.2.0
+
+New features; what a flight of v1.1 used keeps its name. The tag message and the [GitHub Release](https://github.com/TanDatEmb/uav-control-research/releases) name the tested commit and the result of the full check. Owner look at the UI by clicks: NOT RUN.
+
+**Added**
+- Missions: one flight can hold several segments, each a position, velocity, acceleration or attitude setpoint, raw or, for a position, smoothed as by the goto interface of PX4. Settings lists `mission_step_responses` with the flights, and `eval.missionMetrics` measures the steps (#319).
+- Airmode 1 and 2 of PX4 (`MC_AIRMODE`), chosen in Settings; the default stays 0. The new log signal `actuator_saturation` tells when a motor command is at a limit, and four lamps on the monitor show it (#318).
+- Wind presets: Beaufort 0 to 7, light, moderate and severe turbulence, and the "1 - cosine" gust of MIL-F-8785C, with `env.windPreset`. All are off by default (#336).
+- ESC telemetry as the PX4 topic `esc_status`: speed, voltage, current and temperature of each ESC every 20 ms, 2 ms late. It is on by default, can be turned off in Settings, and nothing in the loop reads it (#343).
+<!-- PROVISIONAL #58, PR 347: text and flight numbers after its merge -->
+- Hover thrust estimator as in PX4, always on: the position controller and the land detector use the estimated hover thrust in place of the fixed `MPC_THR_HOVER` (#58).
+
+**Fixed**
+- Propeller level `bemt`: the shaft torque no longer holds the drag power that the motion of the vehicle supplies. The part taken off is 2.5 % of the old torque at 5 m/s and 9.9 % at 10 m/s, at hover speed. Hover, vertical flight and the other levels do not change (#345).
+- The theory chapters in `docs/live/` are corrected and state where each formula holds; one symbol per quantity in chapters, code comments and `docs/PLANT_ARCHITECTURE.md` (#345).
+
+**Changed**
+<!-- PROVISIONAL #58: the default flight is no longer bit for bit that of v1.1.1; numbers from PR 347. ADR-0007 D2 note if the change is outside D60 -->
+- `models/uav_first_flight.slx` is now the source on `main` too, so a version is cut from `main` (#317).
+- New README, contributing guide and issue forms (#339).
+
+**Known limits**
+- Wind presets have no menu in Settings; set them through `cfg.environment`. Turbulence and gusts move past the vehicle with its speed through the air, so they are very slow in a hover without mean wind (#336).
+- `esc_status`: the ESC temperature is NaN and the motor temperature is constant, because neither is modelled; the current is 0 with the L0 motor (#343).
+- The lamps of the motor limits are sampled at the rate of the monitor page and can miss a very short limit; the log has every sample (#318).
+- Level `bemt` in strong wind across the rotor: at hover speed the shaft torque falls to zero near 32 m/s and is negative beyond (`docs/PLANT_ARCHITECTURE.md` 7.2, #345).
+- `x500_L1` misses three first-flight limits (#227). 49 layout rows stay on the named list (#276).
+
 ## simulink-v1.1.1
 
 Full check (grouped, 10 groups) passed on 10dc0ea, 1533 of 1533 tests; the tagged commit 0c4eaa1 has the same tree. Owner look at the UI by clicks: NOT RUN.
