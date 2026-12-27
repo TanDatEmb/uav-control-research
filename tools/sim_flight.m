@@ -25,8 +25,9 @@ end
 
 function restore(name, workspace, k, dirty, previous)
     back = onCleanup(@() warning(previous));   % last, also when a line below fails
+    clean = onCleanup(@() set_param(name, "Dirty", dirty)); %#ok<NASGU>
     assignin(workspace, "k", k);
-    set_param(name, "Dirty", dirty);
+    bind_sliders(name);   % the flight of the input may have had other sliders than the open model
 end
 
 function bindAgain(name, dirty)

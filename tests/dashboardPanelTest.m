@@ -17,7 +17,7 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             root = string(fileparts(fileparts(mfilename("fullpath"))));
             testCase.File = fullfile(root, "models", testCase.Model + ".slx");
             for folder = ["src", "tools", "tests", "config", "config/vehicle", "config/alloc", "config/ctrl", ...
-                    "config/estimator", "config/profiles", "config/env", "config/power"]
+                    "config/estimator", "config/profiles", "config/env", "config/power", "config/scenario"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
             cache = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
@@ -51,12 +51,26 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             assignin(workspace, "k", models.tunable(k));
         end
 
+        function names = boundSliders(testCase)
+            names = sort(testCase.Panel.sliders(:, 1));
+            names = names(arrayfun(@(n) ~isempty(get_param(testCase.Model + "/monitor/" + n, "Binding")), names));
+        end
+
+        function values = binding(testCase, slider)
+            b = get_param(testCase.Model + "/monitor/" + slider, "Binding");
+            values = [string(b.BlockPath.getBlock(1)), b.VarName, b.WksType, b.Label];
+        end
+
         function move(testCase, slider, value)
             set_param(testCase.Model + "/monitor/" + slider, "Value", char(string(value)));   % as the mouse does
         end
     end
 
     methods (Static)
+        function names = offsets()
+            names = ["down_offset_m"; "north_offset_m"];
+        end
+
         function y = state(out)
             y = out.logsout.get("x_k").Values.Data;
         end
@@ -166,6 +180,79 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
                 testCase.verifyTrue(all(ismember(double(flag.Data(:)), [0 1])), row(1) + " is 0 or 1");
                 testCase.verifyGreaterThan(min(diff(flag.Time)), 1.9e-3, row(1) + " is not a 4 kHz signal");
             end
+        end
+
+        function aFlightWithoutWaypointsRunsWithoutALostSlider(testCase)
+            % Run as the button does it, not through a run tool that turns the warning off (#330). In a window the same loss is
+            % the error "Unable to evaluate expression 'k.flight_sequence.offset_m(3,2)'".
+            previous = warning("on", "SimulinkHMI:errors:NonExistantBoundVariable");
+            testCase.addTeardown(@() warning(previous));
+            testCase.useSetup(modelTunableTest.air());
+            testCase.verifyWarningFree(@() sim(testCase.Model, "StopTime", "0.02"));
+            testCase.verifyEqual(testCase.boundSliders(), setdiff(testCase.Panel.sliders(:, 1), testCase.offsets()));
+            % With waypoints again both sliders act again, from the first start on.
+            testCase.useSetup(modelSettingsTest.flight("first_flight"));
+            testCase.verifyWarningFree(@() sim(testCase.Model, "StopTime", "0.02"));
+            testCase.verifyEqual(testCase.boundSliders(), sort(testCase.Panel.sliders(:, 1)));
+            for value = [-3 -4]
+                testCase.move("down_offset_m", value);
+                testCase.verifyEqual(testCase.k().flight_sequence.offset_m(3, 2), value);
+            end
+            for value = [4 1]
+                testCase.move("north_offset_m", value);
+                testCase.verifyEqual(testCase.k().flight_sequence.offset_m(1, 2), value);
+            end
+            testCase.useSetup(modelTunableTest.air());
+            testCase.verifyWarningFree(@() sim(testCase.Model, "StopTime", "0.02"), "once more, from the new binding");
+            % A mission has a flight sequence, but no waypoints in it.
+            testCase.useSetup(modelSettingsTest.flight("first_flight"));
+            testCase.verifyWarningFree(@() sim(testCase.Model, "StopTime", "0.02"));
+            testCase.useSetup(mission_config(mission_step_responses()));
+            testCase.verifyWarningFree(@() sim(testCase.Model, "StopTime", "0.02"), "mission");
+            testCase.verifyEqual(testCase.boundSliders(), setdiff(testCase.Panel.sliders(:, 1), testCase.offsets()), "mission");
+        end
+
+        function everySliderIsBoundExactlyWhenTheFlightHasItsValue(testCase)
+            % All flights of Settings, in turn: from the ground, in the air, and missions (a flight sequence without offset_m).
+            before = arrayfun(@(b) {testCase.binding(b)}, testCase.offsets());
+            levels = settings_now(testCase.Model);
+            for name = [first_flight_cases().name, mission_names()]
+                settings_choose(testCase.Model, name, levels);
+                k = testCase.k();
+                gone = testCase.offsets();
+                if isfield(k, "flight_sequence") && isfield(k.flight_sequence, "offset_m"), gone = strings(0, 1); end
+                testCase.verifyEqual(testCase.boundSliders(), setdiff(testCase.Panel.sliders(:, 1), gone), name);
+                testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), "off", name);
+            end
+            settings_choose(testCase.Model, "first_flight", levels);
+            testCase.verifyEqual(arrayfun(@(b) {testCase.binding(b)}, testCase.offsets()), before, "bound as in the file");
+            set_param(testCase.Model, "SimulationCommand", "update");
+            for value = [-3 -4 -2]
+                testCase.move("down_offset_m", value);
+                testCase.verifyEqual(testCase.k().flight_sequence.offset_m(3, 2), value, "slider at " + value);
+            end
+        end
+
+        function aRunToolLeavesTheSlidersOfTheOpenModel(testCase)
+            % The open model has waypoints, the run tool flies without, and the other way round.
+            all = sort(testCase.Panel.sliders(:, 1));
+            sim_flight(flight_input(modelTunableTest.air(), testCase.File).setModelParameter("StopTime", "0.02"));
+            testCase.verifyEqual(testCase.boundSliders(), all);
+            testCase.verifyEqual(string(get_param(testCase.Model, "Dirty")), "off");
+            testCase.move("down_offset_m", -5);
+            testCase.verifyEqual(testCase.k().flight_sequence.offset_m(3, 2), -5, "the first move, without an update");
+            set_param(testCase.Model, "SimulationCommand", "update");
+            for value = [-3 -4 -2]
+                testCase.move("down_offset_m", value);
+                testCase.verifyEqual(testCase.k().flight_sequence.offset_m(3, 2), value);
+            end
+            failed = flight_input(modelTunableTest.air(), testCase.File).setModelParameter("StopTime", "-1");
+            testCase.assertTrue(testCase.fails(failed));
+            testCase.verifyEqual(testCase.boundSliders(), all, "after a failed run");
+            in = flight_input(modelSettingsTest.flight("first_flight"), testCase.File).setModelParameter("StopTime", "0.02");
+            settings_choose(testCase.Model, "trim_hover", settings_now(testCase.Model));
+            sim_flight(in);
+            testCase.verifyEqual(testCase.boundSliders(), setdiff(all, testCase.offsets()));
         end
 
         function movedSliderEqualsARunWithThatK(testCase)

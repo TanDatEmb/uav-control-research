@@ -68,6 +68,7 @@ Sliders on the monitor change the run, not the file:
 
 A moved slider changes `k` in the open model, and later runs keep that value until you move the slider back or load the model again.
 The file stays unchanged: close the model without saving to drop the moved values.
+"Target height" and "fly north" move a waypoint. A flight that starts in the air and a mission have none, so these two are pale and say "Double-click to connect": leave them, they come back with the next flight that has waypoints. Press Ctrl+D once before you move them again.
 
 For a change that stays, edit the file in `config/`.
 The links "the mission", "the vehicle" and "the gains" on the top page open them:
