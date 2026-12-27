@@ -171,7 +171,9 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             testCase.verifyError(@() alloc.allocateAirmode([0; 0; NaN], t, M, p, mode), "alloc:input");
             testCase.verifyError(@() alloc.allocateAirmode(zeros(3, 1), single(t), M, p, mode), "alloc:input");
             testCase.verifyError(@() alloc.allocateAirmode(zeros(3, 1), t, M(:, 1:5), p, mode), "alloc:params");
-            testCase.verifyError(@() alloc.allocateAirmode(zeros(3, 1), t, M, p, 1), "alloc:params");
+            for bad = {1, propulsion.EscModel.governor, [mode, mode], alloc.Airmode.empty(0, 1)}
+                testCase.verifyError(@() alloc.allocateAirmode(zeros(3, 1), t, M, p, bad{1}), "alloc:params");
+            end
             testCase.verifyError(@() alloc.saturationState([0; 0; 0]), "alloc:input");
             testCase.verifyError(@() alloc.saturationState(single([0; 0; 0; 0])), "alloc:input");
             testCase.verifyError(@() alloc.saturationState([Inf; 0; 0; 0]), "alloc:input");
