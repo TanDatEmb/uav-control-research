@@ -67,7 +67,7 @@ classdef variantSubsystemTest < matlab.unittest.TestCase
                 members = string(enumeration(level{1}))';
                 class_ = metaclass(level{1});
                 if any(string({class_.MethodList.Name}) == "addClassNameToEnumNames") && feval(class(level{1}) + ".addClassNameToEnumNames")
-                    members = extractAfter(class(level{1}), ".") + "_" + members;   % as Coder writes it, without the package
+                    members = replace(class(level{1}), ".", "_") + "_" + members;   % as Coder writes it: propulsion_EscStatusModel_none
                 end
                 names = [names, members]; %#ok<AGROW>
             end
