@@ -109,12 +109,13 @@ function f = flightAnalysis(log, p, options)
         end
         tt = s.hover_thrust_estimate; h = double(tt.hover_thrust); h(tt.timestamp == 0) = NaN;   % 0 = nothing published yet
         a = chart("Hover thrust estimate", "1", lines(tt, h));
+        if ~any(isfinite(h)), set(findobj(a, "Type", "text"), "String", "no estimate in this flight"); end
         seen = [h(isfinite(h)); options.HoverThrust(isfinite(options.HoverThrust))];
         if ~isempty(seen), ylim(a, mean([min(seen) max(seen)]) + max(0.1, 1.3 * (max(seen) - min(seen))) * [-0.5 0.5]); end
         limits = ylim(a);
         plot(a, thrust.t_s, thrust.y, "--", "Color", [ink 0.5], "LineWidth", 0.8); ylim(a, limits);
         names_(a, ["estimate", "thrust command"]);
-        yline(a, options.HoverThrust(isfinite(options.HoverThrust)), ":", "MPC_THR_HOVER", "Color", color(2, :), "LineWidth", 1.2, "FontSize", 8, "Interpreter", "none", "LabelHorizontalAlignment", "right", "LabelVerticalAlignment", "bottom", "HandleVisibility", "off");
+        if isfinite(options.HoverThrust), yline(a, options.HoverThrust, ":", "MPC_THR_HOVER", "Color", color(2, :), "LineWidth", 1.2, "FontSize", 8, "Interpreter", "none", "LabelHorizontalAlignment", "right", "LabelVerticalAlignment", "bottom", "HandleVisibility", "off"); end
         clock_ = seconds(tt.Time); from = clock_(diff([false; logical(tt.valid)]) == 1);   % each time it becomes valid
         for q = from.', xline(a, q, "-", "valid", "Color", color(3, :), "FontSize", 8, "LabelVerticalAlignment", "bottom", "LabelOrientation", "horizontal", "HandleVisibility", "off"); end
     end

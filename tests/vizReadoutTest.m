@@ -146,9 +146,6 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             for tab = tabs'
                 testCase.verifyNotEmpty(findall(tab, "Type", "line"), tab.Title + " has curves");
             end
-            if ~isfield(log.signals, "hover_thrust_estimate")
-                testCase.verifyNotEmpty(findall(f, "Type", "text", "String", "not in this log"));
-            end
         end
 
         function theHoverThrustChartShowsSetValueEstimateAndValid(testCase)
@@ -168,11 +165,36 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             curve = findobj(a, "Type", "line", "LineStyle", "-");
             drawn = curve.XData(isfinite(curve.YData));
             testCase.verifyEqual(drawn([1 end]), [5 12], "AbsTol", 1e-9, "nothing before the first message or after the NaN message");
-            fixed = findall(a, "Type", "constantline");
-            testCase.verifyEqual(sort([fixed.Value]), [0.59 7], "AbsTol", 1e-9);
-            testCase.verifyEqual(sort(string({fixed.Label})), ["MPC_THR_HOVER", "valid"]);
+            command = findobj(a, "Type", "line", "LineStyle", "--");
+            [~, at] = min(abs(command.XData - 12));   % hover before the step to the north
+            testCase.verifyEqual(command.YData(at), 0.596, "AbsTol", 0.01, "the thrust command, up is positive");
+            level = findall(a, "Type", "constantline", "Label", "MPC_THR_HOVER");
+            valid = findall(a, "Type", "constantline", "Label", "valid");
+            testCase.verifyEqual({level.InterceptAxis, level.Value}, {'y', 0.59});
+            testCase.verifyEqual({valid.InterceptAxis, valid.Value}, {'x', 7}, "AbsTol", 1e-9);
             testCase.verifyLessThan(diff(a.YLim), 0.2, "the scale follows the estimate, not the thrust command");
             testCase.verifyTrue(a.YLim(1) < 0.59 && a.YLim(2) > 0.62);
+        end
+
+        function theHoverThrustChartWithoutAnEstimateSaysWhy(testCase)
+            % A log without the topic, and one of a flight that never published; both without a set value.
+            cfg = runLoopGoldenTest.firstFlight();
+            log = sharedFlight.model(cfg);
+            silent = log;
+            silent.signals.hover_thrust_estimate = timetable(seconds([0; 45]), zeros(2, 1, "uint64"), [0; 0], [false; false], ...
+                'VariableNames', {'timestamp', 'hover_thrust', 'valid'});
+            if isfield(log.signals, "hover_thrust_estimate")
+                log.signals = rmfield(log.signals, "hover_thrust_estimate");
+            end
+            logs = {log, silent};
+            says = ["not in this log", "no estimate in this flight"];
+            for k = 1:2
+                f = viz.flightAnalysis(logs{k}, models.firstFlightSetup(cfg), Visible = false);
+                testCase.addTeardown(@() delete(f));
+                a = ancestor(findall(f, "Type", "text", "String", "Hover thrust estimate"), "axes");
+                testCase.verifyNumElements(findobj(a, "Type", "text", "String", says(k)), 1);
+                testCase.verifyEmpty(findall(a, "Type", "constantline"));
+            end
         end
 
         function theGreatestAnglesCountEverySample(testCase)
