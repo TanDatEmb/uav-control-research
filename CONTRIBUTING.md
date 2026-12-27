@@ -2,7 +2,7 @@
 
 Thank you for your interest.
 This page is for everyone who changes the repository, people and AI agents.
-AI agents also follow [`AGENTS.md`](AGENTS.md), which wins where the two differ.
+[`AGENTS.md`](AGENTS.md) holds the rules for every contributor; it wins where the two differ.
 
 [Ways to help](#ways-to-help) · [Set up](#set-up) · [Make a change](#make-a-change) · [Tests](#tests-and-the-quality-gate) · [Add a module](#add-a-module) · [Writing documentation](#writing-documentation) · [Branches and releases](#branches-and-releases)
 
@@ -34,30 +34,28 @@ git config core.hooksPath .githooks
 
 The hooks refuse a commit on `main` and a commit message that does not have the [expected form](#commits).
 Start MATLAB in the repository folder; it opens the project.
-Fly the model once ([README](README.md#fly-it)), so that you know it works on your machine before you change it.
+Before you change anything, fly the model once to see that it works on your machine: "Open model" in the project shortcuts, then "Fly in real time" ([README](README.md#fly-it)).
 
 ## Make a change
 
 `issue -> branch -> tests -> review -> pull request -> squash merge`
 
 1. **Issue.** One issue is one branch and one pull request. It states the goal, the module and acceptance criteria that pass or fail.
-2. **Branch** from `main`, named `<type>/<issue#>-<slug>`, for example `feat/12-quat-integrator`:
+2. **Branch** from `main` in its own worktree, named `<type>/<issue#>-<slug>`, for example `feat/12-quat-integrator`:
 
    ```bash
-   git switch -c <type>/<issue#>-<slug> origin/main
+   git worktree add ../uav-control-research-<issue#> -b <type>/<issue#>-<slug> origin/main
    ```
-
-   Maintainers and agents use one worktree per branch instead: `git worktree add ../uav-control-research-<issue#> -b <type>/<issue#>-<slug>`.
 3. **Tests first.** Write the test that fails, then the code. Keep the commits small.
 4. **Run** the [affected tests](#tests-and-the-quality-gate).
 5. **Pull request** against `main`, filled in from the template. Its title has the form of a commit message, because it becomes the squash commit.
-6. **Review.** The maintainer reviews and merges. Only the maintainer merges.
+6. **Review.** The maintainer reviews, and merges or authorizes an agent to merge.
 
-From a fork you cannot set labels or milestones; the maintainer sets them.
+From a fork you cannot set labels or milestones; the maintainer sets them, and the rigor tier.
 If you cannot run MATLAB, write `check: NOT RUN` in the pull request and never paste output that you did not see.
 
-The maintainer's agents have one more step before they push: a second model reviews the local commits ([`docs/ADVISOR_REVIEW.md`](docs/ADVISOR_REVIEW.md)).
-As an outside contributor you do not need it; leave that part of the template empty.
+Every pull request records a review by a second model ([`docs/ADVISOR_REVIEW.md`](docs/ADVISOR_REVIEW.md)).
+The maintainer's agents run it before they push. For a pull request from a fork, the maintainer arranges it before the merge.
 
 ## Tests and the quality gate
 
@@ -68,7 +66,7 @@ matlab -batch "addpath('tools'); check(Mode='affected')"   # the tests that your
 matlab -batch "addpath('tools'); check"                    # everything, 1.5 to 2 h
 ```
 
-- Run the first one for every pull request. It never prints `CHECK PASSED`.
+- Run the first one for every pull request, and paste its output. Only the full run can end with `CHECK PASSED`.
 - [`AGENTS.md`](AGENTS.md), "When to run `check`", says which changes also need the full run. If you cannot run it, say so; the maintainer can.
 - `git add` new test files before you run `check`: it fails on an untracked file under `tests/`.
 - Never loosen a test to make it pass. If a test looks wrong, say why in the pull request.
@@ -88,8 +86,8 @@ The decision adds the row in `docs/MODULES.md` and, for `icd/`, updates an [ADR]
 
 - The model only wires blocks. The algorithm is a function in `src/`, and `tools/run_loop.m` calls the same function.
 - Frames, units and quaternion order are those of [ADR-0001](docs/adr/0001-foundation-decisions.md). Every conversion is in `src/+frames/`.
-- Controllers, estimators and allocators never read the truth topics (`*_groundtruth`, `plant_state`).
-- A function in the loop takes its state as an input and returns it: `[out, s] = f(in, s, p, dt)`. It has no global and no persistent variable.
+- Controllers, estimators and allocators never read the truth topics (`*_groundtruth`, `plant_state`). The one exception is `estimator.truthToEstimate`, which stands in until a real estimator exists ([ADR-0001](docs/adr/0001-foundation-decisions.md), D10).
+- A function in the loop that keeps state takes it as an input and returns it: `[out, s] = f(in, s, p, dt)`. It has no global and no persistent variable.
 - A function that runs in the loop must generate code, and a test compares the compiled result with MATLAB.
 - A random source takes its seed from the scenario. The same seed gives the same bits.
 - Names say what a thing does, not which vehicle it is for. Vehicle numbers live in `config/vehicle/`.
@@ -106,9 +104,9 @@ It adds new files to the `ctrl` module and reaches every layer, so it shows the 
 | 3. Check the inputs once | a function that runs before the simulation | [`ctrl.missionTable`](src/+ctrl/missionTable.m): arrays without `NaN`, error `ctrl:params` |
 | 4. State and step | an `Init` function and a step function | [`ctrl.missionSetpointInit`](src/+ctrl/missionSetpointInit.m), [`ctrl.missionSetpoint`](src/+ctrl/missionSetpoint.m) |
 | 5. Tests of the functions | behaviour, and the compiled code against MATLAB | [`ctrlMissionTest`](tests/ctrlMissionTest.m), [`ctrlMissionCodegenTest`](tests/ctrlMissionCodegenTest.m) |
-| 6. Close the loop | the setup that `run_loop` and the model share | [`mission_config`](tools/mission_config.m), [`models.loopSetup`](src/+models/loopSetup.m), [`models.flightSequencerStep`](src/+models/flightSequencerStep.m) |
+| 6. Close the loop | the `run_loop` configuration, the setup and the block functions it shares with the model | [`mission_config`](tools/mission_config.m), [`models.loopSetup`](src/+models/loopSetup.m), [`models.flightSequencerStep`](src/+models/flightSequencerStep.m), [`models.positionControlStep`](src/+models/positionControlStep.m) |
 | 7. Judge the flight | metrics and limits | [`eval.missionMetrics`](src/+eval/missionMetrics.m), [`loopMissionTest`](tests/loopMissionTest.m) |
-| 8. Wire the model | the block in the `.slx`, and a test that it equals `run_loop` | [`modelMissionTest`](tests/modelMissionTest.m) |
+| 8. Wire the model | the block table, the `.slx`, and a test that the model equals `run_loop` | [`models.firstFlightSchedule`](src/+models/firstFlightSchedule.m), [`modelMissionTest`](tests/modelMissionTest.m) |
 
 Each step of the loop follows the same pattern.
 The table is checked once, the state is created once, and the step function is called at its rate, here 50 Hz:
@@ -129,7 +127,7 @@ Three choices in this example are worth copying:
 Run the tests of the functions and of the closed loop:
 
 ```bash
-matlab -batch "addpath('tools'); assertSuccess(runtests(["tests/ctrlMissionTest.m", "tests/loopMissionTest.m"]))"
+matlab -batch "addpath('tools'); assertSuccess(runtests({'tests/ctrlMissionTest.m', 'tests/loopMissionTest.m'}))"
 ```
 
 ### A new block in the model
@@ -137,7 +135,8 @@ matlab -batch "addpath('tools'); assertSuccess(runtests(["tests/ctrlMissionTest.
 `run_loop` and the model share one table of blocks, [`models.firstFlightSchedule`](src/+models/firstFlightSchedule.m): a row per block with its rate, inputs, outputs and call.
 A new block needs its row there **and** the block in `models/uav_first_flight.slx`, edited in the Simulink window or by MATLAB commands on the file.
 The model is never built again from a script ([ADR-0006](docs/adr/0006-simulation-architecture.md) D80).
-Open a draft pull request before the first edit of the `.slx`: a binary file cannot be merged, so one pull request at a time changes it.
+A binary file cannot be merged, so only one pull request at a time changes it, and the file has an owner ([`docs/MODULES.md`](docs/MODULES.md)).
+Before the first edit of the `.slx`, check that no open pull request changes it, then push your first commits and open a draft pull request.
 
 ## Writing documentation
 Rules for README, ROADMAP, `docs/` and the help text of tools. Learned from the READMEs and guides of MuJoCo, JAX, the Anthropic and
@@ -162,7 +161,7 @@ OpenAI SDKs, ROS 2 and PX4.
 `type(scope): summary`, at most 72 characters, imperative.
 Types: `feat fix docs refactor test chore perf`.
 Scopes: `plant propulsion power env aero sensors estimator ctrl alloc nav commander logger icd models eval viz frames util tools docs`.
-A new module adds its scope here and a `module:<name>` label.
+A new module adds its scope here; the maintainer adds its `module:<name>` label.
 
 ## Branches and releases
 
@@ -170,7 +169,7 @@ A new module adds its scope here and a `module:<name>` label.
 |---|---|
 | `main` | development. Changes arrive by pull request, as one squash commit. |
 | `release/X.Y` | the stable branch of a version. Fixes only, by pull request; no direct commits. |
-| `simulink-vX.Y.Z` | the tag of one release, with notes on [GitHub Releases](https://github.com/TanDatEmb/uav-control-research/releases). A tag never moves. |
+| `simulink-vX.Y.Z` | the tag of one release of the model, made on `release/X.Y`, with notes on [GitHub Releases](https://github.com/TanDatEmb/uav-control-research/releases). A tag never moves. |
 
 Only the newest version gets fixes.
 [ADR-0007](docs/adr/0007-release-versioning.md) says which number a release raises.

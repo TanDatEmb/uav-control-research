@@ -1,6 +1,6 @@
 name: Bug report
 description: Something in the code, the model or the tests behaves wrongly
-title: "fix(scope): "
+title: "fix: "
 labels: [bug]
 body:
   - type: markdown
@@ -45,9 +45,9 @@ body:
     id: module
     attributes:
       label: Module
-      description: From docs/MODULES.md, if you know it.
+      description: From [docs/MODULES.md](https://github.com/TanDatEmb/uav-control-research/blob/main/docs/MODULES.md), if you know it.
   - type: input
     id: frames
     attributes:
       label: Frames and units involved
-      description: The convention of ADR-0001 that is concerned, or "none".
+      description: The convention of [ADR-0001](https://github.com/TanDatEmb/uav-control-research/blob/main/docs/adr/0001-foundation-decisions.md) that is concerned, or "none".

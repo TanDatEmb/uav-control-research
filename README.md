@@ -50,8 +50,8 @@ The cases are in [`config/scenario/first_flight_cases.m`](config/scenario/first_
 
 | Name | What it is | Use it to |
 |---|---|---|
-| `release/1.1` | the stable branch of version 1.1; it takes fixes only, through pull requests | fly and study the model |
-| `simulink-vX.Y.Z` (tag) | one released state; a tag never changes | reproduce a result |
+| `release/X.Y`, now `release/1.1` | the stable branch of a version; it takes fixes only, through pull requests | fly and study the model |
+| `simulink-vX.Y.Z` (tag) | one released state of `release/X.Y`; a tag never changes | reproduce a result |
 | `main` | development of the next version; it can change at any time | contribute, or try new features |
 
 Each release has notes on the [Releases](https://github.com/TanDatEmb/uav-control-research/releases) page, and [`CHANGELOG.md`](CHANGELOG.md) lists what changed.

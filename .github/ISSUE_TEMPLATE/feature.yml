@@ -1,6 +1,6 @@
 name: Feature request
 description: Propose a feature or a new module
-title: "feat(scope): "
+title: "feat: "
 labels: [enhancement]
 body:
   - type: textarea
@@ -14,7 +14,7 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: What it takes in, what it gives out and how often it runs. See "Add a module" in CONTRIBUTING.md.
+      description: "For a block in the loop: what it takes in, what it gives out and how often it runs. See [Add a module](https://github.com/TanDatEmb/uav-control-research/blob/main/CONTRIBUTING.md#add-a-module)."
     validations:
       required: true
   - type: textarea
@@ -31,4 +31,4 @@ body:
     id: module
     attributes:
       label: Module
-      description: From docs/MODULES.md, or the name of the new one.
+      description: From [docs/MODULES.md](https://github.com/TanDatEmb/uav-control-research/blob/main/docs/MODULES.md), or the name of the new one.
