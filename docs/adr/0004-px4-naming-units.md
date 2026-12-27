@@ -74,8 +74,8 @@ radians), and a new way starts without the durations of the way before.
 `hover_thrust_estimate`, 20 ms) with all nine fields, made by `ctrl.hoverThrustEstimator` after PX4 `mc_hover_thrust_estimator`.
 It is always on, as in PX4 (Owner, 2026-12-27; replaces answer Q2). Old data fades through the process noise `HTE_HT_NOISE`,
 as in PX4, without a window. `dist_bottom` is constant 0 here, so the 1 m that PX4 asks of it is measured from the height at
-which the land detector last said landed. A run can also start in the air. The age of `control_allocator_status` is not
-checked, because allocation runs in the tick of its thrust setpoint.
+which the land detector last said landed. A run can also start in the air. PX4 waits for a new
+`control_allocator_status`; that check is left out, because allocation runs in the tick of its thrust setpoint.
 
 **Deviations from PX4 recorded here** (D24 and D26): `float32` fields are `double`; `vehicle_rates_setpoint.thrust_body`
 is FRD although the PX4 comment says NED (the PX4 code uses FRD); `vehicle_local_position.z_deriv`, `ax`, `ay`, `az` of

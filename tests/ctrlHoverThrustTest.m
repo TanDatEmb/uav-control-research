@@ -345,15 +345,22 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
             % 95 % after 53.0 s (single precision, so within 0.2 s here).
             [s, p, q] = ctrlHoverThrustTest.start();
             followed = zeros(1, 3000);
+            valid = false(1, 3000);
+            in = ctrlHoverThrustTest.inputs(1);
             for k = 1:9000
-                h = 0.6 + 0.03 * (k > 6000);
-                [~, s] = ctrlHoverThrustTest.step(ctrlHoverThrustTest.inputs(k, h, h), s, p, q);
+                in.lpos.timestamp = uint64(k * 20000);
+                in.att.timestamp = in.lpos.timestamp - 2000;
+                in.thrust.timestamp = in.lpos.timestamp - 2000;
+                in.thrust.xyz(3) = -0.6 - 0.03 * (k > 6000);   % calm: az stays 0
+                [out, s] = ctrlHoverThrustTest.step(in, s, p, q);
                 if k == 6000
-                    before = s.hover;
+                    before = out.hover_thrust;
                 elseif k > 6000
-                    followed(k - 6000) = (s.hover - before) / (0.63 - before);
+                    followed(k - 6000) = (out.hover_thrust - before) / (0.63 - before);
+                    valid(k - 6000) = out.valid;
                 end
             end
+            testCase.verifyTrue(all(valid), "stays valid through the step");
             testCase.verifyEqual([find(followed >= 0.632, 1), find(followed >= 0.95, 1)] * 0.02, [17.3 53.0], "AbsTol", 0.2);
         end
 

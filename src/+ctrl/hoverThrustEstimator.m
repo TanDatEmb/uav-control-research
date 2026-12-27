@@ -16,10 +16,10 @@ function [hover_thrust_estimate, s] = hoverThrustEstimator(lpos, att, thrust_sp,
 %   2 s, and an innovation inside the gate to begin with. When the conditions end, one message with NaN and valid false goes
 %   out; disarmed also resets h, its variance and the noise.
 %   Old data fades through HTE_HT_NOISE, there is no window. At the defaults, after a long hover at 0.6, a change of the hover
-%   thrust is followed to 63 % in about 17 s and to 95 % in about 50 s, sooner early in a flight. On the ground the filter holds.
+%   thrust is followed to 63 % in about 17 s and to 95 % in about 53 s, sooner early in a flight. On the ground the filter holds.
 %   Difference to PX4: dist_bottom is constant 0 here, so "in the air" starts more than 1 m above the height of the last landed
 %   tick (PX4: dist_bottom above 1 m). As in PX4 it ends when landed.
-%   Without a landed tick the first height counts. unallocated_thrust has no time, so its age is not checked.
+%   Without a landed tick the first height counts. unallocated_thrust is always taken as new (PX4 waits for a new message).
 %   Error ids: ctrl:input, ctrl:params.
     checkInputs(lpos, att, thrust_sp, unallocated_thrust, landed, armed);
     g = hoverThrustParams(p, p_hover_thrust);
