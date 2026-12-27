@@ -53,6 +53,7 @@ function t = T0()
             "armed", "status", "7"
             "phase", "status", "7"
             "saturated", "status", "7"
+            "actuator_saturation", "status", "7"
             "sat_pos", "status", "7"
             "sat_neg", "status", "7"
             "torque_setpoint_achieved", "status", "7"

@@ -276,6 +276,35 @@ classdef modelVariantTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(a.state(end, 3) - sea.state(end, 3), 1e-3, "less lift in thinner air: lower (z down)");
         end
 
+        function airmodesMatchRunLoopAtTheMotorLimit(testCase)
+            % MC_AIRMODE 0, 1 and 2 (#318) with a roll and yaw step at low thrust, so that motors reach the lower limit and the
+            % three allocations differ. The logged state is that of the logged command.
+            cfg = testCase.moving();
+            cfg = rmfield(cfg, ["position_control", "position_sp_times_s", "position_sp"]);
+            cfg.duration_s = 0.5;
+            cfg.initial_state = [0; 0; -100; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0];
+            cfg.thrust_sp = [0; 0; -0.12];
+            cfg.attitude_sp_times_s = [0 0.1];
+            cfg.attitude_sp_q = [[1; 0; 0; 0], frames.quatMultiply(frames.quatFromRotationVector([0; 0; pi / 4]), ...
+                frames.quatFromRotationVector([pi / 4; 0; 0]))];
+            total = zeros(1, 3);
+            for mode = 0:2
+                cfg.levels = struct("airmode", alloc.Airmode(mode));
+                [a, ev] = run_loop(cfg);
+                b = run_flight(cfg, testCase.File);
+                modelEquivalenceTest.verifySplit(testCase, "airmode " + mode + " 0.5 s", a, ev, b, false, [3e-7, 3e-7]);
+                control = b.signals.control.Data;
+                state = b.signals.actuator_saturation.actuator_saturation;
+                testCase.assertEqual(size(state), [size(control, 1), 16]);
+                for k = 1:size(control, 1)
+                    testCase.assertEqual(state(k, :)', alloc.saturationState(control(k, :)').actuator_saturation);
+                end
+                testCase.verifyTrue(any(state(:, 1:4) == -2, "all"), "a motor reaches the lower limit");
+                total(mode + 1) = mean(control, "all");
+            end
+            testCase.verifyGreaterThan(diff(total), 0.003, "each airmode raises the thrust more than the one before");
+        end
+
         function levelOneStartsInsideTheSpeedLimit(testCase)
             % Every rotor limited to 500 rad/s, below the hover command: state, delays and telemetry start at 500 rad/s.
             cfg = testCase.moving();

@@ -26,10 +26,11 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             in.armed = struct("armed", true);
             in.telemetry = struct("rotor_speed_rad_s", [100 * pi; 0; 10 * pi; 20 * pi; zeros(8, 1)], "battery_current_a", [1; 2; 3; 4; zeros(8, 1)]);
             in.power = struct("bus_voltage_v", 14.8);
+            in.saturation = struct("actuator_saturation", int8([2; -2; 0; 0; zeros(12, 1)]));
         end
 
         function [r, view] = readout(in)
-            [r, view] = viz.flightReadout(in.position, in.setpoint, in.attitude, in.takeoff, in.armed, in.telemetry, in.power, 0.5);
+            [r, view] = viz.flightReadout(in.position, in.setpoint, in.attitude, in.takeoff, in.armed, in.telemetry, in.power, 0.5, in.saturation);
         end
     end
 
@@ -39,7 +40,7 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             expected = struct("north_m", 0.12, "target_north_m", 1, "east_m", 0, "target_east_m", 0, "height_m", 2, "target_height_m", 3, ...
                 "climb_m_s", 0.5, "ground_speed_m_s", 5, "roll_deg", 30, "pitch_deg", 0, "yaw_deg", 0, "motor_1_rpm", 3000, ...
                 "motor_2_rpm", 0, "motor_3_rpm", 300, "motor_4_rpm", 600, "voltage_v", 14.8, "current_a", 10, "charge_percent", 50, ...
-                "armed", 1, "phase", 5);
+                "armed", 1, "phase", 5, "motor_1_limit", 2, "motor_2_limit", -2, "motor_3_limit", 0, "motor_4_limit", 0);
             testCase.verifyEqual(r, expected, "AbsTol", 1e-9);
             testCase.verifySize(view, [21 1]);
             testCase.verifyEqual(view(1:4), [5; 0.123; -0.001; -2], "AbsTol", 1e-12);
