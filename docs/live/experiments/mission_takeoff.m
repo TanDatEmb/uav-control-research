@@ -24,10 +24,12 @@ function result = mission_takeoff(c)
     legend("Theory (7)", "Program", Location="southoutside")
     grid on
     nexttile
-    plot(time, 1 + g.MPC_Z_VEL_P_ACC * result.theory / c.g, LineWidth=1.5)
+    ramp = linspace(0, r.lift, 200);   % time after the start of the ramp; (6) holds until the vehicle leaves the ground
+    integral = g.MPC_Z_VEL_I_ACC * (r.start * ramp + r.slope * ramp.^2 / 2);
+    plot(g.COM_SPOOLUP_TIME + ramp, 1 + (g.MPC_Z_VEL_P_ACC * (r.start + r.slope * ramp) + integral) / c.g, LineWidth=1.5)
     xline(result.lift, "k:", LineWidth=1.3)
     yline(1, "k--")
     xlabel("Time after arming (s)")
-    ylabel("Largest thrust/hover (1)")
+    ylabel("Thrust request/hover (1)")
     grid on
 end

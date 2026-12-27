@@ -32,6 +32,6 @@ function result = battery_load_step(p)
     plot(time, current, "k-", LineWidth=1.5)
     ylim([0 1.15 * max(current)])
     xlabel("Time (s)")
-    ylabel("Current i (A)")
+    ylabel("Current i_{pack} (A)")
     grid on
 end

@@ -25,6 +25,6 @@ function result = motor_large_step(p)
     yline([-m.esc_brake_current_max_a, m.esc_current_max_a], "r--")
     ylim(1.15 * [-m.esc_brake_current_max_a, m.esc_current_max_a])
     xlabel("Time (s)")
-    ylabel("Motor current i (A)")
+    ylabel("Motor current i_m (A)")
     grid on
 end

@@ -8,9 +8,9 @@ function motor = escMotorCalibration(data, rotor_moment_coeff_nm_s2, hover_speed
 %     nominal_voltage_v  V_nom
 %   docs/PLANT_ARCHITECTURE.md 7.3 and 7.4 L1:
 %     K_e = K_t = 60 / (2 pi K_v)                                              (V s/rad = N m/A)
-%     K_p = (J_r / tau_up - 2 k_Q omega_h - K_t K_e / R_m) R_m / (K_t V_nom)   (duty per rad/s), at least 0
-%     K_i = K_p / (5 tau_up)                                                   (duty per rad)
-%   K_p gives the small-signal time constant tau_up at hover. For J_r below 1.61e-5 kg m^2 (x500) the open loop is already
+%     k_p = (J_r / tau_up - 2 k_Q omega_h - K_t K_e / R_m) R_m / (K_t V_nom)   (duty per rad/s), at least 0
+%     k_i = k_p / (5 tau_up)                                                   (duty per rad)
+%   k_p gives the small-signal time constant tau_up at hover. For J_r below 1.61e-5 kg m^2 (x500) the open loop is already
 %   faster than tau_up and the formula turns negative, which would make the integrator unstable; the gains are then 0 and
 %   the feedforward acts alone.
 %   motor holds the fields of data and torque_constant_nm_a, governor_kp, governor_ki. Compute it once, with the

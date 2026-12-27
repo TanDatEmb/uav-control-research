@@ -15,7 +15,7 @@
 %[text] | $ R(q) $ | rotation matrix of $ q $ |
 %[text] | $ \\varphi $, $ \\theta $, $ \\psi $ | roll, pitch and yaw angle |
 %[text] | $ \\hat{n} $, $ \\alpha $ | axis (unit vector) and angle of one rotation |
-%[text] | $ \\vec{\\omega} $ | angular velocity in the body frame, rad/s |
+%[text] | $ \\vec{\\omega}\_b $ | angular velocity in the body frame, rad/s |
 %[text] | $ \\otimes $ | product of two quaternions |
 %[text:table]
 %%
@@ -54,17 +54,17 @@ q = attitude_from_angles(rollDeg, pitchDeg, yawDeg)
 %[text]{"align":"center"} $ \\varphi = \\mathrm{atan2}\\left( 2(wx + yz),\\, 1 - 2(x^2 + y^2) \\right), \\quad \\theta = \\arcsin\\left( 2(wy - xz) \\right), \\quad \\psi = \\mathrm{atan2}\\left( 2(wz + xy),\\, 1 - 2(y^2 + z^2) \\right) \\qquad (6) $
 %[text] When the nose points straight up or down, roll and yaw turn about the same line and cannot be told apart. This is why the controllers work with $ q $ and use the angles only for display and for the heading.
 %[text] ### 4.5 Attitude in motion
-%[text] In a short time $ dt $ the body turns by the small angle $ \\vec{\\omega}\\,dt $ about its own axes. With (1) and (2) this gives
-%[text]{"align":"center"} $ \\dot{q} = \\frac{1}{2}\\,q \\otimes (0,\\,\\vec{\\omega}) \\qquad (7) $
+%[text] In a short time $ dt $ the body turns by the small angle $ \\vec{\\omega}\_b\\,dt $ about its own axes. With (1) and (2) this gives
+%[text]{"align":"center"} $ \\dot{q} = \\frac{1}{2}\\,q \\otimes (0,\\,\\vec{\\omega}\_b) \\qquad (7) $
 %[text] For a constant angular velocity the solution is a turn about a fixed axis, with $ q(\\cdot) $ from (1):
-%[text]{"align":"center"} $ q(t) = q\_0 \\otimes q(\\vec{\\omega}\\,t) \\qquad (8) $
+%[text]{"align":"center"} $ q(t) = q\_0 \\otimes q(\\vec{\\omega}\_b\\,t) \\qquad (8) $
 %[text] %[text:anchor:build_rotation] ### 4.6 The shortest rotation between two directions
 %[text] The shortest turn from the direction $ \\hat{s} $ to $ \\hat{d} $ has its axis across both. The half angle in (1) appears by adding one to the scalar product and scaling to unit length:
 %[text]{"align":"center"} $ q = \\frac{\\left( 1 + \\hat{s} \\cdot \\hat{d},\\;\\; \\hat{s} \\times \\hat{d} \\right)}{\\left\| \\left( 1 + \\hat{s} \\cdot \\hat{d},\\;\\; \\hat{s} \\times \\hat{d} \\right) \\right\|} \\qquad (9) $
 %[text] For opposite directions the axis is not unique, and any axis across $ \\hat{s} $ is a solution.
 %[text] ### 4.7 The error between two attitudes
-%[text] The turn from the attitude $ q $ to a wanted attitude $ q\_d $, seen from the body, is $ q^{-1} \\otimes q\_d $. With the sign that makes the scalar part not negative, twice its vector part is a convenient measure of the error:
-%[text]{"align":"center"} $ \\vec{e} = 2\\,\\mathrm{Im}\\left( q^{-1} \\otimes q\_d \\right) = 2\\,\\hat{n}\\,\\sin\\frac{\\alpha}{2} \\qquad (10) $
+%[text] The turn from the attitude $ q $ to a wanted attitude $ q\_{ref} $, seen from the body, is $ q^{-1} \\otimes q\_{ref} $. With the sign that makes the scalar part not negative, twice its vector part is a convenient measure of the error:
+%[text]{"align":"center"} $ \\vec{e} = 2\\,\\mathrm{Im}\\left( q^{-1} \\otimes q\_{ref} \\right) = 2\\,\\hat{n}\\,\\sin\\frac{\\alpha}{2} \\qquad (10) $
 %[text] For small errors its length is the angle itself. For large errors it grows more slowly, but it never decreases up to half a turn.
 %%
 %[text] ## 5. Experiments
@@ -84,7 +84,7 @@ err = attitude_error(rate);
 %[text] Up to about one radian the error is close to the angle. For half a turn it is two instead of $ \\pi $, so a controller that uses it reacts a little more softly to very large errors.
 %%
 %[text] ## 6. Range of validity
-%[text] The equations are exact. Rounding slowly changes the length of $ q $ in a long simulation, so the program scales it back to one after each step. The flat earth is a good approximation for flights of a few kilometres.
+%[text] The equations are exact. Rounding and the finite step of the simulation slowly change the length of $ q $, so the program scales it back to one after each step. The flat earth is a good approximation for flights of a few kilometres.
 %%
 %[text] ## Appendix: where the equations are in the program
 %[text:table]

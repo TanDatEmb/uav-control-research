@@ -376,7 +376,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
             modelEquivalenceTest.verifySplit(testCase, "ground effect and vortex ring, take-off 4.5 s", a, ev, b, false, [3e-7, 3e-7]);
             testCase.verifyGreaterThan(max(off.state(:, 3) - a.state(:, 3)), 1e-3, "higher (z down) with ground effect");
             % Thrust over k_F omega^2 at rest on the feet of ground_contact_params, 0.10 m below the origin (the x500 skids:
-            % 0.227 m): z_h = 0.10 - 0.000253 (foot depth) + 0.06 = 0.159747 m = 1.1435 R, factor 1 / (1 - 1 / 4.574^2) = 1.0502.
+            % 0.227 m): h_r = 0.10 - 0.000253 (foot depth) + 0.06 = 0.159747 m = 1.1435 R, factor 1 / (1 - 1 / 4.574^2) = 1.0502.
             % The height comes from the initial state, so the value follows the feet.
             hubHeight = 0.06 - rest(3);
             expected = 1 / (1 - (0.1397 / (4 * hubHeight))^2);

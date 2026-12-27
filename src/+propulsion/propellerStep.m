@@ -11,11 +11,12 @@ function [thrust_n, torque_nm, drag_frd_n, rolling_frd_nm, valid] = propellerSte
 %   FRD): in-plane force and moment of the propeller on the hub. All NaN after rotor N = numel(p_rotor). valid: 12x1
 %   logical, false after rotor N.
 %     gzHover  T = thrust_scale k_F omega^2, Q = torque_scale k_Q omega^2, no drag, no rolling moment
-%     gzFull   T and Q as gzHover, drag = -lambda_1 omega v_perp, rolling = -mu_1 omega v_perp (gz: no spin sign);
-%              v_perp = v - (v . a) a, v = air_velocity + body_rates x r_i; the scales do not act on them
-%     bemt     T and Q (then times the scales) from propulsion.bemtThrustTorque with V_c = v . a and |v_perp|, drag as
-%              gzFull, rolling = propulsion.rollingMoment (with the spin sign); valid false in fast descent
-%     advanceRatioTable  as bemt, but T and Q from C_T(J), C_P(J) (propulsion.propellerCoefficients); valid false outside
+%     gzFull   T and Q as gzHover, drag = -k_H omega v_perp, rolling = -k_roll omega v_perp (gz: no spin sign);
+%              v_perp = v - (v . axis_frd) axis_frd, v = air_velocity + body_rates x r_i; the scales do not act on them
+%     bemt     T and torque from propulsion.bemtThrustTorque with V_c = v . axis_frd and |v_perp|, the torque
+%              less propulsion.rotorDragTorque, then T and Q times the scales, drag as gzFull, rolling = propulsion.rollingMoment (with the spin sign);
+%              valid false in fast descent
+%     advanceRatioTable  as bemt, but T and Q from C_T(J), C_P(J) (propulsion.propellerCoefficients), no torque subtracted; valid false outside
 %              the table
 %   Ground effect and vortex-ring flag follow in their own steps (propulsion.groundEffectStep, propulsion.vortexRingStep).
 %   Error ids: propulsion:input, propulsion:params.
@@ -56,8 +57,10 @@ function [thrust_n, torque_nm, drag_frd_n, rolling_frd_nm, valid] = propellerSte
             drag_frd_n(:, i) = -(p_propulsion.rotor_drag_coeff_n_s2_m * omega * inPlaneVelocity);
             if bemt || byTable
                 if bemt
+                    inPlaneSpeed = sqrt(sum(inPlaneVelocity .^ 2));
                     [thrust, torque, valid(i)] = propulsion.bemtThrustTorque(omega, hubVelocity' * axis_frd, ...
-                        sqrt(sum(inPlaneVelocity .^ 2)), env.air_density_kg_m3, p_propulsion.blade);
+                        inPlaneSpeed, env.air_density_kg_m3, p_propulsion.blade);
+                    torque = torque - propulsion.rotorDragTorque(omega, inPlaneSpeed, p_propulsion.rotor_drag_coeff_n_s2_m);
                 else
                     t = p_propulsion.advance_ratio_table;
                     ratio = propulsion.advanceRatio(hubVelocity' * axis_frd, omega, t.diameter_m);

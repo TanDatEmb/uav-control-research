@@ -3,7 +3,7 @@
 %[text:tableOfContents]{"heading":"Contents"}
 %%
 %[text] ## 1. Conventions
-%[text] The vertical axis points down, so a climb has a negative velocity; the climb speed $ v\_{up} $ itself is given as a positive number. Thrust requests have no unit, one stands for full thrust and $ T\_h $ for hover. The time $ t $ starts with the event that each section names.
+%[text] The vertical axis points down, so a climb has a negative velocity; the climb speed $ v\_{up} $ itself is given as a positive number. Thrust requests have no unit, one stands for full thrust and $ \\bar{T}\_h $ for hover. The time $ t $ starts with the event that each section names.
 %[text:table]
 %[text] | Symbol | Meaning | Unit |
 %[text] | --- | --- | --- |
@@ -12,7 +12,9 @@
 %[text] | $ \\Delta t $ | time between two samples | s |
 %[text] | $ t\_{spool} $, $ t\_{ramp} $ | time at idle, duration of the takeoff ramp | s |
 %[text] | $ v\_{max} $, $ v\_{land} $ | largest climb speed, speed of the landing | m/s |
-%[text] | $ P\_v $ | gain of the vertical velocity loop | 1/s |
+%[text] | $ P\_v $, $ I\_v $ | proportional and integral gain of the vertical velocity loop | 1/s, 1/s² |
+%[text] | $ x\_I $ | integral part of this loop, positive upwards | m/s² |
+%[text] | $ a\_r $, $ \\beta $ | slope of the ramp, short form in (8) | m/s², m/s³ |
 %[text] | $ t\_c $ | time for which a condition has to hold | s |
 %[text:table]
 %%
@@ -30,6 +32,7 @@ c = mission_data(project, gains, ...
     tramp = [], ...   % s, duration of the takeoff ramp
     vmax = [], ...    % m/s, largest climb speed
     Pv = [], ...      % 1/s, gain of the vertical velocity loop
+    Iv = [], ...      % 1/s^2, integral gain of the vertical velocity loop
     vland = []);      % m/s, speed of the landing
 mission_parameters(c)
 %%
@@ -50,23 +53,23 @@ mission_parameters(c)
 %[text] %[text:anchor:sequencer] ### 4.3 The course of a flight
 %[text] A flight is a list of phases, each with an end time $ t\_j $ and an offset $ \\Delta\\vec{p}\_j $ from the starting point:
 %[text]{"align":"center"} $ \\vec{p}\_{sp}(t) = \\vec{p}\_{home} + \\Delta\\vec{p}\_j \\quad \\mathrm{for} \\quad t\_{j-1} \\le t \< t\_j \\qquad (5) $
-%[text] In the last phase the vehicle lands. The height then has no setpoint any more; instead the vehicle sinks with the constant speed $ v\_{land} $ until the ground stops it. After the landing is confirmed the motors stop.
+%[text] In the last phase the vehicle lands. The height then has no setpoint any more; instead the vehicle sinks with the constant speed $ v\_{land} $ until the ground stops it. When the landing has been confirmed for a set time, the motors stop.
 %[text] %[text:anchor:takeoff] ### 4.4 Takeoff ramp
-%[text] On the ground, a controller that asks for height would jump to full thrust. The limit of the climb speed is therefore opened slowly. The thrust request at the climb limit $ v\_{up} $ is, for a vehicle at rest and without integral part,
-%[text]{"align":"center"} $ \\frac{T}{T\_h} = 1 + \\frac{P\_v\\,v\_{up}}{g} \\qquad (6) $
-%[text] It is zero for $ v\_{up} = -g/P\_v $. The ramp starts there and ends at the largest climb speed:
+%[text] On the ground, a controller that asks for height would jump to full thrust. The limit of the climb speed is therefore opened slowly. The thrust request at the climb limit $ v\_{up} $ is, for a vehicle at rest,
+%[text]{"align":"center"} $ \\frac{\\bar{T}}{\\bar{T}\_h} = 1 + \\frac{P\_v\\,v\_{up} + x\_I}{g}, \\qquad \\dot{x}\_I = I\_v\\,v\_{up} \\qquad (6) $
+%[text] With an empty integral part it is zero for $ v\_{up} = -g/P\_v $. The ramp starts there and ends at the largest climb speed:
 %[text]{"align":"center"} $ v\_{up}(t) = -\\frac{g}{P\_v} + \\frac{t}{t\_{ramp}} \\left( v\_{max} + \\frac{g}{P\_v} \\right) \\qquad (7) $
-%[text] The vehicle leaves the ground when the thrust equals the weight, that is when $ v\_{up} $ passes zero. After the start of the ramp this takes the time
-%[text]{"align":"center"} $ t\_{lift} = \\frac{t\_{ramp}}{1 + P\_v\\,v\_{max}/g} \\qquad (8) $
-%[text] The mass does not appear: the ramp suits every vehicle whose hover thrust $ T\_h $ is right. Before the ramp the motors idle for the time $ t\_{spool} $, so that all of them turn when the thrust starts to grow.
+%[text] The vehicle leaves the ground when the thrust equals the weight, that is when $ P\_v\\,v\_{up} + x\_I = 0 $. While $ v\_{up} $ is still negative, the integral part grows downwards and has to be overcome as well. With the slope $ a\_r = (v\_{max} + g/P\_v)/t\_{ramp} $ of (7) and $ \\beta = P\_v\\,a\_r - I\_v\\,g/P\_v $, (6) is a quadratic equation in the time after the start of the ramp, with the solution
+%[text]{"align":"center"} $ t\_{lift} = \\frac{2\\,g}{\\beta + \\sqrt{\\beta^2 + 2\\,I\_v\\,a\_r\\,g}} \\qquad (8) $
+%[text] It holds for $ \\beta \\ge 0 $, or the thrust would first stay at its least value, practically zero, where the integral part is held, and for $ t\_{lift} \\le t\_{ramp} $. The wanted height must be large enough that the height controller asks for more than $ v\_{up}(t\_{lift}) $; for a very low height the vehicle lifts off later. Without the integral part it is $ t\_{ramp}/(1 + P\_v v\_{max}/g) $, the moment when $ v\_{up} $ passes zero. The mass does not appear: the ramp suits every vehicle whose hover thrust $ \\bar{T}\_h $ is right. Before the ramp the motors idle for the time $ t\_{spool} $, so that all of them turn when the thrust starts to grow.
 %[text] %[text:anchor:land_detector] ### 4.5 Noticing the ground
 %[text] A vehicle that is asked to sink and does not sink stands on something. The decision is made in three steps, each of which has to be true for the time $ t\_c $ before the next one counts:
 %[text] 1. Contact: a descent is asked for, the thrust is low, and the vehicle moves neither vertically nor sideways.
-%[text] 2. Probably landed: contact, the thrust has fallen almost to its minimum, the vehicle does not turn, and it is not in free fall.
+%[text] 2. Probably landed: contact, the thrust has fallen almost to its minimum, the vehicle does not roll or pitch, and it is not in free fall.
 %[text] 3. Landed: step 2 has lasted for $ t\_c $ as well. \
-%[text] Thrust counts as low below a share $ c\_T $ of the way from the least thrust $ T\_{min} $ to the hover thrust:
-%[text]{"align":"center"} $ T \\le T\_{min} + c\_T\\,(T\_h - T\_{min}) \\qquad (9) $
-%[text] Free fall is recognised by (1): the specific force is close to zero. Without this test, a vehicle whose motors have failed in the air would count as landed. Because the times add up, a landing is confirmed at the earliest after
+%[text] In step 1, thrust counts as low below a share $ c\_T $ of the way from the least thrust $ \\bar{T}\_{min} $ to the hover thrust:
+%[text]{"align":"center"} $ \\bar{T} \\le \\bar{T}\_{min} + c\_T\\,(\\bar{T}\_h - \\bar{T}\_{min}) \\qquad (9) $
+%[text] Free fall is recognised by (1): the specific force is close to zero. This test is a second line of defence: a vehicle whose motors have failed in the air soon moves too fast to pass step 1. Because the times add up, a landing is confirmed at the earliest after
 %[text]{"align":"center"} $ t\_{landed} = 3\\,t\_c \\qquad (10) $
 %[text] A single false signal therefore cannot stop the motors in the air.
 %%
@@ -82,7 +85,7 @@ filters = mission_filters(c);
 %[text] The curves reach their final value only after a few delays (3).
 %%
 %[text] ### 6.2 From arming to flight
-%[text] The motors are armed at the time zero, and the target lies above the vehicle. Left: the limit of the climb speed, theory (7). Right: the thrust request (6) that belongs to it, compared with hover.
+%[text] The motors are armed at the time zero, and the target lies above the vehicle. Left: the limit of the climb speed, theory (7). Right: the thrust request (6) that belongs to it, compared with hover, up to the lift-off.
 takeoff = mission_takeoff(c);
 %[text] The dotted line marks the moment (8) after the time at idle: the thrust equals the weight and the vehicle lifts off.
 %%
@@ -92,7 +95,7 @@ touchdown = mission_touchdown(c);
 %[text] The three steps follow one after the other. The dotted line is the time (10).
 %%
 %[text] ## 7. Range of validity
-%[text] The delays (3) hold for signals that change slowly compared with the cutoff. The time (8) assumes that the vehicle does not stick to the ground and that $ T\_h $ is right; with too small a value it lifts off later. The landing is recognised on firm ground. On a slope, in strong wind or on a moving platform one of the conditions may fail, and the vehicle then keeps its motors running.
+%[text] The delays (3) hold for signals that change slowly compared with the cutoff. The time (8) assumes that the vehicle does not stick to the ground and that $ \\bar{T}\_h $ is right; with too small a value it lifts off later. The landing is recognised on firm ground. On a slope, in strong wind or on a moving platform one of the conditions may fail, and the vehicle then keeps its motors running.
 %%
 %[text] ## Appendix: where the equations are in the program
 %[text:table]

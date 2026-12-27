@@ -7,8 +7,8 @@ function air_density_kg_m3 = airDensity(altitude_amsl_m, p_env)
 %   Levels:
 %     isaSeaLevel  the constant p_env.air_density_kg_m3
 %     isaAltitude  troposphere of ISO 2533:1975 with the whole temperature profile shifted by the offset dT:
-%                  T = T0 + dT - L h,  p = p0 (T / (T0 + dT))^(g0 / (R L)),  rho = p / (R T)
-%   The pressure is hydrostatic for the shifted profile (p0 at sea level), because altitude_amsl_m is a true altitude, as
+%                  T = T_0 + dT - Gamma h,  p = p_0 (T / (T_0 + dT))^(g_0 / (R_a Gamma)),  rho = p / (R_a T)
+%   The pressure is hydrostatic for the shifted profile (p_0 at sea level), because altitude_amsl_m is a true altitude, as
 %   in the simulation. The "ISA+20" of performance charts takes the pressure altitude instead (pressure of the unshifted
 %   ISA) and gives a density 0.8 % lower at 1000 m and +20 K; the two agree at sea level or without an offset.
 %   ISA uses geopotential altitude; the geometric altitude is used as is, which lowers the density by less than 0.002 %
@@ -43,11 +43,11 @@ function rho = isaDensity(h, dT)
     % Defining constants of ISO 2533:1975. g0 belongs to the standard and is not the gravity of the vehicle model.
     T0 = 288.15;       % K
     p0 = 101325;       % Pa
-    L = 0.0065;        % K/m
+    lapse = 0.0065;    % Gamma, K/m
     g0 = 9.80665;      % m/s^2
-    R = 287.05287;     % J/(kg K)
+    Ra = 287.05287;    % R_a, J/(kg K)
     seaLevelT = T0 + dT;
-    T = seaLevelT - L * h;
-    p = p0 * (T / seaLevelT)^(g0 / (R * L));
-    rho = p / (R * T);
+    T = seaLevelT - lapse * h;
+    p = p0 * (T / seaLevelT)^(g0 / (Ra * lapse));
+    rho = p / (Ra * T);
 end
