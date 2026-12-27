@@ -11,62 +11,62 @@ function [hover_thrust_estimate, s] = hoverThrustEstimator(lpos, att, thrust_sp,
 %     s                   state from ctrl.hoverThrustEstimatorInit, returned updated
 %     p                   PX4 parameter MPC_THR_HOVER;  p_hover_thrust  config/ctrl/hover_thrust_params.m
 %   hover_thrust_estimate HoverThrustEstimate bus, held between two publications. Use hover_thrust only while valid is true.
-%   Level estimator: Kalman filter with the state hover thrust h and the measurement a = g (T / h - 1), a the upward
+%   Kalman filter with the state hover thrust h and the measurement a = g (T / h - 1), a the upward
 %   acceleration and T the allocated upward thrust. It runs armed and in the air. valid needs a variance below 0.001 for
 %   2 s, and an innovation inside the gate to begin with. When the conditions end, one message with NaN and valid false goes
-%   out; disarmed also resets h, its variance and the noise. Level parameter: the output stays as in s.
+%   out; disarmed also resets h, its variance and the noise.
+%   Old data fades through HTE_HT_NOISE, there is no window. At the defaults, after a long hover at 0.6, a change of the hover
+%   thrust is followed to 63 % in about 17 s and to 95 % in about 50 s, sooner early in a flight. On the ground the filter holds.
 %   Difference to PX4: dist_bottom is constant 0 here, so "in the air" starts more than 1 m above the height of the last landed
 %   tick (PX4: dist_bottom above 1 m). As in PX4 it ends when landed.
 %   Without a landed tick the first height counts. unallocated_thrust has no time, so its age is not checked.
 %   Error ids: ctrl:input, ctrl:params.
-    if p_hover_thrust.level.hover_thrust == ctrl.HoverThrustModel.estimator
-        checkInputs(lpos, att, thrust_sp, unallocated_thrust, landed, armed);
-        g = hoverThrustParams(p, p_hover_thrust);
-        now = lpos.timestamp;
-        if landed
-            s.in_air = false;
-            s.ground_z_m = NaN;
-        end
-        if now == s.last_us   % no new position: PX4 returns here
-            hover_thrust_estimate = s.hover_thrust_estimate;
-            return
-        end
-        if isnan(s.ground_z_m)   % landed, or no height since then
-            s.ground_z_m = lpos.z;
-        elseif s.ground_z_m - lpos.z > 1
-            s.in_air = true;
-        end
-        dt = elapsed(now, s.last_us);
-        s.last_us = now;
+    checkInputs(lpos, att, thrust_sp, unallocated_thrust, landed, armed);
+    g = hoverThrustParams(p, p_hover_thrust);
+    now = lpos.timestamp;
+    if landed
+        s.in_air = false;
+        s.ground_z_m = NaN;
+    end
+    if now == s.last_us   % no new position: PX4 returns here
+        hover_thrust_estimate = s.hover_thrust_estimate;
+        return
+    end
+    if isnan(s.ground_z_m)   % landed, or no height since then
+        s.ground_z_m = lpos.z;
+    elseif s.ground_z_m - lpos.z > 1
+        s.in_air = true;
+    end
+    dt = elapsed(now, s.last_us);
+    s.last_us = now;
 
-        if armed && s.in_air && dt > 0.001 && dt < 1 && isfinite(lpos.az)
-            s.hover_var = s.hover_var + g.process_var * dt^2;
-            isNew = thrust_sp.timestamp ~= s.thrust_us;
-            s.thrust_us = thrust_sp.timestamp;
-            if isNew && elapsed(now, thrust_sp.timestamp) < 0.02 && elapsed(now, att.timestamp) < 0.02
-                allocated = thrust_sp.xyz - unallocated_thrust;
-                if all(isfinite(allocated)) && all(isfinite(att.q))   % a NaN thrust setpoint stops the motors
-                    thrust = frames.rotateBodyToWorld(att.q, allocated);
-                    % less weight at high speed, where drag and propeller inflow bias the acceleration
-                    noiseScale = max([vecNorm([lpos.vx; lpos.vy]) - g.vxy + 1, abs(lpos.vz) - g.vz + 1, 1]);
-                    [s, innov, innovVar, testRatio] = fuse(s, -lpos.az, -thrust(3), noiseScale^2, g, dt);
-                    valid = s.hover_var < 0.001 && (s.valid.state || testRatio < 1);
-                    s.valid = hysteresisStep(s.valid, valid, now);
-                    s.hover_thrust_estimate = estimate(now, thrust_sp.timestamp, s.hover, s.hover_var, innov, innovVar, ...
-                        testRatio, s.accel_var, s.valid.state);
-                end
+    if armed && s.in_air && dt > 0.001 && dt < 1 && isfinite(lpos.az)
+        s.hover_var = s.hover_var + g.process_var * dt^2;
+        isNew = thrust_sp.timestamp ~= s.thrust_us;
+        s.thrust_us = thrust_sp.timestamp;
+        if isNew && elapsed(now, thrust_sp.timestamp) < 0.02 && elapsed(now, att.timestamp) < 0.02
+            allocated = thrust_sp.xyz - unallocated_thrust;
+            if all(isfinite(allocated)) && all(isfinite(att.q))   % a NaN thrust setpoint stops the motors
+                thrust = frames.rotateBodyToWorld(att.q, allocated);
+                % less weight at high speed, where drag and propeller inflow bias the acceleration
+                noiseScale = max([vecNorm([lpos.vx; lpos.vy]) - g.vxy + 1, abs(lpos.vz) - g.vz + 1, 1]);
+                [s, innov, innovVar, testRatio] = fuse(s, -lpos.az, -thrust(3), noiseScale^2, g, dt);
+                valid = s.hover_var < 0.001 && (s.valid.state || testRatio < 1);
+                s.valid = hysteresisStep(s.valid, valid, now);
+                s.hover_thrust_estimate = estimate(now, thrust_sp.timestamp, s.hover, s.hover_var, innov, innovVar, ...
+                    testRatio, s.accel_var, s.valid.state);
             end
-        else
-            wasValid = s.valid.state;
-            s.valid = hysteresisStep(s.valid, false, now);
-            if ~armed
-                s.hover = pxConstrain(g.hover, g.lo, g.hi);
-                s.hover_var = g.initial_var;
-                s.accel_var = 5;
-            end
-            if wasValid
-                s.hover_thrust_estimate = estimate(now, uint64(0), NaN, NaN, NaN, NaN, NaN, NaN, false);
-            end
+        end
+    else
+        wasValid = s.valid.state;
+        s.valid = hysteresisStep(s.valid, false, now);
+        if ~armed
+            s.hover = pxConstrain(g.hover, g.lo, g.hi);
+            s.hover_var = g.initial_var;
+            s.accel_var = 5;
+        end
+        if wasValid
+            s.hover_thrust_estimate = estimate(now, uint64(0), NaN, NaN, NaN, NaN, NaN, NaN, false);
         end
     end
     hover_thrust_estimate = s.hover_thrust_estimate;

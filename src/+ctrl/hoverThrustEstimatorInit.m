@@ -7,10 +7,6 @@ function s = hoverThrustEstimatorInit(p, p_hover_thrust, in_air)
 %   thrust_us (times of the last run and of the last thrust setpoint read), hover_thrust_estimate (bus, zero until the first publication).
 %   Error ids: ctrl:params, ctrl:input.
     g = hoverThrustParams(p, p_hover_thrust);
-    if p_hover_thrust.level.hover_thrust ~= ctrl.HoverThrustModel.parameter ...
-            && p_hover_thrust.level.hover_thrust ~= ctrl.HoverThrustModel.estimator
-        error("ctrl:params", "This hover thrust level is not implemented.");
-    end
     if ~islogical(in_air) || ~isscalar(in_air)
         error("ctrl:input", "in_air must be a logical scalar.");
     end

@@ -1,9 +1,8 @@
 function entries = hover_thrust_params()
 %HOVER_THRUST_PARAMS Hover thrust estimator (one dictionary entry, issue #58).
 %   PX4 v1.18.0 (935addf1) defaults, names and units of mc_hover_thrust_estimator/hover_thrust_estimator_params.yaml. The
-%   filter starts at MPC_THR_HOVER of the profile. PX4 always runs the estimator; here it is off unless the level says so.
+%   filter starts at MPC_THR_HOVER of the profile. As in PX4 there is no switch.
     entries.hover_thrust_params = struct( ...
-        "level", struct("hover_thrust", ctrl.HoverThrustModel.parameter), ...
         "HTE_HT_NOISE", 0.0036, ...   % normalised thrust per s, process noise
         "HTE_ACC_GATE", 3, ...        % standard deviations, gate of the acceleration innovation
         "HTE_HT_ERR_INIT", 0.1, ...   % normalised thrust, 1-sigma at the start

@@ -1,6 +1,6 @@
 classdef ctrlHoverThrustTest < matlab.unittest.TestCase
     % Hover thrust estimator (issue #58): ctrl.hoverThrustEstimator and its Init against PX4 v1.18.0 mc_hover_thrust_estimator.
-    % Unless stated: level estimator, MPC_THR_HOVER 0.6 (limits 0.4 to 0.8), start in flight at z = -10, armed, level
+    % Unless stated: MPC_THR_HOVER 0.6 (limits 0.4 to 0.8), start in flight at z = -10, armed, level
     % attitude, tick k at k 20000 us, thrust setpoint and attitude 2 ms old. True hover thrust h: az = -g (T / h - 1).
 
     methods (TestClassSetup)
@@ -340,14 +340,21 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
             end
         end
 
-        function levelParameterStaysSilent(testCase)
+        function aLongHoverIsForgottenAtTheRateOfPx4(testCase)
+            % After 120 s at 0.6 the hover thrust steps by 5 %. The unmodified PX4 class follows 63 % of it after 17.3 s and
+            % 95 % after 53.0 s (single precision, so within 0.2 s here).
             [s, p, q] = ctrlHoverThrustTest.start();
-            q.level.hover_thrust = ctrl.HoverThrustModel.parameter;
-            for k = 1:200
-                [out, next] = ctrlHoverThrustTest.step(ctrlHoverThrustTest.inputs(k), s, p, q);
-                testCase.verifyEqual(next, s);
+            followed = zeros(1, 3000);
+            for k = 1:9000
+                h = 0.6 + 0.03 * (k > 6000);
+                [~, s] = ctrlHoverThrustTest.step(ctrlHoverThrustTest.inputs(k, h, h), s, p, q);
+                if k == 6000
+                    before = s.hover;
+                elseif k > 6000
+                    followed(k - 6000) = (s.hover - before) / (0.63 - before);
+                end
             end
-            testCase.verifyEqual(out, px4test.busStruct("HoverThrustEstimate"));
+            testCase.verifyEqual([find(followed >= 0.632, 1), find(followed >= 0.95, 1)] * 0.02, [17.3 53.0], "AbsTol", 0.2);
         end
 
         function outputIsTheBus(testCase)
@@ -361,11 +368,10 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
             testCase.verifyEqual([out.timestamp, out.timestamp_sample], [uint64(20000), uint64(18000)]);
         end
 
-        function defaultsAreThoseOfPx4AndTheLevelIsParameter(testCase)
+        function defaultsAreThoseOfPx4(testCase)
             q = hover_thrust_params().hover_thrust_params;
             testCase.verifyEqual([q.HTE_HT_NOISE q.HTE_ACC_GATE q.HTE_HT_ERR_INIT q.HTE_VXY_THR q.HTE_VZ_THR q.HTE_THR_RANGE], ...
                 [0.0036 3 0.1 10 2 0.2]);
-            testCase.verifyEqual(q.level.hover_thrust, ctrl.HoverThrustModel.parameter);
         end
 
         function badInputIsRejected(testCase)
@@ -394,7 +400,6 @@ classdef ctrlHoverThrustTest < matlab.unittest.TestCase
                 p = struct("MPC_THR_HOVER", 0.6);
             end
             q = hover_thrust_params().hover_thrust_params;
-            q.level.hover_thrust = ctrl.HoverThrustModel.estimator;
             s = ctrl.hoverThrustEstimatorInit(p, q, true);
         end
 
