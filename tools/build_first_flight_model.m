@@ -153,6 +153,9 @@ function file = buildModel(root, folder, schedule)
     for signal = logged
         s = m.signals(signal);
         logPort(outport(m, s.scope, s.source), signal);
+        if signal == "esc_status"   % 12 reports that change at most every 20 ms: every 8th step is 2 ms, as G1
+            set_param(outport(m, s.scope, s.source), "DataLoggingDecimateData", "on", "DataLoggingDecimation", "8");
+        end
     end
     % One copy is logged too: the command that the rotors use at each G0 step (one G1 tick late), which run_loop logs.
     logPort(outport(m, "vehicle/g0", "rt_actuator_outputs_prev_g0/1"), "actuator_outputs_prev_g0");

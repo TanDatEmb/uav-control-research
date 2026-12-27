@@ -23,7 +23,7 @@ end
 
 function tt = toTimetable(values)
     % A timeseries, or a struct of timeseries for a bus: one variable per element, one row per sample. An array of buses in a
-    % bus (esc of EscStatus) gives one column per element of the array and field: esc.esc_rpm(:, 2).
+    % bus (esc of EscStatus) gives one column per element of the array and field: esc.esc_rpm(:, 2). Its fields are scalars.
     if isstruct(values)
         names = fieldnames(values);
         first = values.(names{1});

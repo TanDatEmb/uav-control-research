@@ -3,7 +3,8 @@ function log_window(m, window_s)
 %   log_window(m) runs at every start of the model (InitFcn, through tools/canvas_values.m). With StopTime inf it overrides the
 %   signal logging of the open model: every signal keeps its last 600 s, and the 4 kHz signals are logged at 500 Hz, the rate of
 %   the estimator. in_contact has no limit, because a limited signal is not shown during the run and a lamp reads it: it is
-%   logged at 25 Hz from the start. With any other StopTime the override of this function is taken back and every sample is logged.
+%   logged at 25 Hz from the start. With any other StopTime the override of this function is taken back and the model logs as its ports say: every
+%   sample, esc_status every 8th.
 %   An override that somebody else set stays, whatever the StopTime is. The model is not marked as changed.
 %   log_window(m, window_s) sets the override for another length whatever the StopTime is (for tests).
     direct = nargin > 1;
