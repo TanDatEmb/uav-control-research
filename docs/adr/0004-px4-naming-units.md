@@ -76,7 +76,7 @@ radians), and a new way starts without the durations of the way before.
 software may read this bus, never `RotorTelemetry`. Unused slots are 0, as in PX4: an integer has no NaN (the motor arrays of
 Q7 keep NaN). `esc_temperature` is NaN, because no ESC heat is modelled and DroneCAN `esc.Status` reports an unknown value as
 NaN; `failures` is 0. All ESCs report in one publication (PX4: one per ESC message), so `counter` counts publications.
-Period 20 ms and delay 2 ms by default, sources in `config/vehicle/esc_status_params.m`.
+Period 20 ms and delay 2 ms by default, sources in `config/vehicle/esc_status_params.m`. The log keeps every 8th sample (2 ms).
 
 **Deviations from PX4 recorded here** (D24 and D26): `float32` fields are `double`; `vehicle_rates_setpoint.thrust_body`
 is FRD although the PX4 comment says NED (the PX4 code uses FRD); `vehicle_local_position.z_deriv`, `ax`, `ay`, `az` of

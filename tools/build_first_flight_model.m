@@ -136,7 +136,7 @@ function file = buildModel(root, folder, schedule)
         end
     end
     % Logged signals: logged name = line name (D78 rule 7).
-    logged = ["x_k", "rotor_environment", "rotor_wrench", "rotor_telemetry", "force_frd_n", "torque_frd_nm", ...
+    logged = ["x_k", "rotor_environment", "rotor_wrench", "rotor_telemetry", "esc_status", "force_frd_n", "torque_frd_nm", ...
         "power_bus", "state_of_charge", "mass_properties", "external_wrench", "vehicle_local_position", "vehicle_attitude", ...
         "vehicle_angular_velocity", "vehicle_acceleration", "in_contact", "torque_sp", "thrust_sp", "control", ...
         "torque_setpoint_achieved", "unallocated_torque", "actuator_motors", "actuator_outputs", "actuator_saturation", ...
@@ -366,7 +366,9 @@ function script = functionScript(row, preamble)
     script = "function " + left + " = " + row.block + "_block(" + join(inputs, ", ") + ")";
     if row.state ~= ""
         call = "[" + join([outputs, "s"], ", ") + "] = " + row.call + ";";
-        call = ["if isempty(s)"; "    s = ic." + row.state + ";"; "end"; call];
+        first = row.state;
+        if ~contains(first, "("), first = "ic." + first; end
+        call = ["if isempty(s)"; "    s = " + first + ";"; "end"; call];
         script(end + 1, 1) = "persistent s";
     end
     if row.condition ~= ""
@@ -387,7 +389,7 @@ function addSwappable(path, sampleTime, row, period)
     members = reshape(string(enumeration(default)), 1, []);
     variant_subsystem(path, inputs, outputs, [members; "variant_" + part + "_" + members]');
     choice = row;
-    for field = ["call", "fallback"]
+    for field = ["call", "fallback", "state"]
         choice.(field) = regexprep(row.(field), "(?<![\w.])p\." + owner + "(?!\w)", "p_" + owner);
     end
     assert(choice.call ~= row.call, row.block + ": the call does not read p." + owner);
@@ -428,7 +430,7 @@ function addFunction(path, sampleTime, row, preamble)
         end
     end
     parameters = "p";
-    if row.state ~= "" || contains(row.call + row.fallback, "ic.")
+    if (row.state ~= "" && ~contains(row.state, "(")) || contains(row.call + row.fallback, "ic.")
         parameters(end + 1) = "ic";
     end
     if ~isempty(regexp(row.call + " " + row.fallback, "(?<![\w.])k(?!\w)", "once"))

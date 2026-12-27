@@ -10,7 +10,8 @@ function rows = firstFlightSchedule()
 %     call       MATLAB expression with the outputs of the row as its outputs. It may use the input signals by name, the
 %                structural parameters p, the tunable values k, the initial conditions ic and, with a state, the state s as its last output.
 %                delay: the initial value; constant: the value
-%     state      field of ic that starts the state s, "" for a block without a state
+%     state      field of ic that starts the state s, "" for a block without a state; a call such as "part.stepInit(p.part, p.dt0)"
+%                when the start is the same for every flight
 %     condition  logical field of p: when it is false, fallback runs in place of call (no state). "" = always call
 %     fallback  see condition
 %     enabled   logical field of p: when it is false, tools/run_loop.m leaves the row out. "" = always enabled
@@ -183,6 +184,11 @@ function rows = firstFlightSchedule()
         "winding_temperature_degc, propeller_model_valid)", "Rotor telemetry bus");
     fn("vehicle/g0", "battery_current_sum", "battery_current_a", ["battery_current_total_a", ""], ...
         "propulsion.batteryCurrentSum(battery_current_a, p.rotor)", "Current of all rotors");
+    % What the ESCs report, no physics: nothing in the loop reads it yet. A reader in flight_stack needs a delay (it runs before the G0 rows).
+    fn("vehicle/g0", "esc_status", ["rotor_telemetry", "power_bus", "time_plant_s"], ["esc_status", "Bus: EscStatus"], ...
+        "propulsion.escStatusStep(rotor_telemetry, power_bus, time_plant_s, s, p.rotor, p.esc_status_params, p.dt0)", ...
+        "ESC telemetry as\nPX4 esc_status", "propulsion.escStatusStepInit(p.esc_status_params, p.dt0)");
+    rows(end).level = "esc_status_params.level.esc_status";
     fn("vehicle/g0", "wrench_sum", ["rotor_wrench", "body_aero", "external_wrench"], ...
         ["force_frd_n", ""; "torque_frd_nm", ""], "plant.wrenchSum(rotor_wrench, p.rotor, body_aero, external_wrench)", ...
         "Sum of forces and moments");

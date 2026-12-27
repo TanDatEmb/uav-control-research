@@ -48,7 +48,8 @@ classdef liveScriptsTest < matlab.unittest.TestCase
                 text = join(testCase.lines(page{1}), newline);
                 named = [named, string(regexp(text, "(?<=`)[\w/]+/[\w/]+(?=`)", "match"))]; %#ok<AGROW>
             end
-            noEquation = "vehicle/physics/rotor_group/telemetry";   % packs signals of the other rotor blocks into one bus
+            noEquation = ["vehicle/physics/rotor_group/telemetry", ...   % packs signals of the other rotor blocks into one bus
+                "vehicle/esc_status"];   % reports these signals later, at the rate of the ESC telemetry
             testCase.verifyEmpty(setdiff(blocks, [named, noEquation]), "Blocks without a section.");
             testCase.verifyEmpty(setdiff(named, blocks), "A page names a block that the model does not have.");
         end

@@ -8,7 +8,7 @@ classdef loopLevelsTest < matlab.unittest.TestCase
             "propeller", "vehicle/rotor_params.m"; "motor", "vehicle/rotor_params.m"; "esc", "vehicle/rotor_params.m"; ...
             "rotor_body", "vehicle/rotor_params.m"; "atmosphere", "env/environment_params.m"; ...
             "wind", "env/environment_params.m"; "body_aero", "vehicle/body_aero_params.m"; "battery", "power/battery_params.m"; ...
-            "airmode", "alloc/allocation_params.m"]
+            "airmode", "alloc/allocation_params.m"; "esc_status", "vehicle/esc_status_params.m"]
     end
 
     properties
@@ -52,7 +52,7 @@ classdef loopLevelsTest < matlab.unittest.TestCase
         end
 
         function forget()
-            clear("rotor_params", "environment_params", "body_aero_params", "battery_params", "allocation_params");
+            clear("rotor_params", "environment_params", "body_aero_params", "battery_params", "allocation_params", "esc_status_params");
         end
     end
 
@@ -77,7 +77,8 @@ classdef loopLevelsTest < matlab.unittest.TestCase
             addpath(fullfile(copy, "src"), fullfile(copy, "config"), fullfile(copy, "config", "vehicle"), ...
                 fullfile(copy, "config", "env"), fullfile(copy, "config", "power"), fullfile(copy, "config", "alloc"));
             loopLevelsTest.forget();
-            for name = ["models.firstFlightSetup", "rotor_params", "environment_params", "body_aero_params", "battery_params", "allocation_params"]
+            for name = ["models.firstFlightSetup", "rotor_params", "environment_params", "body_aero_params", "battery_params", "allocation_params", ...
+                    "esc_status_params"]
                 testCase.assertTrue(startsWith(string(which(name)), copy), name + " is read from the copy");
             end
             all = loopLevelsTest.setup(loopLevelsTest.cfg());
@@ -138,6 +139,19 @@ classdef loopLevelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(p.alloc.level.airmode, alloc.Airmode.rollPitchYaw);
             p.alloc.level.airmode = variant_sets().x500_L0.airmode;
             testCase.verifyEqual(p, testCase.Before.p, "nothing else in p");
+        end
+
+        function escStatusChangesOnlyItsLevel(testCase)
+            % On in every named set (#343). Off, every other parameter, the tunable values and the initial conditions stay.
+            levels = variant_sets().x500_L0;
+            levels.esc_status = propulsion.EscStatusModel.none;
+            cfg = loopLevelsTest.cfg();
+            cfg.levels = struct("esc_status", levels.esc_status);
+            actual = loopLevelsTest.setup(cfg);
+            testCase.verifyEqual(actual, testCase.fromEditedConfig(levels), "as written into config/");
+            testCase.verifyEqual(actual.p.esc_status_params.level.esc_status, propulsion.EscStatusModel.none);
+            actual.p.esc_status_params.level.esc_status = variant_sets().x500_L0.esc_status;
+            testCase.verifyEqual(actual, testCase.Before, "nothing else");
         end
 
         function noChoiceIsNoChange(testCase)
