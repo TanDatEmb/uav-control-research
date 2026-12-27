@@ -7,7 +7,8 @@ classdef loopLevelsTest < matlab.unittest.TestCase
         Parts = [ ...
             "propeller", "vehicle/rotor_params.m"; "motor", "vehicle/rotor_params.m"; "esc", "vehicle/rotor_params.m"; ...
             "rotor_body", "vehicle/rotor_params.m"; "atmosphere", "env/environment_params.m"; ...
-            "wind", "env/environment_params.m"; "body_aero", "vehicle/body_aero_params.m"; "battery", "power/battery_params.m"]
+            "wind", "env/environment_params.m"; "body_aero", "vehicle/body_aero_params.m"; "battery", "power/battery_params.m"; ...
+            "airmode", "alloc/allocation_params.m"]
     end
 
     properties
@@ -27,7 +28,7 @@ classdef loopLevelsTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function setUp(testCase)
             testCase.Root = string(fileparts(fileparts(mfilename("fullpath"))));
-            for folder = ["src", "tools", "tests", "config", "config/vehicle", "config/env", "config/power"]
+            for folder = ["src", "tools", "tests", "config", "config/vehicle", "config/env", "config/power", "config/alloc"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(testCase.Root, folder)));
             end
             testCase.Before = loopLevelsTest.setup(loopLevelsTest.cfg());
@@ -44,8 +45,14 @@ classdef loopLevelsTest < matlab.unittest.TestCase
             [all.p, all.ic, ~, all.k] = models.firstFlightSetup(cfg);
         end
 
+        function text = written(level)
+            % A level as config/ writes it: the enum name, or the number of the PX4 parameter for the airmode (#318).
+            text = class(level) + "." + string(level);
+            if isa(level, "alloc.Airmode"), text = "p.MC_AIRMODE = " + double(level) + ";"; end
+        end
+
         function forget()
-            clear("rotor_params", "environment_params", "body_aero_params", "battery_params");
+            clear("rotor_params", "environment_params", "body_aero_params", "battery_params", "allocation_params");
         end
     end
 
@@ -59,18 +66,18 @@ classdef loopLevelsTest < matlab.unittest.TestCase
                 file = fullfile(copy, "config", row(2));
                 default = variant_sets().x500_L0.(row(1));
                 text = string(fileread(file));
-                old = class(default) + "." + string(default);
+                old = loopLevelsTest.written(default);
                 testCase.assertEqual(count(text, old), 1, row(1));
-                writelines(replace(text, old, class(default) + "." + string(levels.(row(1)))), file);
+                writelines(replace(text, old, loopLevelsTest.written(levels.(row(1)))), file);
             end
             saved = path;
             back = onCleanup(@() loopLevelsTest.leave(saved));
             entries = string(split(saved, pathsep));
             path(strjoin(entries(~startsWith(entries, fullfile(testCase.Root, ["config", "src"]))), pathsep));
             addpath(fullfile(copy, "src"), fullfile(copy, "config"), fullfile(copy, "config", "vehicle"), ...
-                fullfile(copy, "config", "env"), fullfile(copy, "config", "power"));
+                fullfile(copy, "config", "env"), fullfile(copy, "config", "power"), fullfile(copy, "config", "alloc"));
             loopLevelsTest.forget();
-            for name = ["models.firstFlightSetup", "rotor_params", "environment_params", "body_aero_params", "battery_params"]
+            for name = ["models.firstFlightSetup", "rotor_params", "environment_params", "body_aero_params", "battery_params", "allocation_params"]
                 testCase.assertTrue(startsWith(string(which(name)), copy), name + " is read from the copy");
             end
             all = loopLevelsTest.setup(loopLevelsTest.cfg());
@@ -115,6 +122,21 @@ classdef loopLevelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(p.propulsion.level.esc, cfg.levels.esc);
             p.propulsion.level.motor = propulsion.MotorModel.gzLag;
             p.propulsion.level.esc = propulsion.EscModel.passThrough;
+            testCase.verifyEqual(p, testCase.Before.p, "nothing else in p");
+        end
+
+        function airmodeChangesOnlyItsLevel(testCase)
+            % Every named set has airmode 0 (#318), so the two tests above never change it.
+            levels = variant_sets().x500_L0;
+            testCase.assertNotEqual(levels.airmode, alloc.Airmode.rollPitchYaw, "another level");
+            levels.airmode = alloc.Airmode.rollPitchYaw;
+            cfg = loopLevelsTest.cfg();
+            cfg.levels = struct("airmode", levels.airmode);
+            actual = loopLevelsTest.setup(cfg);
+            testCase.verifyEqual(actual, testCase.fromEditedConfig(levels), "as written into config/");
+            p = actual.p;
+            testCase.verifyEqual(p.alloc.level.airmode, alloc.Airmode.rollPitchYaw);
+            p.alloc.level.airmode = variant_sets().x500_L0.airmode;
             testCase.verifyEqual(p, testCase.Before.p, "nothing else in p");
         end
 

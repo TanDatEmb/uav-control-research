@@ -375,10 +375,17 @@ function yes = fedByDelay(pages, path, block, port, depth)
     if isempty(at), return; end
     pg = pages(at);
     lines = pg.lines;
-    k = find([lines.dst] == block & [lines.dp] == port, 1);
-    if isempty(k), return; end
-    src = lines(k).src;
     names = [pg.blocks.name];
+    if isempty(lines) && all(ismember([pg.blocks.type], ["Inport", "Outport", "SubSystem"]))
+        % The page of a Variant Subsystem holds ports and choices without lines: a choice reads the input of the same name.
+        owner = pg.blocks(find(names == block, 1));
+        if isempty(owner) || port > numel(owner.inLabels), return; end
+        src = owner.inLabels(port);
+    else
+        k = find([lines.dst] == block & [lines.dp] == port, 1);
+        if isempty(k), return; end
+        src = lines(k).src;
+    end
     b = pg.blocks(find(names == src, 1));
     if isempty(b), return; end
     switch b.type

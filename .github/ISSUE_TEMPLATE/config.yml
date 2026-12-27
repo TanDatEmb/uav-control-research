@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Simulink guide
+    url: https://github.com/TanDatEmb/uav-control-research/blob/main/docs/SIMULINK_GUIDE.md
+    about: How to fly the model, change the flight and read the pages.

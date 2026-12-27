@@ -171,6 +171,26 @@ classdef layoutLintTest < matlab.unittest.TestCase
             testCase.verifyEmpty(f3(f3.rule == "I3", :), "the delay is on the page above, two levels to the port");
         end
 
+        function aDelayCountsThroughTheSlotOfAVariant(testCase)
+            % slot is the page of a Variant Subsystem: ports and one choice, no lines; the delay is on the page above.
+            none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0); nolines = repmat(layout_item("line", [0 0; 1 1], "", 1, "", 1), 1, 0);
+            w = [1 1 1]; k = [0 0 0]; labels = ["vehicle_local_position"; "thrust_sp"];
+            d = layout_item("block", "d", "UnitDelay", [100 100 140 120], ins=[100 110], outs=[140 110], fill=w, border=k);
+            box = @(name) layoutLintTest.sub(name, [500 100 880 220], [500 130; 500 190], [880 160], labels, "actuator_motors", w);
+            i1 = layout_item("block", labels(1), "Inport", [10 10 20 20], outs=[20 15], fill=w, border=k);
+            i2 = layout_item("block", labels(2), "Inport", [10 40 20 50], outs=[20 45], fill=w, border=k);
+            outer = layout_item("page", "fx/flight_stack", [d box("slot")], layout_item("line", [140 110; 500 190], "d", 1, "slot", 2), none);
+            slot = layout_item("page", "fx/flight_stack/slot", [i1 i2 box("choice")], nolines, none);
+            inner = layout_item("page", "fx/flight_stack/slot/choice", [i1 i2 box("s")], [layout_item("line", [20 15; 500 130], labels(1), 1, "s", 1), ...
+                layout_item("line", [20 45; 500 190], labels(2), 1, "s", 2)], none);
+            f3 = layout_lint([outer slot inner], ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+            testCase.verifyEmpty(f3(f3.rule == "I3", :), "thrust_sp is delayed: 2, 8 is ascending on every page");
+            direct = outer;
+            direct.blocks(1) = layout_item("block", "d", "Gain", [100 100 140 120], ins=[100 110], outs=[140 110], fill=w, border=k);
+            f3 = layout_lint([direct slot inner], ImageFolder="", Exemptions=layoutLintTest.noExemptions());
+            testCase.verifyEqual(sort(string(f3.item(f3.rule == "I3")))', ["choice:in", "s:in", "slot:in"], "no delay: 2, 1 on each page");
+        end
+
         function aDelayInFrontOfItsReaderFedByATagNeedsAReaderOfTheCurrentValue(testCase)
             % producer p1 -> Goto g (tag x); From f1 -> reader r1 (current value); From f2 -> Unit Delay d -> reader r2 (delayed value)
             for variant = ["accepted", "noCurrentReader", "tagFromAnInport", "readerBehindATransition", "loopWithoutDelay", "loopThroughDelay"]

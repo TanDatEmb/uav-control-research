@@ -25,7 +25,7 @@ classdef icdTest < matlab.unittest.TestCase
     methods (Test)
         function theIcdHoldsExactlyTheExpectedBusObjects(testCase)
             names = string(fieldnames(icd_buses()));
-            expected = [testCase.Px4Types, "PlantState", testCase.RotorGroupTypes, testCase.SensorTypes];
+            expected = [testCase.Px4Types, "PlantState", "ActuatorSaturation", testCase.RotorGroupTypes, testCase.SensorTypes];
 
             testCase.verifyEqual(sort(names), sort(expected(:)), "the pre-rev-2 buses are gone, none is missing");
         end
@@ -152,8 +152,8 @@ classdef icdTest < matlab.unittest.TestCase
                             testCase.verifyNotEqual(string(element.DocUnits), "", tag + " is a double without a unit");
                         case "uint64"
                             testCase.verifyEqual(string(element.DocUnits), "us", tag + " is a timestamp");
-                        case {"boolean", "uint8", "uint16", "uint32"}
-                            testCase.verifyEqual(string(element.DocUnits), "", tag + " is a flag, count, bitfield or index");
+                        case {"boolean", "int8", "uint8", "uint16", "uint32"}
+                            testCase.verifyEqual(string(element.DocUnits), "", tag + " is a flag, count, bitfield, index or state");
                         case {"int16", "int32"}   % measured values that PX4 keeps as integers (#343)
                             testCase.verifyNotEqual(string(element.DocUnits), "", tag + " is a value without a unit");
                         case "Bus: EscReport"
