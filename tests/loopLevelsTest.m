@@ -118,6 +118,17 @@ classdef loopLevelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(p, testCase.Before.p, "nothing else in p");
         end
 
+        function airmodeChangesOnlyItsLevel(testCase)
+            % Its default is the number MC_AIRMODE in config/ (#318), so it is not in Parts, which replaces enum names there;
+            % tests/allocAirmodeTest.m edits a copy of that file.
+            cfg = loopLevelsTest.cfg();
+            cfg.levels = struct("airmode", alloc.Airmode.rollPitchYaw);
+            p = loopLevelsTest.setup(cfg).p;
+            testCase.verifyEqual(p.alloc.level.airmode, alloc.Airmode.rollPitchYaw);
+            p.alloc.level.airmode = variant_sets().x500_L0.airmode;
+            testCase.verifyEqual(p, testCase.Before.p, "nothing else in p");
+        end
+
         function noChoiceIsNoChange(testCase)
             cfg = loopLevelsTest.cfg();
             [~, ~, plain] = models.firstFlightSetup(cfg);
@@ -146,7 +157,7 @@ classdef loopLevelsTest < matlab.unittest.TestCase
         end
 
         function everyPartIsCovered(testCase)
-            testCase.verifyEqual(sort(loopLevelsTest.Parts(:, 1)), sort(string(fieldnames(variant_sets().x500_L0))));
+            testCase.verifyEqual(sort([loopLevelsTest.Parts(:, 1); "airmode"]), sort(string(fieldnames(variant_sets().x500_L0))));
         end
 
         function anEnvironmentOfTheCfgKeepsItsValues(testCase)
