@@ -9,13 +9,13 @@ classdef icdTest < matlab.unittest.TestCase
         Px4Types = ["VehicleLocalPosition", "VehicleAttitude", "VehicleAngularVelocity", "VehicleAcceleration", ...
             "TrajectorySetpoint", "VehicleAttitudeSetpoint", "VehicleRatesSetpoint", "VehicleTorqueSetpoint", ...
             "VehicleThrustSetpoint", "ActuatorMotors", "ActuatorOutputs", "ActuatorArmed", "ControlAllocatorStatus", ...
-            "TakeoffStatus", "VehicleLandDetected", "BatteryStatus", "OffboardControlMode"];
+            "TakeoffStatus", "VehicleLandDetected", "BatteryStatus", "OffboardControlMode", "HoverThrustEstimate"];
         % Rotor-group interface buses (ADR-0005 D35), not PX4 types.
         RotorGroupTypes = ["MassProperties", "RotorEnvironment", "PowerBus", "RotorWrench", "RotorTelemetry", "ExternalWrench"];
         SensorTypes = ["ImuSample", "GnssSample", "BaroSample", "MagSample"];   % renamed when sensors are built (#117)
         % SI units, "us" for timestamps, "1" for dimensionless values (range in the description), "" for
         % flags, counts, bitfields and indices (ADR-0004 D25). "-" is not a Simulink unit.
-        Units = ["s", "us", "kg", "rad", "rad/s", "rad/s^2", "m/s^2", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "kg*m^2", "kg/m^3", "degC", "1", ""];
+        Units = ["s", "us", "kg", "rad", "rad/s", "rad/s^2", "m/s^2", "m^2/s^4", "m", "m/s", "Pa", "T", "V", "A", "N", "N*m", "kg*m^2", "kg/m^3", "degC", "1", ""];
         % Buses that exchange data inside the control loop: their periods divide each other.
         LoopTypes = ["VehicleAngularVelocity", "VehicleAttitude", "VehicleRatesSetpoint", "VehicleTorqueSetpoint", ...
             "ActuatorMotors", "VehicleLocalPosition"];
