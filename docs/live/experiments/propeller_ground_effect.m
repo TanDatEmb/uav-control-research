@@ -8,7 +8,7 @@ function result = propeller_ground_effect(p)
     fine = linspace(0.5, max(height), 300);
     clf
     plot(fine, 1 ./ (1 - 1 ./ (4 * fine).^2), "-", height, result.factor, "o", LineWidth=1.5)
-    xlabel("Height of the hub z/R (1)")
+    xlabel("Height of the hub h_r/R (1)")
     ylabel("Thrust factor T/T_\infty (1)")
     legend("Theory (14)", "Model")
     grid on

@@ -6,10 +6,10 @@ function motor_universal(p)
     nexttile
     hold on
     for ratio = [0 0.5 1]
-        plot(x, 1 - speed_error(x, ratio), LineWidth=1.5, DisplayName="\tau/\tau_0 = " + ratio)
+        plot(x, 1 - speed_error(x, ratio), LineWidth=1.5, DisplayName="\tau_m/\tau_0 = " + ratio)
     end
     plot(x, 1 - speed_error(x, r.ratio), "k--", LineWidth=1.5, DisplayName="this motor")
-    xlabel("Time t/\tau (1)")
+    xlabel("Time t/\tau_m (1)")
     ylabel("Speed change/step (1)")
     legend(Location="southeast")
     grid on
@@ -19,7 +19,7 @@ function motor_universal(p)
     plot(ratios, 100 * peak, LineWidth=1.5)
     hold on
     plot(min(r.ratio, 1), 100 * r.overshoot, "ko", LineWidth=1.5, MarkerSize=8)
-    xlabel("\tau/\tau_0 (1)")
+    xlabel("\tau_m/\tau_0 (1)")
     ylabel("Overshoot (% of the step)")
     grid on
 end

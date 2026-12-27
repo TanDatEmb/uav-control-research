@@ -4,6 +4,6 @@ function battery_cell(p)
     clf
     plot(b.ocv_soc_breakpoints, b.ocv_cell_v, "-", b.ocv_soc_breakpoints, b.ocv_cell_v, ".", LineWidth=1.5, MarkerSize=14)
     xlabel("State of charge S (1)")
-    ylabel("Cell without load U(S) (V)")
+    ylabel("Cell without load V_{oc}(S) (V)")
     grid on
 end

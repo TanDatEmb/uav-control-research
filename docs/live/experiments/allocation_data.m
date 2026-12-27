@@ -2,12 +2,12 @@ function p = allocation_data(p, value)
 %ALLOCATION_DATA The form of docs/live/math_allocation.m: geometry and motors of one vehicle, for any vehicle (issue #321).
 %   p = allocation_data(project, lx=..., ly=..., ...) takes the parameters of the project (home_setup) and puts the given values in
 %   their place; [] keeps the value of the project. The files of config/ do not change.
-%   lx ly kappa m, kF N s^2/rad^2, omegamin omegamax rad/s, f 1, m kg.
+%   lx ly ctauf m, kF N s^2/rad^2, omegamin omegamax rad/s, f 1, m kg.
     arguments
         p (1, 1) struct
         value.lx double {mustBeScalarOrEmpty, mustBePositive} = []
         value.ly double {mustBeScalarOrEmpty, mustBePositive} = []
-        value.kappa double {mustBeScalarOrEmpty, mustBePositive} = []
+        value.ctauf double {mustBeScalarOrEmpty, mustBePositive} = []
         value.kF double {mustBeScalarOrEmpty, mustBePositive} = []
         value.omegamin double {mustBeScalarOrEmpty, mustBeNonnegative} = []
         value.omegamax double {mustBeScalarOrEmpty, mustBePositive} = []
@@ -16,7 +16,7 @@ function p = allocation_data(p, value)
     end
     a = p.alloc;
     names = "CA_ROTOR" + (0:3) + "_";
-    size_ = struct("PX", value.lx, "PY", value.ly, "KM", value.kappa);
+    size_ = struct("PX", value.lx, "PY", value.ly, "KM", value.ctauf);
     for field = ["PX" "PY" "KM"]
         old = arrayfun(@(name) a.(name + field), names);
         new = pick(size_.(field), mean(abs(old)));
