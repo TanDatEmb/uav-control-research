@@ -13,6 +13,7 @@ New features; what a flight of v1.1 used keeps its name. The default flight chan
 - ESC telemetry as the PX4 topic `esc_status`: speed, voltage and battery-side current of each ESC every 20 ms, 2 ms late (temperatures: see the limits). It is on by default, can be turned off in Settings, and nothing in the loop reads it (#343).
 <!-- PROVISIONAL #58: check against the merged PR 347 -->
 - Hover thrust estimator as in PX4, always on: once its estimate is valid, the position controller and the land detector use it in place of the fixed `MPC_THR_HOVER`. The flight analysis shows the estimate (#58).
+- "Getting started", a live script that leads through a first flight, its charts and a change of the model set from `x500_L0` to `x500_L1`: `examples/getting_started.m`, linked from the project home page (#102).
 
 **Fixed**
 - Propeller level `bemt`: the shaft torque no longer holds the drag power that the motion of the vehicle supplies. The part taken off is 2.5 % of the old torque at 5 m/s and 9.9 % at 10 m/s, at hover speed. Hover, vertical flight and the other levels do not change (#345).
