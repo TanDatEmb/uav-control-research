@@ -91,7 +91,7 @@ Accept:
 - A tunable parameter `k` changed under Fast Restart is applied: bit for bit the result of a run without Fast Restart
   (ADR-0006 D52).
 - A Dashboard knob changes a tunable `k` during a run (D79).
-- The walkthrough "Getting started" in `examples/` runs in `matlab -batch`; the others come after v1.
+- The walkthrough "Getting started" (`examples/getting_started.m`) runs in `matlab -batch`. The theory chapters of `docs/live/` take the place of one walkthrough per stage (#102).
 - From a fresh clone of the release branch: open the project, open the model, press Run, and the first flight takes off, lands and disarms (#203).
 - `check` passes on MATLAB and Simulink only.
 
