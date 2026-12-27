@@ -89,7 +89,7 @@ The decision adds the row in `docs/MODULES.md` and, for `icd/`, updates an [ADR]
 - The model only wires blocks. The algorithm is a function in `src/`, and `tools/run_loop.m` calls the same function.
 - Frames, units and quaternion order are those of [ADR-0001](docs/adr/0001-foundation-decisions.md). Every conversion is in `src/+frames/`.
 - Controllers, estimators and allocators never read the truth topics (`*_groundtruth`, `plant_state`).
-- A function takes its state as an input and returns it: `[out, s] = f(in, s, p, dt)`. No global and no persistent variables.
+- A function in the loop takes its state as an input and returns it: `[out, s] = f(in, s, p, dt)`. It has no global and no persistent variable.
 - A function that runs in the loop must generate code, and a test compares the compiled result with MATLAB.
 - A random source takes its seed from the scenario. The same seed gives the same bits.
 - Names say what a thing does, not which vehicle it is for. Vehicle numbers live in `config/vehicle/`.
