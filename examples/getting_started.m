@@ -12,7 +12,7 @@ p = home_setup();
   %[control:button:open_model]{"position":[1,2]}
 open_project_home("model");
 %%
-%[text] The next section does the same without the window. It takes the flight `first_flight`: arm, take off, move north, rise, land.
+%[text] This section does the same without the window. It takes the flight `first_flight`: arm, take off, move north, rise, land.
 cases = first_flight_cases();
 c = cases([cases.name] == "first_flight");
 cfg = case_config(c);
