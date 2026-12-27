@@ -1,11 +1,11 @@
-function [shaft_ref_rad_s, motor_current_a, battery_current_a, winding_temperature_degc] = motorElectricalStep( ...
+function [shaft_ref_rad_s, motor_current_a, battery_current_a, winding_temperature_degc, s] = motorElectricalStep( ...
     omega_ref_rad_s, esc_duty, rotor_speed_rad_s, s, power, p_rotor, p_propulsion)
 %MOTORELECTRICALSTEP Electrical part of every motor (model block motor_electrical, ADR-0006 D76).
-%   [shaft_ref_rad_s, motor_current_a, battery_current_a, winding_temperature_degc] = propulsion.motorElectricalStep(
+%   [shaft_ref_rad_s, motor_current_a, battery_current_a, winding_temperature_degc, s] = propulsion.motorElectricalStep(
 %       omega_ref_rad_s, esc_duty, rotor_speed_rad_s, s, power, p_rotor, p_propulsion)
 %     omega_ref_rad_s, esc_duty  12x1 from propulsion.escStep (duty read by dcMotor only)
 %     rotor_speed_rad_s          12x1, rotor speeds at the start of the step (dcMotor only)
-%     s                          1x12 state of propulsion.rotorArrayStepInit (winding_temperature_degc read)
+%     s                          1x12 state of propulsion.rotorArrayStepInit (winding_temperature_degc read; returned unchanged)
 %     power                      PowerBus bus (dcMotor: bus_voltage_v)
 %   All outputs are 12x1, NaN after rotor N = numel(p_rotor).
 %   The reference passes on to the shaft and the winding temperature is the held state at both levels.

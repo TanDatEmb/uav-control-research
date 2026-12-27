@@ -36,6 +36,15 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
                 strjoin(rose.group + " " + rose.rule + " " + string(rose.count) + " > " + string(rose.allowed), newline));
         end
 
+        function everyListedTagPairIsInTheModel(testCase)
+            % A row of tools/layout_tag_pairs.m without its pair would let the pair come back unseen.
+            list = layout_tag_pairs();
+            all = layout_lint(testCase.Pages, ImageFolder=fullfile(testCase.Root, "models", "images"), TagPairs=list([], :));
+            all = all(all.rule == "W6", :);
+            testCase.verifyEqual(numel(unique(list.page + "|" + list.item)), height(list), "a row is there twice");
+            testCase.verifyEmpty(setdiff(list.page + "|" + list.item, all.page + "|" + all.item), "listed pairs that the model does not have: remove the rows");
+        end
+
         function newOrChangedBlocksAreClean(testCase)
             ref = string(getenv("UCR_RATCHET_BASE"));
             if ref == "", ref = "origin/main"; end
@@ -111,7 +120,9 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
 
         function aFindingOnAChangedBlockIsFound(testCase)
             % end to end: change one block in a copy of the pages, layout_changed names it, and the matching marks its finding
-            F = testCase.Findings; P = reshape(testCase.Pages, 1, []);
+            % The findings are those without the exemption list: the model itself has none left to try the matching on.
+            ex = layout_exemptions(); P = reshape(testCase.Pages, 1, []);
+            F = layout_lint(testCase.Pages, ImageFolder=fullfile(testCase.Root, "models", "images"), Exemptions=ex([], :));
             hitRows = 0;
             for r = 1:height(F)
                 if contains(F.item(r), [">", ":"]), continue; end   % a finding on one block, named by the item as is

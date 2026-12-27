@@ -6,17 +6,18 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         (G2 4 ms), dt3 (G3 20 ms), the counts steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
 %         contact, alloc (profile without MPC_THR_HOVER + allocation + motor parameters, MC_AIRMODE as level.airmode), M, gyro_filter_on,
 %         rotor (p_rotor), propulsion (p_propulsion), n_rotor,
-%         environment (cfg.environment), battery_params, body_aero_params, esc_status_params, hover_thrust_params, mass_properties
+%         environment (cfg.environment), battery_params (without initial_state_of_charge, which is in k), body_aero_params, esc_status_params, hover_thrust_params, mass_properties
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
 %         acceleration read it, vehicle keeps the nominal values), sequence and position_loop (logical), attitude_loop and
-%         attitude_timeline (logical, the rows tools/run_loop.m runs), mission_segments (their number, 0 = no mission).
+%         attitude_timeline (logical, the rows tools/run_loop.m runs), rates_sp_rad_s (used without attitude control), mission_segments (their number, 0 = no mission).
 %     k   tunable values, one copy each: a change needs no recompile, also under Fast Restart, while p and the field sizes
 %         stay the same. gains (px4_default_gains, MPC_THR_HOVER of the profile, then cfg.gains), external_wrench
 %         (ExternalWrench), wrench_events (cfg.external_wrench_events in G0 steps, see plant.externalWrench; one event that
 %         never acts when there is none), wind_white_noise (3xN unit normal numbers from
-%         cfg.seed), flight_sequence (only with one; for cfg.mission the table of ctrl.missionTable) or air (without one: the setpoint timelines of cfg, position_sp the start position without position control). A new k needs its own ic: take both from one call.
-%     ic  initial conditions: x0, est (truthToEstimate state), wind (drydenStep state), battery (batteryStep state), battery_current_total_a, rate, att, pos / seq / tko / land (when used; seq is the state of the mission with one),
-%         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, rates_sp, vel_sp,
+%         cfg.seed), flight_sequence (only with one; for cfg.mission the table of ctrl.missionTable) or air (without one: the setpoint timelines of cfg, position_sp the start position without position control),
+%         initial_state_of_charge. The other blocks start from an Init call in the schedule table (#276). A new k needs its own ic: take both from one call.
+%     ic  initial conditions: x0, battery (batteryStep state, for the start values below; the block starts from k), battery_current_total_a,
+%         land_detected (VehicleLandDetected), rate_landed, armed, takeoff_state, thrust_sp, vel_sp,
 %         control and status (allocator at the initial thrust), actuator_outputs (ActuatorOutputs of that control),
 %         rotor (rotorArrayStepInit at the initial applied command), rotor_telemetry, rotor_speed and rotor_torque
 %         (12x1, propeller torque at these speeds), force and torque (wrench of the initial speeds), sat_pos and sat_neg, thrust_g1 (thrust of the latest G1 tick, for the land detector).
@@ -61,13 +62,17 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.propulsion = rotor.p_propulsion;
     p.n_rotor = numel(p.rotor);
     p.environment = cfg.environment;   % read by plant.airDensity and plant.windStep
-    p.battery_params = battery_params().battery_params;
+    battery = battery_params().battery_params;
+    if isfield(cfg, "initial_state_of_charge"), battery.initial_state_of_charge = cfg.initial_state_of_charge; end
+    k.initial_state_of_charge = battery.initial_state_of_charge;   % tunable, so not in p too
+    p.battery_params = rmfield(battery, "initial_state_of_charge");
     p.body_aero_params = body_aero_params().body_aero_params;
     p.esc_status_params = esc_status_params().esc_status_params;
     p.hover_thrust_params = hover_thrust_params().hover_thrust_params;
     if isfield(cfg, "levels"), p = withLevels(p, cfg.levels); end
     propulsion.escStatusStepInit(p.esc_status_params, p.dt0);   % checks the parameters
     k.external_wrench = cfg.external_wrench;
+    p.rates_sp_rad_s = cfg.rates_sp_rad_s;   % read only without attitude control, which the model does not fly
     k.wind_white_noise = windNoise(cfg, p.environment.level.wind, round(cfg.duration_s / p.dt1), round(60 / p.dt1));
     k.wrench_events = eventSteps(cfg.external_wrench_events, p.dt0);
     p.mass_properties = struct("mass_kg", cfg.mass_factor * p.vehicle.mass_kg, ...   % MassProperties (ADR-0006 D57)
@@ -105,31 +110,15 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 
     ic = struct();
     ic.x0 = cfg.initial_state;
-    ic.est = estimator.truthToEstimateInit(models.estimatorParams(p.gyro_filter_on, p.vehicle.gravity_m_s2, k.gains));
-    ic.wind = env.drydenStepInit();
-    ic.rate = ctrl.rateControlInit(k.gains);
-    ic.att = ctrl.attitudeControlInit(k.gains);
-    ic.rates_sp = cfg.rates_sp_rad_s;
     ic.thrust_sp = cfg.thrust_sp;
     ic.vel_sp = zeros(3, 1);
     ic.armed = true;
     ic.takeoff_state = uint8(0);
-    ic.land_detected = struct("timestamp", uint64(0), "ground_contact", false, "maybe_landed", false, "landed", false, ...
-        "has_low_throttle", false, "vertical_movement", false, "horizontal_movement", false, "rotational_movement", false);
+    ic.land_detected = models.airLandDetected();
     ic.rate_landed = p.sequence;   % the flight sequence starts landed
     ic.thrust_g1 = zeros(3, 1);    % thrust of the latest G1 tick, for the land detector
-    if cfg.position_control
-        ic.pos = ctrl.positionControlInit(k.gains, ~p.sequence);
-    end
     if p.sequence
         ic.armed = false;
-        if mission
-            ic.seq = ctrl.missionSetpointInit(k.gains);
-        else
-            ic.seq = ctrl.flightSequencerInit(k.gains, k.flight_sequence);
-        end
-        ic.tko = ctrl.takeoffStepInit(k.gains, false);
-        ic.land = ctrl.landDetectorInit(k.gains, false);
         ic.land_detected.ground_contact = true;
         ic.land_detected.maybe_landed = true;
         ic.land_detected.landed = true;
@@ -150,9 +139,8 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     airDensity = plant.airDensity(ic.x0, p.environment);
     % The turbulence states start at zero, so the wind at t = 0 is the mean wind at both levels.
     air = plant.rotorEnvironment(ic.x0, p.environment.wind_ned_m_s, airDensity, p.contact.ground_z_ned_m);
-    battery = p.battery_params;
-    if isfield(cfg, "initial_state_of_charge"), battery.initial_state_of_charge = cfg.initial_state_of_charge; end
-    ic.battery = power.batteryStepInit(battery);   % checks the parameters
+    battery.level = p.battery_params.level;   % cfg.levels may have changed it
+    ic.battery = power.batteryStepInit(battery);   % checks the parameters; the block starts from k.initial_state_of_charge
     ic.battery_current_total_a = 0;
     powerBus = power.batteryStep(0, ic.battery, p.battery_params, p.dt0);
     held = p.propulsion;
@@ -174,7 +162,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
         % Duty and currents belong to the start of a step; speed and thrust stay those of t = 0. Also checks the levels.
         gain = 0;
         if p.propulsion.level.motor == propulsion.MotorModel.dcMotor
-            gain = power.checkFeedbackGain(p.battery_params, p.propulsion.motor.winding_resistance_ohm, 1, p.n_rotor);   % lossless ESC
+            gain = power.checkFeedbackGain(battery, p.propulsion.motor.winding_resistance_ohm, 1, p.n_rotor);   % lossless ESC
         end
         [first, ic.battery_current_total_a] = initialCurrent(cmd, ic, air, p, gain);
         for name = ["esc_duty", "motor_current_a", "battery_current_a"]

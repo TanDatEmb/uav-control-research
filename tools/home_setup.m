@@ -11,4 +11,5 @@ function [p, k] = home_setup()
         error("home:case", "config/scenario/first_flight_cases.m has no case first_flight.");
     end
     [p, ~, ~, k] = models.loopSetup(case_config(c));
+    p.battery_params.initial_state_of_charge = k.initial_state_of_charge;   % the battery pages take one struct
 end

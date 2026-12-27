@@ -6,7 +6,7 @@ function [findings, warnings] = layout_lint(source, options)
 %   layout_exemptions are left out. A rule that has no row here has none to measure; see the ADR.
 %   findings = layout_lint(pages) lints pages built by layout_extract or layout_item (the tests use this).
 %   Options: ImageFolder, the folder of the icon files (default models/images of this repo; "" skips the file test);
-%   Exemptions, a table like layout_exemptions().
+%   Exemptions, a table like layout_exemptions(); TagPairs, a table like layout_tag_pairs(): the listed pairs of W6.
 %   [findings, warnings] also returns the two warnings of ADR-0008 D4(d), outside the ratchet: L03 (page frame) and
 %   L12 (names), same columns.
 %   layout_counts(findings) gives the count per page and rule that the ratchet (ADR-0008 D4) compares.
@@ -14,6 +14,7 @@ function [findings, warnings] = layout_lint(source, options)
         source
         options.ImageFolder (1,1) string = string(fullfile(fileparts(fileparts(mfilename("fullpath"))), "models", "images"))
         options.Exemptions table = layout_exemptions()
+        options.TagPairs table = layout_tag_pairs()
     end
     if isstruct(source)
         pages = source;
@@ -40,6 +41,8 @@ function [findings, warnings] = layout_lint(source, options)
     ex = options.Exemptions;
     key = findings.rule + "|" + findings.page + "|" + findings.item;
     findings = findings(~ismember(key, string(ex.rule) + "|" + string(ex.page) + "|" + string(ex.item)), :);
+    listed = findings.rule == "W6" & ismember(findings.page + "|" + findings.item, string(options.TagPairs.page) + "|" + string(options.TagPairs.item));
+    findings = findings(~listed, :);
     findings = sortrows(findings, ["page", "rule", "item"]);
     if nargout > 1
         warnings = pageWarnings(pages);
