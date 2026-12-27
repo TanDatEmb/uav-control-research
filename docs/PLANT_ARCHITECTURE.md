@@ -77,7 +77,7 @@ Buses `MassProperties`, `RotorEnvironment`, `PowerBus`, `RotorWrench`, `RotorTel
 | Rotor dynamics on body | reaction torque only | + J_r w_dot reaction and gyroscopic -w_b x h_r | | | #87 (L1) |
 | Battery | ideal, constant voltage | OCV(SOC) + R0 + coulomb count | + 1 RC | + temperature, capacity derate | #61 (design: section 10) |
 | Atmosphere | ISA sea level constant | ISA vs altitude + temperature offset | | | #119 |
-| Wind | constant (default zero) | constant + Dryden, seeded (D15) | discrete gusts, shear | | #63 (design: section 11) |
+| Wind | constant (default zero) | constant + Dryden, seeded (D15), discrete gust | shear | | #63 (design: section 11) |
 | Body aero | none | quadratic drag per axis | centre-of-pressure moment, propwash/blockage | | #63 (design: section 11) |
 | Sensors | truth topics | gz SDF noise (IMU, baro, mag, GNSS) | bias walk, delay, dropout | rotor-vibration coupling, clipping | #64 |
 | Estimator | truthToEstimate | simple filter | EKF2 subset | | #65, #66 |
@@ -437,8 +437,8 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 | Level | Member | Wind velocity in NED (the velocity of the air, not the direction it comes from) |
 |---|---|---|
 | L0 | `steady` (0) | W = `wind_ned_m_s`, default 0, as today |
-| L1 | `dryden` (1) | W + [u_g, v_g, w_g] turned from the wind axes to NED |
-| L2 (on need) | later | discrete "1 - cosine" gust, wind shear |
+| L1 | `dryden` (1) | W + [u_g, v_g, w_g] turned from the wind axes to NED + the discrete gust, if one is set (#336) |
+| L2 (on need) | later | wind shear |
 
 L1 is the Dryden form of MIL-F-8785C, low-altitude model (h below 1000 ft). In metres:
 
@@ -451,8 +451,8 @@ Phi_v(w) = sigma_v^2 (L_v / (pi V)) (1 + 3 (L_v w / V)^2) / (1 + (L_v w / V)^2)^
 ```
 
 - h: height above ground, limited to [3.048, 304.8] m (10 ft to 1000 ft). The first flight at 2.5 to 3 m sits on the lower limit: L_w = 3.05 m, L_u = 23.05 m, sigma_u / sigma_w = 1.96.
-- W_20: wind speed at 20 ft (6.096 m). The mean wind has no height profile here, so W_20 = horizontal magnitude of `wind_ned_m_s`. Zero wind gives exactly zero turbulence.
-  A purely vertical mean wind gives none either.
+- W_20: wind speed at 20 ft (6.096 m), `wind_speed_20ft_m_s`. It sets the strength of the turbulence only. NaN (default) takes the horizontal magnitude of `wind_ned_m_s`, since the mean
+  wind has no height profile here: then zero wind, or a purely vertical one, gives exactly zero turbulence.
 - V: airspeed = |v - W| without turbulence, at least 0.1 m/s. **Frozen-field limit:** the model assumes that the vehicle flies through a frozen gust field. At hover V = |W|:
   the field drifts past the vehicle. This is an approximation: MIL-F-8785C was written for aeroplanes, and rotorcraft literature calls it weak at low speed.
 - Wind axes: u_g along the horizontal mean wind, w_g down, v_g completes the right-handed set. The heading is atan2(W_E, W_N), which is 0 without wind (no division), and the turn goes through `+frames`.
@@ -475,6 +475,15 @@ block uses one pole for all three axes; ours keeps the zero and the double pole 
 Seed: `cfg.seed` of the scenario. `models.loopSetup` draws the 3 x (ticks + 1) numbers eta once from `RandStream("mt19937ar", "Seed", seed)`; model and `run_loop` read the same table.
 It belongs to the tunable `k` (ADR-0006 D52, #98; `k.wind_white_noise`) and has the same size at every level, so a new seed or level needs no recompile. The table covers whole minutes (`models.loopSetup`), so another duration in the same minute keeps its size; a duration in a longer minute changes the size (cases of
 one minute count form a Fast Restart group). Size: 0.72 MB up to 60 s, 9.4 MB for 13 min. States start at zero, so the wind at t = 0 is the mean wind and the initial wrench stays right.
+
+**Standard levels and discrete gust (#336).** `config/env/wind_presets.m` holds them and `env.windPreset` makes an environment from them; the mean wind and the turbulence level are chosen apart.
+
+- Mean wind: Beaufort 0 to 7, the middle of each range at 10 m (WMO Manual on Codes I.1, as printed by MeteoSwiss). It is used at every height.
+- Turbulence: W_20 = 15, 30, 45 kt for light, moderate, severe (MIL-F-8785C figure 9), so sigma_w = 0.77, 1.54, 2.31 m/s.
+- Gust (3.7.1.3), with x the distance flown through the air (V as above) since `gust_start_s`, V_m = `gust_ned_m_s`, d_m = `gust_length_m`:
+  V_m (1 - cos(pi x / d_m)) / 2 up to d_m, then V_m. A finite `gust_hold_m` adds the same shape down to zero after that distance.
+- Size of a gust, `env.gustMagnitude`: V_m = 2.576 sigma sqrt(1 - exp(-2 d_m / L)). Figure 8 of the standard gives this curve without a formula; the formula is from F. B. Leahy, NASA MSFC (NTRS 20080014847).
+- **Calm air:** V is only 0.1 m/s when the vehicle hovers without mean wind, so turbulence and gusts then pass very slowly (L_u / V = 670 s at 10 m). Give a mean wind to see them.
 
 ### 11.2 Body drag, `aero.BodyAeroModel`
 
@@ -500,7 +509,7 @@ steady tilt with both 4.4 deg and 10.4 deg.
 | Block | Place, rate | Call | Output |
 |---|---|---|---|
 | `wind_noise` (new) | `scenario/g1`, 2 ms | reads the column of the tick from the table in `k`, by the time of `clock_g1` | `wind_white_noise` (3x1) |
-| `wind` (Variant, part `wind`) | `vehicle/g1`, 2 ms, held for g0 | `plant.windStep(x_k, wind_white_noise, s, p_env, ground_z_ned_m, dt)`, which calls `env.drydenStep(height_agl_m, airspeed_m_s, eta, s, p_env, dt)` | `wind_ned_m_s` |
+| `wind` (Variant, part `wind`) | `vehicle/g1`, 2 ms, held for g0 | `plant.windStep(x_k, wind_white_noise, s, p_env, ground_z_ned_m, dt)`, which calls `env.drydenStep(height_agl_m, airspeed_m_s, eta, s, p_env, dt)` and `env.discreteGustStep(airspeed_m_s, s, p_env, dt)` | `wind_ned_m_s` |
 | `body_aero` (Variant, part `body_aero`), replaces the constant `body_aero_l0` | `vehicle/g0`, 0.25 ms | `aero.bodyDrag(rotor_environment, p_body_aero)` | `body_aero` (`ExternalWrench`) |
 
 - `rotor_environment_step` reads the signal `wind_ned_m_s` (as `wind_ned_m_s_g0` after the Rate Transition) instead of `p.wind_ned_m_s`. No bus changes.
