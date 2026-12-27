@@ -17,7 +17,8 @@ function [control, status] = allocateAirmode(torque_sp, thrust_sp, M, p, airmode
     if ~isa(M, "double") || ~isreal(M) || ~isequal(size(M), [4 6]) || ~all(isfinite(M), "all")
         error("alloc:params", "M must be a finite real 4x6 double.");
     end
-    if ~isa(airmode, "alloc.Airmode") || ~isscalar(airmode)
+    % class() and not isa(): isa of an enum class stops the grt build of the model in R2025b (#183).
+    if ~strcmp(class(airmode), "alloc.Airmode") || ~isscalar(airmode)
         error("alloc:params", "airmode must be a scalar alloc.Airmode.");
     end
     cs = [torque_sp; thrust_sp];
