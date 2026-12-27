@@ -144,6 +144,16 @@ Per issue and PR the overhead is labels, a milestone and one line "docs synced: 
    decision issue.
 7. **Table first:** when the Owner asks for a table first, create or change nothing on GitHub (issues, PRs, labels,
    milestones) until the Owner writes "duyệt".
+8. **Whoever merges closes:** whoever merges a PR (Owner or thread) checks its issue in the same turn, on every branch, and
+   closes it by hand, naming the PR, if GitHub did not (it does so only for a PR into `main` that says `Closes #N`). A
+   criterion that is left over moves by rule 9, and the closing comment names where. The issue stays open, and the PR says
+   `Refs #N`, while a port to another branch is due (one port PR per target branch, an exception to hard rules 1 and 2)
+   or while `tests/baselines/layout_moved.csv` names it on `main` or a supported `release/X.Y` (`layoutRatchetTest` fails
+   otherwise). Whoever merges the PR that removes its last row there closes it, if nothing else is left.
+9. **One topic, one issue:** a small finding goes as a checklist line or comment into the open issue of its topic, if that
+   issue still has work to do, covers the module (hard rule 5) and, for a protected file, is a `decision` issue (hard
+   rule 4). Otherwise it gets an issue, as in rule 5, if it belongs to the version in progress. An idea for later gets no
+   issue: tell the Owner, and it becomes a line in `docs/ROADMAP.md` with the next docs PR.
 
 ## Definition of done (every PR)
 - Output of the related tests, and of the full `check` where "When to run `check`" asks for it on this head, run by the
