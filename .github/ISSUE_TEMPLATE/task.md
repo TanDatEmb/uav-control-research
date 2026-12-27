@@ -1,6 +1,6 @@
 ---
 name: Task
-about: A unit of work for one module, one branch, one PR
+about: (Maintainer) A unit of work for one module, one branch, one PR
 title: "feat(scope): "
 labels: []
 ---

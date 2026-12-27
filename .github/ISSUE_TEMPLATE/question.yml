@@ -1,0 +1,21 @@
+name: Question
+description: Ask how something works or how to use it
+title: "question: "
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you read or tried
+      description: The page of the guide, the file or the command.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Tag, branch or commit.

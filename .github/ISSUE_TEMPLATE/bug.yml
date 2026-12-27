@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in the code, the model or the tests behaves wrongly
+title: "fix: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Only the newest version gets fixes, so please try it first.
+        This repository is public: remove local paths, user names, licence keys and data of an employer or another company.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: One or two sentences.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Tag, branch or commit, for example simulink-v1.1.1. Add the MATLAB release and the operating system.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The command or the clicks, and the scenario file or snippet with its seed.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Paste real output only. Write "NOT RUN" if you could not run it.
+      render: text
+  - type: input
+    id: module
+    attributes:
+      label: Module
+      description: From [docs/MODULES.md](https://github.com/TanDatEmb/uav-control-research/blob/main/docs/MODULES.md), if you know it.
+  - type: input
+    id: frames
+    attributes:
+      label: Frames and units involved
+      description: The convention of [ADR-0001](https://github.com/TanDatEmb/uav-control-research/blob/main/docs/adr/0001-foundation-decisions.md) that is concerned, or "none".
