@@ -4,14 +4,14 @@ Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/X.Y` ([ADR-0
 
 ## simulink-v1.2.0
 
-New features; what a flight of v1.1 used keeps its name. The tag message and the [GitHub Release](https://github.com/TanDatEmb/uav-control-research/releases) name the tested commit and the result of the full check. Owner look at the UI by clicks: NOT RUN.
+New features; what a flight of v1.1 used keeps its name. The default flight changes, mainly at landing (see Changed). The tag message and the [GitHub Release](https://github.com/TanDatEmb/uav-control-research/releases) name the tested commit and the result of the full check. Owner look at the UI by clicks: NOT RUN.
 
 **Added**
 - Missions: one flight can hold several segments, each a position, velocity, acceleration or attitude setpoint, raw or, for a position, smoothed as by the goto interface of PX4. Settings lists `mission_step_responses` with the flights, and `eval.missionMetrics` measures the steps (#319).
 - Airmode 1 and 2 of PX4 (`MC_AIRMODE`), chosen in Settings; the default stays 0. The new log signal `actuator_saturation` tells when a motor command is at a limit, and four lamps on the monitor show it (#318).
 - Wind presets: Beaufort 0 to 7, light, moderate and severe turbulence, and the "1 - cosine" gust of MIL-F-8785C, with `env.windPreset`. All are off by default (#336).
 - ESC telemetry as the PX4 topic `esc_status`: speed, voltage and battery-side current of each ESC every 20 ms, 2 ms late (temperatures: see the limits). It is on by default, can be turned off in Settings, and nothing in the loop reads it (#343).
-<!-- PROVISIONAL #58, PR 347: text and flight numbers after its merge -->
+<!-- PROVISIONAL #58: check against the merged PR 347 -->
 - Hover thrust estimator as in PX4, always on: once its estimate is valid, the position controller and the land detector use it in place of the fixed `MPC_THR_HOVER`. The flight analysis shows the estimate (#58).
 
 **Fixed**
@@ -19,12 +19,16 @@ New features; what a flight of v1.1 used keeps its name. The tag message and the
 - The theory chapters in `docs/live/` are corrected and state where each formula holds; one symbol per quantity in chapters, code comments and `docs/PLANT_ARCHITECTURE.md` (#345).
 
 **Changed**
-<!-- PROVISIONAL #58: the default flight is no longer bit for bit that of v1.1.1; numbers from PR 347. ADR-0007 D2 note if the change is outside D60 -->
+<!-- PROVISIONAL #58: numbers of run_loop; confirm with the Simulink model and the merged PR 347 -->
+- The default flight is no longer that of v1.1.1, because of the hover thrust estimator (#58). Landing is recognised earlier: 1.30 s after touchdown in place of 3.04 s, so the motors stop at 39.62 s in place of 41.36 s. With a valid estimate the land detector, as in PX4, takes the thrust as low up to 60 % of the way from `MPC_THR_MIN` to the hover thrust; before it was 30 %. Touchdown speed is 0.682 m/s in place of 0.712 m/s, and the altitude differs by up to 1.8 mm.
+<!-- PROVISIONAL #58: planned; the Owner can still choose 2.0.0 -->
+- Version number: these differences are outside the tolerances of ADR-0006 D60, for which ADR-0007 D2 asks a MAJOR version. This release is 1.2.0 as an exception, because no name, unit, scenario or argument that a user relies on is removed or changed.
 - `models/uav_first_flight.slx` is now the source on `main` too, so a version is cut from `main`; the old build script refuses to write into `models/` (#317).
 - New README, contributing guide and issue forms (#339).
 
 **Known limits**
-<!-- PROVISIONAL #58: limits from PR 347 -->
+<!-- PROVISIONAL #58: check against the merged PR 347 -->
+- The hover thrust estimator runs on ideal acceleration without sensor noise, every 20 ms (PX4: 10 ms). It learns in the air only, more than 1 m above the last landing height (#58).
 - Wind presets have no menu in Settings; set them through `cfg.environment`. Turbulence and gusts move past the vehicle with its speed through the air, so they are very slow in a hover without mean wind (#336).
 - `esc_status`: the ESC temperature is NaN and the motor temperature is constant, because neither is modelled; the current is 0 with the L0 motor (#343).
 - With airmode 1 or 2 a torque command on the ground raises the motors, as in PX4 (#318).
