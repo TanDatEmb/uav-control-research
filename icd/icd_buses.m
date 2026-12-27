@@ -20,7 +20,7 @@ function buses = icd_buses()
 %
 %   Every element MUST carry units and frame: this function errors if one is missing. Units are strings Simulink knows
 %   (ADR-0004 D25): '' for a flag, count, bitfield or index, '1' for a dimensionless value, never '-' (Simulink R2025b
-%   rejects it). So boolean, uint8, uint16 and uint32 elements have no unit, all others have one. A frame that does not apply is '-'.
+%   rejects it). So boolean, uint8, uint16, uint32 and nested bus elements have no unit, all others have one. A frame that does not apply is '-'.
 %   Additions come through an issue labelled `decision` plus an ADR update.
 
     E = @(name, dim, type, units, frame, desc) ...
@@ -247,6 +247,26 @@ function buses = icd_buses()
         E('current_a', 1, 'double', 'A', '-', 'Pack current, discharge positive'),
         E('remaining', 1, 'double', '1', '-', 'Remaining capacity fraction, 0 to 1') ]);
 
+    defs(end+1) = struct('name', 'EscReport', 'ts', 0.02, 'tsGt', NaN, ...
+        'desc', 'Telemetry of one ESC, element of EscStatus.esc (PX4 esc_report)', 'elems', [ ...
+        E('timestamp', 1, 'uint64', 'us', '-', US),
+        E('esc_rpm', 1, 'int32', 'rpm', '-', 'Motor speed, rounded; positive in the normal direction of each motor'),
+        E('esc_voltage', 1, 'double', 'V', '-', 'Voltage at the ESC'),
+        E('esc_current', 1, 'double', 'A', '-', 'Battery-side current, negative when braking (motor L0: 0)'),
+        E('esc_temperature', 1, 'double', 'degC', '-', 'ESC temperature, NaN = unknown (not modelled)'),
+        E('motor_temperature', 1, 'int16', 'degC', '-', 'Motor winding temperature, rounded (constant until modelled)'),
+        E('failures', 1, 'uint16', '', '-', 'FAILURE bitset (constant 0: no ESC fault is modelled)') ]);
+
+    defs(end+1) = struct('name', 'EscStatus', 'ts', 0.02, 'tsGt', NaN, ...
+        'desc', 'ESC telemetry visible to the autopilot (PX4 esc_status), default period, see config/vehicle/esc_status_params.m', 'elems', [ ...
+        E('timestamp', 1, 'uint64', 'us', '-', US),
+        E('counter', 1, 'uint16', '', '-', 'Number of publications, wraps to 0'),
+        E('esc_count', 1, 'uint8', '', '-', 'Number of connected ESCs'),
+        E('esc_connectiontype', 1, 'uint8', '', '-', 'ESC_CONNECTION_TYPE constant, 4 = CAN'),
+        E('esc_online_flags', 1, 'uint16', '', 'motor index', 'Bitset of ESCs that report'),
+        E('esc_armed_flags', 1, 'uint16', '', 'motor index', 'Bitset of armed ESCs (DroneCAN: every ESC, also when disarmed)'),
+        E('esc', 12, 'Bus: EscReport', '', 'motor index', 'Report of each ESC, unused slots 0') ]);
+
     buses = struct();
     for i = 1:numel(defs)
         d = defs(i);
@@ -255,10 +275,11 @@ function buses = icd_buses()
             e = d.elems(k);
             % Enforced here, on the raw definition (a check on the built Description would be vacuous).
             noUnit = strlength(string(e.units)) == 0;
-            unitless = ismember(string(e.type), ["boolean", "uint8", "uint16", "uint32"]);   % flag, count, bitfield, index
+            unitless = ismember(string(e.type), ["boolean", "uint8", "uint16", "uint32"]) ...   % flag, count, bitfield, index
+                || startsWith(string(e.type), "Bus: ");   % a nested bus: its own elements have the units
             if noUnit ~= unitless || string(e.units) == "-" || strlength(string(e.frame)) == 0
                 error('icd_buses:incomplete', ...
-                    ['Element %s.%s needs units and frame (units: '''' exactly for a flag, count, bitfield or index, ' ...
+                    ['Element %s.%s needs units and frame (units: '''' exactly for a flag, count, bitfield, index or nested bus, ' ...
                     '''1'' for a dimensionless value; frame: ''-'' only when truly not applicable).'], ...
                     d.name, e.name);
             end
