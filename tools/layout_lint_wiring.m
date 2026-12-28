@@ -221,8 +221,9 @@ function F = layout_lint_wiring(p, holders, pages)
     % A block whose own page holds a block with a script is a container (ADR-0008 I2): it reads nothing itself; the function block inside does.
     for b = B
         if b.type == "SubSystem" && any(holders == p.path + "/" + b.name), b.code = ""; end
-        if ~contains(p.path, "/scenario") && contains(b.code + " " + b.value, "k.air")
-            add("I4", b.name, "reads k.air", "only scenario blocks read the experiment series");
+        if isempty(regexp(p.path, "^[^/]+/scenario(/|$)", "once")) && ~isempty(regexp(b.code + " " + b.value, ...
+                "(?<![\w.])(k\.(wind_white_noise|wrench_events|external_wrench)|p\.mass_properties)\>", "once"))
+            add("I4", b.name, "reads the wind noise, a wrench or the true mass", "a signal from scenario");
         end
         if b.code ~= "" && ~isempty(regexp(bodyOf(b.code), "[(,]\s*(p|k)\s*[,)]", "once"))
             add("I5", b.name, "passes p or k whole", "a field such as k.gains");

@@ -34,7 +34,7 @@ function s = batteryStepInit(p_battery)
             || soc(1) ~= 0 || soc(end) ~= 1 || ocv(1) <= 0
         error("power:params", "The OCV table needs two rising rows of the same length, charge from 0 to 1, voltage > 0.");
     end
-    s = struct("state_of_charge", p_battery.initial_state_of_charge, "polarization_voltage_v", 0, "temperature_degc", 25);
+    s = power.batteryRestState(p_battery.initial_state_of_charge);
 end
 
 function ok = isFiniteScalar(value)

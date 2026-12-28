@@ -187,7 +187,7 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             if size(row.outputs, 1) > 1, left = "[" + outputs + "]"; end
             parameters = "p";   % Simulink writes the parameters of the block behind its inputs
             if (row.state ~= "" && ~contains(row.state, "(")) || contains(row.call + row.fallback, "ic."), parameters(end + 1) = "ic"; end
-            if ~isempty(regexp(row.call + " " + row.fallback, "(?<![\w.])k(?!\w)", "once")), parameters(end + 1) = "k"; end
+            if ~isempty(regexp(row.call + " " + row.fallback + " " + row.state, "(?<![\w.])k(?!\w)", "once")), parameters(end + 1) = "k"; end
             text = "function " + left + " = f(" + strjoin([extractBefore(row.inputs + ":", ":"), parameters], ", ") + ")";
             call = left + " = " + row.call + ";";
             if row.state ~= ""

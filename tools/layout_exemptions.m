@@ -43,8 +43,9 @@ function t = layout_exemptions()
         "K2", "uav_first_flight/vehicle/physics/rotor_group", "2  Air: speed to thrust and torque"; ...
         "K2", "uav_first_flight/vehicle/physics/rotor_group", "3  Forces at the hubs, telemetry"; ...
         "I10", "uav_first_flight/flight_stack/mode_and_mission", "vehicle_land_detected_prev"; ...
-        "W6", "uav_first_flight/flight_stack", "allocation_and_output>mode_and_mission"; ...          % these two (#58, Owner, 2026-12-27): the
-        "W6", "uav_first_flight/flight_stack/mode_and_mission", "flight_sequencer>land_detector"; ...   % hover thrust estimator needs both signals
+        "W5", "uav_first_flight/flight_stack", "cmd_delay"; ...   % at the output actuator_outputs, the place the Owner chose on 2026-12-25; exemption: Owner, 2026-12-28 (#349)
+        "I7", "uav_first_flight/vehicle/physics/rotor_group/motor_mechanical/dcMotor", "motor_mechanical_step"; ...   % the shaft speed and angle
+        "I7", "uav_first_flight/vehicle/physics/rotor_group/motor_mechanical/gzLag", "motor_mechanical_step"; ...     % at t = 0 depend on the flight (#349)
         ];
     t = array2table(rows, VariableNames=["rule", "page", "item"]);
 end

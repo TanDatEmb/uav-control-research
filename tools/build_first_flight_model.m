@@ -436,7 +436,7 @@ function addFunction(path, sampleTime, row, preamble)
     if (row.state ~= "" && ~contains(row.state, "(")) || contains(row.call + row.fallback, "ic.")
         parameters(end + 1) = "ic";
     end
-    if ~isempty(regexp(row.call + " " + row.fallback, "(?<![\w.])k(?!\w)", "once"))
+    if ~isempty(regexp(row.call + " " + row.fallback + " " + row.state, "(?<![\w.])k(?!\w)", "once"))
         parameters(end + 1) = "k";
     end
     for name = parameters
