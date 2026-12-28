@@ -68,6 +68,7 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
                 e = e(e.timestamp > 0, :);
                 t = seconds(e.Time);
                 testCase.assertTrue(e.valid(end), "a valid estimate at the end");
+                testCase.verifyEqual(e.hover_thrust(end), loopAttitudeStepTest.hoverThrust("x500_corrected"), "AbsTol", 0.01, "ends at the true hover thrust");
                 near = abs(e.hover_thrust - e.hover_thrust(end)) <= 0.05 * abs(set - e.hover_thrust(end));
                 testCase.gate("hover thrust " + set + " 95 %, s", t(find(~near, 1, "last") + 1) - t(1), 1);
                 testCase.gate("hover thrust " + set + " valid, s", t(find(e.valid, 1)) - t(1), 3);
