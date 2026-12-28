@@ -266,7 +266,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             % The exception is the name of this port: Simulink refuses two ports of one name on a page. The block around it shows the plain name.
             testCase.verifyTrue(ismember(both, testCase.blocks()), "the exception is not needed any more");
             for block = testCase.Model + "/flight_stack/mode_and_mission"
-                label = "port_label('input', 5, 'vehicle_land_detected')";
+                label = "port_label('input', 7, 'vehicle_land_detected')";
                 testCase.verifySubstring(string(get_param(block, "MaskDisplay")), label, block);
                 testCase.verifyEqual(string({get_param(block, "Mask"), get_param(block, "MaskIconOpaque")}), ["on", "opaque"], block);
                 ports = get_param(block, "PortHandles");
@@ -310,7 +310,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 testCase.verifyEqual(sort(string(regexp(shown, "port_label\([^)]*\)", "match"))'), sort(want), block);
                 checked = checked + nnz(delayed);
             end
-            testCase.verifyEqual(checked, 21);
+            testCase.verifyEqual(checked, 24);
         end
 
         function signalObjectsAreComplete(testCase)

@@ -40,6 +40,7 @@ function signals = signalObjects()
         "control", "1", "Normalised motor thrust commands from the allocator"
         "torque_setpoint_achieved", "", "Allocator reached the torque setpoint"
         "unallocated_torque", "1", "Normalised torque the allocator could not reach, FRD"
+        "unallocated_thrust", "1", "Normalised thrust the allocator could not reach, FRD"
         "sat_pos", "", "Torque axis saturated in the positive direction"
         "sat_neg", "", "Torque axis saturated in the negative direction"
         "rates_sp", "rad/s", "Body rate setpoint, FRD"
