@@ -60,7 +60,6 @@ Each release has notes on the [Releases](https://github.com/TanDatEmb/uav-contro
 Only the newest version gets fixes, so update before you report a problem.
 The version numbers follow [ADR-0007](docs/adr/0007-release-versioning.md).
 
-<!-- PROVISIONAL #58: "hover thrust estimator" stays only if PR 347 is merged -->
 New in version 1.2: [missions in segments](config/scenario/mission_step_responses.m) with position, velocity, attitude and acceleration steps in one flight, airmode, wind presets, ESC telemetry and a hover thrust estimator.
 
 ## What it models

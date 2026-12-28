@@ -1,7 +1,6 @@
 # Roadmap
 
-State on 2026-12-27.
-<!-- PROVISIONAL #58: "hover thrust estimator" in the row Simulink v1 stays only if PR 347 is merged -->
+State on 2026-12-28.
 Acceptance lines are below; the full issue list of each milestone is on GitHub.
 
 | Milestone | State | What it adds |
