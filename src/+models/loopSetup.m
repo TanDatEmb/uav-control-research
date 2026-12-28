@@ -25,6 +25,9 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %   member for any of the parts of tools/variant_sets.m, e.g. struct("wind", env.WindModel.dryden), or for airmode
 %   (alloc.Airmode, in place of MC_AIRMODE) and esc_status (propulsion.EscStatusModel). They go into p only.
 %   Motor and ESC levels change together (dcMotor with governor, gzLag with passThrough).
+%   cfg.motor_params (optional): the motor file of config/vehicle, "motor_params" (default) or "motor_params_lag_35ms".
+%   cfg.command_delay_s (optional): transport delay of the speed command to the ESC in place of the one in that file, 0 to
+%   0.010 s in steps of 0.25 ms, on top of the 2 ms between allocator and ESC. The controllers know neither.
 %   Needs config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power
 %   on the path. Nothing is random or persistent: the same cfg gives the same p, ic and k.
     cfg = checkConfig(cfg);
@@ -57,9 +60,11 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     pAlloc.level = struct("airmode", alloc.Airmode(pAlloc.MC_AIRMODE));
     pAlloc = rmfield(pAlloc, "MC_AIRMODE");
     p.alloc = pAlloc;
-    rotor = rotor_params();
+    rotor = rotor_params(cfg.motor_params);
     p.rotor = rotor.p_rotor;
     p.propulsion = rotor.p_propulsion;
+    if isfield(cfg, "command_delay_s"), p.propulsion.command_delay_s = cfg.command_delay_s; end
+    propulsion.commandLinkStep(zeros(16, 1), propulsion.commandLinkStepInit(p.dt0), p.propulsion, p.dt0);   % checks the delay
     p.n_rotor = numel(p.rotor);
     p.environment = cfg.environment;   % read by plant.airDensity and plant.windStep
     battery = battery_params().battery_params;
@@ -251,6 +256,11 @@ function cfg = checkConfig(cfg)
         error("loop:config", "profile must be ""x500_corrected"" or ""px4_v1_18_sitl"".");
     end
     cfg.profile = char(cfg.profile);
+    if ~isfield(cfg, "motor_params"), cfg.motor_params = "motor_params"; end
+    if ~(ischar(cfg.motor_params) || (isstring(cfg.motor_params) && isscalar(cfg.motor_params))) ...
+            || ~any(strcmp(char(cfg.motor_params), {'motor_params', 'motor_params_lag_35ms'}))
+        error("loop:config", "motor_params must be ""motor_params"" or ""motor_params_lag_35ms"".");
+    end
     if ~isa(cfg.duration_s, "double") || ~isscalar(cfg.duration_s) || ~isreal(cfg.duration_s) || ~isfinite(cfg.duration_s) ...
             || cfg.duration_s <= 0 || abs(cfg.duration_s / 0.002 - round(cfg.duration_s / 0.002)) > 1e-9
         error("loop:config", "duration_s must be a positive multiple of 0.002 s.");
@@ -288,6 +298,7 @@ function cfg = checkConfig(cfg)
         "torque_frd_nm", cfg.external_wrench.torque_frd_nm);   % ICD field order
     if ~isfield(cfg, "external_wrench_events"), cfg.external_wrench_events = []; end
     checkEvents(cfg.external_wrench_events, cfg.duration_s);
+    if isfield(cfg, "command_delay_s"), checkVector(cfg.command_delay_s, 1, "command_delay_s"); end
     if isfield(cfg, "initial_state_of_charge")
         checkVector(cfg.initial_state_of_charge, 1, "initial_state_of_charge");
         if cfg.initial_state_of_charge < 0 || cfg.initial_state_of_charge > 1

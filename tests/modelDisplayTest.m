@@ -72,7 +72,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             exact = @(hex) string(sprintf("[%.6f, %.6f, %.6f]", sscanf(extractAfter(hex, 1), "%2x") / 255));
             colours = dictionary(["flight_stack", "vehicle", "scenario", "monitor", "flight_analysis", "settings"], ...
                 ["#DDEBF7", "#FBE5D6", "#E2F0D9", "#EDEDED", "#EDEDED", "#EDEDED"]);
-            electrical = ["battery", "battery_current_sum", "esc", "motor_electrical", "esc_status"];   % K1: physics by its domain, the rest mechanical
+            electrical = ["battery", "battery_current_sum", "command_link", "esc", "motor_electrical", "esc_status"];   % K1: physics by its domain, the rest mechanical
             air = ["wind", "air_density", "rotor_environment_step", "body_aero", "propeller_aero", "ground_effect", "vortex_ring"];
             tags = dictionary(["trajectory_setpoint", "vehicle_attitude_setpoint", "mission_attitude_setpoint", "thrust_sp", ...   % setpoints
                 "vehicle_local_position", "vehicle_acceleration", "vehicle_attitude", "vehicle_angular_velocity", ...   % estimates
