@@ -1,6 +1,41 @@
 # Changelog
 
-Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/1.1` ([ADR-0007](docs/adr/0007-release-versioning.md)).
+Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/X.Y` ([ADR-0007](docs/adr/0007-release-versioning.md)).
+
+## simulink-v1.2.0
+
+New features; what a flight of v1.1 used keeps its name. The default flight changes, mainly at landing (see Changed). The tag message and the [GitHub Release](https://github.com/TanDatEmb/uav-control-research/releases) name the tested commit and the result of the full check. Owner look at the UI by clicks: NOT RUN.
+
+**Added**
+- Missions: one flight can hold several segments, each a position, velocity, acceleration or attitude setpoint, raw or, for a position, smoothed as by the goto interface of PX4. Settings lists `mission_step_responses` with the flights, and `eval.missionMetrics` measures the steps (#319).
+- Airmode 1 and 2 of PX4 (`MC_AIRMODE`), chosen in Settings; the default stays 0. The new log signal `actuator_saturation` tells when a motor command is at a limit, and four lamps on the monitor show it (#318).
+- Wind presets: Beaufort 0 to 7, light, moderate and severe turbulence, and the "1 - cosine" gust of MIL-F-8785C, with `env.windPreset`. All are off by default (#336).
+- ESC telemetry as the PX4 topic `esc_status`: speed, voltage and battery-side current of each ESC every 20 ms, 2 ms late (temperatures: see the limits). It is on by default, can be turned off in Settings, and nothing in the loop reads it (#343).
+- Hover thrust estimator as in PX4, always on: once its estimate is valid, the position controller and the land detector use it in place of the fixed `MPC_THR_HOVER`. The flight analysis and a chart on the charts page show the estimate; its parameters are in `config/ctrl/hover_thrust_params.m` (#58).
+- "Getting started", a live script that leads through a first flight, its charts and a change of the model set from `x500_L0` to `x500_L1`: `examples/getting_started.m`, linked from the project home page (#102).
+- The start charge of the battery is the tunable parameter `k.initial_state_of_charge`, so it can change without recompiling the model (#276).
+
+**Fixed**
+- Propeller level `bemt`: the shaft torque no longer holds the drag power that the motion of the vehicle supplies. The part taken off is 2.5 % of the old torque at 5 m/s and 9.9 % at 10 m/s, at hover speed. Hover, vertical flight and the other levels do not change (#345).
+- The theory chapters in `docs/live/` are corrected and state where each formula holds; one symbol per quantity in chapters, code comments and `docs/PLANT_ARCHITECTURE.md` (#345).
+
+**Changed**
+- The default flight is no longer that of v1.1.1, because of the hover thrust estimator (#58). Landing is recognised earlier: 1.30 s after touchdown in place of 3.04 s, so the vehicle disarms at 39.62 s in place of 41.36 s. With a valid estimate the land detector, as in PX4, takes the thrust as low up to 60 % of the way from `MPC_THR_MIN` to the hover thrust; before it was 30 %. The position controller also uses the estimate: touchdown speed is 0.682 m/s in place of 0.712 m/s, and the position differs by up to 1.8 mm in height and 3.4 mm to the side. The reference data of the tests were recorded again for this flight; no tolerance changed.
+- Version number: these differences are outside the tolerances of ADR-0006 D60, for which ADR-0007 D2 asks a MAJOR version. This release is 1.2.0 as an exception, because no ICD name or unit, logged signal name, config field, scenario or `run_loop` argument is removed or changed.
+- For scripts that call `models.loopSetup`: the start charge moved from `p.battery_params` to `k`, and most start states left `ic`, because each block starts itself. The config field `initial_state_of_charge` stays (#276).
+- The layout check of the model has no open row left. Block pairs that share a signal by tag are listed in `tools/layout_tag_pairs.m`; a new pair is a finding (#276, #349).
+- `models/uav_first_flight.slx` is now the source on `main` too, so a version is cut from `main`; the old build script refuses to write into `models/` (#317).
+- New README, contributing guide and issue forms (#339).
+
+**Known limits**
+- The hover thrust estimator runs on ideal acceleration without sensor noise, every 20 ms (PX4: 10 ms). It learns in the air only, more than 1 m above the height where the land detector last reported landed (#58).
+- After a gain change without a new flight, or a run by script with its own gains, the hover thrust chart of the flight analysis can show the `MPC_THR_HOVER` of the open model, not the one of the flight. The flight curves are right (#358).
+- Wind presets have no menu in Settings; set them through `cfg.environment`. Turbulence and gusts move past the vehicle with its speed through the air, so they are very slow in a hover without mean wind (#336).
+- `esc_status`: the ESC temperature is NaN and the motor temperature is constant, because neither is modelled; the current is 0 with the L0 motor (#343).
+- With airmode 1 or 2 a torque command on the ground raises the motors, as in PX4 (#318).
+- The lamps of the motor limits are sampled at the rate of the monitor page and can miss a very short limit; the log has every sample (#318).
+- Level `bemt` in wind across the rotor: with the ESC off, a rotor that comes from hover stops only below about 8.5 m/s of wind; at hover speed without tilt the shaft torque falls to zero near 32 m/s and is negative beyond. With `dcMotor` the rotor acceleration jumps at 50 rad/s while the torque is negative (`docs/PLANT_ARCHITECTURE.md` 7.2, #345).
+- `x500_L1` misses three first-flight limits (#227).
 
 ## simulink-v1.1.1
 
