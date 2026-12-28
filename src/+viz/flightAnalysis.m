@@ -108,7 +108,8 @@ function f = flightAnalysis(log, p, options)
             set(findobj(a, "Type", "text"), "String", "not in this log"); return
         end
         tt = s.hover_thrust_estimate; h = double(tt.hover_thrust); h(tt.timestamp == 0) = NaN;   % 0 = nothing published yet
-        a = chart("Hover thrust estimate", "1", lines(tt, h));
+        drawn = lines(tt, h); h = drawn.y;   % what the chart shows, not every sample
+        a = chart("Hover thrust estimate", "1", drawn);
         if ~any(isfinite(h)), set(findobj(a, "Type", "text"), "String", "no estimate in this flight"); end
         seen = [h(isfinite(h)); options.HoverThrust(isfinite(options.HoverThrust))];
         if ~isempty(seen), ylim(a, mean([min(seen) max(seen)]) + max(0.1, 1.3 * (max(seen) - min(seen))) * [-0.5 0.5]); end

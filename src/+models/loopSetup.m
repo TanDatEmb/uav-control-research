@@ -6,7 +6,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %         (G2 4 ms), dt3 (G3 20 ms), the counts steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
 %         contact, alloc (profile without MPC_THR_HOVER + allocation + motor parameters, MC_AIRMODE as level.airmode), M, gyro_filter_on,
 %         rotor (p_rotor), propulsion (p_propulsion), n_rotor,
-%         environment (cfg.environment), battery_params, body_aero_params, esc_status_params, mass_properties
+%         environment (cfg.environment), battery_params, body_aero_params, esc_status_params, hover_thrust_params, mass_properties
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
 %         acceleration read it, vehicle keeps the nominal values), sequence and position_loop (logical), attitude_loop and
 %         attitude_timeline (logical, the rows tools/run_loop.m runs), mission_segments (their number, 0 = no mission).
@@ -64,6 +64,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.battery_params = battery_params().battery_params;
     p.body_aero_params = body_aero_params().body_aero_params;
     p.esc_status_params = esc_status_params().esc_status_params;
+    p.hover_thrust_params = hover_thrust_params().hover_thrust_params;
     if isfield(cfg, "levels"), p = withLevels(p, cfg.levels); end
     propulsion.escStatusStepInit(p.esc_status_params, p.dt0);   % checks the parameters
     k.external_wrench = cfg.external_wrench;

@@ -39,7 +39,8 @@ function canvas_action(what, m)
             fprintf("Video: %s\n", file);
         case "analyze"
             [log, p] = lastFlight(m);
-            viz.flightAnalysis(log, p, Visible = true);
+            k = get_param(m, "ModelWorkspace").getVariable("k").Value;
+            viz.flightAnalysis(log, p, Visible = true, HoverThrust = k.gains.MPC_THR_HOVER);
         otherwise, error("canvas_action:unknown", "No action %s.", what);
     end
 end

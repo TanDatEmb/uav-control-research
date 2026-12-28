@@ -5,9 +5,9 @@ function [log, events] = run_loop(cfg, schedule)
 %   estimator, rate control, allocation and output (its command acts one tick later), G2 4 ms attitude control
 %   (cfg.attitude_control true), G3 20 ms flight sequence, takeoff, position control and land detector
 %   (cfg.position_control true). A slower block runs before the faster ones that read it, on the estimate of the same
-%   instant. Without a flight sequence: in flight (takeoff state 5, no ground contact flags), hover thrust signal
-%   MPC_THR_HOVER of the profile. With cfg.flight_sequence the land detector output is used from the next 20 ms tick by
-%   all its readers, the rate control included; it reads the thrust of the latest G1 tick. No hover thrust estimate (NaN).
+%   instant. Without a flight sequence: in flight (takeoff state 5, no ground contact flags). With cfg.flight_sequence the land detector output is used from the next 20 ms tick by
+%   all its readers, the rate control included; it reads the thrust of the latest G1 tick. The hover thrust
+%   is MPC_THR_HOVER until the estimate is valid.
 %   run_loop(cfg, schedule) executes another table (tests). Without a flight sequence the log fields takeoff_state and
 %   in_contact stay 0 and false; ground contact acts in every run. Error ids: run_loop:order (a row reads a later row),
 %   run_loop:writer (two rows make one signal).

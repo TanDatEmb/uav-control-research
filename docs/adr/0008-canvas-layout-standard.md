@@ -126,6 +126,7 @@ Not tested there, because the CSV holds no fills, names, tag pairs or branches: 
 | K2 | 3 | rotor_group·`1  Drive: command to shaft speed`; rotor_group·`2  Air: speed to thrust and torque`; rotor_group·`3  Forces at the hubs, telemetry` |
 | W2 | 3 | uav_first_flight·flight_stack>monitor; uav_first_flight/flight_stack·mode_and_mission>mode_and_mission; uav_first_flight/vehicle·physics>physics |
 | I10 | 1 | mode_and_mission·vehicle_land_detected_prev (until #276 removes it) |
+| W6 | 2 | flight_stack·allocation_and_output>mode_and_mission; mode_and_mission·flight_sequencer>land_detector (Owner, 2026-12-27, #58: the pairs the hover thrust estimator adds to the 27 listed ones; three blocks that feed each other cannot all be neighbours) |
 
 36 exemptions in all, counted from `tools/layout_exemptions.m` on `release/1.1` (A1 6, A2 3, A4 3, A6 1, A8 1, A11 13, A13 2, K2 3, W2 3, I10 1); the 29 of the geometry rules are used on the 48 drawings, the K2, W2 and I10 rows are tested on the release file (the drawing check runs none of them). The lint of C3 (#242) measured them on the 48 drawings after it read the line tables; an earlier count of 21 came from an empty line table and was wrong. C3's lint, not the prototype, is the test of these rules.
 
