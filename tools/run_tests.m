@@ -1,8 +1,12 @@
 function report = run_tests(root, options)
 %RUN_TESTS Run the tests of the repo at root, all or only the affected ones, serial or parallel (issue #100, D69).
 %   report = run_tests(root) runs every test below tests/. Options:
-%     Mode     "full" (default) or "affected": only the test files tools/affected_tests.m selects against origin/main.
-%              Affected mode is for work on a branch; the full suite runs before a merge.
+%     Mode     "full" (default), "affected" or "quick". "affected": only the test files tools/affected_tests.m selects
+%              against origin/main; it is for work on a branch, the full suite runs before a merge. "quick": only the
+%              named quick set of tools/quick_tests.m, the same files whatever changed (issue #352).
+%     QuickSet string column of test files ("tests/fooTest.m") that "quick" runs instead of tools/quick_tests.m (tests).
+%     TimesFile  path of a CSV file that gets the wall time of every test run, slowest first ("" = none, the default):
+%              columns name, file, duration_s, failed, skipped.
 %     Workers  number of worker processes; 1 runs everything in this session. Default: tools/test_workers.m, which
 %              gives 1 without Parallel Computing Toolbox and otherwise what the free memory allows.
 %   In parallel every test file runs whole on one worker, files that take longest first, each worker with its own
@@ -18,8 +22,10 @@ function report = run_tests(root, options)
 %     selection result of affected_tests ([] in full mode)
     arguments
         root (1,1) string
-        options.Mode (1,1) string {mustBeMember(options.Mode, ["full", "affected"])} = "full"
+        options.Mode (1,1) string {mustBeMember(options.Mode, ["full", "affected", "quick"])} = "full"
         options.Workers (1,1) double = NaN
+        options.QuickSet (:,1) string = strings(0, 1)
+        options.TimesFile (1,1) string = ""
     end
     if ~isnan(options.Workers) && ~(options.Workers >= 1 && options.Workers == fix(options.Workers) && isfinite(options.Workers))
         error("run_tests:workers", "Workers is %g, not a whole number from 1.", options.Workers);
@@ -44,6 +50,22 @@ function report = run_tests(root, options)
             suite = suite(keep);
             file = file(keep);
         end
+        if isempty(suite)
+            return
+        end
+    elseif options.Mode == "quick"
+        quick = options.QuickSet;
+        if isempty(quick)
+            quick = quick_tests().file;
+        end
+        report.selection = struct("files", quick, "all", false, "reason", "", "changed", strings(0, 1));
+        keep = ismember(file, quick);
+        missing = setdiff(quick, file);
+        if ~isempty(missing)
+            error("run_tests:quickMissing", "The quick set names test files that have no test: %s", strjoin(missing, ", "));
+        end
+        suite = suite(keep);
+        file = file(keep);
         if isempty(suite)
             return
         end
@@ -72,6 +94,19 @@ function report = run_tests(root, options)
     report.skipped = table(skipped.name, skipped.file, skipped.skipped, 'VariableNames', {'name', 'file', 'reason'});
     report.n_skipped = height(skipped);
     printSlowest(tests);
+    if options.TimesFile ~= ""
+        writeTimes(tests, options.TimesFile);
+    end
+end
+
+function writeTimes(tests, timesFile)
+    % Every test run, slowest first; ties keep the order of the run so that the file is stable.
+    sorted = sortrows(tests(:, ["name", "file", "duration_s", "failed", "skipped"]), "duration_s", "descend", "MissingPlacement", "last");
+    folder = fileparts(timesFile);
+    if folder ~= "" && ~isfolder(folder)
+        mkdir(folder);
+    end
+    writetable(sorted, timesFile);
 end
 
 function [parts, workers] = runOnWorkers(root, suite, file, workers, longestFirst)
