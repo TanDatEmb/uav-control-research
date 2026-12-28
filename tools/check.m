@@ -19,7 +19,9 @@ function check(root, options)
 %   full check has to run.
 %   check(Mode="quick") runs only the named quick set of tools/quick_tests.m (the fast tests of every module of src/,
 %   aimed at 10 minutes): daily feedback, whatever changed. It never prints CHECK PASSED either.
-%   Every mode writes the wall time of each test run, slowest first, to results/test_times.csv below root (issue #352).
+%   A full run writes the wall time of each test, slowest first, to results/test_times.csv below root (issue #352); the
+%   other modes write results/test_times_<mode>.csv, so that a short run never overwrites the table of a full one.
+%   Nothing is written where git does not ignore that path (a throwaway repo of a test): it would count as a change.
 %   check(Workers=1) runs the tests in this session; Workers=n in n worker processes.
 %   check(root) checks another repo root (used by tests/checkGateTest.m).
 %   Paste the printed output into the PR. Agents without MATLAB must write `check: NOT RUN`.
@@ -165,10 +167,12 @@ function check(root, options)
     testDir = fullfile(root, "tests");
     nRun = 0;
     nTotal = 0;
+    timesFile = "";
     if isfolder(testDir)
         addpath(genpath(fullfile(root, "src")));
+        timesFile = timesFilePath(root, options.Mode);
         report = run_tests(root, "Mode", options.Mode, "Workers", options.Workers, ...
-            "QuickSet", options.QuickSet, "TimesFile", fullfile(root, "results", "test_times.csv"));
+            "QuickSet", options.QuickSet, "TimesFile", timesFile);
         nRun = report.n_run;
         nTotal = report.n_total;
     end
@@ -209,10 +213,14 @@ function check(root, options)
     end
 
     if options.Mode == "quick" && nTotal > 0
-        fprintf("      quick mode: %d of %d tests (tools/quick_tests.m)\n", nRun, nTotal);
+        source = "tools/quick_tests.m";
+        if ~isempty(options.QuickSet)
+            source = "custom QuickSet";
+        end
+        fprintf("      quick mode: %d of %d tests (%s)\n", nRun, nTotal, source);
     end
-    if nTotal > 0 && nRun > 0
-        fprintf("      test times: results/test_times.csv (%d tests, slowest first)\n", nRun);
+    if nTotal > 0 && nRun > 0 && timesFile ~= ""
+        fprintf("      test times: %s (%d tests, slowest first)\n", replace(extractAfter(timesFile, strlength(root) + 1), filesep, "/"), nRun);
     end
 
     % Summary ----------------------------------------------------------------------------
@@ -226,6 +234,19 @@ function check(root, options)
         fprintf("CHECK FAILED (%d):\n", numel(failures));
         fprintf("  - %s\n", failures);
         error("check:failed", "Quality gate failed with %d problem(s).", numel(failures));
+    end
+end
+
+function file = timesFilePath(root, mode)
+    % results/test_times.csv for a full run, results/test_times_<mode>.csv for a short one; "" where git does not ignore it.
+    name = "test_times.csv";
+    if mode ~= "full"
+        name = "test_times_" + mode + ".csv";
+    end
+    file = string(fullfile(root, "results", name));
+    status = system(sprintf('git -C "%s" check-ignore -q "results/%s"', root, name));
+    if status ~= 0
+        file = "";
     end
 end
 

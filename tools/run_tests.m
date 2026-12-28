@@ -60,6 +60,10 @@ function report = run_tests(root, options)
         end
         report.selection = struct("files", quick, "all", false, "reason", "", "changed", strings(0, 1));
         keep = ismember(file, quick);
+        missing = setdiff(quick, file);
+        if ~isempty(missing)
+            error("run_tests:quickMissing", "The quick set names test files that have no test: %s", strjoin(missing, ", "));
+        end
         suite = suite(keep);
         file = file(keep);
         if isempty(suite)
@@ -97,7 +101,7 @@ end
 
 function writeTimes(tests, timesFile)
     % Every test run, slowest first; ties keep the order of the run so that the file is stable.
-    sorted = sortrows(tests(:, ["name", "file", "duration_s", "failed", "skipped"]), "duration_s", "descend");
+    sorted = sortrows(tests(:, ["name", "file", "duration_s", "failed", "skipped"]), "duration_s", "descend", "MissingPlacement", "last");
     folder = fileparts(timesFile);
     if folder ~= "" && ~isfolder(folder)
         mkdir(folder);

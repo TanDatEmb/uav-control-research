@@ -29,22 +29,30 @@ classdef quickSetTest < matlab.unittest.TestCase
                 path = fullfile(testCase.Root, quick.file(k));
                 testCase.assertTrue(isfile(path), quick.file(k) + " does not exist");
                 text = string(fileread(path));
-                testCase.verifyTrue(contains(text, quick.module(k) + "."), ...
-                    quick.file(k) + " does not name " + quick.module(k) + ".");
+                code = string(regexprep(char(text), '%[^\n]*', ""));   % no comments
+                testCase.verifyTrue(~isempty(regexp(code, "(?<![\w.])" + quick.module(k) + "\.[A-Za-z]", "once")), ...
+                    quick.file(k) + " does not call " + quick.module(k) + ".");
+                testCase.verifyNotEmpty(matlab.unittest.TestSuite.fromFile(char(path)), quick.file(k) + " holds no test");
             end
         end
 
         function quickSetHoldsNoSlowKindOfTest(testCase)
             % A test that generates code, builds or runs the model belongs to the full check only.
             quick = quick_tests();
-            testCase.verifyFalse(any(contains(quick.file, ["Codegen", "modelBuild", "Equivalence", "Variant", "firstFlight"])));
+            testCase.verifyFalse(any(contains(quick.file, ["Codegen", "modelBuild", "Equivalence", "Variant", "firstFlight"], ...
+                "IgnoreCase", true)));
+            for file = reshape(quick.file, 1, [])
+                code = regexprep(fileread(fullfile(testCase.Root, file)), '%[^\n]*', "");
+                testCase.verifyEmpty(regexp(code, '\b(sim|slbuild|codegen|load_system|open_system)\s*\(', "match"), ...
+                    file + " calls a Simulink or codegen function");
+            end
         end
 
         function quickModeRunsOnlyTheQuickSet(testCase)
             fixture = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             repo = string(fixture.Folder);
             mkdir(fullfile(repo, "tests"));
-            for name = ["aTest", "bTest"]
+            for name = ["quickATest", "quickBTest"]
                 lines = ["classdef " + name + " < matlab.unittest.TestCase"; "    methods (Test)"; ...
                     "        function testOne(testCase)"; "            testCase.verifyTrue(true);"; ...
                     "        end"; "    end"; "end"];
@@ -52,12 +60,12 @@ classdef quickSetTest < matlab.unittest.TestCase
             end
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(repo, "tests")));
             timesFile = fullfile(repo, "out", "times.csv");
-            evalc("report = run_tests(repo, ""Mode"", ""quick"", ""QuickSet"", ""tests/bTest.m"", ""TimesFile"", timesFile);");
-            testCase.verifyEqual(report.tests.name, "bTest/testOne");
+            evalc("report = run_tests(repo, ""Mode"", ""quick"", ""QuickSet"", ""tests/quickBTest.m"", ""TimesFile"", timesFile);");
+            testCase.verifyEqual(report.tests.name, "quickBTest/testOne");
             testCase.verifyEqual([report.n_total, report.n_run, report.n_failed], [2 1 0]);
             written = readtable(timesFile, "TextType", "string");
             testCase.verifyEqual(string(written.Properties.VariableNames), ["name", "file", "duration_s", "failed", "skipped"]);
-            testCase.verifyEqual(written.file, "tests/bTest.m");
+            testCase.verifyEqual(written.file, "tests/quickBTest.m");
         end
 
         function timesFileListsEveryTestSlowestFirst(testCase)
@@ -65,9 +73,10 @@ classdef quickSetTest < matlab.unittest.TestCase
             repo = string(fixture.Folder);
             mkdir(fullfile(repo, "tests"));
             lines = ["classdef slowFastTest < matlab.unittest.TestCase"; "    methods (Test)"; ...
-                "        function fast(testCase)"; "            testCase.verifyTrue(true);"; "        end"; ...
                 "        function slow(testCase)"; "            pause(0.3);"; "            testCase.verifyTrue(true);"; ...
-                "        end"; "    end"; "end"];
+                "        end"; ...
+                "        function fast(testCase)"; "            testCase.verifyTrue(true);"; "        end"; ...
+                "    end"; "end"];
             writelines(lines, fullfile(repo, "tests", "slowFastTest.m"));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(repo, "tests")));
             timesFile = fullfile(repo, "times.csv");

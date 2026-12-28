@@ -63,12 +63,24 @@ classdef runTestsTest < matlab.unittest.TestCase
         end
 
         function quickCheckIsNotTheGate(testCase)
+            testCase.plant(".gitignore", "results/");
             out = string(evalc("check(testCase.Repo, ""Mode"", ""quick"", ""QuickSet"", ""tests/aTest.m"")"));
-            testCase.verifySubstring(out, "quick mode: 1 of 2 tests");
+            testCase.verifySubstring(out, "quick mode: 1 of 2 tests (custom QuickSet)");
             testCase.verifySubstring(out, "QUICK TESTS OK. This is not the full check");
             testCase.verifyFalse(contains(out, "CHECK PASSED"));
-            times = readtable(fullfile(testCase.Repo, "results", "test_times.csv"), "TextType", "string");
+            times = readtable(fullfile(testCase.Repo, "results", "test_times_quick.csv"), "TextType", "string");
             testCase.verifyEqual(times.name, "aTest/testOne");
+            testCase.verifyFalse(isfile(fullfile(testCase.Repo, "results", "test_times.csv")));   % a full run's table stays
+        end
+
+        function noTimesFileWhereGitDoesNotIgnoreIt(testCase)
+            evalc("check(testCase.Repo, ""Mode"", ""quick"", ""QuickSet"", ""tests/aTest.m"")");
+            testCase.verifyFalse(isfolder(fullfile(testCase.Repo, "results")));
+        end
+
+        function quickSetNamingAMissingFileIsAnError(testCase)
+            testCase.verifyError(@() run_tests(testCase.Repo, "Mode", "quick", "QuickSet", "tests/noSuchTest.m"), ...
+                "run_tests:quickMissing");
         end
 
         function affectedCheckFailsOnAFailingTest(testCase)
