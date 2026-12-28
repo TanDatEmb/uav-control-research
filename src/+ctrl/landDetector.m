@@ -7,8 +7,9 @@ function [land_detected, s] = landDetector(lpos, ang_vel, accel, thrust_sp, traj
 %     thrust_sp     VehicleThrustSetpoint; throttle is -xyz(3), NaN counts as 0
 %     traj_sp       TrajectorySetpoint; a descent is commanded when velocity(3) >= 1.1 z_vel_max
 %     armed         logical; disarmed is landed (through the hysteresis)
-%     hover_thrust  normalised hover thrust estimate, NaN = none (then MPC_THR_HOVER and a low-throttle share of 0.3,
-%                   with an estimate 0.6)
+%     hover_thrust  normalised hover thrust estimate, NaN = none now. The last one stays (MPC_THR_HOVER before the first).
+%                   The low-throttle share is 0.6 until 1 s after the last estimate, or to the end of a descent in which
+%                   it was lost, else 0.3
 %     s             state from ctrl.landDetectorInit, returned updated
 %     p             PX4 parameters MPC_THR_MIN, MPC_THR_HOVER, MPC_LAND_SPEED, MPC_LAND_CRWL, LNDMC_Z_VEL_MAX,
 %                   LNDMC_XY_VEL_MAX (m/s), LNDMC_ROT_MAX (deg/s)
@@ -34,14 +35,25 @@ function [land_detected, s] = landDetector(lpos, ang_vel, accel, thrust_sp, traj
     if isnan(throttle)
         throttle = 0;
     end
-    hover = g.thr_hover;
-    share = 0.3;
     if isfinite(hover_thrust)
-        hover = hover_thrust;
+        s.hover_thrust = hover_thrust;
+        s.hover_us = now;
+    end
+    recent = s.hover_thrust > 0 && now - s.hover_us < uint64(1000000);
+    if ~s.descend || recent
+        s.hover_known = recent;
+    end
+    hover = g.thr_hover;
+    if s.hover_thrust > 0
+        hover = s.hover_thrust;
+    end
+    share = 0.3;
+    if s.hover_known
         share = 0.6;
     end
     low = throttle <= g.thr_min + (hover - g.thr_min) * share;
     descend = isfinite(traj_sp.velocity(3)) && traj_sp.velocity(3) >= 1.1 * g.z_vel_max;
+    s.descend = descend;
     contact = low;
     if ~s.maybe_landed.state && ~s.landed.state
         contact = contact && descend;

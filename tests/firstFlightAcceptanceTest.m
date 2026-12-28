@@ -55,6 +55,27 @@ classdef firstFlightAcceptanceTest < matlab.unittest.TestCase
         end
     end
 
+    methods (Test)
+        function wrongHoverThrustIsLearnedAtTakeoff(testCase)
+            % MPC_THR_HOVER wrong by 0.1 on either side (#58; the Owner expects about 0.5 to 1 s): 95 % of the error is gone within
+            % 1 s of the first estimate, and position control may use it (valid, at least 2 s of small variance) within 3 s.
+            for wrong = [-0.1 0.1]
+                cfg = runLoopGoldenTest.firstFlight();
+                cfg.duration_s = 10;
+                set = px4test.effectiveParams("x500_corrected").MPC_THR_HOVER + wrong;
+                cfg.gains = struct("MPC_THR_HOVER", set);
+                e = sharedFlight.model(cfg).signals.hover_thrust_estimate;
+                e = e(e.timestamp > 0, :);
+                t = seconds(e.Time);
+                testCase.assertTrue(e.valid(end), "a valid estimate at the end");
+                testCase.verifyEqual(e.hover_thrust(end), loopAttitudeStepTest.hoverThrust("x500_corrected"), "AbsTol", 0.01, "ends at the true hover thrust");
+                near = abs(e.hover_thrust - e.hover_thrust(end)) <= 0.05 * abs(set - e.hover_thrust(end));
+                testCase.gate("hover thrust " + set + " 95 %, s", t(find(~near, 1, "last") + 1) - t(1), 1);
+                testCase.gate("hover thrust " + set + " valid, s", t(find(e.valid, 1)) - t(1), 3);
+            end
+        end
+    end
+
     methods (Test, TestTags = {'FF-03', 'FF-04', 'FF-28'})
         function verticalStep(testCase)
             % S1 phase 3, 0.5 m up.

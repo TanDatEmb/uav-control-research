@@ -28,6 +28,45 @@ classdef layoutLintTest < matlab.unittest.TestCase
             testCase.verifyEmpty(second);
         end
 
+        function aListedTagPairIsNoFindingAndOnlyOnItsPage(testCase)
+            % W6: the row of layout_tag_pairs names page, producer and consumer. The reverse pair, another page or another rule still counts.
+            pages = layoutLintTest.faults().W6.apply(layoutLintTest.clean());
+            found = layout_lint(pages, ImageFolder=layoutLintTest.images(testCase));
+            testCase.assertEqual(string(found.rule), "W6", "a pair that is not listed is a finding");
+            pair = found(:, ["page", "item"]);
+            lint = @(list) layout_lint(pages, ImageFolder=layoutLintTest.images(testCase), TagPairs=list);
+            testCase.verifyEmpty(lint(pair));
+            other = pair;
+            other.page = pair.page + "/x";
+            testCase.verifyEqual(lint(other), found, "another page");
+            back = pair;
+            back.item = join(flip(split(pair.item, ">")), ">");
+            testCase.verifyEqual(lint(back), found, "the reverse pair");
+            two = [found; found];
+            two.item(2) = "another>pair";
+            testCase.verifyEmpty(lint(two(:, ["page", "item"])), "a longer list");
+            testCase.verifyEqual(lint(two(2, ["page", "item"])), found, "a list with another pair hides nothing");
+            line = layoutLintTest.faults().W2.apply(layoutLintTest.clean());
+            f = layout_lint(line, ImageFolder=layoutLintTest.images(testCase));
+            testCase.verifyEqual(layout_lint(line, ImageFolder=layoutLintTest.images(testCase), TagPairs=f(:, ["page", "item"])), f, "the list drops W6 only");
+        end
+
+        function theSeriesOfTheWorldComeFromScenarioOnly(testCase)
+            % I4 (#349): wind noise and wrench events are signals; the setpoints of a start in the air are a parameter, as the mission plan.
+            for c = {"k.wind_white_noise", 1; "k.wrench_events", 1; "k.external_wrench", 1; "p.mass_properties", 1; "k.air", 0; "k.flight_sequence", 0}'
+                for change = {"shape", "code", "y = f(" + c{1} + "); persistent s;"; "gains", "value", c{1}}'   % a script, a Constant block
+                    pages = layoutLintTest.edit(layoutLintTest.clean(), 1, change{1}, change{2}, change{3});
+                    f = layout_lint(pages, ImageFolder=layoutLintTest.images(testCase));
+                    testCase.verifyEqual(nnz(f.rule == "I4"), c{2}, change{1} + " " + c{1});
+                    for place = ["/scenario", "/scenario/push_events", "/scenario_copy", "/flight_stack/scenario"]
+                        pages(1).path = "uav" + place;
+                        f = layout_lint(pages, ImageFolder=layoutLintTest.images(testCase));
+                        testCase.verifyEqual(nnz(f.rule == "I4"), c{2} * ismember(place, ["/scenario_copy", "/flight_stack/scenario"]), pages(1).path + " " + c{1});
+                    end
+                end
+            end
+        end
+
         function countsGroupByPageAndRule(testCase)
             pages = layoutLintTest.faults().A8.apply(layoutLintTest.clean());
             counts = layout_counts(layout_lint(pages, ImageFolder=layoutLintTest.images(testCase)));
@@ -209,7 +248,7 @@ classdef layoutLintTest < matlab.unittest.TestCase
         end
 
         function aContainerReadsNothingTheFunctionBlockInsideReadsIt(testCase)
-            code = "y = f(p, k.air, ic.x, k.gains); persistent s;";
+            code = "y = f(p, k.wrench_events, ic.x, k.gains); persistent s;";
             fn = layout_item("block", "fn", "SubSystem", [100 100 480 220], fill=[1 1 1], border=[0 0 0], code=code);
             box = layout_item("block", "box", "SubSystem", [100 100 480 220], fill=[1 1 1], border=[0 0 0], code=code);
             none = repmat(layout_item("area", "", [0 0 0 0]), 1, 0);
@@ -349,8 +388,8 @@ classdef layoutLintTest < matlab.unittest.TestCase
             s.I1 = add("I1", @(p) layoutLintTest.edit(p, 1, "g_torque", tagVis="global"));
             s.I2 = add("I2", @(p) layoutLintTest.rename(p, 2, "lone", "land_detector"));
             s.I3 = add("I3", @(p) layoutLintTest.edit(p, 2, "sense", outLabels=["vehicle_local_position"; "vehicle_attitude_setpoint"]));
-            s.I4 = add("I4", @(p) layoutLintTest.edit(p, 1, "shape", code="y = f(k.air, k.gains, p.dt2); persistent s;", ...
-                footer="k.air · k.gains · p.dt2 · state"));
+            s.I4 = add("I4", @(p) layoutLintTest.edit(p, 1, "shape", code="y = f(k.gains, k.wrench_events, p.dt2); persistent s;", ...
+                footer="k.gains · k.wrench_events · p.dt2 · state"));
             s.I5 = add("I5", @(p) layoutLintTest.edit(p, 1, "shape", code="y = f(p, k.gains, p.dt2); persistent s;"));
             s.I6 = add("I6", @(p) layoutLintTest.edit(p, 1, "shape", footer="k.gains · p.dt2 · p.dt4 · state"));
             s.I7 = add("I7", @(p) layoutLintTest.edit(p, 1, "gains", value="0.25"));

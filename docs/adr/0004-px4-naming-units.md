@@ -7,6 +7,7 @@ Amended by ADR-0006 D53 (2026-12-22, #96): the unit-string rule in D25. Answer Q
 Amended 2026-12-26 (#318, Owner's approval of the v1.2 plan): bus `ActuatorSaturation` and type `int8`, see "Motor saturation" below.
 Bus `OffboardControlMode` added (2026-12-26, #319), see "Additions".
 Buses `EscStatus` and `EscReport`, nested buses and the types `int16` and `int32` added (2026-12-27, #343), see "ESC telemetry".
+Bus `HoverThrustEstimate` added (2026-12-27, #58), see "Hover thrust estimate".
 Scope: names, types and units of buses, signals, ports, logs, parameters and functions. Replaces ADR-0002 D20.
 Licence note: PX4 names and field lists are facts about an interface; no PX4 code is copied (ADR-0001 D12).
 
@@ -77,6 +78,17 @@ software may read this bus, never `RotorTelemetry`. Unused slots are 0, as in PX
 Q7 keep NaN). `esc_temperature` is NaN, because no ESC heat is modelled and DroneCAN `esc.Status` reports an unknown value as
 NaN; `failures` is 0. All ESCs report in one publication (PX4: one per ESC message), so `counter` counts publications.
 Period 20 ms and delay 2 ms by default, sources in `config/vehicle/esc_status_params.m`.
+
+**Hover thrust estimate** (2026-12-27, #58): bus `HoverThrustEstimate` (PX4 `msg/HoverThrustEstimate.msg`, topic
+`hover_thrust_estimate`, 20 ms) with all nine fields, made by `ctrl.hoverThrustEstimator` after PX4 `mc_hover_thrust_estimator`.
+It is always on, as in PX4 (Owner, 2026-12-27; replaces answer Q2). Old data fades through the process noise `HTE_HT_NOISE`,
+as in PX4, without a window. `dist_bottom` is constant 0 here, so the 1 m that PX4 asks of it is measured from the height at
+which the land detector last said landed. A run can also start in the air. PX4 waits for a new
+`control_allocator_status`; that check is left out, because allocation runs in the tick of its thrust setpoint.
+Position control and the land detector use `MPC_THR_HOVER` until the first valid estimate and the last valid one from then on, as
+in PX4. The low-throttle limit of ground contact is `MPC_THR_MIN` plus a share of the range up to the hover thrust; the share is
+0.6 instead of 0.3 until 1 s after the last valid estimate, or to the end of a descent in which it was lost, so a landing is seen
+earlier.
 
 **Deviations from PX4 recorded here** (D24 and D26): `float32` fields are `double`; `vehicle_rates_setpoint.thrust_body`
 is FRD although the PX4 comment says NED (the PX4 code uses FRD); `vehicle_local_position.z_deriv`, `ax`, `ay`, `az` of

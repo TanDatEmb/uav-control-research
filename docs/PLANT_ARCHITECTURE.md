@@ -404,7 +404,8 @@ State: `state_of_charge` (1), `polarization_voltage_v` (V), `temperature_degc` (
 - New delay `battery_current_delay`: `battery_current_total_a` to `battery_current_total_a_prev`, the one-step delay of ADR-0005 D34. No algebraic loop; no bus changes.
   `PowerBus.bus_voltage_v` stays the only field; `state_of_charge` is a named, logged line.
 - Initial condition: `models.loopSetup` iterates bus voltage and hover current to a fixed point and stores the current in `ic.battery_current_total_a` (delay)
-  and the battery state in `ic.battery`. V_1(0) = 0 (rested pack).
+  and the battery state in `ic.battery`, for the start values of the other blocks; block `battery` itself starts from the tunable
+  `k.initial_state_of_charge` (`power.batteryRestState`, #276). V_1(0) = 0 (rested pack).
 - `BatteryStatus` (10 Hz): `timestamp`, `voltage_v` = V_bus, `current_a` = i_pack, `remaining` = SOC limited to [0, 1], true values without noise. 10 Hz needs a new rate
   group g4 (100 ms). Nothing reads it yet; see decision 4 in section 12.
 

@@ -17,9 +17,9 @@ classdef scheduleTableTest < matlab.unittest.TestCase
     end
 
     methods (Static)
-        function [control, achieved, sat_pos, sat_neg, unallocated_torque] = allocatorWithYawFlags(torque_sp, thrust_sp, p, pos, neg)
+        function [control, achieved, sat_pos, sat_neg, unallocated_torque, unallocated_thrust] = allocatorWithYawFlags(torque_sp, thrust_sp, p, pos, neg)
             % Called from a changed row of the table (public, because run_loop evaluates the call).
-            [control, achieved, ~, ~, unallocated_torque] = models.controlAllocatorStep(torque_sp, thrust_sp, p.M, p.alloc);
+            [control, achieved, ~, ~, unallocated_torque, unallocated_thrust] = models.controlAllocatorStep(torque_sp, thrust_sp, p.M, p.alloc);
             sat_pos = [false; false; pos];
             sat_neg = [false; false; neg];
         end
@@ -83,9 +83,13 @@ classdef scheduleTableTest < matlab.unittest.TestCase
                 testCase.verifyTrue(row.kind == "constant" || contains(row.scope, "/g" + digitsPattern(1)), row.block);
                 testCase.verifyEqual(row.condition == "", row.fallback == "", row.block);
             end
-            called = rows(contains([rows.state], "("));   % the same start for every flight: from p alone
-            testCase.verifyEqual([called.block], "esc_status");
-            testCase.verifyEmpty(regexp(join([called.state], " "), "(?<![\w.])(ic|k)(?!\w)", "match"));
+            % Every state starts from a call that reads p and k alone; only the shaft speed and angle start from ic (ADR-0008 I7, #276).
+            withState = rows([rows.state] ~= "");
+            named = withState(~contains([withState.state], "("));
+            testCase.verifyEqual([named.block, named.state], ["motor_mechanical", "rotor"]);
+            called = withState(contains([withState.state], "("));
+            testCase.verifyEmpty(regexp(join([called.state], " "), "(?<![\w.])ic(?!\w)", "match"));
+            testCase.verifyEmpty(regexp(join([rows([rows.kind] ~= "delay").call, rows.fallback], " "), "(?<![\w.])ic(?!\w)", "match"));
             levels = [rows([rows.level] ~= "").level];
             parts = regexp(levels, "\w+$", "match", "once");
             testCase.verifyEqual(unique(parts'), sort(string(fieldnames(variant_sets().x500_L0))), "every swappable part has a row");

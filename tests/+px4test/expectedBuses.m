@@ -54,6 +54,10 @@ function expected = expectedBuses()
         "ground_contact", "boolean", 1, none; "maybe_landed", "boolean", 1, none; "landed", "boolean", 1, none
         "has_low_throttle", "boolean", 1, none; "vertical_movement", "boolean", 1, none
         "horizontal_movement", "boolean", 1, none; "rotational_movement", "boolean", 1, none};
+    expected.HoverThrustEstimate = {   % issue #58
+        "timestamp", "uint64", 1, u; "timestamp_sample", "uint64", 1, u; "hover_thrust", "double", 1, one
+        "hover_thrust_var", "double", 1, one; "accel_innov", "double", 1, "m/s^2"; "accel_innov_var", "double", 1, "m^2/s^4"
+        "accel_innov_test_ratio", "double", 1, one; "accel_noise_var", "double", 1, "m^2/s^4"; "valid", "boolean", 1, none};
     expected.PlantState = {
         "timestamp", "uint64", 1, u; "rotor_speed_rad_s", "double", 12, "rad/s"; "rotor_thrust_n", "double", 12, "N"
         "force_body_n", "double", 3, "N"; "torque_body_nm", "double", 3, "N*m"; "in_contact", "boolean", 1, none};
