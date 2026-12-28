@@ -39,7 +39,7 @@ function [land_detected, s] = landDetector(lpos, ang_vel, accel, thrust_sp, traj
         s.hover_thrust = hover_thrust;
         s.hover_us = now;
     end
-    recent = isfinite(s.hover_thrust) && now - s.hover_us < 1000000;
+    recent = isfinite(s.hover_thrust) && now - s.hover_us < uint64(1000000);
     if ~s.descend || recent
         s.hover_known = recent;
     end

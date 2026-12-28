@@ -85,8 +85,10 @@ It is always on, as in PX4 (Owner, 2026-12-27; replaces answer Q2). Old data fad
 as in PX4, without a window. `dist_bottom` is constant 0 here, so the 1 m that PX4 asks of it is measured from the height at
 which the land detector last said landed. A run can also start in the air. PX4 waits for a new
 `control_allocator_status`; that check is left out, because allocation runs in the tick of its thrust setpoint.
-Position control and the land detector use the estimate while `valid` is true, and `MPC_THR_HOVER` otherwise; as in PX4, a valid
-estimate also raises the low-throttle limit of ground contact from 0.3 to 0.6 of the hover thrust, so a landing is seen earlier.
+Position control and the land detector use `MPC_THR_HOVER` until the first valid estimate and the last valid one from then on, as
+in PX4. The low-throttle limit of ground contact is `MPC_THR_MIN` plus a share of the range up to the hover thrust; the share is
+0.6 instead of 0.3 until 1 s after the last valid estimate, or to the end of a descent in which it was lost, so a landing is seen
+earlier.
 
 **Deviations from PX4 recorded here** (D24 and D26): `float32` fields are `double`; `vehicle_rates_setpoint.thrust_body`
 is FRD although the PX4 comment says NED (the PX4 code uses FRD); `vehicle_local_position.z_deriv`, `ax`, `ay`, `az` of

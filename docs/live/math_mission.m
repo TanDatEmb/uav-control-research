@@ -73,7 +73,7 @@ mission_parameters(c)
 %[text]{"align":"center"} $ t\_{landed} = 3\\,t\_c \\qquad (10) $
 %[text] A single false signal therefore cannot stop the motors in the air.
 %[text] %[text:anchor:hover_thrust_estimator] ### 4.6 Learning the hover thrust
-%[text] The hover thrust $ \\bar{T}\_h $ depends on mass, air density and battery, so a value set before the flight is only a first guess. In flight it can be learned: the thrust request $ \\bar{T} $, turned to the vertical, and the measured upward acceleration $ a $ belong together through
+%[text] The hover thrust $ \\bar{T}\_h $ depends on mass, air density and battery, so a value set before the flight is only a first guess. In flight it can be learned: the thrust $ \\bar{T} $ that the motors were able to give of the request, turned to the vertical, and the measured upward acceleration $ a $ belong together through
 %[text]{"align":"center"} $ a = g \\left( \\frac{\\bar{T}}{\\bar{T}\_h} - 1 \\right) \\qquad (11) $
 %[text] A Kalman filter with the single state $ \\bar{T}\_h $ compares both sides. With the variance $ P $ of the estimate, which grows by a small amount in every step, the variance $ R $ of the acceleration and the slope $ H = -g\\,\\bar{T}/\\bar{T}\_h^2 $ of (11), each measurement corrects the estimate and its variance by
 %[text]{"align":"center"} $ \\bar{T}\_h \\leftarrow \\bar{T}\_h + K \\left( a - g\\,\\frac{\\bar{T}}{\\bar{T}\_h} + g \\right), \\qquad K = \\frac{P H}{H^2 P + R}, \\qquad P \\leftarrow (1 - K H)\\,P \\qquad (12) $

@@ -5,7 +5,7 @@ classdef ctrlHoverThrustCodegenTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
-            for folder = ["src", "tests", "config/ctrl", "icd"]
+            for folder = ["src", "tests", "config/ctrl", "config/vehicle", "config/alloc", "config/profiles", "icd"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
             [licensed, why] = coder_license("matlab");
@@ -21,6 +21,42 @@ classdef ctrlHoverThrustCodegenTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function stepsOfTheBlocksGenerateAndMatchMatlab(testCase)
+            % The step functions of the blocks hover_thrust_estimator and land_detector, chained, from the first tick on.
+            p = px4test.effectiveParams("x500_corrected");
+            q = hover_thrust_params().hover_thrust_params;
+            s = models.hoverThrustEstimatorStepInit(q, true);
+            d = ctrl.landDetectorInit(p, false);
+            lpos = px4test.busStruct("VehicleLocalPosition");
+            att = px4test.busStruct("VehicleAttitude");
+            att.q = [1; 0; 0; 0];
+            ang = px4test.busStruct("VehicleAngularVelocity");
+            accel = px4test.busStruct("VehicleAcceleration");
+            accel.xyz = [0; 0; -9.80665];
+            traj = px4test.busStruct("TrajectorySetpoint");
+            landed = struct("landed", true);
+            armed = struct("armed", true);
+            thrust = [0; 0; -p.MPC_THR_HOVER];
+            hover = s.hover_thrust_estimate;
+            codegen("-config:mex", "models.hoverThrustEstimatorStep", "-args", {lpos, att, thrust, zeros(3, 1), landed, armed, s, p, q, 0.002}, "-o", "hteStepMex");
+            codegen("-config:mex", "models.landDetectorStep", "-args", {lpos, ang, accel, thrust, traj, true, hover, d, p}, "-o", "landStepMex");
+            testCase.addTeardown(@() clear("hteStepMex", "landStepMex"));
+            sC = s;
+            dC = d;
+            for k = 0:299
+                lpos.timestamp = uint64(k * 20000);
+                lpos.z = -0.05 * k;
+                att.timestamp = lpos.timestamp;
+                landed.landed = k < 10;
+                [hover, s] = models.hoverThrustEstimatorStep(lpos, att, thrust, zeros(3, 1), landed, armed, s, p, q, 0.002);
+                [hoverC, sC] = hteStepMex(lpos, att, thrust, zeros(3, 1), landed, armed, sC, p, q, 0.002);
+                [out, d] = models.landDetectorStep(lpos, ang, accel, thrust, traj, true, hover, d, p);
+                [outC, dC] = landStepMex(lpos, ang, accel, thrust, traj, true, hoverC, dC, p);
+                testCase.assertEqual({hoverC, sC, outC, dC}, {hover, s, out, d}, "AbsTol", 1e-12, "k = " + k);
+            end
+            testCase.verifyTrue(hover.valid, "the run reaches a valid estimate");
+        end
+
         function bothFunctionsGenerateAndMatchMatlab(testCase)
             p = struct("MPC_THR_HOVER", 0.6);
             q = hover_thrust_params().hover_thrust_params;

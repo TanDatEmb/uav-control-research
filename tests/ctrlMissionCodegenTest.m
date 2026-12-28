@@ -76,6 +76,8 @@ classdef ctrlMissionCodegenTest < matlab.unittest.TestCase
             cC = c;
             for i = 0:4749
                 lpos = ctrlMissionCodegenTest.vehicle(i);
+                hover.valid = mod(i, 500) >= 250;   % none, valid, lost again
+                hover.hover_thrust = 0.59 + 0.02 * sin(i / 100);
                 [traj, att, armed, off, done, mode, s] = models.flightSequencerStep(lpos, landed, s, k.gains, k.flight_sequence, 0.02);
                 [trajC, attC, armedC, offC, doneC, modeC, sC] = setpointMex(lpos, landed, sC, k.gains, k.flight_sequence, 0.02);
                 [used, vel, c] = models.positionControlStep(lpos, traj, att, status, 3, mode, hover, landed, c, k.gains, 0.02);

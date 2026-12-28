@@ -133,6 +133,38 @@ classdef ctrlLandDetectorTest < matlab.unittest.TestCase
             testCase.verifyEqual(ctrlLandDetectorTest.runTicks(60, "P", p, "Throttle", least + 1e-9), [17 NaN NaN]);
         end
 
+        function lostEstimateHoldsForOneSecond(testCase)
+            % PX4: the share 0.6 lasts until 1 s after the last estimate (0.6), the value of that estimate stays.
+            % low: 0.12 + 0.48 x 0.6 = 0.408, then 0.12 + 0.48 x 0.3 = 0.264 (0.234 with MPC_THR_HOVER 0.5).
+            low = @(throttle) ctrlLandDetectorTest.lowAfterLoss(throttle, 60, @(k) NaN);
+            testCase.verifyEqual(find(~low(0.4), 1) - 1, 50, "k = 50 is 1 s after the last estimate");
+            testCase.verifyTrue(all(low(0.26)), "the last estimate stays the hover thrust");
+            testCase.verifyEqual(find(~low(0.27), 1) - 1, 50);
+        end
+
+        function descentKeepsTheShareOfALostEstimate(testCase)
+            % PX4 _in_descend: the share stays 0.6 while a descent is commanded; the setpoint of the tick before counts.
+            sp = @(k) 0.4 - 0.8 * (k >= 100);   % descends for k < 100, then climbs
+            low = ctrlLandDetectorTest.lowAfterLoss(0.4, 120, sp);
+            testCase.verifyEqual(find(~low, 1) - 1, 101);
+        end
+
+        function anOldMessageDoesNotRenewTheEstimate(testCase)
+            % An estimator that stopped publishing leaves its last message, valid, on the line: 1 s later it no longer counts.
+            p = ctrlLandDetectorTest.frozen();
+            s = ctrl.landDetectorInit(p, true);
+            hover = struct("timestamp", uint64(1000000), "hover_thrust", 0.6, "valid", true);
+            low = false(1, 60);
+            for k = 0:59
+                t = uint64(1000000 + k * 20000);
+                lpos = struct("timestamp", t, "v_xy_valid", true, "v_z_valid", true, "z_valid", true, "vx", 0, "vy", 0, "vz", 0, "z_deriv", 0);
+                [out, s] = models.landDetectorStep(lpos, struct("xyz", zeros(3, 1)), struct("xyz", [0; 0; -9.80665]), [0; 0; -0.4], ...
+                    struct("timestamp", t, "velocity", NaN(3, 1)), true, hover, s, p);
+                low(k + 1) = out.has_low_throttle;
+            end
+            testCase.verifyEqual(find(~low, 1) - 1, 50);
+        end
+
         function hoverEstimateRaisesTheLowThrottleThreshold(testCase)
             % low: 0.12 + 0.38 x 0.3 = 0.234 without an estimate, 0.12 + 0.48 x 0.6 = 0.408 with estimate 0.6.
             testCase.verifyEqual(ctrlLandDetectorTest.runTicks(60, "Throttle", 0.4), [NaN NaN NaN]);
@@ -211,6 +243,18 @@ classdef ctrlLandDetectorTest < matlab.unittest.TestCase
             sp = struct("timestamp", t, "velocity", [NaN; NaN; o.SpVz]);
             [out, s] = ctrl.landDetector(lpos, struct("xyz", o.Rates), struct("xyz", o.Accel), ...
                 struct("xyz", [0; 0; -o.Throttle]), sp, o.Armed, o.Hover, s, o.P);
+        end
+
+        function low = lowAfterLoss(throttle, n, descent)
+            % has_low_throttle over n ticks: estimate 0.6 at k 0, none after it; descent(k) is the vertical velocity setpoint.
+            s = ctrl.landDetectorInit(ctrlLandDetectorTest.frozen(), true);
+            low = false(1, n);
+            for k = 0:n - 1
+                hover = NaN;
+                if k == 0, hover = 0.6; end
+                [out, s] = ctrlLandDetectorTest.step(s, k, "Throttle", throttle, "Hover", hover, "SpVz", descent(k));
+                low(k + 1) = out.has_low_throttle;
+            end
         end
 
         function [first, out] = runTicks(n, varargin)
