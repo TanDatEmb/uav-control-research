@@ -30,6 +30,7 @@ classdef modelTunableTest < matlab.unittest.TestCase
         % Limited to MPC_Z_VEL_MAX_UP by ctrl.positionParams, but no function reads the result yet.
         Unread = "MPC_TKO_SPEED"
         ThroughIc = ["COM_SPOOLUP_TIME", "COM_DISARM_LAND"]   % times that the Init functions put into the state
+        % In the scenario air also MPC_THR_HOVER: as in PX4 it is only the start value there, until the estimate is valid (#58).
     end
 
     properties (TestParameter)
@@ -203,6 +204,7 @@ classdef modelTunableTest < matlab.unittest.TestCase
                 "ground", ["flight_sequence", "arm_time_s"], {0.2}; "ground", ["flight_sequence", "phase_end_s"], {[5 6 6.5]}; ...
                 "ground", ["flight_sequence", "offset_m"], {[0.5 0.6 0.6; 0 0 0; -0.6 -0.6 -0.8]}; ...
                 "ground", ["flight_sequence", "land_speed_m_s"], {0.5}; ...
+                "ground", ["gains", "MPC_THR_HOVER"], {0.55}; ...   % a second time: on the ground it acts through k, see ThroughIc
                 "mission", ["mission", "arm_time_s"], {0.2}};
             changes = [changes; modelTunableTest.segmentChanges(modelTunableTest.mission().mission.segments)];
             changes = changes([changes{:, 1}] == scenario, 2:3);
@@ -286,7 +288,11 @@ classdef modelTunableTest < matlab.unittest.TestCase
             [names, base, cfgs] = testCase.variations(scenario);
             own = struct("air", "gains.MPC_THR_HOVER", "attitude", "thrust_sp", "ground", "gains.COM_SPOOLUP_TIME", "mission", "gains.MPC_ACC_HOR").(scenario);
             coupled = cfgs{names == own};
-            keepIc = [true, ~endsWith(names, testCase.ThroughIc), true, false];
+            throughIc = endsWith(names, testCase.ThroughIc);
+            if scenario == "air"   % see ThroughIc
+                throughIc = throughIc | names == "gains.MPC_THR_HOVER";
+            end
+            keepIc = [true, ~throughIc, true, false];
             [y, logs] = testCase.fast([{base}, cfgs, {base, coupled}], keepIc);
             testCase.verifyEqual(y{end - 1}, y{1}, "the base run is back after the changes");
             for i = 1:numel(names)

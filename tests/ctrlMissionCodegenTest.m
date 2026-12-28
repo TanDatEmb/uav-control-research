@@ -69,16 +69,19 @@ classdef ctrlMissionCodegenTest < matlab.unittest.TestCase
             status = struct("takeoff_state", uint8(5));
             [traj, att, ~, ~, ~, mode] = models.flightSequencerStep(lpos, landed, s, k.gains, k.flight_sequence, 0.02);
             codegen("-config:mex", "models.flightSequencerStep", "-args", {lpos, landed, s, k.gains, k.flight_sequence, 0.02}, "-o", "setpointMex");
-            codegen("-config:mex", "models.positionControlStep", "-args", {lpos, traj, att, status, 3, mode, landed, c, true, k.gains, 0.02}, "-o", "controlMex");
+            hover = ctrl.hoverThrustEstimatorInit(k.gains, hover_thrust_params().hover_thrust_params, false).hover_thrust_estimate;
+            codegen("-config:mex", "models.positionControlStep", "-args", {lpos, traj, att, status, 3, mode, hover, landed, c, k.gains, 0.02}, "-o", "controlMex");
             testCase.addTeardown(@() clear("setpointMex", "controlMex"));
             sC = s;
             cC = c;
             for i = 0:4749
                 lpos = ctrlMissionCodegenTest.vehicle(i);
+                hover.valid = mod(i, 500) >= 250;   % none, valid, lost again
+                hover.hover_thrust = 0.59 + 0.02 * sin(i / 100);
                 [traj, att, armed, off, done, mode, s] = models.flightSequencerStep(lpos, landed, s, k.gains, k.flight_sequence, 0.02);
                 [trajC, attC, armedC, offC, doneC, modeC, sC] = setpointMex(lpos, landed, sC, k.gains, k.flight_sequence, 0.02);
-                [used, vel, c] = models.positionControlStep(lpos, traj, att, status, 3, mode, landed, c, true, k.gains, 0.02);
-                [usedC, velC, cC] = controlMex(lpos, trajC, attC, status, 3, modeC, landed, cC, true, k.gains, 0.02);
+                [used, vel, c] = models.positionControlStep(lpos, traj, att, status, 3, mode, hover, landed, c, k.gains, 0.02);
+                [usedC, velC, cC] = controlMex(lpos, trajC, attC, status, 3, modeC, hover, landed, cC, k.gains, 0.02);
                 testCase.assertEqual({trajC, attC, modeC, armedC, offC, doneC, sC, usedC, velC, cC}, ...
                     {traj, att, mode, armed, off, done, s, used, vel, c}, "AbsTol", 1e-12, "i = " + i);
                 if mode.attitude

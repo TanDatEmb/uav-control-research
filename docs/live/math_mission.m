@@ -72,6 +72,12 @@ mission_parameters(c)
 %[text] Free fall is recognised by (1): the specific force is close to zero. This test is a second line of defence: a vehicle whose motors have failed in the air soon moves too fast to pass step 1. Because the times add up, a landing is confirmed at the earliest after
 %[text]{"align":"center"} $ t\_{landed} = 3\\,t\_c \\qquad (10) $
 %[text] A single false signal therefore cannot stop the motors in the air.
+%[text] %[text:anchor:hover_thrust_estimator] ### 4.6 Learning the hover thrust
+%[text] The hover thrust $ \\bar{T}\_h $ depends on mass, air density and battery, so a value set before the flight is only a first guess. In flight it can be learned: the thrust $ \\bar{T} $ that the motors were able to give of the request, turned to the vertical, and the measured upward acceleration $ a $ belong together through
+%[text]{"align":"center"} $ a = g \\left( \\frac{\\bar{T}}{\\bar{T}\_h} - 1 \\right) \\qquad (11) $
+%[text] A Kalman filter with the single state $ \\bar{T}\_h $ compares both sides. With the variance $ P $ of the estimate, which grows by a small amount in every step, the variance $ R $ of the acceleration and the slope $ H = -g\\,\\bar{T}/\\bar{T}\_h^2 $ of (11), each measurement corrects the estimate and its variance by
+%[text]{"align":"center"} $ \\bar{T}\_h \\leftarrow \\bar{T}\_h + K \\left( a - g\\,\\frac{\\bar{T}}{\\bar{T}\_h} + g \\right), \\qquad K = \\frac{P H}{H^2 P + R}, \\qquad P \\leftarrow (1 - K H)\\,P \\qquad (12) $
+%[text] A large $ P $ at the start makes the first corrections large; once $ P $ is small, the estimate follows only slow changes. The controllers use it after it has proved consistent for some time, and the set value until then.
 %%
 %[text] ## 5. Results for the values of the form
 mission_character(c)
@@ -106,6 +112,7 @@ touchdown = mission_touchdown(c);
 %[text] | setpoints of flights that start in the air | `flight_stack/attitude_loop/attitude_timeline` | [airTrajectory](../../src/+models/airTrajectory.m), [airAttitude](../../src/+models/airAttitude.m) |
 %[text] | (7) | `flight_stack/position_loop/takeoff` | [takeoffStep](../../src/+ctrl/takeoffStep.m) |
 %[text] | (9), three steps | `flight_stack/mode_and_mission/land_detector` | [landDetector](../../src/+ctrl/landDetector.m) |
+%[text] | (11), (12) | `flight_stack/mode_and_mission/hover_thrust_estimator` | [hoverThrustEstimator](../../src/+ctrl/hoverThrustEstimator.m) |
 %[text:table]
 %[text] The filters can be switched off. The program then hands the true signals to the controllers.
 

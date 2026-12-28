@@ -17,9 +17,9 @@ classdef scheduleTableTest < matlab.unittest.TestCase
     end
 
     methods (Static)
-        function [control, achieved, sat_pos, sat_neg, unallocated_torque] = allocatorWithYawFlags(torque_sp, thrust_sp, p, pos, neg)
+        function [control, achieved, sat_pos, sat_neg, unallocated_torque, unallocated_thrust] = allocatorWithYawFlags(torque_sp, thrust_sp, p, pos, neg)
             % Called from a changed row of the table (public, because run_loop evaluates the call).
-            [control, achieved, ~, ~, unallocated_torque] = models.controlAllocatorStep(torque_sp, thrust_sp, p.M, p.alloc);
+            [control, achieved, ~, ~, unallocated_torque, unallocated_thrust] = models.controlAllocatorStep(torque_sp, thrust_sp, p.M, p.alloc);
             sat_pos = [false; false; pos];
             sat_neg = [false; false; neg];
         end
@@ -84,7 +84,7 @@ classdef scheduleTableTest < matlab.unittest.TestCase
                 testCase.verifyEqual(row.condition == "", row.fallback == "", row.block);
             end
             called = rows(contains([rows.state], "("));   % the same start for every flight: from p alone
-            testCase.verifyEqual([called.block], "esc_status");
+            testCase.verifyEqual([called.block], ["hover_thrust_estimator", "esc_status"]);
             testCase.verifyEmpty(regexp(join([called.state], " "), "(?<![\w.])(ic|k)(?!\w)", "match"));
             levels = [rows([rows.level] ~= "").level];
             parts = regexp(levels, "\w+$", "match", "once");

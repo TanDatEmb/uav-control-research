@@ -13,6 +13,10 @@ classdef vizReadoutTest < matlab.unittest.TestCase
     end
 
     methods (Static)
+        function h = hover(timestamp, valid)
+            h = struct("timestamp", uint64(timestamp), "hover_thrust", 0.61, "valid", valid);
+        end
+
         function v = sampleAt(view, t, roll)
             v = view; v(1) = t; v(19) = roll;
         end
@@ -60,7 +64,7 @@ classdef vizReadoutTest < matlab.unittest.TestCase
         function chartValues(testCase)
             in = vizReadoutTest.sample();
             c = viz.chartReadout(in.position, in.setpoint, in.attitude, struct("q_d", [cosd(5); 0; sind(5); 0]), struct("xyz", [pi; 0; -pi / 2]), ...
-                [pi / 2; 0; NaN], [1; 2; -3], [0; 0; -0.6], [0.1; 0.2; 0.3], false, struct("xyz", [1; 2; -9.8]), in.telemetry, struct("output", [200 * pi; 0; 20 * pi; 40 * pi; zeros(12, 1)]));
+                [pi / 2; 0; NaN], [1; 2; -3], [0; 0; -0.6], [0.1; 0.2; 0.3], false, struct("xyz", [1; 2; -9.8]), in.telemetry, struct("output", [200 * pi; 0; 20 * pi; 40 * pi; zeros(12, 1)]), vizReadoutTest.hover(0, false), 0.5);
             testCase.verifyEqual([c.up_m, c.up_sp_m, c.v_up_m_s, c.v_up_sp_m_s], [2 3 0.5 3], "up is positive");
             testCase.verifyEqual([c.roll_deg, c.pitch_sp_deg], [30 10], "AbsTol", 1e-9);
             testCase.verifyEqual([c.p_deg_s, c.p_sp_deg_s, c.r_deg_s, c.r_sp_deg_s], [180 90 -90 NaN], "AbsTol", 1e-9);
@@ -69,10 +73,21 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             testCase.verifyEqual([c.torque_roll, c.torque_pitch, c.torque_yaw, c.thrust, c.accel_z_m_s2, c.saturated], [0.1 0.2 0.3 0.6 -9.8 1]);
         end
 
+        function theHoverThrustChangesItsLineWhenItIsValid(testCase)
+            % Nothing published, learning, valid: the set value stays, the estimate is on one line at a time.
+            in = vizReadoutTest.sample();
+            for c = {0, false, [0.5 NaN NaN]; 20000, false, [0.5 0.61 NaN]; 40000, true, [0.5 NaN 0.61]}'
+                r = viz.chartReadout(in.position, in.setpoint, in.attitude, struct("q_d", [1; 0; 0; 0]), struct("xyz", zeros(3, 1)), ...
+                    zeros(3, 1), zeros(3, 1), zeros(3, 1), zeros(3, 1), true, struct("xyz", zeros(3, 1)), in.telemetry, ...
+                    struct("output", zeros(16, 1)), vizReadoutTest.hover(c{1}, c{2}), 0.5);
+                testCase.verifyEqual([r.hover_thrust_sp, r.hover_thrust_learning, r.hover_thrust_valid], c{3});
+            end
+        end
+
         function anInactiveAttitudeSetpointStaysEmpty(testCase)
             in = vizReadoutTest.sample();
             c = viz.chartReadout(in.position, in.setpoint, in.attitude, struct("q_d", nan(4, 1)), struct("xyz", zeros(3, 1)), ...
-                zeros(3, 1), zeros(3, 1), zeros(3, 1), zeros(3, 1), true, struct("xyz", zeros(3, 1)), in.telemetry, struct("output", [200 * pi; 0; 20 * pi; 40 * pi; zeros(12, 1)]));
+                zeros(3, 1), zeros(3, 1), zeros(3, 1), zeros(3, 1), true, struct("xyz", zeros(3, 1)), in.telemetry, struct("output", [200 * pi; 0; 20 * pi; 40 * pi; zeros(12, 1)]), vizReadoutTest.hover(0, false), 0.5);
             testCase.verifyEqual([c.roll_sp_deg, c.pitch_sp_deg, c.yaw_sp_deg], nan(1, 3));
             testCase.verifyEqual(c.roll_deg, 30, "AbsTol", 1e-9);
         end
@@ -145,6 +160,55 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             testCase.verifyEqual(sort(string({tabs.Title})), sort(["Position", "Attitude and control", "Motors and power", "Vibration and spectra"]));
             for tab = tabs'
                 testCase.verifyNotEmpty(findall(tab, "Type", "line"), tab.Title + " has curves");
+            end
+        end
+
+        function theHoverThrustChartShowsSetValueEstimateAndValid(testCase)
+            % An estimate from 5 s on that goes from 0.59 to 0.62, valid from 7 s to 12 s, then one NaN message.
+            cfg = runLoopGoldenTest.firstFlight();
+            log = sharedFlight.model(cfg);
+            t = (0:0.02:15).';
+            published = t >= 5;
+            hover = 0.62 - 0.03 * exp(-(t - 5));
+            hover(~published) = 0;
+            hover(t > 12) = NaN;
+            log.signals.hover_thrust_estimate = timetable(seconds(t), uint64(1e6 * t) .* uint64(published), hover, t >= 7 & t <= 12, ...
+                'VariableNames', {'timestamp', 'hover_thrust', 'valid'});
+            f = viz.flightAnalysis(log, models.firstFlightSetup(cfg), Visible = false, HoverThrust = 0.59);
+            testCase.addTeardown(@() delete(f));
+            a = ancestor(findall(f, "Type", "text", "String", "Hover thrust estimate"), "axes");
+            curve = findobj(a, "Type", "line", "LineStyle", "-");
+            drawn = curve.XData(isfinite(curve.YData));
+            testCase.verifyEqual(drawn([1 end]), [5 12], "AbsTol", 1e-9, "nothing before the first message or after the NaN message");
+            command = findobj(a, "Type", "line", "LineStyle", "--");
+            [~, at] = min(abs(command.XData - 12));   % hover before the step to the north
+            testCase.verifyEqual(command.YData(at), 0.596, "AbsTol", 0.01, "the thrust command, up is positive");
+            level = findall(a, "Type", "constantline", "Label", "MPC_THR_HOVER");
+            valid = findall(a, "Type", "constantline", "Label", "valid");
+            testCase.verifyEqual({level.InterceptAxis, level.Value}, {'y', 0.59});
+            testCase.verifyEqual({valid.InterceptAxis, valid.Value}, {'x', 7}, "AbsTol", 1e-9);
+            testCase.verifyLessThan(diff(a.YLim), 0.2, "the scale follows the estimate, not the thrust command");
+            testCase.verifyTrue(a.YLim(1) < 0.59 && a.YLim(2) > 0.62);
+        end
+
+        function theHoverThrustChartWithoutAnEstimateSaysWhy(testCase)
+            % A log without the topic, and one of a flight that never published; both without a set value.
+            cfg = runLoopGoldenTest.firstFlight();
+            log = sharedFlight.model(cfg);
+            silent = log;
+            silent.signals.hover_thrust_estimate = timetable(seconds([0; 45]), zeros(2, 1, "uint64"), [0; 0], [false; false], ...
+                'VariableNames', {'timestamp', 'hover_thrust', 'valid'});
+            if isfield(log.signals, "hover_thrust_estimate")
+                log.signals = rmfield(log.signals, "hover_thrust_estimate");
+            end
+            logs = {log, silent};
+            says = ["not in this log", "no estimate in this flight"];
+            for k = 1:2
+                f = viz.flightAnalysis(logs{k}, models.firstFlightSetup(cfg), Visible = false);
+                testCase.addTeardown(@() delete(f));
+                a = ancestor(findall(f, "Type", "text", "String", "Hover thrust estimate"), "axes");
+                testCase.verifyNumElements(findobj(a, "Type", "text", "String", says(k)), 1);
+                testCase.verifyEmpty(findall(a, "Type", "constantline"));
             end
         end
 

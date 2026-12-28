@@ -76,8 +76,8 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             air = ["wind", "air_density", "rotor_environment_step", "body_aero", "propeller_aero", "ground_effect", "vortex_ring"];
             tags = dictionary(["trajectory_setpoint", "vehicle_attitude_setpoint", "mission_attitude_setpoint", "thrust_sp", ...   % setpoints
                 "vehicle_local_position", "vehicle_acceleration", "vehicle_attitude", "vehicle_angular_velocity", ...   % estimates
-                "actuator_armed", "vehicle_land_detected", "offboard_control_mode", "sat_pos"], ...                                              % status flags
-                [repmat("#BDD7EE", 1, 4), repmat("#C6E0B4", 1, 4), repmat("#FFE699", 1, 4)]);
+                "actuator_armed", "vehicle_land_detected", "offboard_control_mode", "sat_pos", "unallocated_thrust"], ...                                              % status flags
+                [repmat("#BDD7EE", 1, 4), repmat("#C6E0B4", 1, 4), repmat("#FFE699", 1, 4), "#EAD1DC"]);   % the last: a physical quantity
             truth = testCase.Model + "/" + ["flight_stack/estimator", "flight_stack/estimator/estimator", "vehicle/wind_and_truth/truth_publisher"];   % K4: the one path of the truth (ADR-0004)
             testCase.assertTrue(all(ismember(truth, testCase.blocks())), "the truth path is not where this test looks");
             below = testCase.blocks(); below = regexprep(below(startsWith(below, testCase.Model + "/vehicle/")), ".*/", "");
@@ -266,7 +266,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
             % The exception is the name of this port: Simulink refuses two ports of one name on a page. The block around it shows the plain name.
             testCase.verifyTrue(ismember(both, testCase.blocks()), "the exception is not needed any more");
             for block = testCase.Model + "/flight_stack/mode_and_mission"
-                label = "port_label('input', 5, 'vehicle_land_detected')";
+                label = "port_label('input', 7, 'vehicle_land_detected')";
                 testCase.verifySubstring(string(get_param(block, "MaskDisplay")), label, block);
                 testCase.verifyEqual(string({get_param(block, "Mask"), get_param(block, "MaskIconOpaque")}), ["on", "opaque"], block);
                 ports = get_param(block, "PortHandles");
@@ -310,7 +310,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 testCase.verifyEqual(sort(string(regexp(shown, "port_label\([^)]*\)", "match"))'), sort(want), block);
                 checked = checked + nnz(delayed);
             end
-            testCase.verifyEqual(checked, 21);
+            testCase.verifyEqual(checked, 24);
         end
 
         function signalObjectsAreComplete(testCase)
@@ -332,7 +332,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 "torque_setpoint_achieved", "unallocated_torque", "actuator_motors", "actuator_outputs", "actuator_saturation", ...
                 "actuator_outputs_prev_g0", "rate_landed", "sequence_taken_off", "sequence_disarmed", "rates_sp", ...
                 "trajectory_setpoint", "actuator_armed", "takeoff_status", "vehicle_attitude_setpoint", "vel_sp", ...
-                "vehicle_land_detected"];
+                "vehicle_land_detected", "hover_thrust_estimate"];
             logged = strings(1, 0);
             for block = testCase.blocks()
                 for port = reshape(get_param(block, "PortHandles").Outport, 1, [])
