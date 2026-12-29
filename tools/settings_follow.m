@@ -8,7 +8,7 @@ function settings_follow(p)
 %   settings_follow() only takes back a dictionary whose only unsaved changes are selectors; CloseFcn calls it, so no question
 %   about saving is left over. The selectors live in the dictionary, which stays open when the model closes.
     start = nargin > 0 && ~isstruct(p);
-    if start, p = getVariable(get_param(p, "ModelWorkspace"), "p"); end
+    if start, p = model_p(p); end
     dictionary = Simulink.data.dictionary.open("model_data.sldd");
     design = getSection(dictionary, "Design Data");
     rows = unique([models.firstFlightSchedule().level]);

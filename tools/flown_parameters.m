@@ -15,7 +15,7 @@ function p = flown_parameters(m, out)
     m = string(m);
     if nargin < 2
         if any(string(get_param(m, "SimulationStatus")) == ["stopped", "updating", "compiled", "paused"]), return, end   % no start of a flight
-        p = getVariable(get_param(m, "ModelWorkspace"), "p");
+        p = model_p(m);
         if ~isempty(notes) && isequaln(read(notes(end)), p)
             file = notes(end).file;   % one file for flights with the same p
         else
@@ -41,7 +41,7 @@ function p = flown_parameters(m, out)
     if ~isempty(own), p = read(notes(own(1))); end
     if isempty(p) || ~all(arrayfun(@(i) isequaln(read(notes(i)), p), own(2:end)))
         warning("flown_parameters:unknown", "The parameters of this flight are not known: it is shown with the present ones.");
-        p = getVariable(get_param(m, "ModelWorkspace"), "p");
+        p = model_p(m);
     end
 end
 

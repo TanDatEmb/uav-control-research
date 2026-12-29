@@ -39,7 +39,7 @@ end
 function info = lastPart(m, window_s)
     info = Simulink.SimulationData.ModelLoggingInfo.createFromModel(char(m));
     info.LoggingMode = 'OverrideSignals';
-    p = getVariable(get_param(m, "ModelWorkspace"), "p");
+    p = model_p(m);
     period = periods(p);
     for i = 1:numel(info.Signals)
         row = info.Signals(i).LoggingInfo;
