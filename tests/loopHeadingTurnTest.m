@@ -9,6 +9,7 @@ classdef loopHeadingTurnTest < matlab.unittest.TestCase
     properties (TestParameter)
         gains = struct("px4", struct(), "draft", loopHeadingTurnTest.draft())
         direction = struct("right", 1, "left", -1)
+        motor = struct("standard", "motor_params", "lag35ms", "motor_params_lag_35ms")
     end
 
     methods (TestClassSetup)
@@ -23,20 +24,21 @@ classdef loopHeadingTurnTest < matlab.unittest.TestCase
 
     methods (Test)
         function smoothedTurnsKeepTheMotorsOffTheirLimits(testCase, gains)
+            % At a motor lag of 35 ms; modelHeadingTurnTest flies the standard motors too.
             mission = mission_turns();
-            [log, heading, rate] = loopHeadingTurnTest.fly(loopHeadingTurnTest.config(gains));
+            [log, heading, rate] = loopHeadingTurnTest.fly(loopHeadingTurnTest.config(gains, "motor_params_lag_35ms"));
             loopHeadingTurnTest.verifySetpoint(testCase, mission, heading);
             result = loopHeadingTurnTest.measure(mission, log.time_s, log.state(:, 7:10), log.control, rate.time_s, rate.integral);
             loopHeadingTurnTest.verifyTurns(testCase, mission, result, log.time_s, log.torque_setpoint_achieved);
             testCase.verifyFalse(log.armed(end), "ends disarmed");
         end
 
-        function directHalfTurnDoesNotWindUp(testCase, gains, direction)
+        function directHalfTurnDoesNotWindUp(testCase, gains, direction, motor)
             % 179.9 deg at once, from hover. While yaw is saturated in the direction of the turn the rate error still asks for
             % more, so without the anti-windup of PX4 the integral would grow at every one of these steps.
             start = [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0];
             cfg = struct("duration_s", 6, "initial_state", start, "attitude_control", true, "position_control", true, ...
-                "position_sp", start(1:3), "yaw_sp", direction * frames.degToRad(179.9), "gains", gains, ...
+                "position_sp", start(1:3), "yaw_sp", direction * frames.degToRad(179.9), "gains", gains, "motor_params", motor, ...
                 "thrust_sp", [0; 0; -loopAttitudeStepTest.hoverThrust("x500_corrected")]);
             [~, ~, rate] = loopHeadingTurnTest.fly(cfg);
             growth = diff([0; rate.integral]);
@@ -68,9 +70,10 @@ classdef loopHeadingTurnTest < matlab.unittest.TestCase
                 "MPC_XY_VEL_D_ACC", 0.15, "MPC_Z_P", 1.4);
         end
 
-        function cfg = config(gains)
+        function cfg = config(gains, motor)
             cfg = mission_config(mission_turns());
             cfg.gains = gains;
+            cfg.motor_params = motor;   % file of config/vehicle
         end
 
         function result = measure(mission, t, q, control, t_integral, integral)

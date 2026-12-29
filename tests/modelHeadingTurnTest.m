@@ -4,6 +4,7 @@ classdef modelHeadingTurnTest < matlab.unittest.TestCase
 
     properties (TestParameter)
         gains = struct("px4", struct(), "draft", loopHeadingTurnTest.draft())
+        motor = struct("standard", "motor_params", "lag35ms", "motor_params_lag_35ms")
     end
 
     methods (TestClassSetup)
@@ -19,8 +20,8 @@ classdef modelHeadingTurnTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function smoothedTurnsKeepTheMotorsOffTheirLimits(testCase, gains)
-            cfg = loopHeadingTurnTest.config(gains);
+        function smoothedTurnsKeepTheMotorsOffTheirLimits(testCase, gains, motor)
+            cfg = loopHeadingTurnTest.config(gains, motor);
             log = run_flight(cfg);
             [heading, integral, control] = modelHeadingTurnTest.read(testCase, log, cfg);
             loopHeadingTurnTest.verifySetpoint(testCase, cfg.mission, heading);
