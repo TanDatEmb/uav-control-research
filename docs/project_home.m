@@ -2,6 +2,7 @@
 %[text] This project simulates a quadcopter from the flight setpoint to the motion of the body. The chapters below explain the physics and the control laws behind it. Each one states its conventions and assumptions, derives the equations and compares them with the simulation.
 %[text] New here? [Getting started](matlab:open_project_file('examples/getting_started.m')) flies the model, reads the result and compares two settings.
 %[text] ## Chapters
+%[text] Open the project first: the links call a function of the project folder `tools`, which is on the path only while the project is open.
 %[text] A click on a title opens the chapter. *Run* in the Live Editor tab then fills in its values and plots. The theory holds for any vehicle: the section *Parameters: the form* of a chapter takes your own numbers, and all results follow them.
 %[text:table]
 %[text] | Chapter | Question it answers |
