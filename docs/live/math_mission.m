@@ -107,12 +107,12 @@ touchdown = mission_touchdown(c);
 %[text:table]
 %[text] | Equations | Block of the model | Function |
 %[text] | --- | --- | --- |
-%[text] | (1), (2), (4) | `flight_stack/estimator/estimator` | [truthToEstimate](../../src/+estimator/truthToEstimate.m) |
-%[text] | (5) | `flight_stack/mode_and_mission/flight_sequencer` | [flightSequencer](../../src/+ctrl/flightSequencer.m) |
-%[text] | setpoints of flights that start in the air | `flight_stack/attitude_loop/attitude_timeline` | [airTrajectory](../../src/+models/airTrajectory.m), [airAttitude](../../src/+models/airAttitude.m) |
-%[text] | (7) | `flight_stack/position_loop/takeoff` | [takeoffStep](../../src/+ctrl/takeoffStep.m) |
-%[text] | (9), three steps | `flight_stack/mode_and_mission/land_detector` | [landDetector](../../src/+ctrl/landDetector.m) |
-%[text] | (11), (12) | `flight_stack/mode_and_mission/hover_thrust_estimator` | [hoverThrustEstimator](../../src/+ctrl/hoverThrustEstimator.m) |
+%[text] | (1), (2), (4) | `flight_stack/estimator/estimator` | [truthToEstimate](matlab:open_project_file('src/+estimator/truthToEstimate.m')) |
+%[text] | (5) | `flight_stack/mode_and_mission/flight_sequencer` | [flightSequencer](matlab:open_project_file('src/+ctrl/flightSequencer.m')) |
+%[text] | setpoints of flights that start in the air | `flight_stack/attitude_loop/attitude_timeline` | [airTrajectory](matlab:open_project_file('src/+models/airTrajectory.m')), [airAttitude](matlab:open_project_file('src/+models/airAttitude.m')) |
+%[text] | (7) | `flight_stack/position_loop/takeoff` | [takeoffStep](matlab:open_project_file('src/+ctrl/takeoffStep.m')) |
+%[text] | (9), three steps | `flight_stack/mode_and_mission/land_detector` | [landDetector](matlab:open_project_file('src/+ctrl/landDetector.m')) |
+%[text] | (11), (12) | `flight_stack/mode_and_mission/hover_thrust_estimator` | [hoverThrustEstimator](matlab:open_project_file('src/+ctrl/hoverThrustEstimator.m')) |
 %[text:table]
 %[text] The filters can be switched off. The program then hands the true signals to the controllers.
 

@@ -61,12 +61,12 @@ contact = ground_contact_params().ground_contact_params;
 motor = motor_params().motor_params;
 metrics = [eval.caseMetrics(c, cfg, default_flight, contact, motor), eval.caseMetrics(c, detailed, detailed_flight, contact, motor)];
 disp(rows2vars(struct2table(metrics, "RowNames", names)))
-%[text] The limits of this flight are in [`docs/requirements.csv`](../docs/requirements.csv). The detailed set misses some limits in the step cases of the acceptance campaign, because the controller keeps the gains of the simple model; see [issue #227](https://github.com/TanDatEmb/uav-control-research/issues/227).
+%[text] The limits of this flight are in [`docs/requirements.csv`](matlab:open_project_file('docs/requirements.csv')). The detailed set misses some limits in the step cases of the acceptance campaign, because the controller keeps the gains of the simple model; see [issue #227](https://github.com/TanDatEmb/uav-control-research/issues/227).
 %%
 %[text] ## Where to go next
-%[text] - [Simulink guide](../docs/SIMULINK_GUIDE.md): the pages of the model, the sliders and how to change the flight.
-%[text] - [Theory chapters](../docs/project_home.m): the physics and the control laws, each with experiments.
-%[text] - [Contributing](../CONTRIBUTING.md): how to change the project and add a module.
+%[text] - [Simulink guide](matlab:open_project_file('docs/SIMULINK_GUIDE.md')): the pages of the model, the sliders and how to change the flight.
+%[text] - [Theory chapters](matlab:open_project_file('docs/project_home.m')): the physics and the control laws, each with experiments.
+%[text] - [Contributing](matlab:open_project_file('CONTRIBUTING.md')): how to change the project and add a module.
 
 %[appendix]{"version":"1.0"}
 %---

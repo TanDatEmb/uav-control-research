@@ -90,12 +90,12 @@ err = attitude_error(rate);
 %[text:table]
 %[text] | Equations | Function |
 %[text] | --- | --- |
-%[text] | (1) | [quatFromRotationVector](../../src/+frames/quatFromRotationVector.m), [quatCanonical](../../src/+frames/quatCanonical.m) |
-%[text] | (2) | [quatMultiply](../../src/+frames/quatMultiply.m), [quatConjugate](../../src/+frames/quatConjugate.m) |
-%[text] | (4) | [quatToDcm](../../src/+frames/quatToDcm.m), [rotateBodyToWorld](../../src/+frames/rotateBodyToWorld.m), [rotateWorldToBody](../../src/+frames/rotateWorldToBody.m) |
-%[text] | (6) | [quatToEuler](../../src/+frames/quatToEuler.m), [quatToYaw](../../src/+frames/quatToYaw.m) |
-%[text] | (7) | [quatDerivative](../../src/+frames/quatDerivative.m) |
-%[text] | (9) | [quatFromTwoVectors](../../src/+frames/quatFromTwoVectors.m) |
+%[text] | (1) | [quatFromRotationVector](matlab:open_project_file('src/+frames/quatFromRotationVector.m')), [quatCanonical](matlab:open_project_file('src/+frames/quatCanonical.m')) |
+%[text] | (2) | [quatMultiply](matlab:open_project_file('src/+frames/quatMultiply.m')), [quatConjugate](matlab:open_project_file('src/+frames/quatConjugate.m')) |
+%[text] | (4) | [quatToDcm](matlab:open_project_file('src/+frames/quatToDcm.m')), [rotateBodyToWorld](matlab:open_project_file('src/+frames/rotateBodyToWorld.m')), [rotateWorldToBody](matlab:open_project_file('src/+frames/rotateWorldToBody.m')) |
+%[text] | (6) | [quatToEuler](matlab:open_project_file('src/+frames/quatToEuler.m')), [quatToYaw](matlab:open_project_file('src/+frames/quatToYaw.m')) |
+%[text] | (7) | [quatDerivative](matlab:open_project_file('src/+frames/quatDerivative.m')) |
+%[text] | (9) | [quatFromTwoVectors](matlab:open_project_file('src/+frames/quatFromTwoVectors.m')) |
 %[text:table]
 
 %[appendix]{"version":"1.0"}
