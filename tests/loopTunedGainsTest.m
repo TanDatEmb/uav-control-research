@@ -60,11 +60,12 @@ classdef loopTunedGainsTest < matlab.unittest.TestCase
             % From hover at 10 m; the setpoint steps at 1 s, the heading and roll at the start. The response is a share of the step.
             start = [0; 0; -10];
             target = start;
-            cfg = struct("duration_s", 16, "initial_state", [start; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], ...
+            cfg = struct("duration_s", 11, "initial_state", [start; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], ...
                 "thrust_sp", [0; 0; -x500_corrected().x500_corrected.MPC_THR_HOVER], "attitude_control", true, "position_control", true, ...
                 "gains", gains, "motor_params", "motor_params_lag_35ms");
             if step(1) == 5
                 angle = frames.degToRad(step(2));
+                cfg.duration_s = 4;   % as the roll_step case; the tilted vehicle sinks and is on the ground after about 12 s
                 cfg.position_control = false;
                 cfg.thrust_sp(3) = -0.5963;   % exact hover thrust (tests/loopAttitudeStepTest.m)
                 cfg.attitude_sp_times_s = 0;
