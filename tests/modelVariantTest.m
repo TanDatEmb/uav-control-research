@@ -408,6 +408,21 @@ classdef modelVariantTest < matlab.unittest.TestCase
                 "RelTol", 1e-12, "no ground effect at 10 m");
         end
 
+        function motorLagAndCommandDelayInTheModel(testCase)
+            % Issue #353: motors with a lag of 35 ms, command 10 ms late, against run_loop: position step in the air, 1 s.
+            cfg = testCase.moving();
+            base = run_loop(cfg);
+            cfg.motor_params = "motor_params_lag_35ms";
+            onlyLag = run_loop(cfg);
+            cfg.command_delay_s = 0.010;
+            testCase.useCopyAt(variant_sets().x500_L0);
+            [a, ev] = run_loop(cfg);
+            b = run_flight(cfg, testCase.File);
+            modelEquivalenceTest.verifySplit(testCase, "lag 35 ms, delay 10 ms, 1 s", a, ev, b, false, [3e-7, 3e-7]);
+            testCase.verifyGreaterThan(max(abs(onlyLag.rotor_speed_rad_s - base.rotor_speed_rad_s), [], "all"), 1, "the lag acts");
+            testCase.verifyGreaterThan(max(abs(a.rotor_speed_rad_s - onlyLag.rotor_speed_rad_s), [], "all"), 1, "the delay acts");
+        end
+
         function imbalanceShakesTheBodyInTheModel(testCase)
             % Issue #153: against run_loop with the switch on. The force on the body swings by up to 4 x 0.078 N.
             cfg = testCase.moving();
