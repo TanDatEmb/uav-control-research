@@ -389,7 +389,7 @@ classdef modelCanvasTest < matlab.unittest.TestCase
                 canvas_action("analyze", testCase.Model);
                 fig = findall(groot, "Type", "figure", "Name", "Flight analysis");
                 testCase.assertNumElements(fig, 1);
-                shown = join(string(get(findall(fig, "Type", "text"), "String")), " ");
+                shown = strjoin(cellfun(@(t) strjoin(string(t)), get(findall(fig, "Type", "text"), "String")));
                 testCase.verifyFalse(contains(shown, "NaN"), last + " s");
                 chart = findall(fig, "Type", "axes");
                 testCase.verifyTrue(any(arrayfun(@(a) isequal(a.XLim, [0 last]), chart)), "the time axis ends with the flight");
