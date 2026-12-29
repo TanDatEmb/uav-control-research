@@ -132,12 +132,12 @@ large = motor_large_step(p);
 %[text:table]
 %[text] | Equations | Block of the model | Function | Level |
 %[text] | --- | --- | --- | --- |
-%[text] | (18) | `vehicle/physics/rotor_group/command_link` | [commandLinkStep](../../src/+propulsion/commandLinkStep.m) | all |
-%[text] | (1) | `vehicle/physics/rotor_group/motor_electrical` | [dcMotorCurrent](../../src/+propulsion/dcMotorCurrent.m) | L1 |
-%[text] | (2), (4) to (6) | `vehicle/physics/rotor_group/motor_mechanical` | [dcMotorSpeedStep](../../src/+propulsion/dcMotorSpeedStep.m) | L1 |
-%[text] | (7), (8), (10), limits | `vehicle/physics/rotor_group/esc` | [escGovernorStep](../../src/+propulsion/escGovernorStep.m) | L1 |
-%[text] | (3), (13) | computed once | [escMotorCalibration](../../src/+propulsion/escMotorCalibration.m) | L1 |
-%[text] | (17) | `vehicle/physics/rotor_group/motor_mechanical` | [motorMechanicalStep](../../src/+propulsion/motorMechanicalStep.m) | L0 |
+%[text] | (18) | `vehicle/physics/rotor_group/command_link` | [commandLinkStep](matlab:open_project_file('src/+propulsion/commandLinkStep.m')) | all |
+%[text] | (1) | `vehicle/physics/rotor_group/motor_electrical` | [dcMotorCurrent](matlab:open_project_file('src/+propulsion/dcMotorCurrent.m')) | L1 |
+%[text] | (2), (4) to (6) | `vehicle/physics/rotor_group/motor_mechanical` | [dcMotorSpeedStep](matlab:open_project_file('src/+propulsion/dcMotorSpeedStep.m')) | L1 |
+%[text] | (7), (8), (10), limits | `vehicle/physics/rotor_group/esc` | [escGovernorStep](matlab:open_project_file('src/+propulsion/escGovernorStep.m')) | L1 |
+%[text] | (3), (13) | computed once | [escMotorCalibration](matlab:open_project_file('src/+propulsion/escMotorCalibration.m')) | L1 |
+%[text] | (17) | `vehicle/physics/rotor_group/motor_mechanical` | [motorMechanicalStep](matlab:open_project_file('src/+propulsion/motorMechanicalStep.m')) | L0 |
 %[text:table]
 %[text] In the program, the simple lag has a second, longer time constant for a falling speed.
 

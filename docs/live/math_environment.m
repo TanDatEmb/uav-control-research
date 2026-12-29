@@ -96,11 +96,11 @@ falling = environment_fall(p);
 %[text:table]
 %[text] | Equations | Block of the model | Function | Level |
 %[text] | --- | --- | --- | --- |
-%[text] | (3) | `vehicle/physics/air_density` | [airDensity](../../src/+env/airDensity.m) | isaAltitude; constant at isaSeaLevel |
-%[text] | (5) to (9) | `vehicle/wind_and_truth/wind`, `scenario/clock_and_wind_noise/wind_noise` | [drydenStep](../../src/+env/drydenStep.m), [drydenParameters](../../src/+env/drydenParameters.m), [windStep](../../src/+plant/windStep.m) | dryden; mean wind only at steady |
-%[text] | single gust, not derived here | `vehicle/wind_and_truth/wind` | [discreteGustStep](../../src/+env/discreteGustStep.m), [gustMagnitude](../../src/+env/gustMagnitude.m) | dryden, when a gust is set |
-%[text] | $ \\vec{v}\_a $ | `vehicle/physics/rotor_environment_step` | [rotorEnvironment](../../src/+plant/rotorEnvironment.m) | all |
-%[text] | (10) | `vehicle/physics/body_aero` | [bodyDrag](../../src/+aero/bodyDrag.m) | quadraticDrag; zero at none |
+%[text] | (3) | `vehicle/physics/air_density` | [airDensity](matlab:open_project_file('src/+env/airDensity.m')) | isaAltitude; constant at isaSeaLevel |
+%[text] | (5) to (9) | `vehicle/wind_and_truth/wind`, `scenario/clock_and_wind_noise/wind_noise` | [drydenStep](matlab:open_project_file('src/+env/drydenStep.m')), [drydenParameters](matlab:open_project_file('src/+env/drydenParameters.m')), [windStep](matlab:open_project_file('src/+plant/windStep.m')) | dryden; mean wind only at steady |
+%[text] | single gust, not derived here | `vehicle/wind_and_truth/wind` | [discreteGustStep](matlab:open_project_file('src/+env/discreteGustStep.m')), [gustMagnitude](matlab:open_project_file('src/+env/gustMagnitude.m')) | dryden, when a gust is set |
+%[text] | $ \\vec{v}\_a $ | `vehicle/physics/rotor_environment_step` | [rotorEnvironment](matlab:open_project_file('src/+plant/rotorEnvironment.m')) | all |
+%[text] | (10) | `vehicle/physics/body_aero` | [bodyDrag](matlab:open_project_file('src/+aero/bodyDrag.m')) | quadraticDrag; zero at none |
 %[text:table]
 %[text] The program uses at least one tenth of a metre per second for $ V $, and in (5) it holds the height inside the range of section 7.
 

@@ -112,10 +112,10 @@ curve = allocation_thrust_curve(p);
 %[text:table]
 %[text] | Equations | Block of the model | Function |
 %[text] | --- | --- | --- |
-%[text] | (1), (2) | computed once | [effectivenessMatrix](../../src/+alloc/effectivenessMatrix.m) |
-%[text] | (4), scales | computed once | [mixMatrix](../../src/+alloc/mixMatrix.m) |
-%[text] | (5), (6), (10) | `flight_stack/allocation_and_output/control_allocator` | [allocate](../../src/+alloc/allocate.m); [allocateAirmode](../../src/+alloc/allocateAirmode.m) for the two other orders |
-%[text] | (11), (12) | `flight_stack/allocation_and_output/output_stage` | [motorOutput](../../src/+alloc/motorOutput.m) |
+%[text] | (1), (2) | computed once | [effectivenessMatrix](matlab:open_project_file('src/+alloc/effectivenessMatrix.m')) |
+%[text] | (4), scales | computed once | [mixMatrix](matlab:open_project_file('src/+alloc/mixMatrix.m')) |
+%[text] | (5), (6), (10) | `flight_stack/allocation_and_output/control_allocator` | [allocate](matlab:open_project_file('src/+alloc/allocate.m')); [allocateAirmode](matlab:open_project_file('src/+alloc/allocateAirmode.m')) for the two other orders |
+%[text] | (11), (12) | `flight_stack/allocation_and_output/output_stage` | [motorOutput](matlab:open_project_file('src/+alloc/motorOutput.m')) |
 %[text:table]
 %[text] The parameter KM of PX4 is $ s\_i\\,c\_{\\tau f} $. The order of section 4.3 corresponds to the airmode disabled. Motors whose entry in the column of the mixer is very small are skipped in (5). A motor that is disarmed gets its own fixed command instead of (11).
 

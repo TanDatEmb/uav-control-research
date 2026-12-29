@@ -110,12 +110,12 @@ slide = body_slide(p);
 %[text:table]
 %[text] | Equations | Block of the model | Function |
 %[text] | --- | --- | --- |
-%[text] | (1) | `vehicle/physics/wrench_sum` | [wrenchSum](../../src/+plant/wrenchSum.m) |
-%[text] | external push in (1) | `scenario/push_events/external_wrench_events` | [externalWrench](../../src/+plant/externalWrench.m) |
-%[text] | (2), (4), (5) | `vehicle/physics/rigid_body` | [rigidBodyStep](../../src/+plant/rigidBodyStep.m), [rk4Step](../../src/+plant/rk4Step.m) |
-%[text] | (7) to (9) | the same | [contactWrench](../../src/+plant/contactWrench.m) |
-%[text] | (11) | computed once | [groundRestState](../../src/+plant/groundRestState.m) |
-%[text] | state and acceleration for the log | `vehicle/wind_and_truth/truth_publisher` | [truthPublisher](../../src/+plant/truthPublisher.m) |
+%[text] | (1) | `vehicle/physics/wrench_sum` | [wrenchSum](matlab:open_project_file('src/+plant/wrenchSum.m')) |
+%[text] | external push in (1) | `scenario/push_events/external_wrench_events` | [externalWrench](matlab:open_project_file('src/+plant/externalWrench.m')) |
+%[text] | (2), (4), (5) | `vehicle/physics/rigid_body` | [rigidBodyStep](matlab:open_project_file('src/+plant/rigidBodyStep.m')), [rk4Step](matlab:open_project_file('src/+plant/rk4Step.m')) |
+%[text] | (7) to (9) | the same | [contactWrench](matlab:open_project_file('src/+plant/contactWrench.m')) |
+%[text] | (11) | computed once | [groundRestState](matlab:open_project_file('src/+plant/groundRestState.m')) |
+%[text] | state and acceleration for the log | `vehicle/wind_and_truth/truth_publisher` | [truthPublisher](matlab:open_project_file('src/+plant/truthPublisher.m')) |
 %[text:table]
 %[text] An external push is active from its start step up to, but not including, its end step.
 

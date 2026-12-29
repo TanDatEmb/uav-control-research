@@ -121,13 +121,13 @@ ground = propeller_ground_effect(p);
 %[text:table]
 %[text] | Equations | Block of the model | Function |
 %[text] | --- | --- | --- |
-%[text] | (3) to (7), (13) | `vehicle/physics/rotor_group/propeller_aero` | [propellerStep](../../src/+propulsion/propellerStep.m), [bemtInflow](../../src/+propulsion/bemtInflow.m), [bemtCoefficients](../../src/+propulsion/bemtCoefficients.m) |
-%[text] | (12) | the same | [propellerThrustTorque](../../src/+propulsion/propellerThrustTorque.m) |
-%[text] | pitch and drag from hover | computed once | [bemtCalibration](../../src/+propulsion/bemtCalibration.m) |
-%[text] | (14) | `vehicle/physics/rotor_group/ground_effect` | [groundEffectFactor](../../src/+propulsion/groundEffectFactor.m) |
-%[text] | (2), (15) | `vehicle/physics/rotor_group/vortex_ring` | [inVortexRing](../../src/+propulsion/inVortexRing.m) |
-%[text] | force of the imbalance | `vehicle/physics/rotor_group/imbalance` | [imbalanceForce](../../src/+propulsion/imbalanceForce.m) |
-%[text] | (16), (17) | `vehicle/physics/rotor_group/hub_wrench` | [hubWrench](../../src/+propulsion/hubWrench.m) |
+%[text] | (3) to (7), (13) | `vehicle/physics/rotor_group/propeller_aero` | [propellerStep](matlab:open_project_file('src/+propulsion/propellerStep.m')), [bemtInflow](matlab:open_project_file('src/+propulsion/bemtInflow.m')), [bemtCoefficients](matlab:open_project_file('src/+propulsion/bemtCoefficients.m')) |
+%[text] | (12) | the same | [propellerThrustTorque](matlab:open_project_file('src/+propulsion/propellerThrustTorque.m')) |
+%[text] | pitch and drag from hover | computed once | [bemtCalibration](matlab:open_project_file('src/+propulsion/bemtCalibration.m')) |
+%[text] | (14) | `vehicle/physics/rotor_group/ground_effect` | [groundEffectFactor](matlab:open_project_file('src/+propulsion/groundEffectFactor.m')) |
+%[text] | (2), (15) | `vehicle/physics/rotor_group/vortex_ring` | [inVortexRing](matlab:open_project_file('src/+propulsion/inVortexRing.m')) |
+%[text] | force of the imbalance | `vehicle/physics/rotor_group/imbalance` | [imbalanceForce](matlab:open_project_file('src/+propulsion/imbalanceForce.m')) |
+%[text] | (16), (17) | `vehicle/physics/rotor_group/hub_wrench` | [hubWrench](matlab:open_project_file('src/+propulsion/hubWrench.m')) |
 %[text:table]
 %[text] The program has four levels of the propeller. Level gzHover uses (7) only; gzFull adds (13), without the sign $ s $ of the rolling moment; bemt uses (3) to (6) and (13); advanceRatioTable uses (12) and (13). Thrust and torque of bemt and advanceRatioTable follow the air density, except the part $ k\_H\\,v\_\\perp^2 $ of the torque at bemt, which is the last term of (6). The square law (7) of gzHover and gzFull and the coefficients of (13) do not follow it; they hold at the density $ \\rho\_0 $. Only bemt takes the work of the drag (13) off the torque; the other levels with this drag do not balance its power, and bemt does so for equal rotors, without scatter factors on thrust and torque. Level bemt reports its results as not valid for every descent faster than $ v\_h/2 $. The effects of the ground, of the imbalance and the warning (15) for the other levels have their own switches.
 
