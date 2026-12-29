@@ -3,7 +3,8 @@ function mission = mission_turns()
 %   mission = mission_turns() returns the fields of config/scenario/mission_step_responses.m. The heading goes through ctrl.gotoStep,
 %   within MPC_YAWRAUTO_MAX and MPC_YAWRAUTO_ACC, while the vehicle holds its place 3 m above the start. With the PX4 values
 %   the turns take about 4.2 s and 6 s.
-%   The half turn is 179.9 deg: at 180 deg the last bit of the heading would choose the direction.
+%   The half turn is 179.9 deg: at 180 deg the last bit of the heading would choose the direction. It starts from
+%   the setpoint at 90 deg, because the segment before is smoothed too; after a direct segment it would start at the vehicle.
 %   Fly it: cfg from mission_config(mission_turns()), then run_loop(cfg) or run_flight(cfg).
     hold = [0; 0; -3];                                % m NED from home
     right = frames.degToRad(90);

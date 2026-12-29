@@ -24,8 +24,10 @@ classdef modelHeadingTurnTest < matlab.unittest.TestCase
             log = run_flight(cfg);
             [heading, integral, control] = modelHeadingTurnTest.read(testCase, log, cfg);
             loopHeadingTurnTest.verifySetpoint(testCase, cfg.mission, heading);
-            result = loopHeadingTurnTest.measure(cfg.mission, log.time_s(1:8:end), log.state(1:8:end, 7:10), control, integral);
-            loopHeadingTurnTest.verifyTurns(testCase, result);
+            t = log.time_s(1:8:end);   % 500 Hz, the times of integral and control (asserted in read)
+            result = loopHeadingTurnTest.measure(cfg.mission, t, log.state(1:8:end, 7:10), control, t, integral);
+            loopHeadingTurnTest.verifyTurns(testCase, cfg.mission, result, t, logical(log.signals.torque_setpoint_achieved.Data));
+            testCase.verifyFalse(logical(log.signals.actuator_armed.armed(end)), "ends disarmed");
         end
     end
 
@@ -36,7 +38,11 @@ classdef modelHeadingTurnTest < matlab.unittest.TestCase
             x = log.signals;
             sp = x.trajectory_setpoint;
             heading = [seconds(sp.Time), sp.yaw, sp.yawspeed];
-            t = seconds(x.torque_sp.Time);
+            t = log.time_s(1:8:end);
+            testCase.assertEqual(diff(t), repmat(0.002, numel(t) - 1, 1), "AbsTol", 1e-9);
+            for name = ["torque_sp", "control", "vehicle_angular_velocity", "rate_landed", "torque_setpoint_achieved", "unallocated_torque"]
+                testCase.assertEqual(seconds(x.(name).Time), t, "AbsTol", 1e-9, name + " at 500 Hz");
+            end
             n = numel(t);
             at = @(s) interp1(seconds(s.Time), (1:height(s))', t + 1e-9, "previous", "extrap");   % row held at each 2 ms tick
             target = x.rates_sp.Data(at(x.rates_sp), :)';
@@ -47,7 +53,7 @@ classdef modelHeadingTurnTest < matlab.unittest.TestCase
             unallocated = x.unallocated_torque.Data';
             [~, ~, ~, k] = models.loopSetup(cfg);
             s = ctrl.rateControlInit(k.gains);
-            integral = [t, zeros(n, 1)];
+            integral = zeros(n, 1);
             torque = zeros(n, 3);
             [positive, negative] = deal(false(3, 1));
             for i = 1:n
@@ -55,7 +61,7 @@ classdef modelHeadingTurnTest < matlab.unittest.TestCase
                 [tau, s] = ctrl.rateControl(target(:, i), rates.xyz(i, :)', rates.xyz_derivative(i, :)', ~armed(i) || landed(i), ...
                     positive, negative, s, k.gains, 0.002);
                 torque(i, :) = tau';
-                integral(i, 2) = s.rate_int(3);
+                integral(i) = s.rate_int(3);
                 [positive, negative] = ctrl.saturationFlags(unallocated(:, i), achieved(i));
             end
             testCase.assertEqual(torque, x.torque_sp.Data, "AbsTol", 1e-12, "the same torque as the block");
