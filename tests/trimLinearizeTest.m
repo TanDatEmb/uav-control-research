@@ -223,6 +223,32 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
             testCase.verifyEqual({A1, B1, trim1.rotor_speed_rad_s}, {A, B, trim.rotor_speed_rad_s});
         end
 
+        function tiltedMotorsTrimWhenTheSideForceCancels(testCase)
+            % Issue #359. 3/3/3/3 deg: equal speeds, higher by 1 / sqrt(cos 3 deg). 0/0/3/3 deg: the heading needs
+            % T_01 c = T_23 (r sin 3 + c cos 3), the side forces of a diagonal pair cancel. 3/2/3/1 deg pushes sideways in a
+            % level attitude, so there is no level hover.
+            [vehicle, rotor] = trimLinearizeTest.params();
+            upright = trim_hover(struct()).rotor_speed_rad_s;
+            tilt = @(angles) trimLinearizeTest.tiltedRotors(rotor, angles);
+            trim = trim_hover(struct("rotor", tilt(3)));
+            testCase.verifyEqual(trim.rotor_speed_rad_s, upright / sqrt(cosd(3)), "RelTol", 1e-9);
+            trim = trim_hover(struct("rotor", tilt([0 0 3 3])));
+            thrust = trim.rotor_speed_rad_s .^ 2;
+            lever = norm(vehicle.motor_pos_frd_m(1:2, 1)) * sind(3) + vehicle.yaw_torque_per_thrust_m * cosd(3);
+            testCase.verifyEqual(thrust([1 2]) ./ thrust([3 4]), lever / vehicle.yaw_torque_per_thrust_m * [1; 1], "RelTol", 1e-9);
+            testCase.verifyError(@() trim_hover(struct("rotor", tilt([3 2 3 1]))), "trim:noSolution");
+        end
+
+        function tiltedMotorsRaiseTheYawEffectiveness(testCase)
+            % 3 deg on every rotor: yaw acceleration per speed command grows by (r sin 3 + c cos 3) / c at the higher trim speed.
+            [vehicle, rotor] = trimLinearizeTest.params();
+            [A0, ~, trim0] = linearize_hover(struct());
+            [A, ~, trim] = linearize_hover(struct("rotor", trimLinearizeTest.tiltedRotors(rotor, 3)));
+            c = vehicle.yaw_torque_per_thrust_m;
+            gain = (norm(vehicle.motor_pos_frd_m(1:2, 1)) * sind(3) + c * cosd(3)) / c;
+            testCase.verifyEqual(A(13, 14:17), A0(13, 14:17) * gain * trim.rotor_speed_rad_s(1) / trim0.rotor_speed_rad_s(1), "RelTol", testCase.RelTol);
+        end
+
         function rotorMomentumAddsTheAccelerationTorque(testCase)
             % rotor_body momentum (#87): dr/dt gains spin_dir J_r / I_zz times d(speed)/dt, in A and in B; the rest stays.
             [vehicle, rotor, pp] = trimLinearizeTest.params();
@@ -276,6 +302,11 @@ classdef trimLinearizeTest < matlab.unittest.TestCase
             entries = rotor_params();
             rotor = entries.p_rotor;
             pp = entries.p_propulsion;
+        end
+
+        function rotor = tiltedRotors(rotor, tilt_deg)
+            axis = propulsion.motorAxes([rotor.position_frd_m], [rotor.spin_dir], tilt_deg);
+            for i = 1:numel(rotor), rotor(i).axis_frd = axis(:, i); end
         end
 
         function [A, B] = handModel(vehicle, rotor, pp, w)

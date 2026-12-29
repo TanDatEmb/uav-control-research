@@ -4,6 +4,12 @@ classdef allocTest < matlab.unittest.TestCase
     % MC_AIRMODE 0, FunctionMotors, gz ESC range). Expected numbers come from a Python mirror of the v1.18 source
     % (an independent NumPy transcription of those C++ files, kept outside the repo), from the numbers listed in issue #51
     % and from hand calculation; they are not read from the code under test.
+    % Tilted motors (issue #359): roll, pitch, yaw and Fz are met exactly, the side force of the axes is left alone.
+
+    properties (TestParameter)
+        tilt = struct("equal3", [3 3 3 3], "mixed3231", [3 2 3 1], "onePair3030", [3 0 3 0], "mixed5241", [5 2 4 1], "oneSpin0033", [0 0 3 3])
+        hubs = struct("square", [0.174 0.174], "wide", [0.13 0.22], "sitl", "px4_v1_18_sitl")
+    end
 
     methods (TestClassSetup)
         function addFolders(testCase)
@@ -269,6 +275,150 @@ classdef allocTest < matlab.unittest.TestCase
             end
         end
 
+        function uprightAxesGiveTheFormulaWithoutTiltBitForBit(testCase)
+            % The formula before #359 (hub height 0, axis [0; 0; -1], all six rows) against the new config and code.
+            for profile = ["px4_v1_18_sitl", "x500_corrected"]
+                p = allocTest.params(profile);
+                expected = zeros(6, 4);
+                for n = 0:3
+                    hub = [p.("CA_ROTOR" + n + "_PX"); p.("CA_ROTOR" + n + "_PY"); 0];
+                    expected(1:3, n + 1) = 6.5 * cross(hub, [0; 0; -1]) - 6.5 * p.("CA_ROTOR" + n + "_KM") * [0; 0; -1];
+                    expected(4:6, n + 1) = 6.5 * [0; 0; -1];
+                end
+                B = alloc.effectivenessMatrix(p);
+                testCase.verifyEqual(num2hex(B), num2hex(expected), profile);   % num2hex tells -0 from 0
+                [M, scale] = alloc.mixMatrix(B);
+                [oldM, oldScale] = alloc.mixMatrix(expected);
+                testCase.verifyEqual({M, scale}, {oldM, oldScale}, profile);
+                zero = alloc.withRotorAxes(p, allocTest.axes(zeros(1, 4), allocTest.hubPositions(p)));
+                testCase.verifyEqual(num2hex(alloc.effectivenessMatrix(zero)), num2hex(expected), "0 deg is the default, every bit");
+            end
+        end
+
+        function tiltedColumnsAreHandComputed(testCase)
+            % Rotor 0 at 0.174 (1, 1), -0.06 m, spin +1, 3 deg: lever r = 0.246073 m, so the yaw moment per thrust is
+            % r sin 3 + 0.016 cos 3 = 0.01287848 + 0.01597807 m. Roll: y az - z ay - 0.016 ax, the last two terms from the lean.
+            p = alloc.withRotorAxes(allocTest.params("x500_corrected"), allocTest.axes([3 0 0 0], 0.174 * [1 -1 1 -1; 1 -1 -1 1]));
+            B = alloc.effectivenessMatrix(p) / 6.5;
+            testCase.verifyEqual(B(3, 1), 0.02885655, "AbsTol", 1e-7);
+            s = 0.0523359562 / sqrt(2); c = 0.9986295348;   % sin and cos of 3 deg
+            roll = -0.174 * c + 0.06 * s + 0.016 * s;
+            pitch = 0.174 * c + 0.06 * s - 0.016 * s;
+            testCase.verifyEqual(B(:, 1), [roll; pitch; 0.02885655; 0; 0; -c], "AbsTol", 1e-7);
+        end
+
+        function lengthOfTheAxisDoesNotMatter(testCase)
+            axes = allocTest.axes([3 2 3 1], 0.174 * [1 -1 1 -1; 1 -1 -1 1]);
+            p = allocTest.params("x500_corrected");
+            B = alloc.effectivenessMatrix(alloc.withRotorAxes(p, axes));
+            testCase.verifyEqual(alloc.effectivenessMatrix(alloc.withRotorAxes(p, axes .* [2 0.5 7 0.01])), B, "AbsTol", 1e-14);
+        end
+
+        function tiltedMixerIsTheInverseOfTheFourRows(testCase, tilt, hubs)
+            p = allocTest.tilted(tilt, hubs);
+            B = alloc.effectivenessMatrix(p);
+            [M, scale] = alloc.mixMatrix(B);
+            rows = [1 2 3 6];
+            testCase.verifyEqual(M(:, rows), inv(B(rows, :)) ./ scale(rows)', "AbsTol", 1e-12);
+            testCase.verifyEqual(M(:, 4:5), zeros(4, 2));
+        end
+
+        function tiltedScalesMatchThePythonPort(testCase)
+            % Independent NumPy transcription, times 4 CT: roll and pitch, yaw, thrust; and the roll column of 3/0/3/0 deg.
+            expected = [3 0 3 0 8.508125 44.867198 1.000683; 0 0 3 3 8.199328 44.547252 1.000489; 5 0 5 0 8.836914 37.811308 1.001895; ...
+                3 2 3 1 8.294247 39.180350 1.000871; 3 3 3 3 8.272722 34.654181 1.001372];
+            for k = 1:size(expected, 1)
+                [M, scale] = alloc.mixMatrix(alloc.effectivenessMatrix(allocTest.tilted(expected(k, 1:4), [0.174 0.174])));
+                testCase.verifyEqual(26 * scale([1 2 3 6])', expected(k, [5 5 6 7]), "AbsTol", 1e-5);
+                if k == 1, testCase.verifyEqual(M(:, 1), [-0.485; 0.875; 0.485; -0.875], "AbsTol", 1e-3); end
+            end
+        end
+
+        function everyMotorKeepsPartInTheDesaturationUpToFiveDegrees(testCase)
+            % PX4 skips a motor whose entry is below 0.2. The smallest entry over the corners of [0, 5]^4 deg is 0.39345.
+            smallest = Inf;
+            for corner = (dec2bin(0:15) - '0')' * 5
+                M = alloc.mixMatrix(alloc.effectivenessMatrix(allocTest.tilted(corner', [0.174 0.174])));
+                smallest = min(smallest, min(abs(M(:, [1 2 3 6])), [], "all"));
+            end
+            testCase.verifyEqual(smallest, 0.39345, "AbsTol", 1e-4);
+        end
+
+        function tiltedRollKeepsPriorityOverLift(testCase)
+            % 5/5/0/0 deg, roll 0.1 at thrust 0.9: a motor is above 1, the lift gives way and all three torques arrive (Python port).
+            p = allocTest.tilted([5 5 0 0], [0.174 0.174]);
+            M = alloc.mixMatrix(alloc.effectivenessMatrix(p));
+            [u, status] = alloc.allocate([0.1; 0; 0], [0; 0; -0.9], M, p);
+            testCase.verifyEqual(u, [0.327; 0.468; 1; 0.858], "AbsTol", 1e-3);
+            testCase.verifyEqual(status.unallocated_torque, zeros(3, 1), "AbsTol", 1e-12);
+            testCase.verifyEqual(status.unallocated_thrust(3), -0.237, "AbsTol", 1e-3);
+            testCase.verifyTrue(status.torque_setpoint_achieved);
+        end
+
+        function tiltedCommandsBelowTheLimitsAreMet(testCase, tilt, hubs)
+            % Oracle: moments and lift of the four thrusts summed rotor by rotor with cross products, not the matrix of the code.
+            p = allocTest.tilted(tilt, hubs);
+            [M, scale] = alloc.mixMatrix(alloc.effectivenessMatrix(p));
+            stream = RandStream("mt19937ar", "Seed", 359);
+            met = 0;
+            for k = 1:200
+                torque = 0.1 * (2 * rand(stream, 3, 1) - 1);
+                thrust = [0; 0; -0.45 - 0.1 * rand(stream)];
+                [u, status] = alloc.allocate(torque, thrust, M, p);
+                if any(u <= 0 | u >= 1), continue, end
+                met = met + 1;
+                delivered = scale .* allocTest.sumOfRotors(u, p);
+                testCase.verifyEqual(delivered([1 2 3 6]), [torque; thrust(3)], "AbsTol", 1e-12);
+                testCase.verifyTrue(status.torque_setpoint_achieved && status.thrust_setpoint_achieved);
+                testCase.verifyEqual([status.unallocated_torque; status.unallocated_thrust], zeros(6, 1), "AbsTol", 1e-12);
+            end
+            testCase.verifyGreaterThan(met, 150, "most commands lie below the limits");
+        end
+
+        function tiltedReportIsThatOfTheClippedMotors(testCase, tilt, hubs)
+            p = allocTest.tilted(tilt, hubs);
+            [M, scale] = alloc.mixMatrix(alloc.effectivenessMatrix(p));
+            stream = RandStream("mt19937ar", "Seed", 360);
+            clipped = 0;
+            for k = 1:200
+                torque = 1.5 * (2 * rand(stream, 3, 1) - 1);
+                thrust = [0; 0; -rand(stream)];
+                [u, status] = alloc.allocate(torque, thrust, M, p);
+                testCase.verifyTrue(all(u >= 0 & u <= 1));
+                delivered = scale .* allocTest.sumOfRotors(u, p);
+                missing = [torque; thrust(3)] - delivered([1 2 3 6]);
+                testCase.verifyEqual([status.unallocated_torque; status.unallocated_thrust(3)], missing, "AbsTol", 1e-12);
+                testCase.verifyEqual(status.unallocated_thrust(1:2), zeros(2, 1), "the side force is no missing thrust");
+                testCase.verifyEqual(status.torque_setpoint_achieved, sum(missing(1:3) .^ 2) < 1e-6);
+                clipped = clipped + ~status.torque_setpoint_achieved;
+            end
+            testCase.verifyGreaterThan(clipped, 100, "most commands reach a limit");
+        end
+
+        function yawGainSuggestionIsTheInverseLever(testCase)
+            % Equal angles on a square: yaw moment per lift (r sin d + c cos d) / cos d over c, so 1 + r tan(d) / c; the scale of
+            % the matrix counts per thrust, (r sin d + c cos d) / c. 3 deg, r = 0.246073, c = 0.016: 1.80354.
+            p = allocTest.params("x500_corrected");
+            [k, effectiveness] = alloc.yawGainForTilt(p);
+            testCase.verifyEqual([k, effectiveness], [1 1], "upright: exactly 1");
+            [k, effectiveness] = alloc.yawGainForTilt(allocTest.tilted([3 3 3 3], [0.174 0.174]));
+            testCase.verifyEqual(effectiveness, 1.80354, "AbsTol", 1e-4);
+            testCase.verifyEqual(k, 1 / 1.80354, "AbsTol", 1e-4);
+            [~, effectiveness] = alloc.yawGainForTilt(allocTest.tilted([0 0 3 3], [0.174 0.174]));
+            testCase.verifyEqual(effectiveness, 62.5 / 44.547252, "AbsTol", 1e-6, "scales of tiltedScalesMatchThePythonPort");
+        end
+
+        function badAxesAreRejected(testCase)
+            p = allocTest.params("x500_corrected");
+            q = p; q.CA_ROTOR2_AZ = 0;
+            testCase.verifyError(@() alloc.effectivenessMatrix(q), "alloc:params");
+            q.CA_ROTOR2_AZ = NaN;
+            testCase.verifyError(@() alloc.effectivenessMatrix(q), "alloc:params");
+            testCase.verifyError(@() alloc.effectivenessMatrix(rmfield(p, "CA_ROTOR3_AY")), "alloc:params");
+            testCase.verifyError(@() alloc.withRotorAxes(p, zeros(3)), "alloc:params");
+            testCase.verifyError(@() alloc.withRotorAxes([], zeros(3, 4)), "alloc:params");
+        end
+
         function badInputIsRejected(testCase)
             p = allocTest.params("x500_corrected");
             M = alloc.mixMatrix(alloc.effectivenessMatrix(p));
@@ -297,6 +447,47 @@ classdef allocTest < matlab.unittest.TestCase
             testCase.verifyError(@() alloc.effectivenessMatrix(q), "alloc:params");
             testCase.verifyError(@() alloc.mixMatrix(zeros(6, 4)), "alloc:params");
             testCase.verifyError(@() alloc.mixMatrix(ones(6, 3)), "alloc:params");
+        end
+    end
+
+    methods (Static)
+        function p = tilted(tilt_deg, place)
+            % Parameters with tilted axes; place: [x y] of the hubs (hub height 0.06 m) or a profile name.
+            if isstring(place)
+                p = allocTest.params(place);
+            else
+                p = allocTest.params("x500_corrected");
+                xy = place' .* [1 -1 1 -1; 1 -1 -1 1];
+                for n = 0:3
+                    p.("CA_ROTOR" + n + "_PX") = xy(1, n + 1);
+                    p.("CA_ROTOR" + n + "_PY") = xy(2, n + 1);
+                end
+            end
+            p = alloc.withRotorAxes(p, allocTest.axes(tilt_deg, allocTest.hubPositions(p)));
+        end
+
+        function a = axes(tilt_deg, xy)
+            % Square to the arm, on the side of the reaction torque: lean direction s (-y, x) / r, written out per rotor.
+            spin = [1 1 -1 -1];
+            a = zeros(3, 4);
+            for i = 1:4
+                lean = spin(i) * [-xy(2, i); xy(1, i)] / norm(xy(:, i));
+                a(:, i) = [sind(tilt_deg(i)) * lean; -cosd(tilt_deg(i))];
+            end
+        end
+
+        function xy = hubPositions(p)
+            xy = [p.CA_ROTOR0_PX p.CA_ROTOR1_PX p.CA_ROTOR2_PX p.CA_ROTOR3_PX; p.CA_ROTOR0_PY p.CA_ROTOR1_PY p.CA_ROTOR2_PY p.CA_ROTOR3_PY];
+        end
+
+        function w = sumOfRotors(u, p)
+            % [moments; forces] of the thrusts CT u along the declared axes.
+            w = zeros(6, 1);
+            for i = 1:4
+                name = "CA_ROTOR" + (i - 1);
+                force = p.(name + "_CT") * u(i) * [p.(name + "_AX"); p.(name + "_AY"); p.(name + "_AZ")];
+                w = w + [cross([p.(name + "_PX"); p.(name + "_PY"); p.(name + "_PZ")], force) - p.(name + "_KM") * force; force];
+            end
         end
     end
 

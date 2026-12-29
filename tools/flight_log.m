@@ -1,5 +1,6 @@
 function log = flight_log(out, p, ic)
-%FLIGHT_LOG The run_flight log of a Simulink.SimulationOutput (fields: tools/run_flight.m, without sim_time_s).
+%FLIGHT_LOG The run_flight log of a Simulink.SimulationOutput (fields: tools/run_flight.m, without the
+%   ones that it adds from the clock and cfg: sim_time_s, p_rotor, motor_tilt_deg, motor_tilt_error_deg).
 %   p and ic come from the flight_input call of the run. Error id: run_flight:sim (the simulation failed).
     if ~isempty(out.ErrorMessage)
         error("run_flight:sim", "%s", out.ErrorMessage);

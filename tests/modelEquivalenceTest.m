@@ -109,6 +109,9 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
     end
 
     properties (TestParameter)
+        % gain: 1 over the yaw effectiveness of a Python port (1.8035 and 1.5952), 4 digits as printed
+        motorTilt = struct("equal", struct("tilt", 3, "error", 0, "gain", "0.5545", "flown", 1), ...
+            "unequal", struct("tilt", [3 2 3 1], "error", [0.5 0 0 0], "gain", "0.6269", "flown", 0.6));
         crossing = {'rt_x_k_g1', 'rt_force_frd_n_prev_g1', 'rt_torque_frd_nm_prev_g1', 'rt_vehicle_attitude_g2', ...
             'rt_vehicle_local_position_g3', 'rt_vehicle_angular_velocity_g3', 'rt_vehicle_acceleration_g3', ...
             'rt_thrust_sp_prev_g3', 'rt_vehicle_attitude_g3', 'rt_unallocated_thrust_prev_g3', 'rt_actuator_outputs_prev_g0', 'rt_rates_sp_g1', 'rt_vehicle_attitude_setpoint_g2', ...
@@ -439,6 +442,25 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             base = run_loop(cfg);
             testCase.verifyGreaterThan(max(abs(base.state(:, 1:13) - b.state(:, 1:13)), [], "all"), 1e-6, ...
                 "the external wrench changes the run");
+        end
+
+        function modelMatchesRunLoopWithTiltedMotors(testCase, motorTilt)
+            % Issue #359: position step in the air, 1 s, with the limits of the same flight in modelVariantTest. The unequal
+            % angles come with a mounting error, which only the plant gets.
+            cfg = modelVariantTest.moving();
+            base = run_loop(cfg);
+            cfg.motor_tilt_deg = motorTilt.tilt;
+            cfg.motor_tilt_error_deg = motorTilt.error;
+            cfg.gains = struct("MC_YAWRATE_K", motorTilt.flown);
+            [a, ev] = run_loop(cfg);
+            text = evalc("b = run_flight(cfg);");
+            modelEquivalenceTest.verifySplit(testCase, "tilted motors 1 s", a, ev, b, false, [3e-7, 3e-7]);
+            testCase.verifyGreaterThan(max(abs(a.rotor_speed_rad_s - base.rotor_speed_rad_s), [], "all"), 0.1, "the tilt acts");
+            testCase.verifyEqual(b.motor_tilt_deg, motorTilt.tilt .* ones(1, 4));
+            testCase.verifyEqual(b.motor_tilt_error_deg, motorTilt.error .* ones(1, 4));
+            p = models.loopSetup(cfg);
+            testCase.verifyEqual(b.p_rotor, p.rotor);
+            testCase.verifySubstring(text, "suggested MC_YAWRATE_K = " + motorTilt.gain + " (1 without tilt), this flight uses " + motorTilt.flown + ".");
         end
 
         function modelHasNoAlgebraicLoops(testCase)

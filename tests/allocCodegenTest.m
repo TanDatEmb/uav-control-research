@@ -7,7 +7,7 @@ classdef allocCodegenTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function addFolders(testCase)
             root = fileparts(fileparts(mfilename("fullpath")));
-            for folder = ["src", "config/vehicle", "config/alloc", "config/profiles"]
+            for folder = ["src", "tests", "config/vehicle", "config/alloc", "config/profiles"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
             [licensed, why] = coder_license("matlab");
@@ -38,6 +38,15 @@ classdef allocCodegenTest < matlab.unittest.TestCase
                 testCase.verifyEqual(Mc, Mm, "AbsTol", 1e-12);
                 testCase.verifyEqual(sc, sm, "AbsTol", 1e-12);
             end
+            for tilt = [3 3; 3 2; 3 3; 3 1]   % tilted motors (#359): 3/3/3/3 and 3/2/3/1 deg
+                p = allocTest.tilted(tilt', [0.174 0.174]);
+                B = alloc.effectivenessMatrix(p);
+                testCase.verifyEqual(effMex(p), B, "AbsTol", 1e-12);
+                [Mc, sc] = mixMex(B);
+                [Mm, sm] = alloc.mixMatrix(B);
+                testCase.verifyEqual(Mc, Mm, "AbsTol", 1e-12);
+                testCase.verifyEqual(sc, sm, "AbsTol", 1e-12);
+            end
         end
 
         function allocateGeneratesAndMatchesMatlab(testCase)
@@ -60,6 +69,16 @@ classdef allocCodegenTest < matlab.unittest.TestCase
             end
             testCase.verifyGreaterThanOrEqual(nnz(saturated), 3, "the sweep reaches the desaturation branches");
             testCase.verifyLessThan(nnz(saturated), size(torque, 2), "and also the linear region");
+            for tilt = [3 3; 3 2; 3 3; 3 1]   % tilted motors (#359)
+                p = allocTest.tilted(tilt', [0.174 0.174]);
+                M = alloc.mixMatrix(alloc.effectivenessMatrix(p));
+                for k = 1:size(torque, 2)
+                    [uM, sM] = alloc.allocate(torque(:, k), [0; 0; thrust(k)], M, p);
+                    [uC, sC] = allocateMex(torque(:, k), [0; 0; thrust(k)], M, p);
+                    testCase.verifyEqual(uC, uM, "AbsTol", 1e-12);
+                    allocCodegenTest.verifyBusClose(testCase, sC, sM);
+                end
+            end
         end
 
         function allocateAirmodeGeneratesAndMatchesMatlab(testCase)
@@ -78,6 +97,18 @@ classdef allocCodegenTest < matlab.unittest.TestCase
                     testCase.verifyEqual(uC, uM, "AbsTol", 1e-12);
                     allocCodegenTest.verifyBusClose(testCase, sC, sM);
                     commands(:, k, int32(mode) + 1) = uM;
+                end
+            end
+            for tilt = [3 3; 3 2; 3 3; 3 1]   % tilted motors (#359)
+                p = allocTest.tilted(tilt', [0.174 0.174]);
+                M = alloc.mixMatrix(alloc.effectivenessMatrix(p));
+                for mode = [alloc.Airmode.disabled, alloc.Airmode.rollPitch, alloc.Airmode.rollPitchYaw]
+                    for k = 1:size(torque, 2)
+                        [uM, sM] = alloc.allocateAirmode(torque(:, k), [0; 0; thrust(k)], M, p, mode);
+                        [uC, sC] = airmodeMex(torque(:, k), [0; 0; thrust(k)], M, p, mode);
+                        testCase.verifyEqual(uC, uM, "AbsTol", 1e-12);
+                        allocCodegenTest.verifyBusClose(testCase, sC, sM);
+                    end
                 end
             end
             for pair = [1 1 2; 2 3 3]

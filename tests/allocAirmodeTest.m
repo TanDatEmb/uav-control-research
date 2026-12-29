@@ -7,6 +7,8 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
     properties (TestParameter)
         airmode = struct("disabled", alloc.Airmode.disabled, "rollPitch", alloc.Airmode.rollPitch, ...
             "rollPitchYaw", alloc.Airmode.rollPitchYaw)
+        hubs = struct("square", [0.174 0.174], "wide", [0.13 0.22])
+        tilt = struct("equal3", [3 3 3 3], "mixed3231", [3 2 3 1], "onePair3030", [3 0 3 0], "mixed5241", [5 2 4 1], "oneSpin0033", [0 0 3 3])
     end
 
     methods (TestClassSetup)
@@ -115,6 +117,43 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
                 testCase.verifyGreaterThanOrEqual(min(u), 0);
                 testCase.verifyLessThanOrEqual(max(u), 1);
             end
+        end
+
+        function tiltedMotorsMeetTheCommandAndReportWhatIsMissing(testCase, airmode, tilt, hubs)
+            % Issue #359: below the limits exact; above them the report equals the sum over the clipped motors.
+            p = allocTest.tilted(tilt, hubs);
+            [M, scale] = alloc.mixMatrix(alloc.effectivenessMatrix(p));
+            stream = RandStream("mt19937ar", "Seed", 359);
+            count = [0 0];   % below, at a limit
+            for k = 1:200
+                torque = (0.1 + 1.4 * (k > 100)) * (2 * rand(stream, 3, 1) - 1);
+                thrust = [0; 0; -0.45 - 0.1 * rand(stream)];
+                [u, status] = alloc.allocateAirmode(torque, thrust, M, p, airmode);
+                delivered = scale .* allocTest.sumOfRotors(u, p);
+                missing = [torque; thrust(3)] - delivered([1 2 3 6]);
+                testCase.verifyEqual([status.unallocated_torque; status.unallocated_thrust(3)], missing, "AbsTol", 1e-12);
+                testCase.verifyEqual(status.unallocated_thrust(1:2), zeros(2, 1));
+                testCase.verifyEqual([status.torque_setpoint_achieved, status.thrust_setpoint_achieved], ...
+                    [sum(missing(1:3) .^ 2), missing(4)^2] < 1e-6);
+                if all(u > 0 & u < 1)
+                    count(1) = count(1) + 1;
+                    if k <= 100, testCase.verifyEqual(missing, zeros(4, 1), "AbsTol", 1e-12); end
+                else
+                    count(2) = count(2) + 1;
+                end
+            end
+            testCase.verifyGreaterThan(min(count), 50);
+        end
+
+        function tiltedThrustStepMovesOnlyTheThrust(testCase, tilt)
+            % Airmode rollPitch, roll at zero thrust: the motors are lifted along the thrust column, so roll, pitch and yaw
+            % arrive in full although the entries of that column differ.
+            p = allocTest.tilted(tilt, [0.174 0.174]);
+            M = alloc.mixMatrix(alloc.effectivenessMatrix(p));
+            [u, status] = alloc.allocateAirmode([0.2; 0; 0], zeros(3, 1), M, p, alloc.Airmode.rollPitch);
+            testCase.verifyEqual(min(u), 0, "AbsTol", 1e-12);
+            testCase.verifyEqual(status.unallocated_torque, zeros(3, 1), "AbsTol", 1e-12);
+            testCase.verifyGreaterThan(status.unallocated_thrust(3), 0.05);
         end
 
         function saturationStateAtAndNextToTheLimits(testCase)

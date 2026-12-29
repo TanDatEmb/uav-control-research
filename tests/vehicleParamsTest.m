@@ -177,7 +177,11 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(fixed.(sprintf("CA_ROTOR%d_PX", n)), r.motor_pos_frd_m(1, n + 1), "corrected PX " + n);
                 testCase.verifyEqual(fixed.(sprintf("CA_ROTOR%d_PY", n)), r.motor_pos_frd_m(2, n + 1), "corrected PY " + n);
                 testCase.verifyEqual(fixed.(sprintf("CA_ROTOR%d_KM", n)), r.motor_spin_dir(n + 1) * r.yaw_torque_per_thrust_m, "corrected KM " + n);
-                testCase.verifyEqual(fixed.(sprintf("CA_ROTOR%d_PZ", n)), 0);
+                testCase.verifyEqual(fixed.(sprintf("CA_ROTOR%d_PZ", n)), r.motor_pos_frd_m(3, n + 1), "corrected PZ " + n);
+                testCase.verifyEqual(sitl.(sprintf("CA_ROTOR%d_PZ", n)), 0, "PX4 default");
+                for p = [sitl, fixed]
+                    testCase.verifyEqual([p.("CA_ROTOR" + n + "_AX"), p.("CA_ROTOR" + n + "_AY"), p.("CA_ROTOR" + n + "_AZ")], [0 0 -1]);
+                end
                 testCase.verifyEqual(fixed.(sprintf("CA_ROTOR%d_CT", n)), 6.5);
             end
         end
@@ -214,13 +218,13 @@ classdef vehicleParamsTest < matlab.unittest.TestCase
         end
 
         function profilesDifferOnlyInAllocAndThrust(testCase)
-            % The profile files hold exactly the 14 profile parameters (no plant or other field), all of which differ;
+            % The profile files hold exactly the 18 profile parameters (no plant or other field), all of which differ;
             % merged with the shared config the two effective sets then differ in these names only.
             rawSitl = px4_v1_18_sitl().px4_v1_18_sitl;
             rawFixed = x500_corrected().x500_corrected;
             expected = ["THR_MDL_FAC"; "MPC_THR_HOVER"];
             for n = 0:3
-                expected = [expected; compose("CA_ROTOR%d_" + ["PX"; "PY"; "KM"], n)]; %#ok<AGROW>
+                expected = [expected; compose("CA_ROTOR%d_" + ["PX"; "PY"; "PZ"; "KM"], n)]; %#ok<AGROW>
             end
             testCase.verifyEqual(sort(string(fieldnames(rawSitl))), sort(expected), "sitl profile fields");
             testCase.verifyEqual(sort(string(fieldnames(rawFixed))), sort(expected), "corrected profile fields");
