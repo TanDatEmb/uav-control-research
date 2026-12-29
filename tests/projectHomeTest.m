@@ -23,7 +23,17 @@ classdef projectHomeTest < matlab.unittest.TestCase
             % Issue #369: a relative link goes to the web browser in a plain-text live script; a link to a file of the project is
             % `matlab:open_project_file('<path from the project folder>')`.
             text = fileread(testCase.Page);
-            testCase.verifyEmpty(regexp(text, "\]\((?!https?:|matlab:|#)[^)]+\)", "match"), "A link that opens the web browser.");
+            testCase.verifyEmpty(regexp(regexprep(text, "\]\(matlab:open_project_file\('[^']+'\)\)", ""), "\]\((?!https?:|#)[^)]+\)", "match"), "A link that opens the web browser.");
+            targets = string(regexp(text, "(?<=open_project_file\(')[^']+(?='\))", "match"));
+            testCase.verifyNotEmpty(targets);
+            for t = targets
+                testCase.verifyTrue(isfile(fullfile(testCase.Root, t)), "Missing link target " + t);
+            end
+        end
+
+        function gettingStartedLinksAreCanonical(testCase)
+            text = fileread(fullfile(testCase.Root, "examples", "getting_started.m"));
+            testCase.verifyEmpty(regexp(regexprep(text, "\]\(matlab:open_project_file\('[^']+'\)\)", ""), "\]\((?!https?:|#)[^)]+\)", "match"));
             targets = string(regexp(text, "(?<=open_project_file\(')[^']+(?='\))", "match"));
             testCase.verifyNotEmpty(targets);
             for t = targets
@@ -33,13 +43,15 @@ classdef projectHomeTest < matlab.unittest.TestCase
 
         function openProjectFileIsSafeAndDoesNothingInBatch(testCase)
             % Any current folder, no desktop: nothing opens. A path outside the project or without a file is an error.
-            testCase.assumeTrue(batchStartupOptionUsed() || ~usejava("desktop"), "Needs a session without a desktop.");
             here = cd(tempdir);
             testCase.addTeardown(@() cd(here));
-            testCase.verifyFalse(open_project_file("docs/live/math_frames.m"));
             testCase.verifyError(@() open_project_file("../outside.m"), "uav:openProjectFile:outside");
+            testCase.verifyError(@() open_project_file("docs/../../outside.m"), "uav:openProjectFile:outside");
             testCase.verifyError(@() open_project_file("/etc/passwd"), "uav:openProjectFile:outside");
-            testCase.verifyError(@() open_project_file("docs/live/no_such_chapter.m"), "uav:openProjectFile:missing");
+            testCase.verifyError(@() open_project_file("C:\x.m"), "uav:openProjectFile:outside");
+            testCase.verifyError(@() open_project_file('docs/live/no_such_chapter.m'), "uav:openProjectFile:missing");
+            testCase.assumeTrue(batchStartupOptionUsed() || ~usejava("desktop"), "Needs a session without a desktop.");
+            testCase.verifyFalse(open_project_file('docs/live/math_frames.m'));
         end
 
         function scheduleTableIsBuiltWhenThePageRuns(testCase)
@@ -65,7 +77,7 @@ classdef projectHomeTest < matlab.unittest.TestCase
             values = values(isfinite(values) & values ~= 0 & ~(values == round(values) & abs(values) <= 10));
             prose = string(readlines(testCase.Page));
             prose = prose(startsWith(prose, "%[text]"));
-            prose = regexprep(prose, "\(matlab:[^)]*\)\)", "");
+            prose = regexprep(prose, "(?<=\])\(matlab:open_project_file\('[^']+'\)\)", "");
             numbers = str2double(string(regexp(join(prose, " "), "(?<![\w.])-?\d+(\.\d+)?([eE][+-]?\d+)?(?![\d.])", "match")));
             typed = intersect(round(numbers, 6), values);
             testCase.verifyEmpty(typed, "A value of config/ is typed in the prose: " + join(string(typed), ", "));
