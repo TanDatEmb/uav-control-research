@@ -39,7 +39,7 @@ classdef propulsionMotorLagTest < matlab.unittest.TestCase
             testCase.verifyEqual(rmfield(pb, lag), rmfield(pa, lag));
             lag = ["winding_resistance_ohm", "governor_kp", "governor_ki"];
             testCase.verifyEqual(rmfield(pb.motor, lag), rmfield(pa.motor, lag));
-            testCase.verifyGreaterThan(pb.motor.governor_kp, 0, "the ESC sets the time constant, not the motor alone");
+            testCase.verifyGreaterThan(pb.motor.governor_kp, 0, "the ESC still has a part in the time constant");
             range = ["SIM_GZ_EC_MIN", "SIM_GZ_EC_MAX", "SIM_GZ_EC_DIS"];
             for name = range
                 testCase.verifyEqual(motor_params_lag_35ms().motor_params_lag_35ms.(name), motor_params().motor_params.(name), name);
@@ -53,11 +53,15 @@ classdef propulsionMotorLagTest < matlab.unittest.TestCase
 
         function levelOneReaches63PercentAfter35Ms(testCase, step)
             % 10 %: the proposal of issue #353.
-            [t, current] = propulsionMotorLagTest.timeTo63(testCase.Hover, testCase.Hover + step, true);
+            [t, current, speed] = propulsionMotorLagTest.timeTo63(testCase.Hover, testCase.Hover + step, true);
             testCase.log(1, sprintf("L1, step %+g rad/s at hover: 63.2 %% after %.2f ms, current %.2f to %.2f A", ...
                 step, 1000 * t, min(current), max(current)));
             testCase.verifyEqual(t, 0.035, "RelTol", 0.10);
-            testCase.verifyLessThan(max(abs(current)), 19, "the current limit of 20 A does not act");
+            motor = rotor_params("motor_params_lag_35ms").p_propulsion.motor;
+            testCase.verifyLessThan(max(current), 0.95 * motor.esc_current_max_a, "the current limit does not act");
+            testCase.verifyGreaterThan(min(current), 0.5, "the motor does not coast");
+            testCase.verifyEqual(speed(end), testCase.Hover + step, "AbsTol", 0.02 * abs(step), "settled");
+            testCase.verifyLessThan(max(speed * sign(step)), (testCase.Hover + step) * sign(step) + 0.02 * abs(step), "overshoot below 2 %");
         end
 
         function theCommandArrivesAfterTheDelay(testCase, delay_s)
@@ -86,7 +90,11 @@ classdef propulsionMotorLagTest < matlab.unittest.TestCase
                 "propulsion:params");
             testCase.verifyError(@() propulsion.commandLinkStep(zeros(12, 1), s, struct("command_delay_s", 0), testCase.Dt), ...
                 "propulsion:input");
+            for dt = [NaN, Inf, 0, -testCase.Dt, 2 * testCase.Dt]   % the last: another step than that of the state
+                testCase.verifyError(@() propulsion.commandLinkStep(zeros(16, 1), s, struct("command_delay_s", 0), dt), "propulsion:input");
+            end
             testCase.verifyError(@() propulsion.commandLinkStepInit(0.0003), "propulsion:input");
+            testCase.verifyError(@() rotor_params("another_motor"), "rotor_params:motor");
             cfg = propulsionMotorLagTest.air();
             cfg.command_delay_s = badDelay;
             testCase.verifyTrue(any(propulsionMotorLagTest.errorOf(cfg) == ["propulsion:params", "loop:config"]));
@@ -121,7 +129,8 @@ classdef propulsionMotorLagTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequaln(zero, absent), "0 is bit-identical to a cfg without the field");
             cfg.command_delay_s = 0.010;
             late = run_loop(cfg);
-            testCase.verifyGreaterThan(max(abs(diff(late.motor_cmd_rad_s)), [], "all"), 1, "the command moves");
+            testCase.verifyGreaterThan(max(abs(diff(late.motor_cmd_rad_s(1:end - 41, :))), [], "all"), 1, "the command moves");
+            testCase.verifyGreaterThan(max(abs(late.rotor_speed_rad_s - zero.rotor_speed_rad_s), [], "all"), 1, "the delay acts");
             for flight = {zero, 0; late, 40}'
                 [log, n] = flight{:};
                 w = log.rotor_speed_rad_s;
@@ -158,7 +167,7 @@ classdef propulsionMotorLagTest < matlab.unittest.TestCase
     end
 
     methods (Static)
-        function [t, current] = timeTo63(from, to, levelOne)
+        function [t, current, speed] = timeTo63(from, to, levelOne)
             % s, time from the command until 63.2 % of the step (1 - 1/e), at the step grid; motor current of rotor 1.
             r = rotor_params("motor_params_lag_35ms");
             p = r.p_propulsion;
@@ -170,9 +179,9 @@ classdef propulsionMotorLagTest < matlab.unittest.TestCase
             air = struct("air_velocity_frd_m_s", zeros(3, 1), "body_rates_rad_s", zeros(3, 1), "air_density_kg_m3", 1.225, ...
                 "height_above_ground_m", 100);
             s = propulsion.rotorArrayStepInit(r.p_rotor, from);
-            current = zeros(1, 400);
-            speed = zeros(1, 400);
-            for k = 1:400
+            current = zeros(1, 800);
+            speed = zeros(1, 800);
+            for k = 1:800
                 [~, telemetry, s] = propulsion.rotorArrayStep([to * ones(4, 1); zeros(12, 1)], s, air, struct("bus_voltage_v", 14.8), ...
                     r.p_rotor, p, dt);
                 speed(k) = telemetry.rotor_speed_rad_s(1);
