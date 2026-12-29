@@ -13,7 +13,6 @@ function report = controlQuality(log)
 %     torque_missed_pct     flight time in which the allocator did not reach the torque setpoint, percent
 %     motor_movement        mean over the motors of the sum of all changes of the command (0 to 1), per second of flight
 %     torque_rms            RMS of the torque setpoint, roll, pitch, yaw (normalised)
-%     command_times_s       when the mission changed a command in flight; two flights are compared fairly only if these agree
 %   Setpoints: rates_sp, vehicle_attitude_setpoint, vel_sp and trajectory_setpoint, as the controller received them. A mission that
 %   smooths its commands gives the response to the smoothed one. The setpoints of the inner loops are made by the outer
 %   loops, so strong wind also moves them; eval.averageStepResponse gives no curve when that dominates.
@@ -45,7 +44,7 @@ function report = controlQuality(log)
     angleSp = angleSp - median(whole(flying, :), 1, "omitmissing");
     place = s.vehicle_local_position;
     rows = { ...
-        "rate", "deg/s", [1 1 1], 1, frames.radToDeg(hold(s.rates_sp, values(s.rates_sp))), frames.radToDeg(gyro.xyz), false(size(clock)); ...
+        "rate", "deg/s", [1 1 2], 1, frames.radToDeg(hold(s.rates_sp, values(s.rates_sp))), frames.radToDeg(gyro.xyz), false(size(clock)); ...
         "attitude", "deg", [2 2 5], 0.3, angleSp, angle, false(size(clock)); ...
         "velocity", "m/s", [5 5 5], 0.05, hold(s.vel_sp, values(s.vel_sp)), hold(place, [place.vx, place.vy, place.vz]), direct; ...
         "position", "m", [7 7 7], 0.05, hold(target, target.position), hold(place, [place.x, place.y, place.z]), direct};
@@ -72,7 +71,6 @@ function report = controlQuality(log)
     report.torque_missed_pct = 100 * mean(reached(flying) == 0);
     report.motor_movement = mean(sum(abs(diff(motors)), 1, "omitmissing")) / report.flight_s;
     report.torque_rms = rms(torque(flying, :), 1);
-    report.command_times_s = clock(told & flying);
 
     function v = hold(tt, data)
         % The latest sample of a topic at every time of the grid.

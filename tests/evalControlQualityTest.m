@@ -80,9 +80,12 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.rise_s, rise, "AbsTol", 0.05 * 8);
             testCase.verifyEqual(r.rise_s, rise, "RelTol", 0.1);
             testCase.verifyEqual(r.overshoot_pct, 100 * exp(-pi * testCase.Z / sqrt(1 - testCase.Z ^ 2)), "AbsTol", 3);
-            testCase.verifyEqual(r.end_value, 1, "AbsTol", 0.02);
-            late = r.lag_s(find(abs(truth - 1) > 0.05, 1, "last"));
-            testCase.verifyEqual(r.settle_s, late, "AbsTol", 0.3);
+            testCase.verifyEqual(r.steady_error_pct, 0, "AbsTol", 1);
+            late = r.lag_s(find(abs(truth - 1) > 0.02, 1, "last"));
+            testCase.verifyEqual(r.settle_s, late, "AbsTol", 0.4, "into the 2 % band");
+            testCase.verifyGreaterThan(size(r.single, 2), 10);
+            testCase.verifyLessThan(max(abs(r.single - truth), [], "all"), 0.1, "every single response is the known one");
+            testCase.verifyTrue(r.overshoot_range_pct(1) <= r.overshoot_pct + 1 && r.overshoot_range_pct(2) >= r.overshoot_pct - 1);
         end
 
         function oneStepHasNoSpread(testCase)
@@ -103,13 +106,16 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
             testCase.verifyLessThan(max(wrong), 0.08);
             testCase.verifyGreaterThan(max(r.spread), 0.005, "noise is in the band");
             testCase.verifyGreaterThan(mean(wrong <= r.spread + 0.02), 0.9);
+            testCase.verifyEqual(r.settle_s, NaN, "2 % cannot be judged in this noise");
         end
 
         function aLoopThatMissesItsCommandShowsIt(testCase)
             [t, u, y, told] = testCase.flight([15 30 45 60], [1 -1 1 0], 80);
             r = eval.averageStepResponse(t, u, 0.7 * y, true(size(t)), told, 8, 0.05);
-            testCase.verifyEqual(r.end_value, 0.7, "AbsTol", 0.02, "the end is not scaled to 1");
-            testCase.verifyEqual([r.rise_s, r.settle_s, r.overshoot_pct], [NaN Inf 0]);
+            whole = eval.averageStepResponse(t, u, y, true(size(t)), told, 8, 0.05);
+            testCase.verifyEqual(r.steady_error_pct, 30, "AbsTol", 1);
+            testCase.verifyEqual([r.rise_s, r.settle_s, r.overshoot_pct], [whole.rise_s, whole.settle_s, whole.overshoot_pct], "AbsTol", 1e-6, ...
+                "the other figures are about the final value");
         end
 
         function aSetpointMadeByWindGivesNoCurve(testCase)
@@ -123,6 +129,14 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
             r = eval.averageStepResponse(t, setpoint, speed, true(n, 1), told, 5, 0.01);
             testCase.verifyTrue(all([r.reason] ~= ""));
             testCase.verifyTrue(all(isnan(vertcat(r.response))) && all(isnan([r.rise_s, r.overshoot_pct])));
+        end
+
+        function oneNoisyManoeuvreGivesNoCurve(testCase)
+            % Nothing in the flight can check it, so it must explain nearly everything.
+            [t, u, y, told] = testCase.flight(12, 1, 24);
+            noise = filter(1, [1, -0.99], randn(RandStream("mt19937ar", Seed = 5), size(t)));
+            r = eval.averageStepResponse(t, u, y + 0.15 * noise / std(noise), true(size(t)), told, 8, 0.05);
+            testCase.verifyEqual(r.reason, "command does not explain the motion");
         end
 
         function hiddenStartsOfTheStepsGiveNoCurve(testCase)
@@ -146,6 +160,19 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
             linear(:) = interp1(lagged, path, r(1).lag_s, "linear", "extrap");
             testCase.verifyLessThan(max(abs(r(1).response - linear)), 0.05);
             testCase.verifyTrue(r(2).reason ~= "" || max(abs(r(2).response - linear)) > 0.1, "a limited step is another response");
+        end
+
+        function theOuterLoopMayMoveTheSetpointForSeconds(testCase)
+            % The velocity setpoint decays for seconds after a position step: that is the answer to a command, not to wind.
+            position = zeros(9001, 1);
+            for i = 1:5, position(1500 * i:end) = mod(i, 2); end
+            [t, setpoint, speed, told] = testCase.windLoop(position, zeros(size(position)), Inf);
+            r = eval.averageStepResponse(t, setpoint, speed, true(size(t)), told, 1, 0.01);
+            r = r(end);   % the parts with the steps; the slow ends of the decay alone may show too little
+            testCase.assertEqual(r.reason, "");
+            fine = (0:0.001:1)'; v = 0; a = 0; path = zeros(size(fine));
+            for k = 1:numel(fine), path(k) = v; a = a + 0.01 * (4 * (1 - v) - a); v = v + 0.001 * a; end
+            testCase.verifyLessThan(max(abs(r.response - interp1(fine, path, r.lag_s, "linear", "extrap"))), 0.05);
         end
 
         function smallCommandsAreNotShown(testCase)
@@ -189,7 +216,6 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
             testCase.verifyEqual(report.torque_missed_pct, 100 * 11 / 108, "AbsTol", 0.05);
             testCase.verifyEqual(report.motor_movement, 0.5 / 4 / 108, "RelTol", 1e-3, "one of four motors moved once by 0.5");
             testCase.verifyEqual(report.torque_rms, [0.1 0.2 0.3], "AbsTol", 1e-12);
-            testCase.verifyEqual(report.command_times_s', [2 15 30 45 60 75 90], "AbsTol", 1e-6, "take-off and six steps");
         end
 
         function anAttitudeSegmentLeavesOutTheOuterLoops(testCase)
