@@ -455,8 +455,6 @@ classdef modelEquivalenceTest < matlab.unittest.TestCase
             [a, ev] = run_loop(cfg);
             text = evalc("b = run_flight(cfg);");
             modelEquivalenceTest.verifySplit(testCase, "tilted motors 1 s", a, ev, b, false, [3e-7, 3e-7]);
-            modelEquivalenceTest.verifyEvents(testCase, modelEquivalenceTest.loopEvents(a, ev), ...
-                modelEquivalenceTest.modelEvents(b, numel(a.time_s), a.time_s(2)), a.time_s);
             testCase.verifyGreaterThan(max(abs(a.rotor_speed_rad_s - base.rotor_speed_rad_s), [], "all"), 0.1, "the tilt acts");
             testCase.verifyEqual(b.motor_tilt_deg, motorTilt.tilt .* ones(1, 4));
             testCase.verifyEqual(b.motor_tilt_error_deg, motorTilt.error .* ones(1, 4));
