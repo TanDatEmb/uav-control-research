@@ -12,8 +12,13 @@ function [esc_command_rad_s, s] = commandLinkStep(command_rad_s, s, p_propulsion
     if ~isa(command_rad_s, "double") || ~isreal(command_rad_s) || ~isequal(size(command_rad_s), [16 1])
         error("propulsion:input", "The command must be a real 16x1 double.");
     end
+    if ~isstruct(s) || ~isscalar(s) || ~isfield(s, "command_history_rad_s") || ~isfield(s, "started") ...
+            || ~isa(s.command_history_rad_s, "double") || size(s.command_history_rad_s, 1) ~= 16 ...
+            || ~islogical(s.started) || ~isscalar(s.started)
+        error("propulsion:input", "s must be the state of propulsion.commandLinkStepInit.");
+    end
     if ~isa(dt, "double") || ~isscalar(dt) || ~isreal(dt) || ~isfinite(dt) || dt <= 0 ...
-            || abs(size(s.command_history_rad_s, 2) * dt - 0.010) > 1e-9
+            || abs(0.010 / dt - size(s.command_history_rad_s, 2)) > 1e-6
         error("propulsion:input", "dt must be the positive step in s that made the state (propulsion.commandLinkStepInit).");
     end
     if ~isstruct(p_propulsion) || ~isscalar(p_propulsion) || ~isfield(p_propulsion, "command_delay_s")

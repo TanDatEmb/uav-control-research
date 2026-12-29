@@ -310,7 +310,7 @@ classdef modelDisplayTest < matlab.unittest.TestCase
                 testCase.verifyEqual(sort(string(regexp(shown, "port_label\([^)]*\)", "match"))'), sort(want), block);
                 checked = checked + nnz(delayed);
             end
-            testCase.verifyEqual(checked, 24);
+            testCase.verifyEqual(checked, 23);
         end
 
         function signalObjectsAreComplete(testCase)

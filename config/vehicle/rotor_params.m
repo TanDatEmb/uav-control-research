@@ -24,7 +24,8 @@ function entries = rotor_params(motor_configuration)
     if nargin < 1, motor_configuration = "motor_params"; end
     motor = struct("command_delay_s", 0, ...         % s
         "winding_resistance_ohm", 0.10);             % ohm, assumed
-    if ~any(motor_configuration == ["motor_params", "motor_params_lag_35ms"])
+    if ~(ischar(motor_configuration) || isstring(motor_configuration)) || ~isscalar(string(motor_configuration)) ...
+            || ~any(string(motor_configuration) == ["motor_params", "motor_params_lag_35ms"])
         error("rotor_params:motor", "The motor file must be motor_params or motor_params_lag_35ms.");
     end
     chosen = feval(motor_configuration).(motor_configuration);

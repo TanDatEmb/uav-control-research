@@ -420,6 +420,8 @@ classdef modelVariantTest < matlab.unittest.TestCase
                 [a, ev] = run_loop(cfg);
                 b = run_flight(cfg, testCase.File);
                 modelEquivalenceTest.verifySplit(testCase, "lag 35 ms, delay 3.25 ms, 1 s, " + level, a, ev, b, false, [3e-7, 3e-7]);
+                current = b.signals.rotor_telemetry.motor_current_a(:, 1:4);   % which level ran: gzLag has no current
+                testCase.verifyEqual(any(current ~= 0, "all"), level == "x500_L1", level);
                 if level == "x500_L0", late = a; end
             end
             testCase.verifyGreaterThan(max(abs(onlyLag.rotor_speed_rad_s - base.rotor_speed_rad_s), [], "all"), 1, "the lag acts");

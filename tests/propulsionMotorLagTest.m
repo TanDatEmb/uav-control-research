@@ -10,7 +10,7 @@ classdef propulsionMotorLagTest < matlab.unittest.TestCase
         step = struct("up", 10, "down", -10);              % rad/s, a small step around hover
         bigStep = struct("up", [300 900], "down", [900 300]);   % rad/s
         delay_s = struct("one_step", 0.00025, "ms2", 0.002, "ms10", 0.010);
-        badDelay = struct("negative", -0.001, "tooLong", 0.01025, "offTheGrid", 0.0001, "nan", NaN, "vector", [0 0.001]);
+        badDelay = struct("negative", -0.001, "tooLong", 0.01025, "offTheGrid", 0.0001, "nan", NaN, "infinite", Inf, "vector", [0 0.001]);
     end
 
     methods (TestClassSetup)
@@ -88,16 +88,29 @@ classdef propulsionMotorLagTest < matlab.unittest.TestCase
             s = propulsion.commandLinkStepInit(testCase.Dt);
             testCase.verifyError(@() propulsion.commandLinkStep(zeros(16, 1), s, struct("command_delay_s", badDelay), testCase.Dt), ...
                 "propulsion:params");
+            cfg = propulsionMotorLagTest.air();
+            cfg.command_delay_s = badDelay;
+            testCase.verifyTrue(any(propulsionMotorLagTest.errorOf(cfg) == ["propulsion:params", "loop:config"]));
+        end
+
+        function otherWrongInputsAreRejected(testCase)
+            s = propulsion.commandLinkStepInit(testCase.Dt);
             testCase.verifyError(@() propulsion.commandLinkStep(zeros(12, 1), s, struct("command_delay_s", 0), testCase.Dt), ...
                 "propulsion:input");
             for dt = [NaN, Inf, 0, -testCase.Dt, 2 * testCase.Dt]   % the last: another step than that of the state
                 testCase.verifyError(@() propulsion.commandLinkStep(zeros(16, 1), s, struct("command_delay_s", 0), dt), "propulsion:input");
             end
+            for bad = {[], struct("started", false), setfield(s, "started", 0), setfield(s, "command_history_rad_s", zeros(12, 40))} %#ok<SFLD>
+                testCase.verifyError(@() propulsion.commandLinkStep(zeros(16, 1), bad{1}, struct("command_delay_s", 0), testCase.Dt), ...
+                    "propulsion:input");
+            end
             testCase.verifyError(@() propulsion.commandLinkStepInit(0.0003), "propulsion:input");
-            testCase.verifyError(@() rotor_params("another_motor"), "rotor_params:motor");
-            cfg = propulsionMotorLagTest.air();
-            cfg.command_delay_s = badDelay;
-            testCase.verifyTrue(any(propulsionMotorLagTest.errorOf(cfg) == ["propulsion:params", "loop:config"]));
+            for name = {"another_motor", ["motor_params", "another_motor"], string(missing), 1}
+                testCase.verifyError(@() rotor_params(name{1}), "rotor_params:motor");
+                cfg = propulsionMotorLagTest.air();
+                cfg.motor_params = name{1};
+                testCase.verifyEqual(propulsionMotorLagTest.errorOf(cfg), "loop:config");
+            end
         end
 
         function theCfgChoosesTheMotor(testCase)

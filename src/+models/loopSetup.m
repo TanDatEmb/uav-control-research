@@ -258,7 +258,7 @@ function cfg = checkConfig(cfg)
     cfg.profile = char(cfg.profile);
     if ~isfield(cfg, "motor_params"), cfg.motor_params = "motor_params"; end
     if ~(ischar(cfg.motor_params) || (isstring(cfg.motor_params) && isscalar(cfg.motor_params))) ...
-            || ~any(strcmp(char(cfg.motor_params), {'motor_params', 'motor_params_lag_35ms'}))
+            || ~any(strcmp(cfg.motor_params, {'motor_params', 'motor_params_lag_35ms'}))
         error("loop:config", "motor_params must be ""motor_params"" or ""motor_params_lag_35ms"".");
     end
     if ~isa(cfg.duration_s, "double") || ~isscalar(cfg.duration_s) || ~isreal(cfg.duration_s) || ~isfinite(cfg.duration_s) ...
