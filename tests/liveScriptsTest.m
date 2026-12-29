@@ -27,7 +27,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             if page == "reference"
                 return   % the reference page is about the program
             end
-            prose = join(splitlines(text), " ");
+            prose = regexprep(join(splitlines(text), " "), "\(matlab:[^)]*\)\)", "");   % a link target is a call, not prose (issue #369)
             names = regexp(prose, "(?i)px4|gazebo|x500|simulink|matlab|ardupilot|adr-\d|\<iso\>|\<mil-|\<apc\>|uiuc|dryden|\<(plant|ctrl|alloc|propulsion|env|power|aero|frames|estimator|models)\.\w|\w+/\w+/\w+|src/", "match");
             testCase.verifyEmpty(names, page + ": " + join(string(names), ", "));
         end
@@ -70,9 +70,12 @@ classdef liveScriptsTest < matlab.unittest.TestCase
         end
 
         function linksPointToFiles(testCase, page)
-            targets = regexp(join(testCase.lines(page), newline), "(?<=\]\()\.\./[^)]+(?=\))", "match");
-            for target = string(targets)
-                testCase.verifyTrue(isfile(fullfile(testCase.Root, "docs", "live", target)), page + ": missing " + target);
+            % Issue #369: a relative link of a plain-text live script goes to the web browser, so a link to a file of the project
+            % is `matlab:open_project_file('<path from the project folder>')`.
+            text = join(testCase.lines(page), newline);
+            testCase.verifyEmpty(regexp(text, "\]\((?!https?:|matlab:|#)[^)]+\)", "match"), page + ": a link that opens the web browser");
+            for target = string(regexp(text, "(?<=open_project_file\(')[^']+(?='\))", "match"))
+                testCase.verifyTrue(isfile(fullfile(testCase.Root, target)), page + ": missing " + target);
             end
         end
 
@@ -83,7 +86,7 @@ classdef liveScriptsTest < matlab.unittest.TestCase
             values = unique(round([leaves(p), leaves(k)], 6));
             values = values(isfinite(values) & values ~= 0 & ~(values == round(values) & abs(values) <= 10));
             prose = testCase.lines(page);
-            prose = regexprep(prose(startsWith(prose, "%[text]")), "\([^)]*\.m\)", "");
+            prose = regexprep(prose(startsWith(prose, "%[text]")), "\(matlab:[^)]*\)\)", "");
             equations = unique(string(regexp(join(prose, " "), "(?<=qquad )\(\d+\)(?= \$)", "match")));   % "(12)" at the end of an equation
             prose = replace(regexprep(prose, "(#+) [\d.]+ ", "$1 "), equations, "");
             prose = replace(prose, "\\frac{60}{2\\pi", "\\frac{}{2\\pi");   % seconds of a minute over radians of a turn

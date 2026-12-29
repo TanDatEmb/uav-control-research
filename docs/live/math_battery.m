@@ -124,12 +124,12 @@ loop = battery_loop(p);
 %[text:table]
 %[text] | Equations | Block of the model | Function | Level |
 %[text] | --- | --- | --- | --- |
-%[text] | (1), (2), (4), (5) | `vehicle/physics/battery` | [batteryStep](../../src/+power/batteryStep.m) | L0 idealSource, L1 rint, L2 thevenin |
-%[text] | $ V\_{oc}(S) $ | the same | [openCircuitVoltage](../../src/+power/openCircuitVoltage.m) | L1, L2 |
-%[text] | sum of the currents | `vehicle/physics/battery_current_sum` | [batteryCurrentSum](../../src/+propulsion/batteryCurrentSum.m) | all |
-%[text] | (12) | checked once at the start | [checkFeedbackGain](../../src/+power/checkFeedbackGain.m) | L1, L2 |
+%[text] | (1), (2), (4), (5) | `vehicle/physics/battery` | [batteryStep](matlab:open_project_file('src/+power/batteryStep.m')) | L0 idealSource, L1 rint, L2 thevenin |
+%[text] | $ V\_{oc}(S) $ | the same | [openCircuitVoltage](matlab:open_project_file('src/+power/openCircuitVoltage.m')) | L1, L2 |
+%[text] | sum of the currents | `vehicle/physics/battery_current_sum` | [batteryCurrentSum](matlab:open_project_file('src/+propulsion/batteryCurrentSum.m')) | all |
+%[text] | (12) | checked once at the start | [checkFeedbackGain](matlab:open_project_file('src/+power/checkFeedbackGain.m')) | L1, L2 |
 %[text:table]
-%[text] The model starts with level 0. The level is set in the configuration of the battery; the [reference](reference.m) lists the levels of the named sets.
+%[text] The model starts with level 0. The level is set in the configuration of the battery; the [reference](matlab:open_project_file('docs/live/reference.m')) lists the levels of the named sets.
 
 %[appendix]{"version":"1.0"}
 %---

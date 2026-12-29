@@ -121,10 +121,10 @@ large = control_large_step(c);
 %[text:table]
 %[text] | Equations | Block of the model | Function |
 %[text] | --- | --- | --- |
-%[text] | (3), limits of its integral | `flight_stack/rate_loop/mc_rate_control` | [rateControl](../../src/+ctrl/rateControl.m) |
-%[text] | (6) to (8) | `flight_stack/attitude_loop/mc_att_control` | [attitudeControl](../../src/+ctrl/attitudeControl.m) |
-%[text] | (9) to (12), (15) | `flight_stack/position_loop/mc_pos_control` | [positionControl](../../src/+ctrl/positionControl.m) |
-%[text] | (13) | the same | [thrustToAttitude](../../src/+ctrl/thrustToAttitude.m) |
+%[text] | (3), limits of its integral | `flight_stack/rate_loop/mc_rate_control` | [rateControl](matlab:open_project_file('src/+ctrl/rateControl.m')) |
+%[text] | (6) to (8) | `flight_stack/attitude_loop/mc_att_control` | [attitudeControl](matlab:open_project_file('src/+ctrl/attitudeControl.m')) |
+%[text] | (9) to (12), (15) | `flight_stack/position_loop/mc_pos_control` | [positionControl](matlab:open_project_file('src/+ctrl/positionControl.m')) |
+%[text] | (13) | the same | [thrustToAttitude](matlab:open_project_file('src/+ctrl/thrustToAttitude.m')) |
 %[text:table]
 %[text] The yaw moment passes one more low-pass filter, because the reaction torque of the rotors is slow and noisy. For large rate errors the integral of the rate loop is weakened, so that a fast manoeuvre does not fill it. A direct share of the rate setpoint in the moment request is possible and is left out here.
 
