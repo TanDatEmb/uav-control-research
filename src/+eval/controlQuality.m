@@ -36,11 +36,11 @@ function report = controlQuality(log)
     turn = @(q) frames.radToDeg(unwrap(frames.quatToEuler(q')'));   % one row per sample, no jump at 180 deg
     angle = hold(s.vehicle_attitude, turn(s.vehicle_attitude.q));
     angleSp = hold(attitudeSp, turn(attitudeSp.q_d));
-    whole = 360 * round((angleSp - angle) / 360);   % both unwrapped from their own start
-    angleSp = angleSp - median(whole(flying, :), 1, "omitmissing");
+    angleSp = angleSp - 360 * round((angleSp - angle) / 360);   % the turn nearest to the vehicle: the way a controller goes
     place = s.vehicle_local_position;
-    % When the mission moved what each loop follows: tilt answers the horizontal commands, yaw only its own.
-    commands = [commands, round(angleSp, 6) .* direct]; commands(isnan(commands)) = 1e9;   % not set: a change to it is also a command
+    % When the mission moved what each loop follows: tilt answers the horizontal commands of both axes (the heading is
+    % not used, so wind across a command north can count as commanded), yaw only its own.
+    commands = round([commands, angleSp .* direct], 6); commands(isnan(commands)) = 1e9;   % not set: a change to it is also a command
     moved = [false(1, 14); diff(commands) ~= 0];
     north = any(moved(:, [1 4 7]), 2); east = any(moved(:, [2 5 8]), 2);
     down = any(moved(:, [3 6 9]), 2) | [false; diff(flying) == 1];   % and the take-off
@@ -80,6 +80,7 @@ function report = controlQuality(log)
         if isscalar(t), v = repmat(data(1, :), numel(clock), 1); return, end
         [t, first] = unique(t);
         v = interp1(t, data(first, :), clock + 1e-9, "previous", "extrap");
+        v(clock + 1e-9 < t(1), :) = NaN;   % not known yet
     end
 end
 

@@ -94,6 +94,9 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
             testCase.assertEqual([r.reason, string(r.blocks)], ["", "1"]);
             testCase.verifyLessThan(max(abs(r.response - testCase.known(r.lag_s))), 0.05);
             testCase.verifyTrue(all(isnan(r.spread)));
+            truth = testCase.known(r.lag_s);
+            testCase.verifyEqual(r.overshoot_pct, 100 * (max(truth) - 1), "AbsTol", 3);
+            testCase.verifyEqual(r.settle_s, r.lag_s(find(abs(truth - 1) > 0.02, 1, "last")), "AbsTol", 0.4);
         end
 
         function noiseStaysInsideTheBand(testCase)
@@ -105,7 +108,7 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
             wrong = abs(r.response - testCase.known(r.lag_s));
             testCase.verifyLessThan(max(wrong), 0.08);
             testCase.verifyGreaterThan(max(r.spread), 0.005, "noise is in the band");
-            testCase.verifyGreaterThan(mean(wrong <= r.spread + 0.02), 0.9);
+            testCase.verifyGreaterThan(mean(wrong <= r.spread), 0.9);
             testCase.verifyEqual(r.settle_s, NaN, "2 % cannot be judged in this noise");
         end
 
@@ -186,8 +189,7 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
             for i = 1:5, position(1500 * i:end) = mod(i, 2); end
             [t, setpoint, speed, told] = testCase.windLoop(position, zeros(size(position)), Inf);
             r = eval.averageStepResponse(t, setpoint, speed, true(size(t)), told, 1, 0.01);
-            r = r(end);   % the parts with the steps; the slow ends of the decay alone may show too little
-            testCase.assertEqual(r.reason, "");
+            testCase.assertEqual([r.size, r.reason], ["all", ""], "the slow ends of the decay are not small commands");
             fine = (0:0.001:1)'; v = 0; a = 0; path = zeros(size(fine));
             for k = 1:numel(fine), path(k) = v; a = a + 0.01 * (4 * (1 - v) - a); v = v + 0.001 * a; end
             testCase.verifyLessThan(max(abs(r.response - interp1(fine, path, r.lag_s, "linear", "extrap"))), 0.05);
@@ -215,6 +217,8 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
         function theReportOfAMadeUpLog(testCase)
             report = eval.controlQuality(testCase.madeUpLog());
             loops = report.loops;
+            withTruth = testCase.madeUpLog(); withTruth.signals.vehicle_local_position_groundtruth = withTruth.signals.vel_sp;
+            testCase.verifyTrue(isequaln(eval.controlQuality(withTruth), report), "a truth topic changes nothing");
             testCase.assertNumElements(loops, 12);
             testCase.verifyEqual([loops(1:3:12).kind], ["rate", "attitude", "velocity", "position"]);
             for k = [6 7 10 12]   % yaw through 180 deg, velocity north, position north and down
@@ -234,6 +238,17 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
             testCase.verifyEqual(report.torque_missed_pct, 100 * 11 / 108, "AbsTol", 0.05);
             testCase.verifyEqual(report.motor_movement, 0.5 / 4 / 108, "RelTol", 1e-3, "one of four motors moved once by 0.5");
             testCase.verifyEqual(report.torque_rms, [0.1 0.2 0.3], "AbsTol", 1e-12);
+        end
+
+        function aHalfTurnTakesTheWayOfTheVehicle(testCase)
+            % The setpoint jumps by 180 deg; alone it could be unwrapped the other way than the vehicle turns.
+            log = testCase.madeUpLog(); s = log.signals; [~, u, y] = testCase.flight([15 40 65 90], [1 0 1 0], 110);
+            half = @(a) [cosd(a / 2), zeros(numel(a), 2), sind(a / 2)];
+            s.vehicle_attitude.q = half(179.9 * y); s.vehicle_attitude_setpoint.q_d = half(-180.1 * (u > 0));
+            s.trajectory_setpoint.yaw = u; log.signals = s;
+            report = eval.controlQuality(log); r = report.loops(6);
+            testCase.assertEqual(r.step(1).reason, "");
+            testCase.verifyLessThan(max(abs(r.step(1).response - testCase.known(r.step(1).lag_s))), 0.06);
         end
 
         function anAttitudeSegmentLeavesOutTheOuterLoops(testCase)

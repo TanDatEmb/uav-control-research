@@ -40,9 +40,9 @@ function f = controlQuality(report, options)
     function chart(loop, name)
         a = nexttile(grid4); hold(a, "on");
         shown = find([loop.step.reason] == "", 1);
-        limits = [-0.15 1.45]; note = loop.step(1).reason;
+        limits = [-0.15 1.45]; note = unique([loop.step([loop.step.reason] ~= "").reason], "stable")';
         if ~isempty(shown)
-            c = loop.step(shown); limits(2) = max(1.45, 1.08 * max(c.response)); limits(1) = min(-0.15, min(c.response) - 0.05);
+            c = loop.step(shown); limits(2) = max(1.45, 1.08 * max([loop.step.response], [], "all")); limits(1) = min(-0.15, min(c.response) - 0.05);
             shade(a, c, limits);
             patch(a, [0 0 1 1] * c.lag_s(end), c.final * [0.98 1.02 1.02 0.98], green, "FaceAlpha", 0.22, "EdgeColor", "none");
             for other = loop.step(shown + 1:end)
@@ -50,6 +50,7 @@ function f = controlQuality(report, options)
             end
             plot(a, c.lag_s, c.response, "-", "Color", dark, "LineWidth", 2.4);
             note = figures(c, loop.look_back_s);
+            if ~c.held && loop.kind ~= "position", note(end + 1) = "command never rests: wind possible"; end   % wind moves no position setpoint
             change = "setpoint change " + sprintf("%.3g ", 2 * c.command_size) + loop.unit;
             if shown == 2, change = "large commands only, " + change; end
             note = [change; note];
@@ -59,7 +60,7 @@ function f = controlQuality(report, options)
                 note = [note; line_]; %#ok<AGROW>
             end
         end
-        if isfinite(loop.error_rms), note = [note; "tracking error " + sprintf("%.2g ", round(loop.error_rms, 3)) + loop.unit + " RMS"]; end
+        if isfinite(loop.error_rms), note = [note; "tracking error " + small(loop.error_rms) + loop.unit + " RMS"]; end
         yline(a, 1, ":", "Color", ink);
         xlim(a, [0 loop.look_back_s]); ylim(a, limits);
         text(a, 0.98, 0.04, join(note, newline), "Units", "normalized", "HorizontalAlignment", "right", "VerticalAlignment", "bottom", "FontSize", 9, "Color", ink, "Interpreter", "none");
@@ -98,12 +99,15 @@ function f = controlQuality(report, options)
             amount = [amount; "too few to check"];
         end
         t = [rise; over; settle + sprintf(", at %.0f %% of the command", 100 * c.final); amount];
-        if ~c.held, t(end + 1) = "command never rests: wind possible"; end
         t = replace(t, "NaN", "-");
     end
 
     function t = range(v, format)
         t = ""; if all(isfinite(v)), t = " (" + sprintf(format, v(1)) + " to " + sprintf(format, v(2)) + ")"; end
+    end
+
+    function t = small(x)
+        t = sprintf("%.2g ", x); if x < 1e-3, t = "below 0.001 "; end
     end
 
     function t = limited(percent)

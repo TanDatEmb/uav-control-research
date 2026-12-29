@@ -45,7 +45,7 @@ function r = averageStepResponse(time_s, command, response, usable, told, look_b
     if ~isscalar(look_back_s) || ~(look_back_s > 0) || ~isscalar(least) || ~(least > 0)
         error("eval:input", "look_back_s and least must be positive.");
     end
-    Knots = 30; Rest_s = 7;
+    Knots = 30; Rest_s = 7; Unseen = "command does not show the whole response";
     shown_s = look_back_s; look_back_s = look_back_s / 0.95;   % the end of the curve is the least certain: estimated, not returned
     step = (time_s(end) - time_s(1)) / (n - 1);
     group = max(1, round(look_back_s / 200 / step));   % samples per bin
@@ -95,7 +95,7 @@ function r = averageStepResponse(time_s, command, response, usable, told, look_b
     end
     quiet = 0;   % what the setpoint does while the mission holds
     edges = diff([false; row & ~commanded; false]); from = find(edges == 1); to = find(edges == -1) - 1;
-    long = find(to - from >= lags / 4)'; held = ~isempty(long);
+    long = find(to - from >= lags / 4)'; held = any(to - from >= max(lags, 2 / (group * step)));
     for i = long, quiet = max(quiet, (max(u(from(i):to(i))) - min(u(from(i):to(i)))) / 2); end
     if isempty(block), r = refused("all", "no command on this axis", 0, lag(shown)); return, end
     amp = [block.amp];
@@ -108,6 +108,7 @@ function r = averageStepResponse(time_s, command, response, usable, told, look_b
         middle = sqrt(max(amp) * min(amp));
         r = [solve(block(amp <= middle), "small", windows([windows.amp] <= middle)), ...
             solve(block(amp > middle), "large", windows([windows.amp] > middle))];
+        if r(1).reason == Unseen, r = r(2); r.size = "all"; end   % no small commands, only the slow ends of large ones
     else
         r = solve(block, "all", windows);
     end
@@ -144,11 +145,11 @@ function r = averageStepResponse(time_s, command, response, usable, told, look_b
         end
         ratio = median([b.amp]) / quiet;   % command over what the setpoint does while the mission holds
         reason = "";
-        if missed > 0.05, reason = "command does not show the whole response";
+        if missed > 0.05, reason = Unseen;
         elseif ~checked && ratio < 10, reason = "setpoint moves without a command";
         elseif ~(fit >= 0.7) || (~checked && ~(fit >= 0.97)), reason = "command does not explain the motion";
         elseif mean(curve(tail)) < 0.2, reason = "motion does not follow the command";
-        elseif checked && max(spread) > 0.1 * sure, reason = "parts of the flight differ too much";
+        elseif checked && max(spread) > 0.2, reason = "parts of the flight differ too much";
         end
         if reason ~= "", q = refused(name, reason, m, lag(shown)); return, end
         single = [parts.curve]; if isempty(single), single = zeros(numel(shown), 0); end
