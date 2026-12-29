@@ -45,7 +45,7 @@ classdef loopTunedGainsTest < matlab.unittest.TestCase
                 old.overshoot_pct, new.overshoot_pct, old.settle_s, new.settle_s, min(command, [], "all"), max(command, [], "all")));
             testCase.verifyEqual(new.steady_state, 1, "RelTol", 0.02, "arrives");
             testCase.assertTrue(isfinite(new.settle_s), "settles");
-            testCase.assertNotEmpty(command);
+            testCase.assertTrue(~isempty(command) && all(isfinite(command), "all"), "armed for the whole flight");
             testCase.verifyLessThanOrEqual(new.overshoot_pct, max(old.overshoot_pct, 0.5), "overshoot; below 0.5 % it is no difference");
             testCase.verifyLessThanOrEqual(new.settle_s, old.settle_s, "settling time");
             if step(1) == 4   % the Owner's rule: a heading command must not drive the motors into their limits
@@ -57,7 +57,8 @@ classdef loopTunedGainsTest < matlab.unittest.TestCase
 
     methods (Static, Access = private)
         function [m, command] = fly(step, gains)
-            % From hover at 10 m; the setpoint steps at 1 s, the heading and roll at the start. The response is a share of the step.
+            % From hover at 10 m; the position setpoint steps at 1 s, while the vertical integrator still learns the hover thrust (15 mm,
+            % config/scenario/first_flight_cases.m), so the small height step settles later than from a settled hover; the heading and roll at the start. The response is a share of the step.
             start = [0; 0; -10];
             target = start;
             cfg = struct("duration_s", 11, "initial_state", [start; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], ...
@@ -90,7 +91,7 @@ classdef loopTunedGainsTest < matlab.unittest.TestCase
                 y = (log.state(:, step(1)) - start(step(1))) / step(2);
             end
             m = eval.stepMetrics(log.time_s, y, from);
-            command = log.control(all(isfinite(log.control), 2), :);
+            command = log.control;
         end
     end
 end
