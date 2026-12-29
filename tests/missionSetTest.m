@@ -22,7 +22,7 @@ classdef missionSetTest < matlab.unittest.TestCase
 
     methods (Test)
         function theCommandsAreTheSameForEveryController(testCase, name)
-            % Raw and from home: nothing depends on where the vehicle is or on a PX4 parameter. models.loopSetup checks the rest.
+            % Raw and from home: nothing depends on where the vehicle is or on a controller gain. models.loopSetup checks the rest.
             mission = feval(name);
             testCase.verifyTrue(ismember(name, mission_names()), "offered in Settings");
             testCase.verifyFalse(any([mission.segments.shaped]));
@@ -84,6 +84,7 @@ classdef missionSetTest < matlab.unittest.TestCase
             [p, ic] = models.loopSetup(mission_config(heavy));
             nominal = rigid_body_params().rigid_body_params;
             testCase.verifyEqual(p.mass_properties.mass_kg, 1.2 * nominal.mass_kg, "RelTol", 1e-15);
+            testCase.verifyEqual(p.mass_properties.inertia_kg_m2, 1.2 * nominal.inertia_kg_m2, "RelTol", 1e-15);
             light = models.loopSetup(mission_config(mission_coupled()));
             testCase.verifyEqual(light.mass_properties.mass_kg, nominal.mass_kg);
             % At rest at its true weight: deeper in the ground contact than the nominal vehicle.
@@ -118,6 +119,8 @@ classdef missionSetTest < matlab.unittest.TestCase
             testCase.verifyError(@() flight_timeline({1.01, "yaw_rad", 0}), "flight_timeline:input");
             testCase.verifyError(@() flight_timeline({0, "yaw_rad", 0}), "flight_timeline:input");
             testCase.verifyError(@() flight_timeline({1, "yaw", 0}), "flight_timeline:input");
+            testCase.verifyError(@() flight_timeline({1, "yaw_rad"}), "flight_timeline:input");
+            testCase.verifyError(@() flight_timeline({NaN, "yaw_rad", 0}), "flight_timeline:input");
         end
 
         function aPushMovesTheVehicle(testCase)

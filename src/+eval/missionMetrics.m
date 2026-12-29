@@ -18,11 +18,13 @@ function [m, holds] = missionMetrics(mission, log)
 %     position_max_m, position_rms_m      distance from the setpoint over the axes with a position setpoint
 %     speed_max_m_s, speed_rms_m_s        the same for the velocity setpoints; NaN where none is set
 %     heading_max_rad  largest heading error
-%     recovery_s       time from the start of the segment after which the distance (without a position setpoint on x and y: the speed
-%                      error) stays within 10 % of its largest value; Inf if it does not. Of use after one push only.
+%     recovery_position_s, recovery_speed_s, recovery_heading_s   time from the start of the segment after which that error
+%                      stays within 10 % of its largest value; Inf if it does not, NaN without an error. Of use after one push,
+%                      for the errors that it causes: 10 % of a tiny error or of a noisy one says nothing.
 %   log.time_s must be evenly spaced and the segments start on a 20 ms tick, as models.loopSetup asks. The acceleration is the
-%   difference of the velocity over 20 ms, centred, so it leads by up to 10 ms. Yaw is unwrapped.
-%   Error id: eval:input (a segment to measure without a step, or as eval.stepMetrics).
+%   difference of the velocity over 20 ms, centred, so it leads by up to 10 ms. Yaw is unwrapped; a vehicle that
+%   takes the longer way round to a heading counts as one that ends in the wrong direction.
+%   Error id: eval:input (a segment to measure without a step, a log that ends before the last segment, or as eval.stepMetrics).
     t = log.time_s;
     dt = t(2) - t(1);
     half = max(round(0.01 / dt), 1);
@@ -31,10 +33,11 @@ function [m, holds] = missionMetrics(mission, log)
     starts = [segments.start_s, t(end)];
     euler = frames.quatToEuler(log.state(:, 7:10)')';
     heading = unwrap(euler(:, 3));
+    if t(end) <= segments(end).start_s, error("eval:input", "the log ends before the last segment starts."); end
     m = struct("segment", {}, "quantity", {}, "axis", {}, "step", {}, "rise_s", {}, "overshoot_pct", {}, "settle_s", {}, ...
         "error_pct", {}, "coupling_m", {}, "coupling_heading_rad", {});
     holds = struct("segment", {}, "position_max_m", {}, "position_rms_m", {}, "speed_max_m_s", {}, "speed_rms_m_s", {}, ...
-        "heading_max_rad", {}, "recovery_s", {});
+        "heading_max_rad", {}, "recovery_position_s", {}, "recovery_speed_s", {}, "recovery_heading_s", {});
     for i = 1:numel(segments)
         s = segments(i);
         first = find(t >= starts(i) - dt / 2, 1);
@@ -42,7 +45,7 @@ function [m, holds] = missionMetrics(mission, log)
         if i > 1 && sameSetpoints(segments(i - 1), s)
             holds(end + 1) = holdMetrics(i, s, t(first:last), log.state(first:last, :), heading(first:last), home); %#ok<AGROW>
         end
-        for axis = s.measure(s.measure > 0)
+        for axis = reshape(s.measure(s.measure > 0), 1, [])
             [quantity, y, target] = response(axis, s, log, euler, heading, home, first, half);
             from = y(first);
             stop = last;
@@ -57,7 +60,7 @@ function [m, holds] = missionMetrics(mission, log)
             end
             way = sign(step) * (y - from);
             final = mean(way(t >= t(stop) - 2 - 1e-9 & t <= t(stop) + 1e-9));   % as eval.stepMetrics
-            if final <= 0
+            if final <= 0 && t(stop) - t(first) > 2   % a shorter window is an error of eval.stepMetrics
                 r = struct("steady_state", final, "rise_s", NaN, "overshoot_pct", NaN, "settle_s", Inf);
             else
                 r = eval.stepMetrics(t, way, t(first), t(stop));
@@ -116,7 +119,7 @@ function [across, turned] = coupling(previous, s, position, heading)
     if previous.origin == "home" && s.origin == "home" && any(still)
         across = max(abs(position(:, still) - position(1, still)), [], "all");
     end
-    if previous.yaw_rad == s.yaw_rad, turned = max(abs(heading - heading(1))); end
+    if abs(shorterTurn(s.yaw_rad - previous.yaw_rad)) < 1e-12, turned = max(abs(heading - heading(1))); end
 end
 
 function same = sameSetpoints(a, b)
@@ -132,19 +135,21 @@ function h = holdMetrics(i, s, t, state, heading, home)
     speed = vecnorm(state(:, 3 + find(moving)) - s.velocity_m_s(moving)', 2, 2);
     if ~any(place), distance(:) = NaN; end
     if ~any(moving), speed(:) = NaN; end
-    off = distance;
-    if ~all(place(1:2)) && any(moving), off = speed; end
+    turn = abs(shorterTurn(heading - s.yaw_rad));
+    h = struct("segment", i, "position_max_m", max(distance), "position_rms_m", sqrt(mean(distance .^ 2)), "speed_max_m_s", max(speed), ...
+        "speed_rms_m_s", sqrt(mean(speed .^ 2)), "heading_max_rad", max(turn), ...
+        "recovery_position_s", recovery(t, distance), "recovery_speed_s", recovery(t, speed), "recovery_heading_s", recovery(t, turn));
+end
+
+function r = recovery(t, off)
     outside = find(off > 0.1 * max(off), 1, "last");
     if isempty(outside)
-        recovery = NaN;   % no deviation, or no setpoint to deviate from
+        r = NaN;   % no deviation, or no setpoint to deviate from
     elseif outside == numel(t)
-        recovery = Inf;
+        r = Inf;
     else
-        recovery = t(outside + 1) - t(1);
+        r = t(outside + 1) - t(1);
     end
-    turn = shorterTurn(heading - s.yaw_rad);
-    h = struct("segment", i, "position_max_m", max(distance), "position_rms_m", sqrt(mean(distance .^ 2)), "speed_max_m_s", max(speed), ...
-        "speed_rms_m_s", sqrt(mean(speed .^ 2)), "heading_max_rad", max(abs(turn)), "recovery_s", recovery);
 end
 
 function a = shorterTurn(a)

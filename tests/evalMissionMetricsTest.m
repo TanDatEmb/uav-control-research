@@ -117,14 +117,20 @@ classdef evalMissionMetricsTest < matlab.unittest.TestCase
             log.state(1, 3) = -5;   % home
             log.state(:, 2) = 4 + push;
             log.state(:, 4) = 3 * ramp(t, 10, 1) - ramp(t, 14, 1) + ramp(t, 15, 2);
+            % The heading passes +-180 deg: setpoint 179 deg, 4 deg to the right of it from 15 s on, and it stays there.
+            [mission.segments.yaw_rad] = deal(frames.degToRad(179));
+            psi = frames.degToRad(179) + frames.degToRad(4) * ramp(t, 14, 1);
+            log.state(:, [7 10]) = [cos(psi / 2), sin(psi / 2)];
             [m, holds] = eval.missionMetrics(mission, log);
             testCase.verifyEmpty(m);
             testCase.verifyEqual([holds.segment], [2 4]);
             testCase.verifyEqual([holds.position_max_m], [0.4 0], "AbsTol", 1e-9);
             testCase.verifyEqual(holds(1).position_rms_m, 0.4 / sqrt(8), "AbsTol", 1e-3);   % triangle of 3 s in 8 s: 0.4 sqrt(3/8/3)
             testCase.verifyEqual([holds.speed_max_m_s], [NaN 1], "AbsTol", 1e-9);
-            testCase.verifyEqual([holds.recovery_s], [2.8 2.8], "AbsTol", 0.0021);
-            testCase.verifyEqual([holds.heading_max_rad], [0 0], "AbsTol", 1e-12);
+            testCase.verifyEqual([holds(1).recovery_position_s, holds(2).recovery_speed_s], [2.8 2.8], "AbsTol", 0.0021);
+            testCase.verifyEqual(holds(1).recovery_speed_s, NaN);
+            testCase.verifyEqual([holds.heading_max_rad], frames.degToRad([0 4]), "AbsTol", 1e-9);
+            testCase.verifyEqual(holds(2).recovery_heading_s, Inf);
         end
 
         function theWrongWayIsAResultNotAnError(testCase)
@@ -140,6 +146,13 @@ classdef evalMissionMetricsTest < matlab.unittest.TestCase
         function noStepIsAnError(testCase)
             log = evalMissionMetricsTest.still(5);
             mission.segments = evalMissionMetricsTest.segment(0, 1, "position_m", zeros(3, 1));
+            testCase.verifyError(@() eval.missionMetrics(mission, log), "eval:input");
+            % A window of 2 s is too short, also when the vehicle goes the wrong way; so is a log without the segment.
+            seg = @evalMissionMetricsTest.segment;
+            mission.segments = [seg(0, 0, "position_m", zeros(3, 1)), seg(3, 1, "position_m", [1; 0; 0])];
+            log.state(:, 1) = 3 - evalMissionMetricsTest.ramp(log.time_s, 3, 1);
+            testCase.verifyError(@() eval.missionMetrics(mission, log), "eval:input");
+            mission.segments(2).start_s = 6;
             testCase.verifyError(@() eval.missionMetrics(mission, log), "eval:input");
         end
     end

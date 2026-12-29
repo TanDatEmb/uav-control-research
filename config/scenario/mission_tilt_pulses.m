@@ -1,6 +1,6 @@
 function mission = mission_tilt_pulses()
 %MISSION_TILT_PULSES Roll, pitch and both together with position control open: the attitude and rate loops alone (issue #371).
-%   mission = mission_tilt_pulses() returns the fields of config/scenario/mission_step_responses.m; about 1.5 min. No segment is
+%   mission = mission_tilt_pulses() returns the fields of config/scenario/mission_step_responses.m; about 2 min. No segment is
 %   measured by itself: the pulses are the input for an average response over the flight.
 %   Each group has three pulses of the durations T, 2 T, T and the signs +, -, +, then a hold at the start; small ones come first.
 %   They cancel the speed and the way only roughly, because the thrust carries the nominal weight at the commanded tilt, not
@@ -24,7 +24,7 @@ function list = pulses(axes, sizes, home)
         lift = {"thrust", liftAt(norm(tilt))};
         duration = sizes{i, 2};
         list = [list, {[{duration, "attitude_rad", tilt}, lift], [{2 * duration, "attitude_rad", -tilt}, lift], ...
-            [{duration, "attitude_rad", tilt}, lift], [{4}, home]}]; %#ok<AGROW>
+            [{duration, "attitude_rad", tilt}, lift], [{6}, home]}]; %#ok<AGROW>
     end
 end
 

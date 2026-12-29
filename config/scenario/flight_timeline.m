@@ -7,7 +7,7 @@ function mission = flight_timeline(varargin)
 %   Error id: flight_timeline:input (a duration, a field name).
     durations = cellfun(@(c) c{1}, varargin);
     ticks = durations / 0.02;
-    if any(ticks < 1 - 1e-6) || any(abs(ticks - round(ticks)) > 1e-6)
+    if ~all(isfinite(ticks)) || any(ticks < 1 - 1e-6) || any(abs(ticks - round(ticks)) > 1e-6)
         error("flight_timeline:input", "every duration must be a positive multiple of 20 ms.");
     end
     starts = [0, cumsum(round(ticks))] / 50;   % s, from whole ticks: no rounding error adds up
@@ -16,6 +16,9 @@ function mission = flight_timeline(varargin)
     segments = repmat(s, 1, nargin);
     for i = 1:nargin
         segments(i).start_s = starts(i);
+        if mod(numel(varargin{i}), 2) == 0
+            error("flight_timeline:input", "segment %d: a duration, then names with values.", i);
+        end
         for k = 2:2:numel(varargin{i})
             if ~isfield(s, varargin{i}{k})
                 error("flight_timeline:input", "segment %d: no field %s.", i, string(varargin{i}{k}));

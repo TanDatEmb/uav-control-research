@@ -25,10 +25,12 @@ function settings_choose(m, name, levels)
     else
         cfg = case_config(c);
     end
+    notes = strings(1, 0);
     if isfield(cfg, "levels")
         for part = string(fieldnames(cfg.levels))'
             if isfield(levels, part) && levels.(part) ~= cfg.levels.(part)
-                fprintf("%s flies with %s = %s, not the chosen %s.\n", name, part, string(cfg.levels.(part)), string(levels.(part)));
+                notes(end + 1) = sprintf("%s flies with %s = %s, not the chosen %s.\n", name, part, ...
+                    string(cfg.levels.(part)), string(levels.(part))); %#ok<AGROW>
             end
             levels.(part) = cfg.levels.(part);
         end
@@ -37,7 +39,7 @@ function settings_choose(m, name, levels)
     [p, ic, ~, k] = models.firstFlightSetup(cfg);   % checks everything before the model changes
     if (p.environment.level.wind == env.WindModel.dryden || any(p.environment.wind_ned_m_s)) && p.propulsion.level.propeller == ...
             propulsion.PropellerModel.gzHover && p.body_aero_params.level.body_aero == aero.BodyAeroModel.none
-        fprintf("The wind does not act on the vehicle: propeller gzHover and body_aero none have no drag.\n");
+        notes(end + 1) = sprintf("The wind does not act on the vehicle: propeller gzHover and body_aero none have no drag.\n");
     end
     dirty = get_param(m, "Dirty");
     workspace = get_param(m, "ModelWorkspace");
@@ -53,6 +55,7 @@ function settings_choose(m, name, levels)
         set_param(m, "Dirty", dirty);
         rethrow(cause);
     end
+    fprintf("%s", notes);   % after the choice is made, not for one that failed
     set_param(m, "Dirty", dirty);
 end
 
