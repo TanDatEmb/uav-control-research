@@ -79,6 +79,80 @@ classdef propulsionRotorTest < matlab.unittest.TestCase
             testCase.verifyEqual(torque, [-0.174 * T; 0.174 * T; 0.016 * T], "AbsTol", 1e-12);
         end
 
+        function motorAxesLeanToTheSideOfTheReactionTorque(testCase)
+            % Issue #359. Top of the motor (up = -z) leans: 0 back right, 1 forward left, 2 back left, 3 forward right.
+            pr = propulsionRotorTest.params();
+            hubs = [pr.position_frd_m];
+            spin = [pr.spin_dir];
+            axis = propulsion.motorAxes(hubs, spin, 3);
+            lean = 0.0523359562 / sqrt(2);   % sin 3 deg, 45 deg arms
+            testCase.verifyEqual(axis, [lean * [-1 1 -1 1; 1 -1 -1 1]; -0.9986295348 * ones(1, 4)], "AbsTol", 1e-10);
+            testCase.verifyEqual(vecnorm(axis), ones(1, 4), "AbsTol", 1e-15);
+            for i = 1:4   % the yaw moment of the lean has the sign of the reaction torque, on any hub
+                hub = [hubs(1:2, i) .* [0.7; 1.3]; -0.06];
+                a = propulsion.motorAxes(hub, spin(i), 2);
+                lever = cross(hub, a);
+                testCase.verifyEqual(lever(3), spin(i) * norm(hub(1:2)) * sind(2), "AbsTol", 1e-15);
+                testCase.verifyEqual(dot(hub(1:2), a(1:2)), 0, "AbsTol", 1e-15, "square to the arm");
+            end
+        end
+
+        function motorAxesAtZeroAndWithAnError(testCase)
+            pr = propulsionRotorTest.params();
+            hubs = [pr.position_frd_m];
+            spin = [pr.spin_dir];
+            [axis, declared] = propulsion.motorAxes(hubs, spin, 0);
+            testCase.verifyEqual(num2hex(axis), num2hex([pr.axis_frd]), "0 deg is the default of config, bit for bit");
+            testCase.verifyEqual(num2hex(declared), num2hex([pr.axis_frd]));
+            [axis, declared] = propulsion.motorAxes(hubs, spin, [3 2 3 1], [0.5 0 0 -2]);
+            testCase.verifyEqual(declared, propulsion.motorAxes(hubs, spin, [3 2 3 1]), "the controller does not know the error");
+            testCase.verifyEqual(acosd(-axis(3, :)), [3.5 2 3 1], "AbsTol", 1e-6);
+            testCase.verifyEqual(sign(axis(1, 4)), -sign(declared(1, 4)), "1 - 2 deg leans to the other side");
+        end
+
+        function badMotorAnglesAreRejected(testCase)
+            pr = propulsionRotorTest.params();
+            hubs = [pr.position_frd_m];
+            spin = [pr.spin_dir];
+            for bad = {-0.1, 5.1, NaN, Inf, [1 2 3], [1; 2; 3; 4], [0 0 0 6], single(2), []}
+                testCase.verifyError(@() propulsion.motorAxes(hubs, spin, bad{1}), "propulsion:params");
+            end
+            for bad = {NaN, [1 2], "0"}
+                testCase.verifyError(@() propulsion.motorAxes(hubs, spin, 0, bad{1}), "propulsion:params");
+            end
+            testCase.verifyError(@() propulsion.motorAxes([0; 0; -0.06], 1, 2), "propulsion:params");
+            testCase.verifyError(@() propulsion.motorAxes(hubs, [1 1 -1 0], 2), "propulsion:params");
+            testCase.verifySize(propulsion.motorAxes(hubs, spin, 5), [3 4]);
+        end
+
+        function plantAndAllocatorAgreeOnTiltedMotors(testCase)
+            % A command below the limits, as thrusts of the plant (k_F w^2): the wrench at the body origin is the one the
+            % allocator promises, B u in units of CT, for equal and unequal angles.
+            root = fileparts(fileparts(mfilename("fullpath")));
+            for folder = ["config/alloc", "config/profiles"]
+                testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
+            end
+            [pr, pp] = propulsionRotorTest.params();
+            p = x500_corrected().x500_corrected;
+            shared = allocation_params().allocation_params;
+            for name = string(fieldnames(shared))'
+                p.(name) = shared.(name);
+            end
+            full = 8;   % N, thrust of a rotor at command 1
+            for tilt = [3 3 5 0 3; 3 2 2 0 0; 3 3 4 3 3; 3 1 1 3 0]
+                [axis, declared] = propulsion.motorAxes([pr.position_frd_m], [pr.spin_dir], tilt');
+                p = alloc.withRotorAxes(p, declared);
+                for i = 1:4, pr(i).axis_frd = axis(:, i); end
+                [M, scale] = alloc.mixMatrix(alloc.effectivenessMatrix(p));
+                command = [0.03; -0.02; 0.05; 0; 0; -0.55];
+                u = alloc.allocate(command(1:3), command(4:6), M, p);
+                w = propulsionRotorTest.oneStep(sqrt(full * u / pp.motor_thrust_coeff_n_s2), pr, pp);
+                [force, torque] = plant.wrenchSum(w, pr, propulsionRotorTest.zeroWrench(), propulsionRotorTest.zeroWrench());
+                delivered = scale .* [torque; force] * p.CA_ROTOR0_CT / full;
+                testCase.verifyEqual(delivered([1 2 3 6]), command([1 2 3 6]), "AbsTol", 1e-9);
+            end
+        end
+
         function thrustScaleActsOnOneRotor(testCase)
             % Criterion 3: thrust_scale 0.8 on rotor 3 scales F_3 and r_3 x F_3 only; Q_3 unchanged.
             [pr, pp] = propulsionRotorTest.params();

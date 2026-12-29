@@ -6,7 +6,7 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
 %   Closing the window ends it, the next replay replaces it. No file is written: written is "", nFrames is 0.
 %   [nFrames, written] = viz.replay3d(log, pRotor, file) writes a video, which keeps MATLAB busy for about as long as the
 %   flight. Both draw the frame from the rotor geometry (pRotor: config/vehicle
-%   rotor_params, position_frd_m and spin_dir), the NED axes (down drawn downward), the trail of the position
+%   rotor_params, position_frd_m, spin_dir and, if there, axis_frd as a short line along the thrust), the NED axes (down drawn downward), the trail of the position
 %   estimate, the position setpoint marker and a phase readout. The video goes through VideoWriter; its frame k shows the
 %   simulation time (k - 1) / 30 s, taken as the nearest logged sample, so the video lasts as long as the flight:
 %   nFrames = round(duration * 30) (at least 1; the first frame is the first logged time). Only decimation; no interpolation. Reads estimate and setpoint topics only.
@@ -35,6 +35,8 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
     end
     hubs = [pRotor.position_frd_m];       % 3 x n, body FRD, m
     spin = [pRotor.spin_dir].';
+    thrustAxes = zeros(3, 0);
+    if isfield(pRotor, "axis_frd"), thrustAxes = [pRotor.axis_frd]; end   % 3 x n, unit, body FRD
     lpos = s.vehicle_local_position; att = s.vehicle_attitude;
     sp = s.trajectory_setpoint; phase = s.takeoff_status;
     tPos = seconds(lpos.Time); tAtt = seconds(att.Time);
@@ -70,6 +72,10 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
     arms = gobjects(1, size(hubs, 2));
     for k = 1:size(hubs, 2)
         arms(k) = plot3(ax, NaN, NaN, NaN, "-", "Color", "k", "LineWidth", 2);
+    end
+    axisLines = gobjects(1, size(thrustAxes, 2));
+    for k = 1:size(thrustAxes, 2)
+        axisLines(k) = plot3(ax, NaN, NaN, NaN, "-", "Color", [0.9 0.5 0.1], "LineWidth", 2, "Tag", "thrust_axis");
     end
     nRotor = size(hubs, 2);
     rotors = scatter3(ax, NaN(nRotor, 1), NaN(nRotor, 1), NaN(nRotor, 1), 60, spin, "filled");
@@ -120,6 +126,11 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
         end
         for h = 1:size(hubs, 2)
             set(arms(h), "XData", [c(1) world(1, h)], "YData", [c(2) world(2, h)], "ZData", [c(3) world(3, h)]);
+        end
+        for h = 1:size(thrustAxes, 2)
+            head = world(:, h);
+            if all(isfinite(head)), head = head + frames.rotateBodyToWorld(q, 0.5 * r * thrustAxes(:, h)); end
+            set(axisLines(h), "XData", [world(1, h) head(1)], "YData", [world(2, h) head(2)], "ZData", [world(3, h) head(3)]);
         end
         set(rotors, "XData", world(1, :), "YData", world(2, :), "ZData", world(3, :));
         set(nose, "XData", [c(1) tip(1)], "YData", [c(2) tip(2)], "ZData", [c(3) tip(3)]);

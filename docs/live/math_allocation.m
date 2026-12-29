@@ -17,7 +17,7 @@
 %[text:table]
 %%
 %[text] ## 2. Assumptions
-%[text] 1. The vehicle has four rotors at the corners of a rectangle, with all thrust axes parallel. Rotors at opposite corners turn in the same sense.
+%[text] 1. The vehicle has four rotors at the corners of a rectangle, with all thrust axes parallel; tilted motors are treated at the end of section 4.1 only. Rotors at opposite corners turn in the same sense.
 %[text] 2. The centre of mass lies in the middle of the rectangle.
 %[text] 3. The thrust grows with the square of the rotor speed, and the motors follow their commands at once. \
 %%
@@ -44,6 +44,9 @@ allocation_parameters(p)
 %[text] For the rectangle, with the rotors in the order front right, rear left, front left, rear right, the rows of (2) for roll, pitch, yaw and, with the sign reversed, for the force along the down axis read
 %[text]{"align":"center"} $ \\left[ \\begin{array}{c} \\tau\_x \\\\ \\tau\_y \\\\ \\tau\_z \\\\ -F\_z \\end{array} \\right] = \\left[ \\begin{array}{cccc} -l\_y & l\_y & l\_y & -l\_y \\\\ l\_x & -l\_x & l\_x & -l\_x \\\\ c\_{\\tau f} & c\_{\\tau f} & -c\_{\\tau f} & -c\_{\\tau f} \\\\ 1 & 1 & 1 & 1 \\end{array} \\right] \\vec{T} \\qquad (3) $
 %[text] The rows are perpendicular to one another. This is why a rectangle is convenient: each request can be met without disturbing the others.
+%[text] %[text:anchor:motor_tilt] **Tilted motors.** Yaw is the weakest axis, because $ c\_{\\tau f} $ is short. A motor that leans by a small angle $ \\delta\_i $ square to its arm uses the arm itself. With the hub at $ (x\_i,\\,y\_i) $ and $ r\_i = \\sqrt{x\_i^2 + y\_i^2} $ its thrust axis is
+%[text]{"align":"center"} $ \\hat{a}\_i = \\left( -s\_i \\sin\\delta\_i \\frac{y\_i}{r\_i},\\; s\_i \\sin\\delta\_i \\frac{x\_i}{r\_i},\\; -\\cos\\delta\_i \\right), \\qquad \\tau\_{z,i} = s\_i\\,T\_i \\left( r\_i \\sin\\delta\_i + c\_{\\tau f} \\cos\\delta\_i \\right) \\qquad (3a) $
+%[text] The lean goes to the side on which both parts add. The columns of $ B $ follow from (1) with $ \\hat{a}\_i $ in place of $ \\hat{a} $; the angles may differ from motor to motor. The leaning thrusts also push sideways. Four motors can meet four requests, so roll, pitch, yaw and lift are met exactly and the side force is left as it comes: its two rows of $ B $ are set to zero. With equal angles it vanishes in hover and for pure yaw, and a roll or pitch moment brings a small one. With unequal angles a part can remain in hover, which the vehicle balances by leaning. If the two senses of rotation have different angles, the pair with the shorter lever has to carry more to hold the heading, and the largest lift drops.
 %[text] ### 4.2 The mixer
 %[text] The inverse question, which thrusts give a wanted moment and lift, has the pseudo-inverse of $ B $ as its answer. Each of its columns is divided by a scale, so that the same request means the same share of the motor range on every vehicle of the same shape; the result is the mixer $ M $, and the scales form the vector $ \\vec{\\sigma} $. The scale of yaw is the largest entry in its column, the scale of the thrust the mean size of the entries. For roll and pitch it is the length of the column divided by $ \\sqrt{N/2} $ for $ N $ rotors, and both use the larger of the two. For the rectangle the motor commands become
 %[text]{"align":"center"} $ u\_i = \\bar{T} \\pm a\_x\\,\\bar{\\tau}\_x \\pm a\_y\\,\\bar{\\tau}\_y \\pm \\bar{\\tau}\_z, \\qquad a\_x = \\frac{\\min(l\_x,\\,l\_y)}{\\sqrt{2}\\,l\_y}, \\qquad a\_y = \\frac{\\min(l\_x,\\,l\_y)}{\\sqrt{2}\\,l\_x} \\qquad (4) $
@@ -113,6 +116,7 @@ curve = allocation_thrust_curve(p);
 %[text] | Equations | Block of the model | Function |
 %[text] | --- | --- | --- |
 %[text] | (1), (2) | computed once | [effectivenessMatrix](../../src/+alloc/effectivenessMatrix.m) |
+%[text] | (3a) | computed once | [motorAxes](../../src/+propulsion/motorAxes.m) |
 %[text] | (4), scales | computed once | [mixMatrix](../../src/+alloc/mixMatrix.m) |
 %[text] | (5), (6), (10) | `flight_stack/allocation_and_output/control_allocator` | [allocate](../../src/+alloc/allocate.m); [allocateAirmode](../../src/+alloc/allocateAirmode.m) for the two other orders |
 %[text] | (11), (12) | `flight_stack/allocation_and_output/output_stage` | [motorOutput](../../src/+alloc/motorOutput.m) |

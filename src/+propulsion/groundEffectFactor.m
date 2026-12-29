@@ -10,7 +10,7 @@ function factor = groundEffectFactor(height_agl_m, down_axis_frd, position_frd_m
 %   h_r / R is held at 0.5 (factor 4/3): the formula is not meant for lower heights and is singular at 0.25.
 %   Fade: the formula reaches 1 only at infinity. From h_r = 4 R (gain 0.4 %) to 8 R the gain is blended smoothly to 0,
 %   so the factor is exactly 1 above 8 R and flight away from the ground does not change.
-%   Multiplies the thrust only; meant for a rotor whose thrust axis is close to vertical. The formula is derived for constant
+%   Multiplies the thrust only; meant for a rotor whose thrust axis is close to vertical (motor tilt up to 5 deg, #359). The formula is derived for constant
 %   induced power and a pitch that may change. By blade-element theory a fixed pitch at the same speed gains less than the formula
 %   when its climb number q_h is below about 2 (about 1.2 here), and its torque changes a little; both are left out here.
 %   Code generation compatible. The caller checks the inputs, as for propulsion.rotorStep.

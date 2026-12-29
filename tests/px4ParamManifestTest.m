@@ -36,7 +36,7 @@ classdef px4ParamManifestTest < matlab.unittest.TestCase
             impl = m(m.class == "impl", :);
             perProfile = ["MPC_THR_HOVER"; "THR_MDL_FAC"];
             for n = 0:3
-                perProfile = [perProfile; compose("CA_ROTOR%d_" + ["PX"; "PY"; "KM"], n)]; %#ok<AGROW>
+                perProfile = [perProfile; compose("CA_ROTOR%d_" + ["PX"; "PY"; "PZ"; "KM"], n)]; %#ok<AGROW>
             end
             testCase.verifyEqual(sort(impl.name(isnan(impl.value_used))), sort(perProfile));
         end

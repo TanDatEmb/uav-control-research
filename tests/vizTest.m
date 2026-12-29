@@ -273,6 +273,27 @@ classdef vizTest < matlab.unittest.TestCase
             testCase.verifyEmpty(setdiff(string({dir(folder).name}), [".", ".."]), "no file");
         end
 
+        function replayDrawsTheThrustAxes(testCase)
+            % Issue #359: one line per rotor from the hub along axis_frd; without that field the replay has none.
+            testCase.addTeardown(@() vizTest.closeReplay());
+            pRotor = vizTest.fourRotors();
+            log = vizTest.syntheticLog(1);
+            viz.replay3d(log, pRotor, Visible=false);
+            testCase.verifyEmpty(findall(vizTest.replayWindow(), "Tag", "thrust_axis"));
+            log.signals.vehicle_attitude.q(:, :) = repmat([1 0 0 0], height(log.signals.vehicle_attitude), 1);   % level
+            axes = [0.6 0 0 0; 0 -0.6 0 0; -0.8 -0.8 -1 -1];
+            for i = 1:4, pRotor(i).axis_frd = axes(:, i); end
+            viz.replay3d(log, pRotor, Visible=false);
+            t = tic;
+            lines = findall(vizTest.replayWindow(), "Tag", "thrust_axis");
+            while any(isnan([lines.XData])) && toc(t) < 10, pause(0.05); end
+            testCase.assertNumElements(lines, 4);
+            drawn = zeros(3, 4);
+            for i = 1:4, drawn(:, i) = [diff(lines(i).XData); diff(lines(i).YData); diff(lines(i).ZData)]; end
+            expected = 0.5 * norm([0.2 0.2]) * axes;
+            testCase.verifyEqual(sortrows(drawn'), sortrows(expected'), "AbsTol", 1e-9);
+        end
+
         function aStandstillDoesNotSkipTheFlight(testCase)
             % #259: MATLAB stood still for 12 s and more after the replay opened. The bound holds on a machine of any speed:
             % the flight moves with the clock, and by 1 s at most over the standstill.
