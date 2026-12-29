@@ -111,12 +111,12 @@ classdef modelAirStartTest < matlab.unittest.TestCase
         end
 
         function anotherDurationKeepsTheCompiledParameters(testCase)
-            % p is inlined, so a p that differs only in the duration would compile the model again (issue #197).
+            % Only StopTime takes the duration: the p of the model stays the same (issue #197).
             short = modelAirStartTest.air(0.1);
             long = modelAirStartTest.air(0.2);
             [inShort, pShort] = flight_input(short);
             [inLong, pLong] = flight_input(long);
-            given = @(in) in.Variables(string({in.Variables.Name}) == "p").Value;
+            given = @(in) in.Variables(string({in.Variables.Name}) == "p").Value.Value;
             testCase.verifyEqual(given(inShort), given(inLong));
             [~, ~, nominal] = models.firstFlightSetup();
             testCase.verifyEqual(given(inShort).n_steps, round(nominal.duration_s / pShort.dt0), "as in the model workspace");

@@ -168,7 +168,7 @@ classdef modelScheduleTest < matlab.unittest.TestCase
             inputs = row.inputs(contains(row.inputs, ":"));
             typed = [row.outputs; extractBefore(inputs(:), ":"), extractAfter(inputs(:), ":")];   % "" = inherited, not compared
             code = modelScheduleTest.code(block, row);
-            for name = intersect(split(extractBetween(code(1), "f(", ")"), ", ")', ["p", "ic", "k"])
+            for name = intersect(split(extractBetween(code(1), "f(", ")"), ", ")', ["p", "p_mode", "ic", "k"])
                 data = chart.find("-isa", "Stateflow.Data", "Name", char(name));
                 if isempty(data) || string(data.Scope) ~= "Parameter", found(end + 1, 1) = "scope: " + block + " " + name; end %#ok<AGROW>
             end
@@ -208,6 +208,9 @@ classdef modelScheduleTest < matlab.unittest.TestCase
                 call = ["if p." + row.condition; call; "else"; left + " = " + row.fallback + ";"; "end"];
             end
             text = [text; call; "end"];
+            if row.condition ~= ""   % the switch decides which fields of k exist, so it is a constant (ADR-0006 D52)
+                text = regexprep(text, "(?<![\w.])p(?=[.,)])", "p_mode");
+            end
         end
 
         function text = lines(script)

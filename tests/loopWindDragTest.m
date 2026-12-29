@@ -53,18 +53,18 @@ classdef loopWindDragTest < matlab.unittest.TestCase
         end
 
         function noiseTableKeepsItsSize(testCase)
-            % Whole minutes at every level: another duration or level needs no recompile under Fast Restart.
+            % Six minutes, then whole minutes, at every level: another duration or level needs no build.
             cfg = loopWindDragTest.cfg(env.WindModel.steady, zeros(3, 1));
             [~, ~, ~, k] = models.loopSetup(cfg);
-            testCase.verifyEqual(k.wind_white_noise, zeros(3, 30001));
+            testCase.verifyEqual(k.wind_white_noise, zeros(3, 180001));
             cfg.environment.level.wind = env.WindModel.dryden;
             cfg.seed = 7;
             cfg.duration_s = 60;
             [~, ~, ~, k] = models.loopSetup(cfg);
-            testCase.verifyEqual(k.wind_white_noise, env.windWhiteNoise(7, 30001));
-            cfg.duration_s = 60.02;
+            testCase.verifyEqual(k.wind_white_noise, env.windWhiteNoise(7, 180001));
+            cfg.duration_s = 360.02;
             [~, ~, ~, k] = models.loopSetup(cfg);
-            testCase.verifySize(k.wind_white_noise, [3 60001]);
+            testCase.verifySize(k.wind_white_noise, [3 210001]);
         end
 
         function seedOfTheFlightSequenceIsTheDefault(testCase)

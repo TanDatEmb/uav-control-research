@@ -46,7 +46,8 @@ classdef dashboardPanelTest < matlab.unittest.TestCase
             % cfg in the model workspace, as a user who tunes the open model has it.
             [p, ic, ~, k] = models.firstFlightSetup(cfg);
             workspace = get_param(testCase.Model, "ModelWorkspace");
-            assignin(workspace, "p", p);
+            assignin(workspace, "p", models.tunable(p));
+            assignin(workspace, "p_mode", models.pMode(p));
             assignin(workspace, "ic", models.tunableIc(ic));
             assignin(workspace, "k", models.tunable(k));
         end
