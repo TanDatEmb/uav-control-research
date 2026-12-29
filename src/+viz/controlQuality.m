@@ -5,8 +5,10 @@ function f = controlQuality(report, options)
 %   darker where more of them pass, and the bold line is their average. Green: the 2 % band about the final value. Dotted: the
 %   command. When the flight has small and large commands, shade, bold line and figures belong to the small ones and a thin
 %   dashed line is the average of the large ones, where limits act. A chart without a curve says why (eval.averageStepResponse).
-%   Figures: rise time 10 to 90 %, overshoot, settling time into 2 % and steady-state error; in brackets the middle 80 % of the
-%   single responses. The tracking error is the RMS over the whole flight.
+%   Figures: rise time 10 to 90 %, overshoot and settling time into 2 %, all about the final value as usual, and where that value
+%   is in percent of the command: a loop may settle fast at a wrong value. In brackets the middle 80 % of the single responses;
+%   these overlap, so it is no confidence interval. "+-" is one (95 %, largest along the curve), from leaving out one part of the
+%   flight at a time; "too few to check": the flight cannot give it. The tracking error is the RMS over the whole flight.
 %   Parent draws into a figure, tab or panel instead of a new window; f is then that parent.
     arguments
         report (1, 1) struct
@@ -30,7 +32,7 @@ function f = controlQuality(report, options)
             chart(report.loops(3 * (kind - 1) + row), label(kind, row));
         end
     end
-    key = "shade: single responses of this flight, darker = more of them, bold: average, green: 2 % band";
+    key = "shade: single responses of this flight, darker = more of them, bold: average, green: 2 % band about its final value, dotted: command";
     if ~isempty(findobj(grid4, "Type", "line", "LineStyle", "--")), key = key + ", dashed: average of the large commands"; end
     subtitle(grid4, key, "Color", ink);
     footer();
@@ -48,9 +50,14 @@ function f = controlQuality(report, options)
             end
             plot(a, c.lag_s, c.response, "-", "Color", dark, "LineWidth", 2.4);
             note = figures(c, loop.look_back_s);
-            change = "setpoint change about " + sprintf("%.2g ", 2 * c.command_size) + loop.unit;
+            change = "setpoint change " + sprintf("%.3g ", 2 * c.command_size) + loop.unit;
             if shown == 2, change = "large commands only, " + change; end
             note = [change; note];
+            for i = setdiff(1:numel(loop.step), shown)   % the other size, in one line
+                b = loop.step(i); line_ = b.size + ": " + b.reason;
+                if b.reason == "", line_ = b.size + ", " + sprintf("%.3g ", 2 * b.command_size) + loop.unit + ": " + sprintf("rise %.2f s, overshoot %.1f %%", b.rise_s, b.overshoot_pct); end
+                note = [note; line_]; %#ok<AGROW>
+            end
         end
         if isfinite(loop.error_rms), note = [note; "tracking error " + sprintf("%.2g ", round(loop.error_rms, 3)) + loop.unit + " RMS"]; end
         yline(a, 1, ":", "Color", ink);
@@ -82,9 +89,16 @@ function f = controlQuality(report, options)
         settle = sprintf("settling 2 %%  %.2f s", c.settle_s);
         if isinf(c.settle_s), settle = sprintf("not within 2 %% after %g s", look); end
         if isnan(c.settle_s), settle = "settling 2 %: too uncertain"; end
-        t = ["rise " + sprintf("%.2f s", c.rise_s) + range(c.rise_range_s, "%.2f"); "overshoot " + sprintf("%.1f %%", c.overshoot_pct) + range(c.overshoot_range_pct, "%.1f"); ...
-            string(settle); "steady-state error " + sprintf("%.1f %%", c.steady_error_pct); size(c.single, 2) + " single responses"];
-        if all(isnan(c.spread)), t(end) = t(end) + ", too few to check a repeat"; end
+        over = "overshoot " + sprintf("%.1f %%", c.overshoot_pct); rise = "rise " + sprintf("%.2f s", c.rise_s);
+        amount = size(c.single, 2) + " responses, " + c.blocks + " parts";
+        if any(isfinite(c.spread))
+            over = over + range(c.overshoot_range_pct, "%.1f"); rise = rise + range(c.rise_range_s, "%.2f");
+            amount = amount + ", " + char(177) + sprintf("%.2f", max(c.spread));
+        else
+            amount = [amount; "too few to check"];
+        end
+        t = [rise; over; settle + sprintf(", at %.0f %% of the command", 100 * c.final); amount];
+        if ~c.held, t(end + 1) = "command never rests: wind possible"; end
         t = replace(t, "NaN", "-");
     end
 
@@ -92,11 +106,15 @@ function f = controlQuality(report, options)
         t = ""; if all(isfinite(v)), t = " (" + sprintf(format, v(1)) + " to " + sprintf(format, v(2)) + ")"; end
     end
 
+    function t = limited(percent)
+        t = sprintf("%.2f %% (%.1f s)", percent, percent / 100 * report.flight_s);
+    end
+
     function footer()
         box = axes(uipanel(f, "Units", "normalized", "Position", [0 0 1 0.07], "BorderType", "none", "BackgroundColor", paper), "Position", [0.02 0 0.97 1]);
         axis(box, "off"); xlim(box, [0 1]); ylim(box, [0 1]);
         head = ["Time in flight", "A motor at its limit", "Torque not reached", "Motor movement", "RMS torque roll, pitch, yaw"];
-        cells = [string(sprintf("%.1f s", report.flight_s)), sprintf("%.2f %% of the time", report.saturated_pct), sprintf("%.2f %% of the time", report.torque_missed_pct), ...
+        cells = [string(sprintf("%.1f s", report.flight_s)), limited(report.saturated_pct), limited(report.torque_missed_pct), ...
             sprintf("%.2f per s", report.motor_movement), sprintf("%.3f, %.3f, %.3f", report.torque_rms)];
         for i = 1:5
             text(box, 0.2 * (i - 1), 0.72, head(i), "Color", ink, "FontSize", 9);

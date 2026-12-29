@@ -132,11 +132,28 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
         end
 
         function oneNoisyManoeuvreGivesNoCurve(testCase)
-            % Nothing in the flight can check it, so it must explain nearly everything.
+            % Nothing in the flight can check it, so it must explain nearly everything (slow noise looks like a response, no fit can tell).
             [t, u, y, told] = testCase.flight(12, 1, 24);
-            noise = filter(1, [1, -0.99], randn(RandStream("mt19937ar", Seed = 5), size(t)));
-            r = eval.averageStepResponse(t, u, y + 0.15 * noise / std(noise), true(size(t)), told, 8, 0.05);
+            noise = 0.25 * randn(RandStream("mt19937ar", Seed = 5), size(t));
+            r = eval.averageStepResponse(t, u, y + noise, true(size(t)), told, 8, 0.05);
             testCase.verifyEqual(r.reason, "command does not explain the motion");
+        end
+
+        function aSlowCommandDoesNotShowTheResponse(testCase)
+            t = (0:0.01:120)'; u = sin(2 * pi * t / 40);
+            r = eval.averageStepResponse(t, u, sin(2 * pi * (t - 0.5) / 40), true(size(t)), true(size(t)), 8, 0.05);
+            testCase.verifyEqual(r.reason, "command does not show the whole response", "only the slow part of the loop was moved");
+        end
+
+        function windOnAnAxisWithoutACommandGivesNoCurve(testCase)
+            % The mission moves the other axes every few seconds; the setpoint east answers only the wind.
+            log = testCase.madeUpLog(); s = log.signals; n = height(s.vel_sp); stream = RandStream("mt19937ar", Seed = 3);
+            wind = filter(1, [1, -0.995], randn(stream, n, 1)); wind = 0.3 * wind / std(wind);
+            [~, setpoint, speed] = testCase.windLoop(zeros(n, 1), wind, Inf);
+            s.vel_sp.Data(:, 2) = setpoint; s.vehicle_local_position.vy = speed;
+            s.trajectory_setpoint.position(:, 1) = 5 + floor((0:n - 1)' / 300) / 100;
+            log.signals = s; report = eval.controlQuality(log);
+            testCase.verifyEqual(report.loops(8).step.reason, "no command on this axis");
         end
 
         function hiddenStartsOfTheStepsGiveNoCurve(testCase)
@@ -159,7 +176,8 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
             for k = 1:numel(lagged), path(k) = v; a = a + 0.01 * (4 * (1 - v) - a); v = v + 0.001 * a; end
             linear(:) = interp1(lagged, path, r(1).lag_s, "linear", "extrap");
             testCase.verifyLessThan(max(abs(r(1).response - linear)), 0.05);
-            testCase.verifyTrue(r(2).reason ~= "" || max(abs(r(2).response - linear)) > 0.1, "a limited step is another response");
+            testCase.assertEqual(r(2).reason, "");
+            testCase.verifyTrue(max(abs(r(2).response - linear)) > 0.1, "a limited step is another response");
         end
 
         function theOuterLoopMayMoveTheSetpointForSeconds(testCase)

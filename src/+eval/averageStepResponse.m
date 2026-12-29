@@ -2,7 +2,7 @@ function r = averageStepResponse(time_s, command, response, usable, told, look_b
 %AVERAGESTEPRESPONSE Average response to a unit step of the command, estimated from a whole flight (issue #370).
 %   r = eval.averageStepResponse(time_s, command, response, usable, told, look_back_s, least) takes Nx1 columns on an even time
 %   grid (s): the setpoint and the measurement of one loop (same unit), usable (logical, false where the loop does not run
-%   or the setpoint is not finite) and told (logical, true at a sample where the mission changed any of its commands). look_back_s is the
+%   or the setpoint is not finite) and told (logical, true at a sample where the mission changed a command that moves this setpoint). look_back_s is the
 %   length of the response, least the smallest command that counts (its unit); the size of a
 %   command is half the range of the setpoint in a part of the flight.
 %   Method: the response is a sum of unit step responses, one for every change of the command, plus an offset per block. The
@@ -15,20 +15,22 @@ function r = averageStepResponse(time_s, command, response, usable, told, look_b
 %     size            "all", "small" or "large"
 %     reason          "" for a curve that can be trusted, else why there is none; then every value below but blocks is NaN or empty
 %     lag_s, response   the curve (columns), the command is 1
-%     spread          two standard errors of the average, from leaving out one block at a time (NaN if fewer than
-%                     two blocks can be left out with the rest still showing a known response)
+%     spread          95 % band (+-) of the average, from leaving out one block at a time (NaN if the
+%                     flight needs every block, or one of them, to show a known response)
 %     single          single responses, one per column: the same estimate from short windows alone (two look-backs long, one every
 %                     eighth of a look-back, so neighbours share data); a window that cannot show a known response is left out
 %     final           final value, the mean of the last tenth of the curve; the figures below are standard step figures about it
 %     rise_s          from 10 to 90 % of the final value
 %     overshoot_pct   peak above the final value, percent of it, at least 0
 %     settle_s        time after which the curve stays within 2 % of the final value; Inf if it is still outside or enters only in the
-%                     last tenth; NaN if the spread there is more than 2 %, too uncertain to judge
+%                     last tenth; NaN if the spread there is more than 2 %, or without a
+%                     spread if the curve misses more than 2 % (RMS) of the motion: too uncertain to judge
 %     steady_error_pct   command minus final value, percent of the command
 %     rise_range_s, overshoot_range_pct   1x2, the middle 80 % of the single responses
 %     blocks          number of blocks with a command
 %     command_size     median size of the command in the blocks
 %     fit             share of the measurement that the curve of the other blocks explains (of its own curve where spread is NaN)
+%     held            true if the mission also held its command for a while: only then is it checked that wind did not move the setpoint
 %   The limits of reason decide what is shown. They are not pass limits of a flight.
 %   Error id: eval:input.
     n = numel(time_s);
@@ -93,7 +95,8 @@ function r = averageStepResponse(time_s, command, response, usable, told, look_b
     end
     quiet = 0;   % what the setpoint does while the mission holds
     edges = diff([false; row & ~commanded; false]); from = find(edges == 1); to = find(edges == -1) - 1;
-    for i = find(to - from >= lags / 4)', quiet = max(quiet, (max(u(from(i):to(i))) - min(u(from(i):to(i)))) / 2); end
+    long = find(to - from >= lags / 4)'; held = ~isempty(long);
+    for i = long, quiet = max(quiet, (max(u(from(i):to(i))) - min(u(from(i):to(i)))) / 2); end
     if isempty(block), r = refused("all", "no command on this axis", 0, lag(shown)); return, end
     amp = [block.amp];
     if max(amp) < least, r = refused("all", "command too small", 0, lag(shown)); return, end
@@ -130,34 +133,35 @@ function r = averageStepResponse(time_s, command, response, usable, told, look_b
         spread = nan(numel(shown), 1); fit = 1 - (yy - 2 * c' * g + c' * G * c) / yy;
         other = zeros(numel(shown), 0); left = 0; total = 0;
         for i = 1:m
-            rest = G - b(i).G; if m == 1 || miss(rest) > 0.05, continue, end   % the other blocks alone cannot show the response
-            d = (rest + penalty) \ (g - b(i).g); other(:, end + 1) = seen * d; %#ok<AGROW>
+            rest = G - b(i).G; if m == 1 || miss(rest) > 0.05, break, end   % the other blocks alone cannot show the response
+            d = (rest + trace(rest) / Knots * smooth) \ (g - b(i).g); other(:, end + 1) = seen * d; %#ok<AGROW>
             left = left + b(i).yy - 2 * d' * b(i).g + d' * b(i).G * d; total = total + b(i).yy;
         end
-        repeats = size(other, 2);
-        if repeats > 1
-            spread = 2 * sqrt((repeats - 1) / repeats * sum((other - mean(other, 2)) .^ 2, 2)); fit = 1 - left / total;
+        checked = m > 1 && size(other, 2) == m;   % every block can be left out, else nothing checks the one that decides
+        if checked
+            sure = sqrt((m - 1) * (1 / betaincinv(0.05, (m - 1) / 2, 0.5) - 1));   % 95 % of Student's distribution: large for few blocks
+            spread = sure * sqrt((m - 1) / m * sum((other - mean(other, 2)) .^ 2, 2)); fit = 1 - left / total;
         end
         ratio = median([b.amp]) / quiet;   % command over what the setpoint does while the mission holds
         reason = "";
         if missed > 0.05, reason = "command does not show the whole response";
-        elseif repeats < 2 && ratio < 10, reason = "setpoint moves without a command";
-        elseif ~(fit >= 0.7) || (repeats < 2 && ~(fit >= 0.97)), reason = "command does not explain the motion";
+        elseif ~checked && ratio < 10, reason = "setpoint moves without a command";
+        elseif ~(fit >= 0.7) || (~checked && ~(fit >= 0.97)), reason = "command does not explain the motion";
         elseif mean(curve(tail)) < 0.2, reason = "motion does not follow the command";
-        elseif repeats > 1 && max(spread) > 0.2, reason = "parts of the flight differ too much";
+        elseif checked && max(spread) > 0.1 * sure, reason = "parts of the flight differ too much";
         end
         if reason ~= "", q = refused(name, reason, m, lag(shown)); return, end
         single = [parts.curve]; if isempty(single), single = zeros(numel(shown), 0); end
         [rise, over, settle, final] = figures(curve);
         after = find(lag(shown) >= min(settle, lag(shown(end))));
-        if any(spread(after) > 0.02 * final), settle = NaN; end
+        if any(spread(after) > 0.02 * final) || (~checked && 1 - fit > 0.02 ^ 2), settle = NaN; end
         ranges = nan(2, size(single, 2));
         for i = 1:size(single, 2), [ranges(1, i), ranges(2, i)] = figures(single(:, i)); end
         q = struct("size", name, "reason", reason, "lag_s", lag(shown), "response", curve, "spread", spread, "single", single, ...
             "final", final, ...
             "rise_s", rise, "overshoot_pct", over, "settle_s", settle, "steady_error_pct", 100 * (1 - final), ...
             "rise_range_s", middle80(ranges(1, :)), "overshoot_range_pct", middle80(ranges(2, :)), ...
-            "blocks", m, "command_size", median([b.amp]), "fit", fit);
+            "blocks", m, "command_size", median([b.amp]), "fit", fit, "held", held);
     end
 
     function [rise, over, settle, final] = figures(h)
@@ -180,5 +184,5 @@ function q = refused(name, reason, blocks, lag)
     none = nan(size(lag));
     q = struct("size", name, "reason", reason, "lag_s", lag, "response", none, "spread", none, "single", zeros(numel(lag), 0), ...
         "final", NaN, "rise_s", NaN, "overshoot_pct", NaN, "settle_s", NaN, "steady_error_pct", NaN, "rise_range_s", [NaN NaN], ...
-        "overshoot_range_pct", [NaN NaN], "blocks", blocks, "command_size", NaN, "fit", NaN);
+        "overshoot_range_pct", [NaN NaN], "blocks", blocks, "command_size", NaN, "fit", NaN, "held", false);
 end

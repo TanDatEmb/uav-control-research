@@ -23,7 +23,8 @@ function report = controlQuality(log)
         error("eval:input", "log.signals must hold %s.", join(names, ", "));
     end
     s = log.signals;
-    gyro = s.vehicle_angular_velocity; clock = seconds(gyro.Time);   % the grid of all loops, the rate of the estimator
+    gyro = s.vehicle_angular_velocity; clock = seconds(gyro.Time);
+    step = median(diff(clock)); clock = clock(1) + (0:floor((clock(end) - clock(1)) / step + 1e-6))' * step;   % an even grid at the rate of the estimator
     flying = hold(s.takeoff_status, double(s.takeoff_status.takeoff_state)) >= 5;
     if isfield(s, "vehicle_land_detected")
         ground = s.vehicle_land_detected;
@@ -32,36 +33,37 @@ function report = controlQuality(log)
     target = s.trajectory_setpoint; attitudeSp = s.vehicle_attitude_setpoint;
     commands = hold(target, [target.position, target.velocity, target.acceleration, target.yaw, target.yawspeed]);
     direct = ~any(isfinite(commands(:, 1:9)), 2);   % the mission sets the attitude itself, the position controller is off
-    commands = [commands, hold(attitudeSp, attitudeSp.q_d) .* direct];
-    commands(isnan(commands)) = 1e9;   % not set: a change to it is also a command
-    told = [false; any(diff(commands) ~= 0, 2)];
-    told = told | [false; diff(flying) == 1];   % the take-off
-
     turn = @(q) frames.radToDeg(unwrap(frames.quatToEuler(q')'));   % one row per sample, no jump at 180 deg
     angle = hold(s.vehicle_attitude, turn(s.vehicle_attitude.q));
     angleSp = hold(attitudeSp, turn(attitudeSp.q_d));
     whole = 360 * round((angleSp - angle) / 360);   % both unwrapped from their own start
     angleSp = angleSp - median(whole(flying, :), 1, "omitmissing");
     place = s.vehicle_local_position;
+    % When the mission moved what each loop follows: tilt answers the horizontal commands, yaw only its own.
+    commands = [commands, round(angleSp, 6) .* direct]; commands(isnan(commands)) = 1e9;   % not set: a change to it is also a command
+    moved = [false(1, 14); diff(commands) ~= 0];
+    north = any(moved(:, [1 4 7]), 2); east = any(moved(:, [2 5 8]), 2);
+    down = any(moved(:, [3 6 9]), 2) | [false; diff(flying) == 1];   % and the take-off
+    tilt = north | east | any(moved(:, 12:13), 2); heading = any(moved(:, [10 11 14]), 2);
+    turned = [tilt, tilt, heading]; carried = [north, east, down];
     rows = { ...
-        "rate", "deg/s", [1 1 2], 1, frames.radToDeg(hold(s.rates_sp, values(s.rates_sp))), frames.radToDeg(gyro.xyz), false(size(clock)); ...
-        "attitude", "deg", [2 2 5], 0.3, angleSp, angle, false(size(clock)); ...
-        "velocity", "m/s", [5 5 5], 0.05, hold(s.vel_sp, values(s.vel_sp)), hold(place, [place.vx, place.vy, place.vz]), direct; ...
-        "position", "m", [7 7 7], 0.05, hold(target, target.position), hold(place, [place.x, place.y, place.z]), direct};
+        "rate", "deg/s", [1 1 2], 1, frames.radToDeg(hold(s.rates_sp, values(s.rates_sp))), frames.radToDeg(hold(gyro, gyro.xyz)), false(size(clock)), turned; ...
+        "attitude", "deg", [2 2 5], 0.3, angleSp, angle, false(size(clock)), turned; ...
+        "velocity", "m/s", [5 5 5], 0.05, hold(s.vel_sp, values(s.vel_sp)), hold(place, [place.vx, place.vy, place.vz]), direct, carried; ...
+        "position", "m", [7 7 7], 0.05, hold(target, target.position), hold(place, [place.x, place.y, place.z]), direct, carried};
     report.loops = struct("kind", {}, "axis", {}, "unit", {}, "look_back_s", {}, "step", {}, "error_rms", {}, "error_mean", {}, "error_max", {});
     for k = 1:size(rows, 1)
-        [kind, unit, look, least, sp, est, off] = rows{k, :};
+        [kind, unit, look, least, sp, est, off, told] = rows{k, :};
         for axis = 1:3
             use = flying & ~off & isfinite(sp(:, axis)) & isfinite(est(:, axis));
             e = est(use, axis) - sp(use, axis);
             if isempty(e), e = NaN; end
             report.loops(end + 1) = struct("kind", kind, "axis", axis, "unit", unit, "look_back_s", look(axis), ...
-                "step", eval.averageStepResponse(clock, sp(:, axis), est(:, axis), use, told, look(axis), least), ...
+                "step", eval.averageStepResponse(clock, sp(:, axis), est(:, axis), use, told(:, axis), look(axis), least), ...
                 "error_rms", rms(e), "error_mean", mean(e), "error_max", max(abs(e)));
         end
     end
 
-    step = median(diff(clock));
     motors = hold(s.actuator_motors, s.actuator_motors.control);
     motors = motors(flying, any(isfinite(motors(flying, :)), 1));
     torque = hold(s.torque_sp, values(s.torque_sp));
