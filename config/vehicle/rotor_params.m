@@ -1,5 +1,8 @@
-function entries = rotor_params()
+function entries = rotor_params(motor_configuration)
 %ROTOR_PARAMS Rotor-group parameters at L0 (two dictionary entries: p_rotor, p_propulsion), ADR-0005 D33, D37, D38.
+%   entries = rotor_params() uses config/vehicle/motor_params.m, rotor_params("motor_params_lag_35ms") the motor values of that
+%   file of the same folder: time constants, winding resistance and command delay (#353); all other values stay the same.
+%   command_delay_s is the transport delay of the speed command to the ESC (propulsion.commandLinkStep), 0 by default.
 %   p_rotor: 1xN struct array, N = CA_ROTOR_COUNT (4), one element per rotor in PX4 order (ADR-0002 D18). Hub position
 %   and spin come from rigid_body_params (the PX4-gazebo-models bb0b9cf9 x500 SDF values), never typed here and not
 %   from the PX4 allocation profile (its PX/PY/KM differ). axis_frd is the unit thrust axis, up = FRD -z. The four
@@ -18,7 +21,17 @@ function entries = rotor_params()
 %   Imbalance (#153, switch imbalance): mass of the gz propeller, eccentricity of balance grade G 6.3 (ISO 21940-11, ASSUMED)
 %   at the fixed reference speed 769.4 rad/s (hover); the phases are a golden angle apart (ASSUMED) so that the four forces do not cancel.
     rb = rigid_body_params().rigid_body_params;
-    motor = motor_params().motor_params;
+    if nargin < 1, motor_configuration = "motor_params"; end
+    motor = struct("command_delay_s", 0, ...         % s
+        "winding_resistance_ohm", 0.10);             % ohm, assumed
+    if ~(ischar(motor_configuration) || isstring(motor_configuration)) || ~isscalar(string(motor_configuration)) ...
+            || ~any(string(motor_configuration) == ["motor_params", "motor_params_lag_35ms"])
+        error("rotor_params:motor", "The motor file must be motor_params or motor_params_lag_35ms.");
+    end
+    chosen = feval(motor_configuration).(motor_configuration);
+    for name = string(fieldnames(chosen))'
+        motor.(name) = chosen.(name);
+    end
     n = size(rb.motor_pos_frd_m, 2);
     pRotor = repmat(struct("position_frd_m", zeros(3, 1), "spin_dir", 1, "axis_frd", [0; 0; -1], ...
         "thrust_scale", 1, "torque_scale", 1, "time_constant_scale", 1, "omega_max_scale", 1, ...
@@ -43,7 +56,7 @@ function entries = rotor_params()
     bellInertia = 0.030 * 0.0135^2;   % kg m^2, 30 g motor bell as a thin shell of 13.5 mm radius, assumed
     motorData = struct( ...
         "motor_kv_rpm_v", 920, ...                   % rpm/V, assumed
-        "winding_resistance_ohm", 0.10, ...          % ohm, assumed
+        "winding_resistance_ohm", motor.winding_resistance_ohm, ...   % ohm
         "no_load_current_a", 0.4, ...                % A, assumed
         "rotor_inertia_kg_m2", 2.649858234714004e-05 + bellInertia, ...   % kg m^2, gz rotor Izz (rigid_body_params) + bell
         "esc_current_max_a", 20, ...                 % A, assumed
@@ -55,6 +68,7 @@ function entries = rotor_params()
             "esc", propulsion.EscModel.passThrough, "rotor_body", propulsion.RotorBodyModel.reactionOnly), ...
         "ground_effect", false, "vortex_ring", false, "imbalance", false, ...
         "winding_inductance", false, "winding_temperature", false, ...
+        "command_delay_s", motor.command_delay_s, ...                % s, transport delay to the ESC
         "time_constant_up_s", motor.time_constant_up_s, ...          % s
         "time_constant_down_s", motor.time_constant_down_s, ...      % s
         "SIM_GZ_EC_MAX", motor.SIM_GZ_EC_MAX, ...                    % rad/s, rotor speed limit (PX4 name, D27)

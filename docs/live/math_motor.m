@@ -17,6 +17,7 @@
 %[text] | $ k\_p $, $ k\_i $ | gains of the speed controller | s/rad, 1/rad |
 %[text] | $ x\_I $ | integral part of the speed controller | 1 |
 %[text] | $ \\tau\_m $, $ \\tau\_0 $ | wanted time constant, time constant of the motor itself | s |
+%[text] | $ \\tau\_d $, $ \\omega\_{cmd} $ | delay of the command, command before the delay | s, rad/s |
 %[text:table]
 %[text] The following is assumed:
 %[text] 1. Motor and speed controller act together like a direct-current motor that sees the mean voltage $ d\\,V\_{bus} $, with a duty $ 0 \\le d \\le 1 $.
@@ -98,6 +99,10 @@ motor_universal(p)
 %[text] When voltage and current do not matter, the motor is often described by one first-order lag:
 %[text]{"align":"center"} $ \\tau\_m\\,\\dot{\\omega} = \\omega\_{ref} - \\omega \\qquad (17) $
 %[text] Compared with (14) it lacks the overshoot, and it knows neither $ \\omega\_{top} $ nor $ \\alpha\_{max} $. It is a good description for steps below $ \\Delta\\omega\_{lin} $ and commands below $ \\omega\_{top} $.
+%[text] ### 3.8 Delay of the command
+%[text] The command needs time to reach the speed controller. This time does not change the shape of the response, it only moves it:
+%[text]{"align":"center"} $ \\omega\_{ref}(t) = \\omega\_{cmd}(t - \\tau\_d) \\qquad (18) $
+%[text] For a control loop a delay is worse than a lag that is just as long. Both turn the phase back, but the lag also makes fast motions smaller, and the delay does not.
 %%
 %[text] ## 4. Results for the motor of the form
 motor_character(p)
@@ -127,6 +132,7 @@ large = motor_large_step(p);
 %[text:table]
 %[text] | Equations | Block of the model | Function | Level |
 %[text] | --- | --- | --- | --- |
+%[text] | (18) | `vehicle/physics/rotor_group/command_link` | [commandLinkStep](../../src/+propulsion/commandLinkStep.m) | all |
 %[text] | (1) | `vehicle/physics/rotor_group/motor_electrical` | [dcMotorCurrent](../../src/+propulsion/dcMotorCurrent.m) | L1 |
 %[text] | (2), (4) to (6) | `vehicle/physics/rotor_group/motor_mechanical` | [dcMotorSpeedStep](../../src/+propulsion/dcMotorSpeedStep.m) | L1 |
 %[text] | (7), (8), (10), limits | `vehicle/physics/rotor_group/esc` | [escGovernorStep](../../src/+propulsion/escGovernorStep.m) | L1 |

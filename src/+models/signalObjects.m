@@ -12,6 +12,7 @@ function signals = signalObjects()
         "air_density_kg_m3", "kg/m^3", "Air density at the altitude of the vehicle"
         "wind_white_noise", "1", "Unit normal numbers of the wind filters: u, v, w"
         "wind_ned_m_s", "m/s", "Velocity of the air at the vehicle, NED"
+        "esc_command_rad_s", "rad/s", "Speed command as the ESC receives it, after the transport delay, 16 slots"
         "omega_ref_rad_s", "rad/s", "Rotor speed reference from the ESC, 12 slots, NaN after the last rotor"
         "esc_duty", "1", "ESC duty cycle, 0 at level passThrough"
         "shaft_ref_rad_s", "rad/s", "Speed reference that drives the shaft"
