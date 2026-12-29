@@ -1,13 +1,13 @@
 function mission = mission_axis_steps()
 %MISSION_AXIS_STEPS One axis at a time: x, y, z and heading, small steps to both sides, then a large one and back (issue #371).
-%   mission = mission_axis_steps() returns the fields of config/scenario/mission_step_responses.m; about 5 min.
+%   mission = mission_axis_steps() returns the fields of config/scenario/mission_step_responses.m; about 5.5 min.
 %   Per axis three pairs of small steps (1 m, 1 m, 0.5 m, 5 deg), uneven in time, for an average response with its spread, then
 %   one pair of large steps (5 m, 5 m, 2 m, 90 deg), which reach the limits on purpose: tilt, climb and descent speed, and the
 %   yaw torque of the motors. Fly it in still air.
 %   All commands are raw steps at fixed times, so every controller gets the same ones. eval.missionMetrics reads all 32.
     hold = [0; 0; -5];   % m NED
     small = [1 0 -1 0 1 0];
-    dwell_s = [8 7 9 7 8 9];   % s, longer than the response needs to settle
+    dwell_s = [9 8.6 10 9.4 8.8 10];   % s: settled within 6.2 s with the PX4 gains, then the 2 s that eval.stepMetrics averages
     size_small = [1, 1, -0.5, frames.degToRad(5)];   % x, y, z NED, heading
     size_large = [5, 5, -2, frames.degToRad(90)];
     steps = {};
