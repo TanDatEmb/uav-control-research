@@ -120,6 +120,25 @@ classdef modelSettingsTest < matlab.unittest.TestCase
             testCase.verifyEqual(flight_log(out, p, ic), expected);
         end
 
+        function aMissionBringsItsLevels(testCase)
+            % config/scenario/mission_wind.m names three levels; the others stay as chosen, and Settings shows what is flown.
+            chosen = variant_sets().x500_L0;
+            text = evalc("settings_choose(testCase.Model, ""mission_wind"", chosen)");
+            expected = chosen;
+            expected.wind = env.WindModel.dryden;
+            expected.propeller = propulsion.PropellerModel.gzFull;
+            expected.body_aero = aero.BodyAeroModel.quadraticDrag;
+            testCase.verifyFollows(expected);
+            testCase.verifySubstring(text, "mission_wind flies with propeller = gzFull");
+            % The next flight takes the choice again. The wind of a flight without drag is said to have no effect.
+            chosen.wind = env.WindModel.dryden;
+            text = evalc("settings_choose(testCase.Model, ""trim_hover"", chosen)");
+            testCase.verifyFollows(chosen);
+            testCase.verifySubstring(text, "does not act");
+            text = evalc("settings_choose(testCase.Model, ""trim_hover"", variant_sets().x500_L1)");
+            testCase.verifyEmpty(text);
+        end
+
         function aNewLoadStartsAtTheDefault(testCase, again)
             % Closing the model leaves its dictionary open: p and the selectors must still agree afterwards.
             settings_choose(testCase.Model, "trim_hover", variant_sets().x500_L1);

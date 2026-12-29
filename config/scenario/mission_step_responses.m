@@ -3,7 +3,7 @@ function mission = mission_step_responses()
 %   mission = mission_step_responses() returns arm_time_s, duration_s, seed (reserved for the sensors) and segments, the
 %   struct array of ctrl.missionTable (fields and rules there) plus
 %     measure   axis whose step response eval.missionMetrics reads: 1 to 3 = x, y, z, or roll, pitch, yaw in an attitude
-%               segment; 0 = none
+%               segment; 4 = heading outside an attitude segment; a row vector for several axes; 0 = none
 %   To fly another mission copy this file and change the lines; each names only what differs from segment().
 %   Attitude and acceleration segments come in pairs, the second one brakes, so the holds start at a low speed.
 %   Fly it: cfg from mission_config(mission_step_responses()), then run_loop(cfg).

@@ -63,6 +63,80 @@ classdef evalMissionMetricsTest < matlab.unittest.TestCase
             testCase.verifyEqual([m.step, m.error_pct], [2 0], "AbsTol", 1e-9);
         end
 
+        function headingStepsCrossTheHalfTurn(testCase)
+            % 170 deg to -150 deg is 40 deg to the right, not 320 to the left; 10 % too far at first, then exact.
+            seg = @evalMissionMetricsTest.segment;
+            ramp = @evalMissionMetricsTest.ramp;
+            deg = @frames.degToRad;
+            [log, t] = evalMissionMetricsTest.still(16);
+            up = {"position_m", zeros(3, 1)};
+            mission.segments = [seg(0, 0, up{:}, "yaw_rad", deg(170)), seg(1, 4, up{:}, "yaw_rad", deg(-150)), ...
+                seg(8, 4, up{:}, "yaw_rad", deg(170))];
+            psi = deg(170) + deg(44) * ramp(t, 1, 1) - deg(4) * ramp(t, 3, 1) - deg(40) * ramp(t, 8, 2);
+            log.state(:, [7 10]) = [cos(psi / 2), sin(psi / 2)];
+            [m, holds] = eval.missionMetrics(mission, log);
+            testCase.verifyEqual([m.quantity], ["heading", "heading"]);
+            testCase.verifyEqual([m.axis], [4 4]);
+            testCase.verifyEqual([m.step], deg([40 -40]), "AbsTol", 1e-9);
+            testCase.verifyEqual([m.overshoot_pct], [10 0], "AbsTol", 1e-6);
+            testCase.verifyEqual([m.error_pct], [0 0], "AbsTol", 1e-6);
+            testCase.verifyEqual(m(2).rise_s, 1.6, "AbsTol", 0.0021);
+            testCase.verifyEqual([m.coupling_m], [0 0], "the position stays");
+            testCase.verifyEqual([m.coupling_heading_rad], [NaN NaN], "the heading is the step");
+            testCase.verifyEmpty(holds);
+        end
+
+        function severalAxesAndWhatTheyDisturb(testCase)
+            seg = @evalMissionMetricsTest.segment;
+            ramp = @evalMissionMetricsTest.ramp;
+            [log, t] = evalMissionMetricsTest.still(8);
+            mission.segments = [seg(0, 0, "position_m", zeros(3, 1)), seg(1, [1 3], "position_m", [2; 0; -1])];
+            log.state(:, 1) = 3 + 2 * ramp(t, 1, 1);
+            log.state(:, 3) = -5 - ramp(t, 1, 0.5);
+            log.state(:, 2) = 4 - 0.3 * ramp(t, 1, 0.5) + 0.3 * ramp(t, 2, 1);
+            psi = 0.1 * ramp(t, 1, 0.5) - 0.1 * ramp(t, 2, 1);
+            log.state(:, [7 10]) = [cos(psi / 2), sin(psi / 2)];
+            m = eval.missionMetrics(mission, log);
+            testCase.verifyEqual([m.segment; m.axis], [2 2; 1 3]);
+            testCase.verifyEqual([m.step], [2 -1], "AbsTol", 1e-9);
+            testCase.verifyEqual([m.rise_s], [0.8 0.4], "AbsTol", 0.0021);
+            testCase.verifyEqual([m.coupling_m], [0.3 0.3], "AbsTol", 1e-9, "y only: x and z have a new setpoint");
+            testCase.verifyEqual([m.coupling_heading_rad], [0.1 0.1], "AbsTol", 1e-9);
+        end
+
+        function holdsUnderAPush(testCase)
+            % Out to 0.4 m in 1 s and back in 2 s: below 10 % from 2.8 s on. Then a leg at 3 m/s that loses 1 m/s for a moment.
+            seg = @evalMissionMetricsTest.segment;
+            ramp = @evalMissionMetricsTest.ramp;
+            [log, t] = evalMissionMetricsTest.still(20);
+            up = {"position_m", [0; 0; 1]};
+            leg = {"position_m", [NaN; NaN; 1], "velocity_m_s", [3; 0; NaN]};
+            mission.segments = [seg(0, 0, up{:}), seg(2, 0, up{:}), seg(10, 0, leg{:}), seg(14, 0, leg{:})];
+            push = 0.4 * (ramp(t, 2, 1) - ramp(t, 3, 2));
+            log.state(:, 3) = -4;
+            log.state(1, 3) = -5;   % home
+            log.state(:, 2) = 4 + push;
+            log.state(:, 4) = 3 * ramp(t, 10, 1) - ramp(t, 14, 1) + ramp(t, 15, 2);
+            [m, holds] = eval.missionMetrics(mission, log);
+            testCase.verifyEmpty(m);
+            testCase.verifyEqual([holds.segment], [2 4]);
+            testCase.verifyEqual([holds.position_max_m], [0.4 0], "AbsTol", 1e-9);
+            testCase.verifyEqual(holds(1).position_rms_m, 0.4 / sqrt(8), "AbsTol", 1e-3);   % triangle of 3 s in 8 s: 0.4 sqrt(3/8/3)
+            testCase.verifyEqual([holds.speed_max_m_s], [NaN 1], "AbsTol", 1e-9);
+            testCase.verifyEqual([holds.recovery_s], [2.8 2.8], "AbsTol", 0.0021);
+            testCase.verifyEqual([holds.heading_max_rad], [0 0], "AbsTol", 1e-12);
+        end
+
+        function theWrongWayIsAResultNotAnError(testCase)
+            seg = @evalMissionMetricsTest.segment;
+            [log, t] = evalMissionMetricsTest.still(6);
+            mission.segments = [seg(0, 0, "position_m", zeros(3, 1)), seg(1, 1, "position_m", [1; 0; 0])];
+            log.state(:, 1) = 3 - 0.5 * evalMissionMetricsTest.ramp(t, 1, 1);
+            m = eval.missionMetrics(mission, log);
+            testCase.verifyEqual([m.rise_s, m.overshoot_pct, m.settle_s], [NaN NaN Inf]);
+            testCase.verifyEqual(m.error_pct, 150, "AbsTol", 1e-9);
+        end
+
         function noStepIsAnError(testCase)
             log = evalMissionMetricsTest.still(5);
             mission.segments = evalMissionMetricsTest.segment(0, 1, "position_m", zeros(3, 1));

@@ -4,6 +4,7 @@ function settings_choose(m, name, levels)
 %   mission of tools/mission_names.m, levels a struct with one enum
 %   member per part (tools/variant_sets.m). p, ic and k come from models.firstFlightSetup, so the next run is the one of
 %   tools/run_flight.m with cfg.levels. The selector of each Variant Subsystem takes the level in p (ADR-0006 D77 rule 5).
+%   A mission that names levels itself (config/scenario/mission_wind.m) flies with those in place of the chosen ones.
 %   A choice that fails leaves the model as it was. The choice lives in the open model and the open dictionary: no file is written, and the model is not marked as changed.
 %   Error ids: settings_choose:running (stop the run first), settings_choose:name, loop:config.
     m = string(m);
@@ -24,8 +25,20 @@ function settings_choose(m, name, levels)
     else
         cfg = case_config(c);
     end
+    if isfield(cfg, "levels")
+        for part = string(fieldnames(cfg.levels))'
+            if isfield(levels, part) && levels.(part) ~= cfg.levels.(part)
+                fprintf("%s flies with %s = %s, not the chosen %s.\n", name, part, string(cfg.levels.(part)), string(levels.(part)));
+            end
+            levels.(part) = cfg.levels.(part);
+        end
+    end
     cfg.levels = levels;
     [p, ic, ~, k] = models.firstFlightSetup(cfg);   % checks everything before the model changes
+    if (p.environment.level.wind == env.WindModel.dryden || any(p.environment.wind_ned_m_s)) && p.propulsion.level.propeller == ...
+            propulsion.PropellerModel.gzHover && p.body_aero_params.level.body_aero == aero.BodyAeroModel.none
+        fprintf("The wind does not act on the vehicle: propeller gzHover and body_aero none have no drag.\n");
+    end
     dirty = get_param(m, "Dirty");
     workspace = get_param(m, "ModelWorkspace");
     previous = warning("off", "SimulinkHMI:errors:NonExistantBoundVariable");   % a flight without waypoints has no offset sliders
