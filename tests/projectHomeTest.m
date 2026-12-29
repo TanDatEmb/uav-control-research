@@ -109,7 +109,7 @@ classdef projectHomeTest < matlab.unittest.TestCase
         function everyLiveScriptIsLinked(testCase)
             text = fileread(testCase.Page);
             for f = reshape(dir(fullfile(testCase.Root, "docs", "live", "*.m")), 1, [])
-                testCase.verifyTrue(contains(text, "](live/" + f.name + ")"), "The page does not link to " + f.name);
+                testCase.verifyTrue(contains(text, "(matlab:open_project_file('docs/live/" + f.name + "'))"), "The page does not link to " + f.name);
             end
         end
 
