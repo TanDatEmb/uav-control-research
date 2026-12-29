@@ -27,5 +27,5 @@ function flight = fly_case(name)
     fprintf("Flying %s (%g s of flight)...\n", c.name, c.duration_s);
     log = run_flight(case_config(c));
     fprintf("Done in %.0f s.\n", log.sim_time_s);
-    flight = struct("name", c.name, "log", log, "p_rotor", rotor_params().p_rotor);
+    flight = struct("name", c.name, "log", log, "p_rotor", log.p_rotor);
 end

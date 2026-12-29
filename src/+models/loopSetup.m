@@ -28,6 +28,10 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %   cfg.motor_params (optional): the motor file of config/vehicle, "motor_params" (default) or "motor_params_lag_35ms".
 %   cfg.command_delay_s (optional): transport delay of the speed command to the ESC in place of the one in that file, 0 to
 %   0.010 s in steps of 0.25 ms, on top of the 2 ms between allocator and ESC. The controllers know neither.
+%   cfg.motor_tilt_deg (optional, default 0): tilt of the motors for more yaw torque, one angle or 1x4, 0 to 5 deg, rotor 0 first
+%   (propulsion.motorAxes). The plant (rotor.axis_frd) and the allocator (CA_ROTORn_AX, _AY, _AZ) get it; the gains stay, see
+%   alloc.yawGainForTilt. cfg.motor_tilt_error_deg (optional, default 0): mounting error, one angle or 1x4, -5 to 5 deg, which
+%   only the plant gets.
 %   Needs config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power
 %   on the path. Nothing is random or persistent: the same cfg gives the same p, ic and k.
     cfg = checkConfig(cfg);
@@ -59,8 +63,10 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     end
     pAlloc.level = struct("airmode", alloc.Airmode(pAlloc.MC_AIRMODE));
     pAlloc = rmfield(pAlloc, "MC_AIRMODE");
-    p.alloc = pAlloc;
     rotor = rotor_params(cfg.motor_params);
+    [rotor.p_rotor, declaredAxes] = tiltMotors(rotor.p_rotor, cfg);
+    pAlloc = alloc.withRotorAxes(pAlloc, declaredAxes);
+    p.alloc = pAlloc;
     p.rotor = rotor.p_rotor;
     p.propulsion = rotor.p_propulsion;
     if isfield(cfg, "command_delay_s"), p.propulsion.command_delay_s = cfg.command_delay_s; end
@@ -175,6 +181,19 @@ function [p, ic, cfg, k] = loopSetup(cfg)
         end
     end
     [ic.force, ic.torque] = plant.wrenchSum(rotorWrench, p.rotor, aero.bodyDrag(air, p.body_aero_params), k.external_wrench);
+end
+
+function [rotor, declared] = tiltMotors(rotor, cfg)
+    % Thrust axes of the plant (tilt and mounting error) and those the allocator knows (tilt alone).
+    try
+        [axis, declared] = propulsion.motorAxes([rotor.position_frd_m], [rotor.spin_dir], cfg.motor_tilt_deg, ...
+            cfg.motor_tilt_error_deg);
+    catch cause
+        error("loop:config", "%s", cause.message);
+    end
+    for i = 1:numel(rotor)
+        rotor(i).axis_frd = axis(:, i);
+    end
 end
 
 function [telemetry, current] = initialCurrent(cmd, ic, air, p, gain)
@@ -298,6 +317,8 @@ function cfg = checkConfig(cfg)
         "torque_frd_nm", cfg.external_wrench.torque_frd_nm);   % ICD field order
     if ~isfield(cfg, "external_wrench_events"), cfg.external_wrench_events = []; end
     checkEvents(cfg.external_wrench_events, cfg.duration_s);
+    if ~isfield(cfg, "motor_tilt_deg"), cfg.motor_tilt_deg = 0; end
+    if ~isfield(cfg, "motor_tilt_error_deg"), cfg.motor_tilt_error_deg = 0; end
     if isfield(cfg, "command_delay_s"), checkVector(cfg.command_delay_s, 1, "command_delay_s"); end
     if isfield(cfg, "initial_state_of_charge")
         checkVector(cfg.initial_state_of_charge, 1, "initial_state_of_charge");
