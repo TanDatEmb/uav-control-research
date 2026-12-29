@@ -126,6 +126,13 @@ classdef ctrlMissionTest < matlab.unittest.TestCase
             end
         end
 
+        function turnMissionSmoothsBothTurns(testCase)
+            mission = mission_turns();
+            m = ctrl.missionTable(mission.arm_time_s, mission.segments);
+            testCase.verifyEqual(m.shaped, [false true true false]);
+            testCase.verifyEqual(diff(m.yaw_rad), frames.degToRad([90 -179.9 0]), "AbsTol", 1e-12);
+        end
+
         function badMissionsAreRejected(testCase)
             seg = @ctrlMissionTest.segment;
             up = seg(0, "position_m", [0; 0; -5]);

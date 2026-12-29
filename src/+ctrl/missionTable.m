@@ -9,6 +9,9 @@ function m = missionTable(arm_time_s, segments)
 %     origin               "home" (vehicle position at the start of the flight) or "here" (at the start of the segment)
 %     shaped               true: ctrl.gotoStep moves to the position with limited acceleration and jerk (PX4 goto_setpoint);
 %                          false: the setpoint steps, as PX4 takes an offboard trajectory_setpoint
+%                          Use a smoothed (shaped) segment for a large heading change: yaw_rad then moves within
+%                          MPC_YAWRAUTO_MAX and MPC_YAWRAUTO_ACC, which keeps the motors off their limits. A direct step of
+%                          yaw_rad (shaped false) is for step response tests.
 %     attitude_rad         3x1 rotation vector from level and north, or NaN(3, 1); set = an attitude segment, position
 %                          control open, the other setpoints NaN
 %     thrust               normalised collective thrust of an attitude segment, above 0 to 1, up; NaN otherwise
