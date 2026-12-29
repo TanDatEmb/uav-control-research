@@ -157,7 +157,7 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             f = viz.flightAnalysis(log, p, Visible = false);
             testCase.addTeardown(@() delete(f));
             tabs = findall(f, "Type", "uitab");
-            testCase.verifyEqual(sort(string({tabs.Title})), sort(["Position", "Attitude and control", "Motors and power", "Vibration and spectra"]));
+            testCase.verifyEqual(sort(string({tabs.Title})), sort(["Position", "Attitude and control", "Motors and power", "Vibration and spectra", "Control quality"]));
             for tab = tabs'
                 testCase.verifyNotEmpty(findall(tab, "Type", "line"), tab.Title + " has curves");
             end
@@ -224,7 +224,7 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             testCase.assertLessThan([max(abs(curves(1).y)), max(abs(curves(3).y))], [40 30] - 1, "the curves miss the peaks");
             f = viz.flightAnalysis(log, models.firstFlightSetup(cfg), Visible = false);
             testCase.addTeardown(@() delete(f));
-            testCase.verifySubstring(strjoin(string(get(findall(f, "Type", "text"), "String"))), "40.0 and 30.0 deg");
+            testCase.verifySubstring(strjoin(cellfun(@(t) strjoin(string(t)), get(findall(f, "Type", "text"), "String"))), "40.0 and 30.0 deg");
         end
     end
 end
