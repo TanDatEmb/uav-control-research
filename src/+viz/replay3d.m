@@ -13,7 +13,7 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
 %   VideoWriter has no MPEG-4 profile on Linux (R2025b): there the video is Motion JPEG AVI and the extension of file is
 %   changed to .avi; written is the path of the file that was written.
 %   Options: FrameRate (default 30), Visible (default false).
-%   Error ids: viz:log (a required signal is missing), viz:rotor (pRotor has no hubs).
+%   Error ids: viz:log (a required signal is missing), viz:rotor (pRotor has no hubs, or an axis_frd that is not 3x1).
     arguments
         log (1, 1) struct
         pRotor (1, :) struct
@@ -36,7 +36,12 @@ function [nFrames, written] = replay3d(log, pRotor, file, options)
     hubs = [pRotor.position_frd_m];       % 3 x n, body FRD, m
     spin = [pRotor.spin_dir].';
     thrustAxes = zeros(3, 0);
-    if isfield(pRotor, "axis_frd"), thrustAxes = [pRotor.axis_frd]; end   % 3 x n, unit, body FRD
+    if isfield(pRotor, "axis_frd")
+        if ~all(cellfun(@(a) isequal(size(a), [3 1]), {pRotor.axis_frd}))
+            error("viz:rotor", "axis_frd must be 3x1 for every rotor.");
+        end
+        thrustAxes = [pRotor.axis_frd];   % 3 x n, unit, body FRD
+    end
     lpos = s.vehicle_local_position; att = s.vehicle_attitude;
     sp = s.trajectory_setpoint; phase = s.takeoff_status;
     tPos = seconds(lpos.Time); tAtt = seconds(att.Time);

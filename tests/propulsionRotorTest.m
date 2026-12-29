@@ -106,8 +106,9 @@ classdef propulsionRotorTest < matlab.unittest.TestCase
             testCase.verifyEqual(num2hex(declared), num2hex([pr.axis_frd]));
             [axis, declared] = propulsion.motorAxes(hubs, spin, [3 2 3 1], [0.5 0 0 -2]);
             testCase.verifyEqual(declared, propulsion.motorAxes(hubs, spin, [3 2 3 1]), "the controller does not know the error");
-            testCase.verifyEqual(acosd(-axis(3, :)), [3.5 2 3 1], "AbsTol", 1e-6);
-            testCase.verifyEqual(sign(axis(1, 4)), -sign(declared(1, 4)), "1 - 2 deg leans to the other side");
+            testCase.verifyEqual(axis(:, 1:3), propulsion.motorAxes(hubs(:, 1:3), spin(1:3), [3.5 2 3]), "AbsTol", 1e-15);
+            opposite = propulsion.motorAxes(hubs(:, 4), spin(4), 1);   % 1 - 2 = -1 deg leans to the other side
+            testCase.verifyEqual(axis(:, 4), opposite .* [-1; -1; 1], "AbsTol", 1e-15);
         end
 
         function badMotorAnglesAreRejected(testCase)
@@ -117,11 +118,12 @@ classdef propulsionRotorTest < matlab.unittest.TestCase
             for bad = {-0.1, 5.1, NaN, Inf, [1 2 3], [1; 2; 3; 4], [0 0 0 6], single(2), []}
                 testCase.verifyError(@() propulsion.motorAxes(hubs, spin, bad{1}), "propulsion:params");
             end
-            for bad = {NaN, [1 2], "0"}
+            for bad = {NaN, [1 2], "0", 5.1, [0 0 0 -6]}
                 testCase.verifyError(@() propulsion.motorAxes(hubs, spin, 0, bad{1}), "propulsion:params");
             end
             testCase.verifyError(@() propulsion.motorAxes([0; 0; -0.06], 1, 2), "propulsion:params");
             testCase.verifyError(@() propulsion.motorAxes(hubs, [1 1 -1 0], 2), "propulsion:params");
+            testCase.verifyError(@() propulsion.motorAxes(hubs, [1i 1 -1 -1], 2), "propulsion:params");
             testCase.verifySize(propulsion.motorAxes(hubs, spin, 5), [3 4]);
         end
 
@@ -146,8 +148,10 @@ classdef propulsionRotorTest < matlab.unittest.TestCase
                 [M, scale] = alloc.mixMatrix(alloc.effectivenessMatrix(p));
                 command = [0.03; -0.02; 0.05; 0; 0; -0.55];
                 u = alloc.allocate(command(1:3), command(4:6), M, p);
+                testCase.verifyTrue(all(u > 0 & u < 1));
                 w = propulsionRotorTest.oneStep(sqrt(full * u / pp.motor_thrust_coeff_n_s2), pr, pp);
                 [force, torque] = plant.wrenchSum(w, pr, propulsionRotorTest.zeroWrench(), propulsionRotorTest.zeroWrench());
+                testCase.verifyEqual(force(1:2), axis(1:2, :) * (full * u), "AbsTol", 1e-9, "the side force acts on the plant");
                 delivered = scale .* [torque; force] * p.CA_ROTOR0_CT / full;
                 testCase.verifyEqual(delivered([1 2 3 6]), command([1 2 3 6]), "AbsTol", 1e-9);
             end

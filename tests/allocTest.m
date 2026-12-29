@@ -297,7 +297,7 @@ classdef allocTest < matlab.unittest.TestCase
 
         function tiltedColumnsAreHandComputed(testCase)
             % Rotor 0 at 0.174 (1, 1), -0.06 m, spin +1, 3 deg: lever r = 0.246073 m, so the yaw moment per thrust is
-            % r sin 3 + 0.016 cos 3 = 0.01287848 + 0.01597807 m. Roll: y az - z ay = -0.174 cos 3 + 0.06 sin 3 / sqrt(2).
+            % r sin 3 + 0.016 cos 3 = 0.01287848 + 0.01597807 m. Roll: y az - z ay - 0.016 ax, the last two terms from the lean.
             p = alloc.withRotorAxes(allocTest.params("x500_corrected"), allocTest.axes([3 0 0 0], 0.174 * [1 -1 1 -1; 1 -1 -1 1]));
             B = alloc.effectivenessMatrix(p) / 6.5;
             testCase.verifyEqual(B(3, 1), 0.02885655, "AbsTol", 1e-7);
@@ -375,8 +375,8 @@ classdef allocTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(met, 150, "most commands lie below the limits");
         end
 
-        function tiltedReportIsThatOfTheClippedMotors(testCase, tilt)
-            p = allocTest.tilted(tilt, [0.174 0.174]);
+        function tiltedReportIsThatOfTheClippedMotors(testCase, tilt, hubs)
+            p = allocTest.tilted(tilt, hubs);
             [M, scale] = alloc.mixMatrix(alloc.effectivenessMatrix(p));
             stream = RandStream("mt19937ar", "Seed", 360);
             clipped = 0;
@@ -388,6 +388,7 @@ classdef allocTest < matlab.unittest.TestCase
                 delivered = scale .* allocTest.sumOfRotors(u, p);
                 missing = [torque; thrust(3)] - delivered([1 2 3 6]);
                 testCase.verifyEqual([status.unallocated_torque; status.unallocated_thrust(3)], missing, "AbsTol", 1e-12);
+                testCase.verifyEqual(status.unallocated_thrust(1:2), zeros(2, 1), "the side force is no missing thrust");
                 testCase.verifyEqual(status.torque_setpoint_achieved, sum(missing(1:3) .^ 2) < 1e-6);
                 clipped = clipped + ~status.torque_setpoint_achieved;
             end
@@ -403,6 +404,8 @@ classdef allocTest < matlab.unittest.TestCase
             [k, effectiveness] = alloc.yawGainForTilt(allocTest.tilted([3 3 3 3], [0.174 0.174]));
             testCase.verifyEqual(effectiveness, 1.80354, "AbsTol", 1e-4);
             testCase.verifyEqual(k, 1 / 1.80354, "AbsTol", 1e-4);
+            [~, effectiveness] = alloc.yawGainForTilt(allocTest.tilted([0 0 3 3], [0.174 0.174]));
+            testCase.verifyEqual(effectiveness, 62.5 / 44.547252, "AbsTol", 1e-6, "scales of tiltedScalesMatchThePythonPort");
         end
 
         function badAxesAreRejected(testCase)
@@ -413,6 +416,7 @@ classdef allocTest < matlab.unittest.TestCase
             testCase.verifyError(@() alloc.effectivenessMatrix(q), "alloc:params");
             testCase.verifyError(@() alloc.effectivenessMatrix(rmfield(p, "CA_ROTOR3_AY")), "alloc:params");
             testCase.verifyError(@() alloc.withRotorAxes(p, zeros(3)), "alloc:params");
+            testCase.verifyError(@() alloc.withRotorAxes([], zeros(3, 4)), "alloc:params");
         end
 
         function badInputIsRejected(testCase)

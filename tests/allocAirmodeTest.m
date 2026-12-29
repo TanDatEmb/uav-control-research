@@ -7,6 +7,7 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
     properties (TestParameter)
         airmode = struct("disabled", alloc.Airmode.disabled, "rollPitch", alloc.Airmode.rollPitch, ...
             "rollPitchYaw", alloc.Airmode.rollPitchYaw)
+        hubs = struct("square", [0.174 0.174], "wide", [0.13 0.22])
         tilt = struct("equal3", [3 3 3 3], "mixed3231", [3 2 3 1], "onePair3030", [3 0 3 0], "mixed5241", [5 2 4 1], "oneSpin0033", [0 0 3 3])
     end
 
@@ -118,9 +119,9 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
             end
         end
 
-        function tiltedMotorsMeetTheCommandAndReportWhatIsMissing(testCase, airmode, tilt)
+        function tiltedMotorsMeetTheCommandAndReportWhatIsMissing(testCase, airmode, tilt, hubs)
             % Issue #359: below the limits exact; above them the report equals the sum over the clipped motors.
-            p = allocTest.tilted(tilt, [0.174 0.174]);
+            p = allocTest.tilted(tilt, hubs);
             [M, scale] = alloc.mixMatrix(alloc.effectivenessMatrix(p));
             stream = RandStream("mt19937ar", "Seed", 359);
             count = [0 0];   % below, at a limit
@@ -131,6 +132,9 @@ classdef allocAirmodeTest < matlab.unittest.TestCase
                 delivered = scale .* allocTest.sumOfRotors(u, p);
                 missing = [torque; thrust(3)] - delivered([1 2 3 6]);
                 testCase.verifyEqual([status.unallocated_torque; status.unallocated_thrust(3)], missing, "AbsTol", 1e-12);
+                testCase.verifyEqual(status.unallocated_thrust(1:2), zeros(2, 1));
+                testCase.verifyEqual([status.torque_setpoint_achieved, status.thrust_setpoint_achieved], ...
+                    [sum(missing(1:3) .^ 2), missing(4)^2] < 1e-6);
                 if all(u > 0 & u < 1)
                     count(1) = count(1) + 1;
                     if k <= 100, testCase.verifyEqual(missing, zeros(4, 1), "AbsTol", 1e-12); end

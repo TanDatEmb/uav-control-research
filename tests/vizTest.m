@@ -280,18 +280,33 @@ classdef vizTest < matlab.unittest.TestCase
             log = vizTest.syntheticLog(1);
             viz.replay3d(log, pRotor, Visible=false);
             testCase.verifyEmpty(findall(vizTest.replayWindow(), "Tag", "thrust_axis"));
-            log.signals.vehicle_attitude.q(:, :) = repmat([1 0 0 0], height(log.signals.vehicle_attitude), 1);   % level
+            q = [0.8; 0.4; -0.2; 0.4];   % unit, all three axes turned; one attitude for the whole flight
+            log.signals.vehicle_attitude.q(:, :) = repmat(q', height(log.signals.vehicle_attitude), 1);
             axes = [0.6 0 0 0; 0 -0.6 0 0; -0.8 -0.8 -1 -1];
             for i = 1:4, pRotor(i).axis_frd = axes(:, i); end
             viz.replay3d(log, pRotor, Visible=false);
-            t = tic;
             lines = findall(vizTest.replayWindow(), "Tag", "thrust_axis");
-            while any(isnan([lines.XData])) && toc(t) < 10, pause(0.05); end
             testCase.assertNumElements(lines, 4);
-            drawn = zeros(3, 4);
-            for i = 1:4, drawn(:, i) = [diff(lines(i).XData); diff(lines(i).YData); diff(lines(i).ZData)]; end
-            expected = 0.5 * norm([0.2 0.2]) * axes;
-            testCase.verifyEqual(sortrows(drawn'), sortrows(expected'), "AbsTol", 1e-9);
+            t = tic;
+            while any(isnan([lines.XData])) && toc(t) < 10, pause(0.05); end
+            halt = vizTest.player();
+            if ~isempty(halt), stop(halt); end   % the body stands still while it is compared
+            testCase.assertFalse(any(isnan([lines.XData])), "drawn within 10 s");
+            hubs = [pRotor.position_frd_m];
+            first = zeros(3, 4); along = zeros(3, 4);
+            for i = 1:4
+                first(:, i) = [lines(i).XData(1); lines(i).YData(1); lines(i).ZData(1)];
+                along(:, i) = [diff(lines(i).XData); diff(lines(i).YData); diff(lines(i).ZData)];
+            end
+            R = frames.quatToDcm(q);   % body to world
+            centre = mean(first, 2);   % the hubs lie around the body origin
+            for i = 1:4
+                [distance, k] = min(vecnorm(first - centre - R * hubs(:, i)));
+                testCase.verifyEqual(distance, 0, "AbsTol", 1e-9, "a line starts at hub " + i);
+                testCase.verifyEqual(along(:, k), 0.5 * norm([0.2 0.2]) * R * axes(:, i), "AbsTol", 1e-9, "and runs along its axis");
+            end
+            pRotor(2).axis_frd = [0 0 -1];
+            testCase.verifyError(@() viz.replay3d(log, pRotor, Visible=false), "viz:rotor");
         end
 
         function aStandstillDoesNotSkipTheFlight(testCase)

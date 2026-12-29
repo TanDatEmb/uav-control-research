@@ -99,6 +99,18 @@ classdef allocCodegenTest < matlab.unittest.TestCase
                     commands(:, k, int32(mode) + 1) = uM;
                 end
             end
+            for tilt = [3 3; 3 2; 3 3; 3 1]   % tilted motors (#359)
+                p = allocTest.tilted(tilt', [0.174 0.174]);
+                M = alloc.mixMatrix(alloc.effectivenessMatrix(p));
+                for mode = [alloc.Airmode.disabled, alloc.Airmode.rollPitch, alloc.Airmode.rollPitchYaw]
+                    for k = 1:size(torque, 2)
+                        [uM, sM] = alloc.allocateAirmode(torque(:, k), [0; 0; thrust(k)], M, p, mode);
+                        [uC, sC] = airmodeMex(torque(:, k), [0; 0; thrust(k)], M, p, mode);
+                        testCase.verifyEqual(uC, uM, "AbsTol", 1e-12);
+                        allocCodegenTest.verifyBusClose(testCase, sC, sM);
+                    end
+                end
+            end
             for pair = [1 1 2; 2 3 3]
                 testCase.verifyGreaterThan(max(abs(commands(:, :, pair(1)) - commands(:, :, pair(2))), [], "all"), 0.1, "the sweep separates the airmodes");
             end
