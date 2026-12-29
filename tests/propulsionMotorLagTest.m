@@ -52,11 +52,11 @@ classdef propulsionMotorLagTest < matlab.unittest.TestCase
         end
 
         function levelOneReaches63PercentAfter35Ms(testCase, step)
-            % 10 %: the proposal of issue #353.
+            % 2 %: decided by the Owner in PR #366 (issue #353 proposed 10 %).
             [t, current, speed] = propulsionMotorLagTest.timeTo63(testCase.Hover, testCase.Hover + step, true);
             testCase.log(1, sprintf("L1, step %+g rad/s at hover: 63.2 %% after %.2f ms, current %.2f to %.2f A", ...
                 step, 1000 * t, min(current), max(current)));
-            testCase.verifyEqual(t, 0.035, "RelTol", 0.10);
+            testCase.verifyEqual(t, 0.035, "RelTol", 0.02);
             motor = rotor_params("motor_params_lag_35ms").p_propulsion.motor;
             testCase.verifyLessThan(max(current), 0.95 * motor.esc_current_max_a, "the current limit does not act");
             testCase.verifyGreaterThan(min(current), 0.5, "the motor does not coast");
