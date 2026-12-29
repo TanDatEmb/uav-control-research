@@ -60,6 +60,11 @@ classdef modelSettingsTest < matlab.unittest.TestCase
             value = getValue(getEntry(design, char("variant_" + part))).Value;
         end
 
+        function log = simulated(log)
+            % What the simulation logged, as flight_log returns it: without the fields that run_flight adds from the clock and cfg.
+            log = rmfield(log, ["sim_time_s", "p_rotor", "motor_tilt_deg", "motor_tilt_error_deg"]);
+        end
+
         function c = flight(name)
             cases = first_flight_cases();
             c = case_config(cases([cases.name] == name));
@@ -110,7 +115,7 @@ classdef modelSettingsTest < matlab.unittest.TestCase
             else
                 cfg.levels = variant_sets().(flown{2});
             end
-            expected = rmfield(run_flight(cfg, testCase.File), "sim_time_s");
+            expected = testCase.simulated(run_flight(cfg, testCase.File));
             testCase.verifyFollows(variant_sets().x500_L0);
             [~, flight] = settings_now(testCase.Model);
             testCase.assertEqual(flight, "first_flight");
@@ -185,7 +190,7 @@ classdef modelSettingsTest < matlab.unittest.TestCase
             % p set by hand, then a selector set by hand: both runs fly the level in p, bit for bit like run_flight.
             cfg = testCase.flight("roll_step");
             cfg.levels = struct("propeller", propulsion.PropellerModel.gzFull);
-            expected = rmfield(run_flight(cfg, testCase.File), "sim_time_s");
+            expected = testCase.simulated(run_flight(cfg, testCase.File));
             testCase.verifyFollows(variant_sets().x500_L0);
             [p, ic, ~, k] = models.firstFlightSetup(cfg);
             workspace = get_param(testCase.Model, "ModelWorkspace");
