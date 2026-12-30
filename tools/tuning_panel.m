@@ -22,7 +22,7 @@ function fig = tuning_panel(m, d, fly)
     for i = 1:height(d.table), rowMap.(names(i)) = table2struct(d.table(i, :)); end
     def = pickTable(d.defaults);
     cur = pickTable(get_param(m, "ModelWorkspace").getVariable("k").Value.(d.place));
-    undoStack = {}; lastStep = []; prevStep = []; lastLog = []; flying = false;
+    undoStack = {}; lastStep = []; prevStep = []; lastLog = [];
 
     fig = uifigure("Name", d.name + " tuning", "Position", [40 40 1500 860], "Theme", "light", ...
         "Tag", "tuning", "Color", paper, "Resize", "on");
@@ -140,7 +140,7 @@ function fig = tuning_panel(m, d, fly)
     refreshAll();
 
     function onEdit(name, val, fromSlider)
-        if flying, refreshOne(name); return, end   % the test flight has its own k: a change now would be lost
+        if flying(), refreshOne(name); return, end   % the test flight has its own k: a change now would be lost
         if ~follow(), return, end
         if fromSlider, val = roundStep(val, rowMap.(name)); end
         try
@@ -154,11 +154,11 @@ function fig = tuning_panel(m, d, fly)
 
     function onSetChanged(event)
         chosen = string(setDrop.Value);
-        if flying, setDrop.Value = event.PreviousValue; return, end
+        if flying(), setDrop.Value = event.PreviousValue; return, end
         if ~follow() || chosen == "Own values", setDrop.Value = matchSet(cur); return, end
         try
-            idx = find(string({d.sets.label}) == chosen, 1);
-            if ~isempty(idx), target = builtInValues(idx); else, target = pickTable(tuning_sets(d, "load", chosen)); end
+            known = find(string({d.sets.label}) == chosen, 1);
+            if ~isempty(known), target = builtInValues(known); else, target = pickTable(tuning_sets(d, "load", chosen)); end
             applyAll(target, chosen);
         catch cause
             setDrop.Value = matchSet(cur); setStatus(cause.message, true);
@@ -166,7 +166,7 @@ function fig = tuning_panel(m, d, fly)
     end
 
     function onSave()
-        if flying || ~follow(), return, end
+        if flying() || ~follow(), return, end
         lbl = strip(string(labelField.Value));
         if lbl == "Own values", setStatus("Choose another name for the gain set.", true); return, end
         try
@@ -179,7 +179,7 @@ function fig = tuning_panel(m, d, fly)
     end
 
     function onUndo()
-        if flying || ~follow() || isempty(undoStack), return, end
+        if flying() || ~follow() || isempty(undoStack), return, end
         prev = undoStack{end};
         try
             tuning_apply(m, d, prev);
@@ -193,7 +193,7 @@ function fig = tuning_panel(m, d, fly)
     end
 
     function onDefaults()
-        if flying || ~follow(), return, end
+        if flying() || ~follow(), return, end
         try
             applyAll(def, matchSet(def));
         catch cause
@@ -202,7 +202,7 @@ function fig = tuning_panel(m, d, fly)
     end
 
     function onStepChanged(event)
-        if flying, stepDrop.Value = event.PreviousValue; return, end
+        if flying(), stepDrop.Value = event.PreviousValue; return, end
         step = currentStep();
         sizeField.Limits = [0, Inf]; sizeField.Value = step.size; sizeField.Limits = [0, step.max];
         stepUnitLbl.Text = string(step.unit);
@@ -210,10 +210,9 @@ function fig = tuning_panel(m, d, fly)
     end
 
     function onFlyStep()
-        if flying || ~follow(), return, end
+        if flying() || ~follow(), return, end
         step = currentStep(); sz = sizeField.Value; gains = cur; wall = tic;
-        finish = onCleanup(@endFlight);   % also after Ctrl+C
-        beginFlight();
+        finish = beginFlight();   % ends the flight for the window, also after Ctrl+C
         try
             r = fly.step(m, d, step, sz, gains);
         catch cause
@@ -225,27 +224,27 @@ function fig = tuning_panel(m, d, fly)
         else
             prevStep = [];
         end
-        lastStep = struct("label", string(step.label), "size", sz, "r", r); lastLog = r.log;
+        lastStep = struct("label", string(step.label), "size", sz, "r", r);
         drawStep(); setStatus(sprintf("Step flown, ready after %.0f s.", toc(wall)), false);
+        keepLog(finish, r.log);
     end
 
     function onFlyMission()
-        if flying || ~follow(), return, end
+        if flying() || ~follow(), return, end
         missionName = string(missionDrop.Value); gains = cur; wall = tic;
-        finish = onCleanup(@endFlight);   % also after Ctrl+C
-        beginFlight();
+        finish = beginFlight();   % ends the flight for the window, also after Ctrl+C
         try
             log = fly.mission(m, d, missionName, gains);
         catch cause
             setStatus(cause.message, true); return
         end
         if ~isvalid(fig), return, end
-        lastLog = log;
         setStatus(sprintf("Mission %s flown, ready after %.0f s.", missionName, toc(wall)), false);
+        keepLog(finish, log);
     end
 
     function onQuality()
-        if flying || isempty(lastLog), return, end
+        if flying() || isempty(lastLog), return, end
         try
             viz.controlQuality(eval.controlQuality(lastLog), "Visible", true);
         catch cause
@@ -263,24 +262,27 @@ function fig = tuning_panel(m, d, fly)
         undoStack{end + 1} = snapshot; undoBtn.Enable = "on";
     end
 
-    function beginFlight()
-        for b = {flyBtn, flyMissionBtn, qualityBtn, saveBtn, undoBtn, defaultsBtn, setDrop, stepDrop, sizeField, missionDrop}, b{1}.Enable = "off"; end
-        flying = true; foot.ColumnWidth = {60, "1x"}; clock.Data = true; showPhase("preparing");
+    function yes = flying()
+        % The clock runs exactly while a test flight does.
+        yes = isvalid(clock) && clock.Data;
     end
 
-    function endFlight()
-        flying = false;
-        if ~isvalid(fig), return, end
-        clock.Data = false; foot.ColumnWidth = {0, "1x"};
-        for b = {flyBtn, saveBtn, defaultsBtn, setDrop, stepDrop, sizeField, missionDrop}, b{1}.Enable = "on"; end
-        if ~isempty(missions), flyMissionBtn.Enable = "on"; end
-        if ~isempty(undoStack), undoBtn.Enable = "on"; end
-        if ~isempty(lastLog), qualityBtn.Enable = "on"; end
+    function finish = beginFlight()
+        controls = [flyBtn, flyMissionBtn, qualityBtn, saveBtn, undoBtn, defaultsBtn, setDrop, stepDrop, sizeField, missionDrop];
+        states = get(controls, "Enable");
+        finish = onCleanup(@() endFlight(controls, states, clock, foot));
+        set(controls, "Enable", "off");
+        foot.ColumnWidth = {60, "1x"}; clock.Data = true; showPhase("preparing");
+    end
+
+    function keepLog(finish, log)
+        lastLog = log; delete(finish);   % the controls are back, now with the quality page
+        if isvalid(qualityBtn), qualityBtn.Enable = "on"; end
     end
 
     function showPhase(phase)
         % MATLAB is busy from here to the end of the flight: drawnow brings the text to the window, the clock runs in the page.
-        if ~isvalid(fig) || ~flying, return, end
+        if ~isvalid(fig) || ~flying(), return, end
         if phase == "flying"
             setStatus("Flying the simulation.", false);
         else
@@ -407,6 +409,13 @@ function v = roundStep(val, row)
         v = str2double(sprintf("%.12g", round(val / row.increment) * row.increment));
     end
     v = min(max(v, row.min), row.max);
+end
+
+function endFlight(controls, states, clock, foot)
+    % Called by onCleanup, so it gets all it needs as inputs. The window may be closed by now.
+    if ~isvalid(clock), return, end
+    clock.Data = false; foot.ColumnWidth = {0, "1x"};
+    for n = 1:numel(controls), controls(n).Enable = states{n}; end
 end
 
 function text = clockPage()

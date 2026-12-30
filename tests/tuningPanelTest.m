@@ -93,6 +93,11 @@ classdef tuningPanelTest < matlab.unittest.TestCase
                 "rise_s", gains.lambda, "overshoot_pct", 3, "settle_s", Inf, "wait_s", 0, "log", struct());
         end
 
+        function log = closeWindow(~, varargin) %#ok<STOUT>
+            delete(findall(groot, "Type", "figure", "Tag", "tuning"));
+            error("fake:closed", "the window was closed");
+        end
+
         function look(testCase)
             fig = findall(groot, "Type", "figure", "Tag", "tuning");
             status = findall(fig, "Tag", "status");
@@ -209,12 +214,25 @@ classdef tuningPanelTest < matlab.unittest.TestCase
 
         function aFailedFlightLeavesTheWindowUsable(testCase)
             [~, get] = testCase.open();
+            tags = ["fly", "fly_mission", "quality", "save", "undo", "defaults", "step", "size", "mission"];
+            states = @() arrayfun(@(tag) string(get(tag).Enable), tags);
+            before = states();
             tuningPanelTest.click(get("fly_mission"));
             testCase.verifyEqual(string(get("status").Text), "no mission here");
             testCase.verifyFalse(get("clock").Data);
-            testCase.verifyEqual(string(get("fly").Enable), "on");
+            testCase.verifyEqual(states(), before, "every control is as before the flight");
             tuningPanelTest.enter(get("field_lambda"), 3);
             testCase.verifyEqual(testCase.now().lambda, 3);
+        end
+
+        function aWindowClosedDuringAFlightRaisesNothing(testCase)
+            fly = struct("step", @testCase.closeWindow, "mission", @testCase.closeWindow);
+            for tag = ["fly", "fly_mission"]
+                fig = tuning_panel(testCase.Model, testCase.controller(), fly);
+                button = findall(fig, "Tag", tag);
+                testCase.verifyWarningFree(@() tuningPanelTest.click(button));   % an error in onCleanup is only a warning
+                testCase.verifyFalse(isvalid(fig));
+            end
         end
 
         function aClosedModelIsSaid(testCase)
