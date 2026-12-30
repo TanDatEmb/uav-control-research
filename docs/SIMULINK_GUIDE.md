@@ -82,7 +82,7 @@ The links "the mission", "the vehicle" and "the gains" on the top page open them
 | the vehicle | `config/vehicle/rigid_body_params.m` |
 | the gains | `config/ctrl/px4_default_gains.m` |
 
-Parameter values live only in `config/`; no number is typed on the canvas.
+Parameter values live in `config/`; no number is typed on the canvas. The windows "Vehicle configuration" and "Tune gains" (below) change the open model only, and no file in `config/`.
 A changed file in `config/` reaches the model only when the model is loaded again: close it without saving and open it, or run `get_param('uav_first_flight','ModelWorkspace').reload`.
 Run does not read `config/` again; it only refreshes the texts and scales on the canvas.
 
@@ -98,6 +98,20 @@ In the Project Shortcuts tab press "Tune gains". The window lists every gain and
 - **Fly mission** flies a mission with these values; "Control quality page" then shows its numbers.
 
 The test flights use a motor lag of 35 ms, for which the tuned set was made. Run in Simulink flies with the motor of the model.
+Changed values stay when you choose another flight in Settings, and are lost when the model closes.
+
+## Set up the vehicle
+
+In the Project Shortcuts tab press "Vehicle configuration". The window sets the vehicle before a flight, without editing files:
+mass, the three inertias, motor lag speeding up and slowing down, command delay, motor tilt (one angle, or one for each motor, 0 to 5 deg),
+ESC current limit and battery capacity. Each row shows its unit, its default and its limits; arm length and thrust constant are shown and cannot be changed.
+
+- **Computed values:** thrust-to-weight ratio, hover thrust, hover rotor speed and the factor for `MC_YAWRATE_K` that a tilt asks for follow the numbers you type.
+  A vehicle that cannot hover, an inertia that breaks the triangle inequality or a number outside its limits is refused with a message, and the model stays as it was.
+- **Apply to the model:** the next flight, from the shortcuts or with Run, uses the vehicle; no block is built again. Not during a run.
+  "Update the controller" lets the controller's hover thrust follow the new mass; without it only the vehicle changes. "Also apply the yaw gain" sets `MC_YAWRATE_K` to the default times the factor.
+- **Configurations:** the defaults, the motor lag of 35 ms, or sets saved under your own name (files in your MATLAB preferences folder, not in the repository). The name of the applied configuration is in the flight log (`log.vehicle_name`).
+- **Motor lag at level L1:** the motor of level L1 cannot be slower than its own time constant (about 25 ms for the x500; the note in the window shows it). A slower lag is refused there; level L0 takes any lag.
 Changed values stay when you choose another flight in Settings, and are lost when the model closes.
 
 ## Settings block
