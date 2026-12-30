@@ -306,7 +306,7 @@ function fig = tuning_panel(m, d, fly)
                 "LineWidth", 1.8, "DisplayName", "previous flight");
         end
         hThis = plot(ax, r.time_s, r.response, "-", "Color", blue, "LineWidth", 2.6, "DisplayName", "this flight");
-        hold(ax, "off"); grid(ax, "on"); xlim(ax, r.time_s([1 end]));
+        hold(ax, "off"); grid(ax, "on"); xlim(ax, round(r.time_s([1 end]), 2));
         xlabel(ax, "time after the step (s)"); ylabel(ax, lastStep.label + " (" + string(r.unit) + ")");
         if isempty(prevStep), h = [hThis, hCmd]; else, h = [hThis, hPrev, hCmd]; end
         legend(ax, h, "Location", "best");
