@@ -49,7 +49,7 @@ function settings_choose(m, name, levels)
     previous = warning("off", "SimulinkHMI:errors:NonExistantBoundVariable");   % a flight without waypoints has no offset sliders
     restoreWarning = onCleanup(@() warning(previous));
     [~, flight] = settings_now(m);
-    before = struct("p", getVariable(workspace, "p"), "ic", models.tunable(getVariable(workspace, "ic").Value), ...
+    before = struct("p", model_p(m), "ic", models.tunable(getVariable(workspace, "ic").Value), ...
         "k", models.tunable(getVariable(workspace, "k").Value), "chosen_flight", flight);
     try
         fill(m, struct("p", p, "ic", models.tunableIc(ic), "k", models.tunable(k), "chosen_flight", name));
@@ -65,6 +65,8 @@ end
 function fill(m, values)
     workspace = get_param(m, "ModelWorkspace");
     settings_follow(values.p);
+    values.p_mode = models.pMode(values.p);
+    values.p = models.tunable(values.p);
     for name = string(fieldnames(values))', assignin(workspace, name, values.(name)); end
     canvas_values(m);
 end

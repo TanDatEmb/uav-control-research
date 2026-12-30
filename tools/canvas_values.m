@@ -6,7 +6,7 @@ function canvas_values(m)
     restore = onCleanup(@() set_param(m, "Dirty", dirty)); %#ok<NASGU>
     log_window(m);
     bind_sliders(m);
-    w = get_param(m, "ModelWorkspace"); p = w.getVariable("p"); k = w.getVariable("k").Value;
+    w = get_param(m, "ModelWorkspace"); p = model_p(m); k = w.getVariable("k").Value;
     top = frames.radPerSecToRpm(p.propulsion.SIM_GZ_EC_MAX * max([p.rotor.omega_max_scale]));
     full = 1000 * ceil(frames.rpmToKrpm(1.03 * top));   % rounded up to the next 1000 rpm
     for i = 1:4, scale(m + "/monitor/motor_" + i, [0 full], 2000, [0.9 * top, top, 244, 190, 90; top, full, 214, 96, 84]); end

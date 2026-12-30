@@ -7,6 +7,7 @@ function [wind_ned_m_s, s] = drydenStep(height_agl_m, airspeed_m_s, eta, s, p_en
 %     s             filter states (env.drydenStepInit); the output uses the states before the update
 %     p_env         wind_ned_m_s, 3x1 m/s: velocity of the air, NED (not the direction it comes from);
 %                   wind_speed_20ft_m_s, W_20 in m/s, or NaN for the horizontal speed of the mean wind
+%                   (realmax means the same: the tunable p of the model holds no NaN, see models.tunable)
 %     dt            s, step
 %     wind_ned_m_s  3x1 m/s NED, mean wind + [u_g; v_g; w_g] turned from the wind axes
 %   Spectra: MIL-F-8785C with the scales of env.drydenParameters, strength set by W_20 (0: no
@@ -21,7 +22,7 @@ function [wind_ned_m_s, s] = drydenStep(height_agl_m, airspeed_m_s, eta, s, p_en
     minimumAirspeed = 0.1;   % m/s, keeps the time L / V finite
     meanWind = p_env.wind_ned_m_s;
     w20 = p_env.wind_speed_20ft_m_s;
-    if isnan(w20)
+    if isnan(w20) || w20 == realmax
         w20 = sqrt(meanWind(1)^2 + meanWind(2)^2);
     end
     [lengthScale, sigma] = env.drydenParameters(height_agl_m, w20);

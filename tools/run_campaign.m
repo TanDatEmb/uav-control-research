@@ -1,4 +1,4 @@
-function [results, gates] = run_campaign(cases, workers)
+function [results, gates] = run_campaign(cases, workers, options)
 %RUN_CAMPAIGN Run the cases of a scenario file and check them against the requirement limits (issue #99, ADR-0006 D56).
 %   results = run_campaign() runs config/scenario/first_flight_cases.m. run_campaign(cases) takes a case array of the same
 %   fields, or the name of another function in config/scenario/.
@@ -6,6 +6,10 @@ function [results, gates] = run_campaign(cases, workers)
 %     eval.caseMetrics), wall_s, commit (with -dirty when the worktree has changes).
 %   [results, gates] = ... adds one row per limit: name, id, metric, value, side, limit, unit, pass. The limits are the rows
 %     of docs/requirements.csv with the gates_of name of the case.
+%   run_campaign(cases, workers, Setup=name) (with workers: Setup=name only after both positional arguments) flies the cases with a set of config/ctrl (gains, motor file, motor tilt; for example
+%   tuned_setup_lag_35ms_tilt_3deg) and takes the limits of config/scenario/limits_<name>.m in place of those rows of
+%   docs/requirements.csv that it lists (tools/campaign_limits.m). Without Setup nothing changes: PX4 default gains, the file as it is.
+%   Error ids also: run_campaign:cases (Setup without limits file, an id that is not in the file).
 %   Every case flies on the model (tools/run_flight.m); tools/run_loop.m is the reference of the equivalence tests only.
 %   Cases with the same structural parameters (duration, mass, inertia, control loops, flight sequence,
 %   number of events) share a group
@@ -16,26 +20,39 @@ function [results, gates] = run_campaign(cases, workers)
 %   workers (optional): 1 runs in this session. Default: with Parallel Computing Toolbox, the size of the open pool, or as
 %   many workers as the free memory holds (WorkerGib each), through parsim.
 %   Error id: run_campaign:cases (repeated names, no limits, a wrong "varies").
+    arguments
+        cases = "first_flight_cases"
+        workers = NaN
+        options.Setup (1,1) string = ""
+    end
     root = string(fileparts(fileparts(mfilename("fullpath"))));
     originalPath = path;
     restorePath = onCleanup(@() path(originalPath));
     folders = fullfile(root, ["", "src", "tools", "config", "config/vehicle", "config/alloc", "config/ctrl", ...
         "config/estimator", "config/profiles", "config/env", "config/power", "config/scenario"]);
     addpath(folders{:});
-    if nargin < 1
-        cases = "first_flight_cases";
-    end
     if ~isstruct(cases)
         cases = feval(cases);
     end
-    limits = readtable(fullfile(root, "docs", "requirements.csv"), "TextType", "string", "Delimiter", ",");
+    limits = campaign_limits(options.Setup);
     varied = checkCases(cases, limits);
     n = numel(cases);
 
     configs = cell(1, n);
     key = strings(n, 1);
     for k = 1:n
-        configs{k} = case_config(cases(k));
+        if options.Setup == ""
+            configs{k} = case_config(cases(k));
+        else
+            if exist(options.Setup, "file") ~= 2
+                error("run_campaign:cases", "No setup %s in config/ctrl.", options.Setup);
+            end
+            setup = feval(options.Setup).(options.Setup);
+            configs{k} = case_config(cases(k), setup.motor_tilt_deg);
+            for name = ["gains", "motor_params"]
+                configs{k}.(name) = setup.(name);
+            end
+        end
         c = cases(k);
         types = string([c.events.type]);   % the number of events sets array sizes in p
         key(k) = jsonencode({nnz(types == "attitude"), nnz(types == "position"), nnz(types == "wrench"), c.duration_s, c.mass_factor, c.inertia_factor, c.position_loop, c.sequence});
@@ -47,7 +64,7 @@ function [results, gates] = run_campaign(cases, workers)
     if ~bdIsLoaded(model)
         closer = onCleanup(@() closeModel(model));   % loaded by the first flight, kept until the last one is done
     end
-    if nargin < 2
+    if isscalar(workers) && isnan(workers)
         workers = defaultWorkers(n);
     end
     if workers > 1

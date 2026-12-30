@@ -53,14 +53,14 @@ classdef modelMissionTest < matlab.unittest.TestCase
             [~, flight] = settings_now(model);
             testCase.verifyEqual(string(flight), name(1));
             k = getVariable(get_param(model, "ModelWorkspace"), "k").Value;
-            testCase.verifyEqual(numel(k.flight_sequence.start_s), numel(feval(name(1)).segments));
+            testCase.verifyEqual(nnz(k.flight_sequence.start_s < 1e9), numel(feval(name(1)).segments));
             testCase.verifyEqual(string(get_param(model, "Dirty")), "off");
-            % Fast Restart keeps the sizes of the compiled model: only a mission with as many segments may follow.
+            % Fast Restart keeps the fields of the compiled model: another mission may follow, a flight sequence may not.
             cfg = mission_config(feval(name(1)));
             set_param(model, "FastRestart", "on");
             in = flight_input(cfg);
             testCase.verifyClass(in, "Simulink.SimulationInput");
-            testCase.verifyError(@() flight_input(mission_config(modelMissionTest.short())), "run_flight:structure");
+            testCase.verifyClass(flight_input(mission_config(modelMissionTest.short())), "Simulink.SimulationInput");
             testCase.verifyError(@() flight_input(runLoopGoldenTest.firstFlight()), "run_flight:structure");
             set_param(model, "FastRestart", "off");
             settings_choose(model, "first_flight", levels);

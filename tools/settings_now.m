@@ -1,7 +1,7 @@
 function [levels, flight] = settings_now(m)
 %SETTINGS_NOW Levels and flight in the open model: one enum member per part, read from p, and the name of the case (issue #201).
     workspace = get_param(m, "ModelWorkspace");
-    p = getVariable(workspace, "p");
+    p = model_p(m);
     levels = struct();
     rows = unique([models.firstFlightSchedule().level]);
     for level = rows(rows ~= "")
