@@ -11,6 +11,7 @@ function log = run_flight(cfg, model)
 %               taken one step later than the rotor block output, as run_loop logs it before the G0 step.
 %     p_rotor   rotor geometry of this flight, for viz.replay3d(log, log.p_rotor);
 %     motor_tilt_deg, motor_tilt_error_deg  1x4, tilt of the motors and its mounting error (cfg, default 0).
+%     vehicle_name  name of the applied vehicle configuration (tools/vehicle_apply.m), "" for the one of config/;
 %     sim_time_s  wall-clock time of sim, s.
 %   With tilted motors it prints the MC_YAWRATE_K that keeps the yaw response (alloc.yawGainForTilt); it changes no gain.
 %   Error id: run_flight:config.
@@ -31,6 +32,11 @@ function log = run_flight(cfg, model)
     out = sim_flight(in);
     elapsed = toc(clock);
     log = flight_log(out, p, ic);
+    if nargin < 2, model = "uav_first_flight"; end
+    [~, modelName] = fileparts(string(model));
+    state = vehicle_state(modelName);
+    log.vehicle_name = "";   % name of the vehicle configuration of tools/vehicle_panel.m, empty for the one of config/ (#355)
+    if ~isempty(state), log.vehicle_name = string(state.name); end
     log.p_rotor = p.rotor;
     log.motor_tilt_deg = tilt(1, :);
     log.motor_tilt_error_deg = tilt(2, :);

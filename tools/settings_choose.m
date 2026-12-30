@@ -39,6 +39,7 @@ function settings_choose(m, name, levels)
     cfg.levels = levels;
     present = getVariable(get_param(m, "ModelWorkspace"), "k").Value.gains;
     if ~isfield(cfg, "gains"), cfg.gains = rmfield(present, "MPC_THR_HOVER"); end   % gains changed in the open model stay; the hover thrust belongs to the profile
+    cfg = vehicle_cfg(cfg, vehicle_state(m));   % the vehicle of the panel, if one was applied (#355)
     [p, ic, ~, k] = models.firstFlightSetup(cfg);   % checks everything before the model changes
     if (p.environment.level.wind == env.WindModel.dryden || any(p.environment.wind_ned_m_s)) && p.propulsion.level.propeller == ...
             propulsion.PropellerModel.gzHover && p.body_aero_params.level.body_aero == aero.BodyAeroModel.none

@@ -1,7 +1,9 @@
-function entries = rotor_params(motor_configuration)
+function entries = rotor_params(motor_configuration, overrides)
 %ROTOR_PARAMS Rotor-group parameters at L0 (two dictionary entries: p_rotor, p_propulsion), ADR-0005 D33, D37, D38.
 %   entries = rotor_params() uses config/vehicle/motor_params.m, rotor_params("motor_params_lag_35ms") the motor values of that
 %   file of the same folder: time constants, winding resistance and command delay (#353); all other values stay the same.
+%   rotor_params(file, overrides) replaces time_constant_up_s, time_constant_down_s and esc_current_max_a (struct, optional fields);
+%   the motor L1 calibration is computed from them (error id rotor_params:override for another name).
 %   command_delay_s is the transport delay of the speed command to the ESC (propulsion.commandLinkStep), 0 by default.
 %   p_rotor: 1xN struct array, N = CA_ROTOR_COUNT (4), one element per rotor in PX4 order (ADR-0002 D18). Hub position
 %   and spin come from rigid_body_params (the PX4-gazebo-models bb0b9cf9 x500 SDF values), never typed here and not
@@ -22,6 +24,7 @@ function entries = rotor_params(motor_configuration)
 %   at the fixed reference speed 769.4 rad/s (hover); the phases are a golden angle apart (ASSUMED) so that the four forces do not cancel.
     rb = rigid_body_params().rigid_body_params;
     if nargin < 1, motor_configuration = "motor_params"; end
+    if nargin < 2, overrides = struct(); end   % time_constant_up_s, time_constant_down_s, esc_current_max_a (vehicle panel, #355)
     motor = struct("command_delay_s", 0, ...         % s
         "winding_resistance_ohm", 0.10);             % ohm, assumed
     if ~(ischar(motor_configuration) || isstring(motor_configuration)) || ~isscalar(string(motor_configuration)) ...
@@ -31,6 +34,16 @@ function entries = rotor_params(motor_configuration)
     chosen = feval(motor_configuration).(motor_configuration);
     for name = string(fieldnames(chosen))'
         motor.(name) = chosen.(name);
+    end
+    escCurrent = 20;   % A, assumed
+    for name = string(fieldnames(overrides))'
+        if name == "esc_current_max_a"
+            escCurrent = overrides.(name);
+        elseif any(name == ["time_constant_up_s", "time_constant_down_s"])
+            motor.(name) = overrides.(name);
+        else
+            error("rotor_params:override", "%s cannot be overridden.", name);
+        end
     end
     n = size(rb.motor_pos_frd_m, 2);
     pRotor = repmat(struct("position_frd_m", zeros(3, 1), "spin_dir", 1, "axis_frd", [0; 0; -1], ...
@@ -59,7 +72,7 @@ function entries = rotor_params(motor_configuration)
         "winding_resistance_ohm", motor.winding_resistance_ohm, ...   % ohm
         "no_load_current_a", 0.4, ...                % A, assumed
         "rotor_inertia_kg_m2", 2.649858234714004e-05 + bellInertia, ...   % kg m^2, gz rotor Izz (rigid_body_params) + bell
-        "esc_current_max_a", 20, ...                 % A, assumed
+        "esc_current_max_a", escCurrent, ...          % A, assumed
         "esc_brake_current_max_a", 20, ...           % A, assumed
         "esc_braking", true);                        % assumed
     blade = propulsion.bemtCalibration(kF, kQ, referenceDensity, radius, solidity, liftSlope, inducedPowerFactor);
