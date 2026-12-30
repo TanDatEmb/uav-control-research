@@ -22,7 +22,7 @@ home_schedule(p)
 %[text] - The rate controller reads the saturation flags of the step before. \
 %%
 %[text] ## Variables
-%[text] Every value that `models.loopSetup` hands to the model, all of it and not a selection: `p` holds the structural parameters, `k` the tunable values, each name is its path. A new field of `config/` shows up here without a change of this page.
+%[text] Every value that `models.loopSetup` hands to the model, all of it and not a selection: `p` holds the values that stay the same during a run, `k` the values that may change under Fast Restart, each name is its path. A new field of `config/` shows up here without a change of this page.
 home_variables(p, "p")
 home_variables(k, "k")
 
