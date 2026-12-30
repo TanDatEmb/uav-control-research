@@ -67,7 +67,7 @@ matlab -batch "addpath('tools'); check(Mode='quick')"      # the quick set of ev
 matlab -batch "addpath('tools'); check"                    # everything, 1.5 to 2 h
 ```
 
-- Run the first one for every pull request, and paste its output. The quick run (`tools/quick_tests.m`) is for daily feedback. Only the full run can end with `CHECK PASSED`. Every run writes the time of each test, slowest first, to `results/test_times.csv`.
+- Run the first one for every pull request, and paste its output. The quick run (`tools/quick_tests.m`) is for daily feedback. Only the full run can end with `CHECK PASSED`. Every run writes the time of each test, slowest first, to `results/test_times.csv` (a full run) or `results/test_times_<mode>.csv` (a short one).
 - [`AGENTS.md`](AGENTS.md), "When to run `check`", says which changes also need the full run. If you cannot run it, say so; the maintainer can.
 - `git add` new test files before you run `check`: it fails on an untracked file under `tests/`.
 - Never loosen a test to make it pass. If a test looks wrong, say why in the pull request.

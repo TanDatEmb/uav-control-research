@@ -26,7 +26,7 @@ Start with the ladder table in section 4.
 ## 1. Principles
 
 - Rotor group = one MATLAB Function block per physical step, each over the whole rotor array: `command_link` (transport delay of the command, 0 by default), `esc`, `motor_electrical`, `motor_mechanical`, `propeller_aero`, `hub_wrench` (ADR-0005 D33, ADR-0006 D76).
-- Level switch = enum in a non-tunable parameter, dispatched in code (D31). State at gz `base_link` (D32).
+- Level switch = enum in `p` (tunable since #354, ADR-0006 D52), dispatched in code (D31). State at gz `base_link` (D32).
 - Fixed ports, superset state, L0-unchanged test per level (D34). L0 = gz hover parity; propeller L1 = gz full parity (D36).
 - Battery outside the Rotor, previous-step current (D34).
 
@@ -91,7 +91,7 @@ Rotor inertia: the SDF rotor Iyy 2.61e-5 kg m^2 (mass 16.1 g) equals a uniform r
 ## 5. Code pattern (shared by .slx and run_loop)
 
 - Schedule table `src/+models/firstFlightSchedule.m` (#97, ADR-0006 D48): one row per model block with its place and rate group, inputs, outputs, call, state, delays and initial values. `tools/build_first_flight_model.m` builds the model from the rows, and `tools/run_loop.m` runs them: at a shared hit first the delays, then the G1 to G3 rows in table order, then the G0 rows. A new block is a new row, not an edit of these two files. A row other than a delay stands after the rows that make its inputs (`run_loop:order`), and two model rows may not make the same signal (`run_loop:writer`). Rows with `inModel = false` run in `run_loop` only (today `attitude_timeline`) and may replace a value.
-- `propulsion.rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt)`: scalar, one rotor. `pr` = one element of `p_rotor`; `p_propulsion` = non-tunable struct with the level enums (`level`), the logical feature switches of D38 (not partitioned) and the shared constants `time_constant_up_s`, `time_constant_down_s`, `SIM_GZ_EC_MAX`, `motor_thrust_coeff_n_s2` (k_F) and `rotor_moment_coeff_nm_s2` (k_Q), plus the propeller L1 coefficients of 7.2, computed in `config/vehicle/rotor_params.m`. All of it is non-tunable: changing one in the model means a rebuild.
+- `propulsion.rotorStep(omega_ref_rad_s, s, env, power, pr, p_propulsion, dt)`: scalar, one rotor. `pr` = one element of `p_rotor`; `p_propulsion` = struct of the tunable `p` with the level enums (`level`), the logical feature switches of D38 (not partitioned) and the shared constants `time_constant_up_s`, `time_constant_down_s`, `SIM_GZ_EC_MAX`, `motor_thrust_coeff_n_s2` (k_F) and `rotor_moment_coeff_nm_s2` (k_Q), plus the propeller L1 coefficients of 7.2, computed in `config/vehicle/rotor_params.m`. A new value needs no rebuild while field names, types and sizes stay the same (ADR-0006 D52).
 - `propulsion.escStatusStep(rotor_telemetry, power, time_s, s, p_rotor, p_esc_status, dt)`: what the ESCs report (PX4 `esc_status`, ADR-0004), selector `EscStatusModel` none or can; no physics, so it is not in the ladder of section 4 (#343). The model logs every 8th step (2 ms): enough for the default period and delay, but a publication on another step shows up to 1.75 ms late in the log; `timestamp` in the bus is exact.
 - `propulsion.motorAxes(position_frd_m, spin_dir, motor_tilt_deg, motor_tilt_error_deg)`: `axis_frd` of every rotor from `cfg.motor_tilt_deg` (0 to 5 deg, default 0) and the mounting error `cfg.motor_tilt_error_deg`; the allocator gets the axes without the error (#359).
 - `propulsion.commandLinkStep(command_rad_s, s, p_propulsion, dt)`: transport delay of the speed command ahead of the ESC, `command_delay_s` from 0 to 10 ms in whole steps, on top of the 2 ms of `cmd_delay`. With 0 the command passes unchanged. `cfg.motor_params` chooses the motor: `"motor_params"` (default) or `"motor_params_lag_35ms"`, a lag of 35 ms with the thrust and torque of the default; `cfg.command_delay_s` sets the delay alone. `rotorArrayStep`, and with it trim and linearization, has no command delay (#353).
@@ -126,7 +126,7 @@ Rules: ADR-0005 D34, D36, D37. Strict rigor + mutation (dynamics). Values marked
 |---|---|
 | omega_i >= 0 | rotor speed, rad/s |
 | s_i | spin, +1 CCW seen from above (gz `ccw`), -1 CW |
-| a_i | unit thrust axis, L0 [0 0 -1] (up) |
+| a_i | unit thrust axis, [0 0 -1] (up) at 0 deg motor tilt; `propulsion.motorAxes` leans it by `cfg.motor_tilt_deg` |
 | r_i | hub position from body origin, m (x500: (+-0.174, +-0.174, -0.06)) |
 | v_i | hub air velocity = air_velocity_frd_m_s + body_rates x r_i (body minus wind, as gz) |
 | V_c = v_i . a_i | axial velocity, > 0 = climb |
