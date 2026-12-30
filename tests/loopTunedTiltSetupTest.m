@@ -21,7 +21,7 @@ classdef loopTunedTiltSetupTest < matlab.unittest.TestCase
             testCase.verifyEqual(setup.motor_params, "motor_params_lag_35ms");
             testCase.verifyEqual(rmfield(setup.gains, "MC_YAWRATE_K"), tuned, "only the yaw gain is added to the 0 deg set");
             px4_check_params(setup.gains);
-            cfg = struct("duration_s", 0.01, "profile", "x500_corrected", "initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0]);   % the profile the 0.5545 is for
+            cfg = struct("duration_s", 0.01, "profile", "x500_corrected", "initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], "thrust_sp", [0; 0; -0.5963]);   % the profile the 0.5545 is for
             for name = string(fieldnames(setup))', cfg.(name) = setup.(name); end
             [~, ~, ~, k] = models.loopSetup(cfg);
             testCase.verifyEqual(k.gains.MC_YAWRATE_K, setup.gains.MC_YAWRATE_K, "loaded as a whole");
