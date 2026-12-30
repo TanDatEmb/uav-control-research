@@ -138,6 +138,27 @@ classdef modelRebuildTest < matlab.unittest.TestCase
             testCase.verifyNoBuild(testCase.mission(0.2, 1), reference, "without the step at 4 s");
         end
 
+        function aRejectedRunUnderFastRestartLeavesMatlabAlive(testCase)
+            % A block state whose size came from the tunable p made MATLAB R2025b exit here ("double free", command_link).
+            cfg = modelVariantTest.moving();
+            run_flight(cfg, testCase.File);
+            workspace = get_param(modelEquivalenceTest.Model, "ModelWorkspace");
+            testCase.addTeardown(@() modelEquivalenceTest.close());   % without the changed workspace
+            [p, ic, ~, k] = models.firstFlightSetup(cfg);
+            assignin(workspace, "p", models.tunable(p));
+            assignin(workspace, "p_mode", models.pMode(p));
+            assignin(workspace, "ic", models.tunableIc(ic));
+            assignin(workspace, "k", models.tunable(k));
+            testCase.addTeardown(@() set_param(modelEquivalenceTest.Model, "FastRestart", "off"));
+            set_param(modelEquivalenceTest.Model, "FastRestart", "on");
+            in = flight_input(cfg, testCase.File);
+            first = sim_flight(in).logsout.get("actuator_outputs").Values;
+            for i = 1:3
+                testCase.verifyError(@() sim_flight(in.setModelParameter("StopTime", "-1")), ?MException);
+                testCase.verifyEqual(sim_flight(in).logsout.get("actuator_outputs").Values, first, "run after rejection " + i);
+            end
+        end
+
         function everyBlockTakesPAsATunableValue(testCase)
             % p in the blocks is tunable, p_mode is the only constant, and a workspace filled by hand agrees with p.
             load_system(testCase.File);
