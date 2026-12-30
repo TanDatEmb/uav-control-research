@@ -153,8 +153,9 @@ classdef modelRebuildTest < matlab.unittest.TestCase
             set_param(modelEquivalenceTest.Model, "FastRestart", "on");
             in = flight_input(cfg, testCase.File);
             first = sim_flight(in).logsout.get("actuator_outputs").Values;
+            bad = in.setModelParameter("StopTime", "-1");
             for i = 1:3
-                testCase.verifyError(@() sim_flight(in.setModelParameter("StopTime", "-1")), ?MException);
+                testCase.verifyError(@() sim_flight(bad), ?MException);
                 testCase.verifyEqual(sim_flight(in).logsout.get("actuator_outputs").Values, first, "run after rejection " + i);
             end
         end
