@@ -13,7 +13,7 @@ function settings_follow(p)
         workspace = get_param(p, "ModelWorkspace");
         p = model_p(p);
         if ~isa(getVariable(workspace, "p"), "Simulink.Parameter"), assignin(workspace, "p", models.tunable(p)); end
-        if ~isequal(getVariable(workspace, "p_mode"), models.pMode(p)), assignin(workspace, "p_mode", models.pMode(p)); end
+        if ~hasVariable(workspace, "p_mode") || ~isequal(getVariable(workspace, "p_mode"), models.pMode(p)), assignin(workspace, "p_mode", models.pMode(p)); end
     end
     dictionary = Simulink.data.dictionary.open("model_data.sldd");
     design = getSection(dictionary, "Design Data");

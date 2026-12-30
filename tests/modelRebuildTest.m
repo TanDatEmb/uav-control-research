@@ -63,12 +63,14 @@ classdef modelRebuildTest < matlab.unittest.TestCase
             files = string({list.name}) + compose(" %.9f", [list.datenum]);
         end
 
-        function verifyNoBuild(testCase, cfg, reference, name)
+        function verifyNoBuild(testCase, cfg, reference, name, fly)
             % reference: the flight without the change, flown in this session. Its commands differ from those of the changed flight
-            % by at least 0.01 rad/s, far above the limit, so a model that keeps the old p or mission fails.
+            % by at least 0.01 rad/s, far above the limit, so a model that keeps the old p or mission fails. fly: another way to
+            % fly the model than tools/run_flight.m.
+            if nargin < 5, fly = @(cfg) run_flight(cfg, testCase.File); end
             before = testCase.built();
             [a, ev] = run_loop(cfg);
-            b = run_flight(cfg, testCase.File);
+            b = fly(cfg);
             modelEquivalenceTest.verifySplit(testCase, name, a, ev, b, false, [3e-7, 3e-3]);
             [~, command] = modelEquivalenceTest.differences(a, reference);
             testCase.verifyGreaterThan(max(command), 0.01, name + " changes the flight, rad/s");
@@ -96,7 +98,7 @@ classdef modelRebuildTest < matlab.unittest.TestCase
             cfg = modelVariantTest.moving();
             p = models.loopSetup(cfg);
             testCase.verifyEqual([p.rotor(1).position_frd_m(1), p.alloc.CA_ROTOR0_PX, p.alloc.CA_ROTOR3_PX], [0.191 0.191 -0.191]);
-            testCase.verifyNoBuild(cfg, reference, "rotor positions");
+            testCase.verifyNoBuild(cfg, reference, "rotor positions", @(cfg) flyLoopSetup(cfg, testCase.File));
         end
 
         function aParameterSetByHandActs(testCase)
@@ -153,4 +155,17 @@ classdef modelRebuildTest < matlab.unittest.TestCase
             testCase.verifyEqual(model_p(modelEquivalenceTest.Model), models.firstFlightSetup());
         end
     end
+end
+
+function log = flyLoopSetup(cfg, file)
+    % The model with p, ic and k of models.loopSetup, which takes the vehicle file from the path. tools/flight_input.m always takes
+    % the one of the repository (models.firstFlightSetup).
+    in = flight_input(cfg, file);
+    [p, ic, ~, k] = models.loopSetup(cfg);
+    model = in.ModelName;
+    in = in.setVariable("p", models.tunable(p), "Workspace", model);
+    in = in.setVariable("p_mode", models.pMode(p), "Workspace", model);
+    in = in.setVariable("ic", models.tunableIc(ic), "Workspace", model);
+    in = in.setVariable("k", models.tunable(k), "Workspace", model);
+    log = flight_log(sim_flight(in), p, ic);
 end
