@@ -468,7 +468,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
 
         function fastRestartSwitchesTheLevel(testCase)
             % L0, L1, L2, table, L0 while the model stays compiled equal separate runs, bit for bit (same code, same
-            % input). The runs to compare with have their level in p as well, so a level read from the inlined p would show (D77 rules
+            % input). The runs to compare with have their level in p as well, so a level read from p, which stays at L0, would show (D77 rules
             % 1, 4 and 5). They start from the ic of L0: ic.force and ic.torque hold the wrench of the initial state at the level of p, and
             % Fast Restart keeps ic, so in a moving start the first tick (2 ms) would differ.
             stop = @(in) in.setModelParameter("StopTime", "0.2");
@@ -476,9 +476,10 @@ classdef modelVariantTest < matlab.unittest.TestCase
                 squeeze(out.logsout.get("rotor_environment").Values.air_density_kg_m3.Data)};
             [in, p, ic, k0] = flight_input(testCase.moving(), testCase.File);
             hover = state(sim(stop(in)));
-            % p goes to the model workspace once: set again under Fast Restart, it is ignored with a warning.
+            % p goes to the model workspace once: under Fast Restart it stays as compiled (ADR-0006 D52).
             workspace = get_param(testCase.Model, "ModelWorkspace");
-            assignin(workspace, "p", p);
+            assignin(workspace, "p", models.tunable(p));
+            assignin(workspace, "p_mode", models.pMode(p));
             assignin(workspace, "ic", models.tunableIc(ic));
             assignin(workspace, "k", models.tunable(k0));
             in = stop(Simulink.SimulationInput(testCase.Model));

@@ -130,11 +130,11 @@ classdef modelCanvasTest < matlab.unittest.TestCase
 
         function textsAndScalesFollowTheParameters(testCase)
             m = testCase.Model;
-            w = get_param(m, "ModelWorkspace"); p = w.getVariable("p"); k = w.getVariable("k");
+            w = get_param(m, "ModelWorkspace"); p = model_p(m); k = w.getVariable("k");
             p.mass_properties.mass_kg = 3.5; p.dt0 = 0.0005; p.propulsion.SIM_GZ_EC_MAX = 800;
             p.battery_params.level.battery = power.BatteryModel.rint; p.battery_params.cells_in_series = 6;
             k.Value.flight_sequence.offset_m(3, :) = -6;
-            w.assignin("p", p); w.assignin("k", k);
+            w.assignin("p", models.tunable(p)); w.assignin("k", k);
             set_param(m, "Dirty", "off");
             canvas_values(m);
             testCase.verifyEqual(string(get_param(m, "Dirty")), "off", "the model is not marked as changed");
@@ -165,7 +165,8 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             cases = first_flight_cases();
             for c = cases
                 [p, ~, cfg, k] = models.firstFlightSetup(case_config(c));
-                assignin(workspace, "p", p);
+                assignin(workspace, "p", models.tunable(p));
+                assignin(workspace, "p_mode", models.pMode(p));
                 assignin(workspace, "k", models.tunable(k));
                 canvas_values(testCase.Model);
                 testCase.verifyEqual(double(string(get_param(testCase.Model + "/flight_analysis/chart_up_m", "TimeSpan"))), cfg.duration_s, ...
@@ -407,13 +408,14 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             testCase.addTeardown(@() evalin("base", "clear out"));
             workspace = get_param(m, "ModelWorkspace");
             [levels, flight] = settings_now(m);
-            p = getVariable(workspace, "p"); usual = p.propulsion.SIM_GZ_EC_MAX;
+            p = model_p(m); usual = p.propulsion.SIM_GZ_EC_MAX;
             rpm = @(speed) round(frames.radPerSecToRpm(speed));
             p.propulsion.SIM_GZ_EC_MAX = 0.9 * usual;
-            assignin(workspace, "p", p);
+            assignin(workspace, "p", models.tunable(p));
+            assignin(workspace, "p_mode", models.pMode(p));
             first = sim(m, "StopTime", "0.2", "ReturnWorkspaceOutputs", "on");
             settings_choose(m, flight, levels);
-            testCase.assertEqual(getVariable(workspace, "p").propulsion.SIM_GZ_EC_MAX, usual, "Settings puts its own p");
+            testCase.assertEqual(getVariable(workspace, "p").Value.propulsion.SIM_GZ_EC_MAX, usual, "Settings puts its own p");
             testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), rpm(0.9 * usual), "after a choice in Settings");
             set_param(m, "SimulationCommand", "update");
             testCase.verifyEqual(modelCanvasTest.shownMaximum(m, first), rpm(0.9 * usual), "after an update of the diagram");

@@ -2,14 +2,14 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %LOOPSETUP Parameters and initial conditions of the first-flight loop, shared by tools/run_loop.m and the model.
 %   [p, ic, cfg, k] = models.loopSetup(cfg) checks cfg (the run_loop cfg, see tools/run_loop.m; error id loop:config),
 %   fills its defaults and returns:
-%     p   structural parameters, inlined in the model (ADR-0006 D52): step sizes dt0 (G0 0.25 ms), dt1 (G1 2 ms), dt2
+%     p   parameters that stay the same during a run and under Fast Restart (ADR-0006 D52): step sizes dt0 (G0 0.25 ms), dt1 (G1 2 ms), dt2
 %         (G2 4 ms), dt3 (G3 20 ms), the counts steps_per_tick (G0 steps per G1 tick) and steps_per_position (G0 steps per G3 tick), n_steps, vehicle,
 %         contact, alloc (profile without MPC_THR_HOVER + allocation + motor parameters, MC_AIRMODE as level.airmode), M, gyro_filter_on,
 %         rotor (p_rotor), propulsion (p_propulsion), n_rotor,
 %         environment (cfg.environment), battery_params (without initial_state_of_charge, which is in k), body_aero_params, esc_status_params, hover_thrust_params, mass_properties
 %         (MassProperties: the nominal vehicle times cfg.mass_factor and cfg.inertia_factor, cg 0; the plant and the truth
 %         acceleration read it, vehicle keeps the nominal values), sequence and position_loop (logical), attitude_loop and
-%         attitude_timeline (logical, the rows tools/run_loop.m runs), rates_sp_rad_s (used without attitude control), mission_segments (their number, 0 = no mission).
+%         attitude_timeline (logical, the rows tools/run_loop.m runs), rates_sp_rad_s (used without attitude control), mission_segments (room in the table of k for that many, 0 = no mission).
 %     k   tunable values, one copy each: a change needs no recompile, also under Fast Restart, while p and the field sizes
 %         stay the same. gains (px4_default_gains, MPC_THR_HOVER of the profile, then cfg.gains), external_wrench
 %         (ExternalWrench), wrench_events (cfg.external_wrench_events in G0 steps, see plant.externalWrench; one event that
@@ -96,14 +96,15 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.attitude_loop = cfg.attitude_control;
     p.attitude_timeline = cfg.attitude_control && ~cfg.position_control;   % run_loop reads the attitude timeline at 250 Hz
     p.contact = ground_contact_params().ground_contact_params;
-    p.mission_segments = 0;   % the sizes in k cannot change under Fast Restart, so their number is a structural value
+    p.mission_segments = 0;   % a mission and a flight sequence have other fields in k, so one cannot follow the other under Fast Restart
     if mission
         k.flight_sequence = ctrl.missionTable(cfg.mission.arm_time_s, cfg.mission.segments);
-        p.mission_segments = numel(cfg.mission.segments);
         ticks = k.flight_sequence.start_s / p.dt3;
         if any(abs(ticks - round(ticks)) > 1e-6)   % the segments switch at 50 Hz, eval.missionMetrics reads the same instant
             error("loop:config", "start_s of a mission segment must be a multiple of 20 ms.");
         end
+        p.mission_segments = 64;
+        k.flight_sequence = fixedSize(k.flight_sequence, p.mission_segments);
     elseif p.sequence
         k.flight_sequence = cfg.flight_sequence;   % without what ctrl.flightSequencer does not read
         unread = ["seed", "duration_s"];
@@ -211,12 +212,22 @@ function [telemetry, current] = initialCurrent(cmd, ic, air, p, gain)
     error("loop:config", "No steady battery current for the initial rotor speeds.");
 end
 
+function m = fixedSize(m, count)
+    % Room for count segments: the last one is repeated with a start that no flight reaches, so another mission keeps the sizes of k.
+    n = numel(m.start_s);
+    if n > count, error("loop:config", "a mission may have at most %d segments.", count); end
+    for name = setdiff(string(fieldnames(m))', "arm_time_s")
+        m.(name)(:, n + 1:count) = repmat(m.(name)(:, end), 1, count - n);
+    end
+    m.start_s(n + 1:end) = 1e9;
+end
+
 function eta = windNoise(cfg, level, ticks, minute)
     % One column per G1 tick, the first at t = 0; ticks of the run and of one minute.
-    % Seed of the scenario (AGENTS.md rule 9). The table covers whole minutes at every level, so another duration in the
-    % same minute or another level keeps its size (Fast Restart). Without a seed the table is
+    % Seed of the scenario (AGENTS.md rule 9). The table covers whole minutes, at least six, at every level, so another
+    % duration up to 6 minutes or another level keeps its size (no build, Fast Restart). Without a seed the table is
     % zero; only dryden reads it and then a seed is needed.
-    count = ceil(ticks / minute) * minute + 1;
+    count = max(6, ceil(ticks / minute)) * minute + 1;
     seed = windSeed(cfg);
     if ~isempty(seed)
         eta = env.windWhiteNoise(seed, count);

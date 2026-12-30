@@ -71,6 +71,44 @@ classdef loopMissionTest < matlab.unittest.TestCase
             testCase.verifyEqual(run_loop(mission_config(mission)), run_loop(mission_config(mission)));
         end
 
+        function everyMissionHasTheSameSizes(testCase)
+            % Room for 64 segments, so another mission needs no build of the model (issue #354). The room is never flown.
+            mission = mission_step_responses();
+            [p, ~, ~, k] = models.loopSetup(mission_config(mission));
+            table = ctrl.missionTable(mission.arm_time_s, mission.segments);
+            n = numel(mission.segments);
+            for name = setdiff(string(fieldnames(table))', "arm_time_s")
+                testCase.verifySize(k.flight_sequence.(name), [size(table.(name), 1), 64], name);
+                testCase.verifyEqual(k.flight_sequence.(name)(:, 1:n), table.(name), name);
+            end
+            testCase.verifyEqual(k.flight_sequence.arm_time_s, table.arm_time_s);
+            testCase.verifyGreaterThan(k.flight_sequence.start_s(n + 1:end), 1e8);
+            one = mission;
+            one.segments = one.segments(1);
+            [q, ~, ~, single] = models.loopSetup(mission_config(one));
+            testCase.verifyEqual(q, p, "p does not depend on the segments");
+            testCase.verifyEqual(structfun(@size, single.flight_sequence, "UniformOutput", false), ...
+                structfun(@size, k.flight_sequence, "UniformOutput", false));
+            for name = mission_names()
+                [~, ~, ~, other] = models.loopSetup(mission_config(feval(name)));
+                testCase.verifyEqual(structfun(@size, other.flight_sequence, "UniformOutput", false), ...
+                    structfun(@size, k.flight_sequence, "UniformOutput", false), name);
+                testCase.verifySize(other.wind_white_noise, size(k.wind_white_noise), name);
+            end
+            for count = [64 65]
+                many = mission;
+                many.segments = repmat(many.segments(1), 1, count);
+                start = num2cell(0:count - 1);
+                [many.segments.start_s] = start{:};
+                if count == 64
+                    [~, ~, ~, full] = models.loopSetup(mission_config(many));
+                    testCase.verifyEqual(full.flight_sequence.start_s, 0:63);
+                else
+                    testCase.verifyError(@() models.loopSetup(mission_config(many)), "loop:config");
+                end
+            end
+        end
+
         function missionReplacesTheFlightSequence(testCase)
             cfg = mission_config(mission_step_responses());
             bad = cfg;
