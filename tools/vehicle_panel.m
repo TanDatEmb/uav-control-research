@@ -89,10 +89,11 @@ function fig = vehicle_panel(d)
     onTiltMode(); refreshAll();
 
     function onEdit(name, val)
-        cur.(name) = val; refreshAll();
+        cur.(name) = val; markOwn(); refreshAll();
     end
     function onTilt()
-        cur.tilt_deg = [tiltFields.Value]; refreshAll();
+        if string(modeDrop.Value) == "One angle", [tiltFields.Value] = deal(tiltFields(1).Value); end
+        cur.tilt_deg = [tiltFields.Value]; markOwn(); refreshAll();
     end
     function onTiltMode()
         each = string(modeDrop.Value) == "Each motor";
@@ -100,6 +101,9 @@ function fig = vehicle_panel(d)
         for q = 2:4, tiltFields(q).Visible = each; end
         if ~each, cur.tilt_deg = repmat(tiltFields(1).Value, 1, 4); [tiltFields.Value] = deal(tiltFields(1).Value); end
         refreshAll();
+    end
+    function markOwn()
+        setDrop.Value = "Own values";
     end
     function onSet()
         idx = find(string({d.sets.label}) == string(setDrop.Value), 1);
