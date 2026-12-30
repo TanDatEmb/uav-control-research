@@ -1,5 +1,5 @@
-function entries = limits_tuned_lag_35ms_tilt_3deg()
-%LIMITS_TUNED_LAG_35MS_TILT_3DEG Limits of the first-flight cases for the tuned gain set, beside docs/requirements.csv (issue #357, one dictionary entry).
+function entries = limits_tuned_setup_lag_35ms_tilt_3deg()
+%LIMITS_TUNED_SETUP_LAG_35MS_TILT_3DEG Limits of the first-flight cases for the tuned gain set, beside docs/requirements.csv (issue #357, one dictionary entry).
 %   Used by run_campaign(..., "Setup", "tuned_setup_lag_35ms_tilt_3deg"): each id here replaces the limit of the same id in
 %   docs/requirements.csv; every other row, and every run without Setup, keeps the file. Owner approved this table on 2026-12-30.
 %   Set: config/ctrl/tuned_setup_lag_35ms_tilt_3deg.m (tuned gains, motor lag 35 ms, 3 deg motor tilt). Basis: flights at 35 and
@@ -17,5 +17,5 @@ function entries = limits_tuned_lag_35ms_tilt_3deg()
         "FF-16", 0.5, "yaw rise 0.39 / 0.35 s"; ...
         "FF-17", 15,  "yaw overshoot 4.0 / 8.9 %"; ...
         "FF-18", 2.5, "yaw settling 1.07 / 1.48 s"};
-    entries.limits_tuned_lag_35ms_tilt_3deg = struct("id", [table{:, 1}]', "limit", [table{:, 2}]', "basis", [table{:, 3}]');
+    entries.limits_tuned_setup_lag_35ms_tilt_3deg = struct("id", [table{:, 1}]', "limit", [table{:, 2}]', "basis", [table{:, 3}]');
 end

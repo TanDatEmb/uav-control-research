@@ -28,7 +28,7 @@ classdef runCampaignSetupTest < matlab.unittest.TestCase
 
         function setupReplacesOnlyItsLimitsAndNeverLoosens(testCase)
             file = campaign_limits();
-            own = limits_tuned_lag_35ms_tilt_3deg().limits_tuned_lag_35ms_tilt_3deg;
+            own = limits_tuned_setup_lag_35ms_tilt_3deg().limits_tuned_setup_lag_35ms_tilt_3deg;
             tuned = campaign_limits(testCase.Setup);
             testCase.verifyEqual(tuned(:, setdiff(tuned.Properties.VariableNames, "limit")), file(:, setdiff(file.Properties.VariableNames, "limit")));
             changed = tuned.limit ~= file.limit;
