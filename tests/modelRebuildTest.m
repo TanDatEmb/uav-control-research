@@ -172,7 +172,11 @@ classdef modelRebuildTest < matlab.unittest.TestCase
             given = models.loopSetup(cfg);
             flown = models.tunable(given).Value;
             testCase.assertTrue(isnan(given.environment.wind_speed_20ft_m_s) && isinf(given.environment.gust_hold_m));
-            testCase.verifyTrue(isfinite(flown.environment.wind_speed_20ft_m_s) && isfinite(flown.environment.gust_hold_m));
+            testCase.verifyEmpty(nonfinite(flown, "p"));
+            back = flown;   % nothing else changes
+            back.environment.wind_speed_20ft_m_s = NaN;
+            back.environment.gust_hold_m = Inf;
+            testCase.verifyEqual(back, given);
             noise = env.windWhiteNoise(3, 2000);
             [a, b] = deal(env.drydenStepInit());
             for i = 1:size(noise, 2)
@@ -198,8 +202,20 @@ classdef modelRebuildTest < matlab.unittest.TestCase
             testCase.verifyEqual(sort(constant), ["flight_sequencer p_mode", "mc_pos_control p_mode"]);
             workspace = get_param(modelEquivalenceTest.Model, "ModelWorkspace");
             testCase.verifyEqual(getVariable(workspace, "p_mode"), models.pMode(model_p(modelEquivalenceTest.Model)));
-            testCase.verifyEqual(model_p(modelEquivalenceTest.Model), models.tunable(models.firstFlightSetup()).Value);
+            testCase.verifyEqual(model_p(modelEquivalenceTest.Model), models.firstFlightSetup());
         end
+    end
+end
+
+function found = nonfinite(value, at)
+    % The numeric fields of a struct that hold NaN or Inf.
+    found = strings(1, 0);
+    if isstruct(value)
+        for i = 1:numel(value)
+            for name = string(fieldnames(value))', found = [found, nonfinite(value(i).(name), at + "." + name)]; end %#ok<AGROW>
+        end
+    elseif isnumeric(value) && ~all(isfinite(value), "all")
+        found = at;
     end
 end
 
