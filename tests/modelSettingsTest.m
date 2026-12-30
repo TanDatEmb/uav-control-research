@@ -62,7 +62,7 @@ classdef modelSettingsTest < matlab.unittest.TestCase
 
         function log = simulated(log)
             % What the simulation logged, as flight_log returns it: without the fields that run_flight adds from the clock and cfg.
-            log = rmfield(log, ["sim_time_s", "p_rotor", "motor_tilt_deg", "motor_tilt_error_deg"]);
+            log = rmfield(log, ["sim_time_s", "p_rotor", "motor_tilt_deg", "motor_tilt_error_deg", "vehicle_name"]);
         end
 
         function c = flight(name)

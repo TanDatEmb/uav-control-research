@@ -41,10 +41,10 @@ function fig = vehicle_panel(m, d)
     end
     tg = uigridlayout(card, [nRows, 5], "ColumnWidth", {185, 120, 100, 90, "1x"}, "RowHeight", heights, "RowSpacing", 4, ...
         "ColumnSpacing", 8, "Padding", [14 10 14 8], "Scrollable", "on", "BackgroundColor", "w");
-    heads = ["Name", "Value", "Unit", "Default", "Note"];
+    heads = ["Name", "Value", "Unit", "Default", "Note"]; aligns = ["left", "right", "left", "right", "left"];
     for c = 1:5
         place(uilabel(tg, "Text", heads(c), "FontWeight", "bold", "FontColor", muted, ...
-            "HorizontalAlignment", ["left", "right", "left", "right", "left"](c)), 1, c);
+            "HorizontalAlignment", aligns(c)), 1, c);
     end
     r = 1; tiltFields = gobjects(1, 4); tiltBox = []; modeDrop = [];
     for g = groups
