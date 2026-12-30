@@ -13,7 +13,8 @@ function rows = firstFlightSchedule()
 %     state      field of ic that starts the state s, "" for a block without a state; a call such as "part.stepInit(p.part, k.gains)"
 %                where the start follows from p and k (ADR-0008 I7); ic only holds what the flight setup computes
 %     condition  logical field of p: when it is false, fallback runs in place of call (no state). "" = always call.
-%                The model block reads p_mode (models.pMode) in place of p: the switch decides which fields of k exist
+%                In the model mc_pos_control and flight_sequencer read p_mode (models.pMode) in place of p: the switch decides
+%                which fields of k exist
 %     fallback  see condition
 %     enabled   logical field of p: when it is false, tools/run_loop.m leaves the row out. "" = always enabled
 %     inModel    false for a row that only tools/run_loop.m has

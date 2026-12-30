@@ -208,7 +208,7 @@ classdef modelScheduleTest < matlab.unittest.TestCase
                 call = ["if p." + row.condition; call; "else"; left + " = " + row.fallback + ";"; "end"];
             end
             text = [text; call; "end"];
-            if row.condition ~= ""   % the switch decides which fields of k exist, so it is a constant (ADR-0006 D52)
+            if any(row.block == ["mc_pos_control", "flight_sequencer"])   % a switch decides which fields of k they read (ADR-0006 D52)
                 text = regexprep(text, "(?<![\w.])p(?=[.,)])", "p_mode");
             end
         end
