@@ -28,7 +28,7 @@ classdef caseConfigTiltTest < matlab.unittest.TestCase
             tilted = case_config(hover, 3);
             testCase.verifyEqual(tilted.motor_tilt_deg, 3);
             testCase.verifyLessThan(tilted.thrust_sp(3), upright.thrust_sp(3), "NED: more thrust is more negative");
-            testCase.verifyGreaterThan(tilted.thrust_sp(3), 1.01 * upright.thrust_sp(3), "about 0.2 % of lift, thrust 0.4 % more");
+            testCase.verifyEqual(tilted.thrust_sp(3) / upright.thrust_sp(3), 1.0028, "RelTol", 0.002, "the lift is 0.14 % lower, the command about twice that");
             full = list(string({list.name}) == "first_flight");
             testCase.verifyEqual(case_config(full, 3).motor_tilt_deg, 3);
         end
