@@ -5,6 +5,7 @@ function settings_choose(m, name, levels)
 %   member per part (tools/variant_sets.m). p, ic and k come from models.firstFlightSetup, so the next run is the one of
 %   tools/run_flight.m with cfg.levels. The selector of each Variant Subsystem takes the level in p (ADR-0006 D77 rule 5).
 %   A mission that names levels itself (config/scenario/mission_wind.m) flies with those in place of the chosen ones.
+%   Gains changed in the open model (tools/tuning_panel.m, monitor sliders) stay, unless the flight names its own.
 %   A choice that fails leaves the model as it was. The choice lives in the open model and the open dictionary: no file is written, and the model is not marked as changed.
 %   Error ids: settings_choose:running (stop the run first), settings_choose:name, loop:config.
     m = string(m);
@@ -36,6 +37,9 @@ function settings_choose(m, name, levels)
         end
     end
     cfg.levels = levels;
+    present = getVariable(get_param(m, "ModelWorkspace"), "k").Value.gains;
+    if ~isfield(cfg, "gains"), cfg.gains = rmfield(present, "MPC_THR_HOVER"); end   % gains changed in the open model stay; the hover thrust belongs to the profile
+    cfg = vehicle_cfg(cfg, vehicle_state(m));   % the vehicle of the panel, if one was applied (#355)
     [p, ic, ~, k] = models.firstFlightSetup(cfg);   % checks everything before the model changes
     if (p.environment.level.wind == env.WindModel.dryden || any(p.environment.wind_ned_m_s)) && p.propulsion.level.propeller == ...
             propulsion.PropellerModel.gzHover && p.body_aero_params.level.body_aero == aero.BodyAeroModel.none
