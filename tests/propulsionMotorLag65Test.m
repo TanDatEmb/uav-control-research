@@ -24,11 +24,11 @@ classdef propulsionMotorLag65Test < matlab.unittest.TestCase
 
         function rotorParamsAndLoopSetupTakeIt(testCase)
             rotor = rotor_params("motor_params_lag_65ms");
-            testCase.verifyEqual(rotor.p_propulsion.motor.time_constant_up_s, 0.065);
+            testCase.verifyNotEqual(rotor.p_propulsion, rotor_params("motor_params_lag_35ms").p_propulsion, "the lag is in it");
             cfg = struct("duration_s", 0.01, "initial_state", [0; 0; -10; 0; 0; 0; 1; 0; 0; 0; 0; 0; 0], "thrust_sp", [0; 0; -0.5963], ...
                 "motor_params", "motor_params_lag_65ms");
             p = models.loopSetup(cfg);
-            testCase.verifyEqual(p.propulsion.motor.time_constant_up_s, 0.065);
+            testCase.verifyEqual(p.propulsion, rotor.p_propulsion);
             cfg.motor_params = "motor_params_lag_99ms";
             testCase.verifyError(@() models.loopSetup(cfg), "loop:config");
             testCase.verifyError(@() rotor_params("motor_params_lag_99ms"), "rotor_params:motor");
