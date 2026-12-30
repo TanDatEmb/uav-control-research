@@ -20,17 +20,17 @@ function [results, gates] = run_campaign(cases, workers, options)
 %   workers (optional): 1 runs in this session. Default: with Parallel Computing Toolbox, the size of the open pool, or as
 %   many workers as the free memory holds (WorkerGib each), through parsim.
 %   Error id: run_campaign:cases (repeated names, no limits, a wrong "varies").
+    arguments
+        cases = "first_flight_cases"
+        workers = []
+        options.Setup (1,1) string = ""
+    end
     root = string(fileparts(fileparts(mfilename("fullpath"))));
     originalPath = path;
     restorePath = onCleanup(@() path(originalPath));
     folders = fullfile(root, ["", "src", "tools", "config", "config/vehicle", "config/alloc", "config/ctrl", ...
         "config/estimator", "config/profiles", "config/env", "config/power", "config/scenario"]);
     addpath(folders{:});
-    arguments
-        cases = "first_flight_cases"
-        workers = []
-        options.Setup (1,1) string = ""
-    end
     if ~isstruct(cases)
         cases = feval(cases);
     end
