@@ -62,7 +62,7 @@ end
 
 function openView(m)
     % The 3D view follows the simulation: a listener reads one block output, the two callbacks last for one run and are never saved.
-    p = get_param(m, "ModelWorkspace").getVariable("p");
+    p = model_p(m);
     viz.liveView("open", [], [p.rotor.position_frd_m], [p.rotor.spin_dir], ...
         frames.radPerSecToRpm(p.propulsion.SIM_GZ_EC_MAX * max([p.rotor.omega_max_scale])));
     keepClean(m, "StartFcn", "canvas_action('listen', '" + m + "')", "StopFcn", "canvas_action('done', '" + m + "')");

@@ -172,7 +172,7 @@ classdef modelSettingsTest < matlab.unittest.TestCase
 
         function aBadChoiceChangesNothing(testCase, bad)
             workspace = get_param(testCase.Model, "ModelWorkspace");
-            state = @() {getVariable(workspace, "p"), getVariable(workspace, "k").Value, getVariable(workspace, "ic").Value, ...
+            state = @() {getVariable(workspace, "p").Value, getVariable(workspace, "p_mode"), getVariable(workspace, "k").Value, getVariable(workspace, "ic").Value, ...
                 get_param(testCase.Model, "Dirty")};
             before = state();
             testCase.verifyError(@() settings_choose(testCase.Model, bad{1}, bad{2}), bad{3});
@@ -186,7 +186,7 @@ classdef modelSettingsTest < matlab.unittest.TestCase
             dictionary = Simulink.data.dictionary.open("model_data.sldd");
             settings_choose(testCase.Model, "trim_hover", variant_sets().x500_L1);
             workspace = get_param(testCase.Model, "ModelWorkspace");
-            state = @() {getVariable(workspace, "p"), getVariable(workspace, "k").Value, getVariable(workspace, "ic").Value, ...
+            state = @() {getVariable(workspace, "p").Value, getVariable(workspace, "p_mode"), getVariable(workspace, "k").Value, getVariable(workspace, "ic").Value, ...
                 getVariable(workspace, "chosen_flight"), get_param(testCase.Model, "Dirty")};
             before = state();
             set_param(testCase.Model + "/monitor/height", "Name", "gone");
@@ -213,7 +213,8 @@ classdef modelSettingsTest < matlab.unittest.TestCase
             testCase.verifyFollows(variant_sets().x500_L0);
             [p, ic, ~, k] = models.firstFlightSetup(cfg);
             workspace = get_param(testCase.Model, "ModelWorkspace");
-            assignin(workspace, "p", p);
+            assignin(workspace, "p", models.tunable(p));
+            assignin(workspace, "p_mode", models.pMode(p));
             assignin(workspace, "ic", models.tunableIc(ic));
             assignin(workspace, "k", models.tunable(k));
             entry = getEntry(getSection(Simulink.data.dictionary.open("model_data.sldd"), "Design Data"), "variant_propeller");

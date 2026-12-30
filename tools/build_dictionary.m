@@ -83,9 +83,10 @@ function entries = collectEntries(root)
     for skipped = string(fullfile(root, "config", ["px4", "scenario"]))
         files(arrayfun(@(f) string(f.folder) == skipped || startsWith(string(f.folder), skipped + filesep), files)) = [];
     end
+    folders = unique(string({files.folder}));
+    if ~isempty(folders), addpath(folders{:}); end   % all of them first: a file may read another (profiles/x500_corrected.m)
     for k = 1:numel(files)
         [~, fn] = fileparts(files(k).name);
-        addpath(files(k).folder);
         values = feval(fn);
         source = fullfile(files(k).folder, files(k).name);
         if ~isstruct(values) || ~isscalar(values)

@@ -1,6 +1,6 @@
 classdef modelTunableTest < matlab.unittest.TestCase
     % Tunable values of models/uav_first_flight.slx (issue #98, ADR-0006 D51 and D52): k (gains, setpoints, disturbance) and
-    % ic (initial state) act without a recompile, p is inlined, and every value exists once. A run under Fast Restart must
+    % ic (initial state) act without a recompile, p too outside Fast Restart (tests/modelRebuildTest.m), and every value exists once. A run under Fast Restart must
     % equal a separate run of the same cfg bit for bit: same code, same input.
     % Needs the project open (bus types and selectors from model_data.sldd).
 
@@ -238,7 +238,8 @@ classdef modelTunableTest < matlab.unittest.TestCase
             % keepIc: which runs take the ic of the first cfg. p goes in once.
             y = cell(size(cfgs));
             [~, p, ic0] = flight_input(cfgs{1}, testCase.File);
-            assignin(get_param(testCase.Model, "ModelWorkspace"), "p", p);
+            assignin(get_param(testCase.Model, "ModelWorkspace"), "p", models.tunable(p));
+            assignin(get_param(testCase.Model, "ModelWorkspace"), "p_mode", models.pMode(p));
             set_param(testCase.Model, "FastRestart", "on");
             off = onCleanup(@() set_param(testCase.Model, "FastRestart", "off"));
             for i = 1:numel(cfgs)
@@ -324,7 +325,8 @@ classdef modelTunableTest < matlab.unittest.TestCase
         function anotherPIsRejectedUnderFastRestart(testCase)
             base = testCase.air();
             [~, p] = flight_input(base, testCase.File);
-            assignin(get_param(testCase.Model, "ModelWorkspace"), "p", p);
+            assignin(get_param(testCase.Model, "ModelWorkspace"), "p", models.tunable(p));
+            assignin(get_param(testCase.Model, "ModelWorkspace"), "p_mode", models.pMode(p));
             set_param(testCase.Model, "FastRestart", "on");
             off = onCleanup(@() set_param(testCase.Model, "FastRestart", "off"));
             base.duration_s = 0.4;
@@ -336,26 +338,26 @@ classdef modelTunableTest < matlab.unittest.TestCase
             testCase.verifyError(@() flight_input(base, testCase.File), "run_flight:structure");
         end
 
-        function blocksInlineOnlyP(testCase)
+        function blocksInlineOnlyTheModes(testCase)
             load_system(testCase.File);
             charts = sfroot().find("-isa", "Stateflow.EMChart");
             charts = charts(startsWith(string({charts.Path}), testCase.Model + "/"));
             seen = strings(1, 0);
             for chart = reshape(charts, 1, [])
                 for data = reshape(chart.find("-isa", "Stateflow.Data", "Scope", "Parameter"), 1, [])
-                    testCase.verifyEqual(logical(data.Tunable), string(data.Name) ~= "p", chart.Path + " " + data.Name);
+                    testCase.verifyEqual(logical(data.Tunable), string(data.Name) ~= "p_mode", chart.Path + " " + data.Name);
                     seen(end + 1) = data.Name; %#ok<AGROW>
                 end
             end
-            testCase.verifyEqual(unique(seen), ["ic", "k", "p"]);
+            testCase.verifyEqual(unique(seen), ["ic", "k", "p", "p_mode"]);
             testCase.verifyEqual(string(get_param(testCase.Model, "DefaultParameterBehavior")), "Inlined");
-            for name = ["ic", "k"]
+            for name = ["ic", "k", "p"]
                 value = getVariable(get_param(testCase.Model, "ModelWorkspace"), name);
                 testCase.verifyNotEqual(string(value.CoderInfo.StorageClass), "Auto", name + " would be inlined");
             end
             workspace = get_param(testCase.Model, "ModelWorkspace");
             [p, ic, ~, k] = models.firstFlightSetup();
-            testCase.verifyEqual(getVariable(workspace, "p"), p);
+            testCase.verifyEqual(getVariable(workspace, "p").Value, p);
             testCase.verifyEqual(getVariable(workspace, "ic").Value, rmfield(ic, "rotor_telemetry"));
             testCase.verifyEqual(getVariable(workspace, "k").Value, k);
         end
