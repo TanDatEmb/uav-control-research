@@ -32,6 +32,9 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %   (propulsion.motorAxes). The plant (rotor.axis_frd) and the allocator (CA_ROTORn_AX, _AY, _AZ) get it; the gains stay, see
 %   alloc.yawGainForTilt. cfg.motor_tilt_error_deg (optional, default 0): mounting error, one angle or 1x4, -5 to 5 deg, which
 %   only the plant gets.
+%   cfg.vehicle (optional, tools/vehicle_apply.m): struct with any of mass_kg, inertia_diag_kg_m2 (3x1, kg m^2: the plant and the truth
+%   acceleration read them in place of the factors), time_constant_up_s, time_constant_down_s, esc_current_max_a (rotor_params),
+%   battery_capacity_ah (battery_params). Each must be a positive finite number; error id loop:config.
 %   Needs config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power
 %   on the path. Nothing is random or persistent: the same cfg gives the same p, ic and k.
     cfg = checkConfig(cfg);
@@ -63,7 +66,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     end
     pAlloc.level = struct("airmode", alloc.Airmode(pAlloc.MC_AIRMODE));
     pAlloc = rmfield(pAlloc, "MC_AIRMODE");
-    rotor = rotor_params(cfg.motor_params);
+    rotor = rotor_params(cfg.motor_params, vehicleOverrides(cfg, ["time_constant_up_s", "time_constant_down_s", "esc_current_max_a"]));
     [rotor.p_rotor, declaredAxes] = tiltMotors(rotor.p_rotor, cfg);
     pAlloc = alloc.withRotorAxes(pAlloc, declaredAxes);
     p.alloc = pAlloc;
@@ -74,6 +77,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.n_rotor = numel(p.rotor);
     p.environment = cfg.environment;   % read by plant.airDensity and plant.windStep
     battery = battery_params().battery_params;
+    if isfield(cfg, "vehicle") && isfield(cfg.vehicle, "battery_capacity_ah"), battery.cell_capacity_ah = cfg.vehicle.battery_capacity_ah; end
     if isfield(cfg, "initial_state_of_charge"), battery.initial_state_of_charge = cfg.initial_state_of_charge; end
     k.initial_state_of_charge = battery.initial_state_of_charge;   % tunable, so not in p too
     p.battery_params = rmfield(battery, "initial_state_of_charge");
@@ -88,6 +92,10 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     k.wrench_events = eventSteps(cfg.external_wrench_events, p.dt0);
     p.mass_properties = struct("mass_kg", cfg.mass_factor * p.vehicle.mass_kg, ...   % MassProperties (ADR-0006 D57)
         "inertia_kg_m2", cfg.inertia_factor * p.vehicle.inertia_kg_m2, "cg_frd_m", zeros(3, 1));
+    if isfield(cfg, "vehicle")   % the vehicle panel: absolute values in place of the factors
+        if isfield(cfg.vehicle, "mass_kg"), p.mass_properties.mass_kg = cfg.vehicle.mass_kg; end
+        if isfield(cfg.vehicle, "inertia_diag_kg_m2"), p.mass_properties.inertia_kg_m2 = diag(cfg.vehicle.inertia_diag_kg_m2); end
+    end
     p.gyro_filter_on = estimator_params().estimator_params.gyro_filter_on;
     p.M = alloc.mixMatrix(alloc.effectivenessMatrix(pAlloc));
     mission = isfield(cfg, "mission");
@@ -182,6 +190,16 @@ function [p, ic, cfg, k] = loopSetup(cfg)
         end
     end
     [ic.force, ic.torque] = plant.wrenchSum(rotorWrench, p.rotor, aero.bodyDrag(air, p.body_aero_params), k.external_wrench);
+end
+
+function s = vehicleOverrides(cfg, names)
+    % The fields of cfg.vehicle that rotor_params takes.
+    s = struct();
+    if isfield(cfg, "vehicle")
+        for name = names(isfield(cfg.vehicle, names))
+            s.(name) = cfg.vehicle.(name);
+        end
+    end
 end
 
 function [rotor, declared] = tiltMotors(rotor, cfg)
@@ -342,6 +360,23 @@ function cfg = checkConfig(cfg)
         checkVector(cfg.(name), 1, name);
         if cfg.(name) <= 0
             error("loop:config", "%s must be positive.", name);
+        end
+    end
+    if isfield(cfg, "vehicle")
+        if ~isstruct(cfg.vehicle) || ~isscalar(cfg.vehicle)
+            error("loop:config", "vehicle must be a scalar struct.");
+        end
+        known = ["mass_kg", "inertia_diag_kg_m2", "time_constant_up_s", "time_constant_down_s", "esc_current_max_a", "battery_capacity_ah"];
+        for name = string(fieldnames(cfg.vehicle))'
+            if ~any(name == known)
+                error("loop:config", "vehicle.%s is not a field the vehicle can change (%s).", name, join(known, ", "));
+            end
+            value = cfg.vehicle.(name);
+            if ~isa(value, "double") || ~isreal(value) || ~all(isfinite(value), "all") || any(value <= 0, "all") ...
+                    || numel(value) ~= 1 + 2 * (name == "inertia_diag_kg_m2")
+                error("loop:config", "vehicle.%s must be a positive finite number%s.", name, ...
+                    repmat(" (3 values)", 1, name == "inertia_diag_kg_m2"));
+            end
         end
     end
     if ~isfield(cfg, "gains"), cfg.gains = struct(); end
