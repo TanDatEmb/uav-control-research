@@ -6,10 +6,10 @@ function [results, gates] = run_campaign(cases, workers, options)
 %     eval.caseMetrics), wall_s, commit (with -dirty when the worktree has changes).
 %   [results, gates] = ... adds one row per limit: name, id, metric, value, side, limit, unit, pass. The limits are the rows
 %     of docs/requirements.csv with the gates_of name of the case.
-%   run_campaign(cases, workers, "Setup", name) flies the cases with a set of config/ctrl (gains, motor file, motor tilt; for example
+%   run_campaign(cases, workers, Setup=name) (with workers: Setup=name only after both positional arguments) flies the cases with a set of config/ctrl (gains, motor file, motor tilt; for example
 %   tuned_setup_lag_35ms_tilt_3deg) and takes the limits of config/scenario/limits_<name>.m in place of those rows of
 %   docs/requirements.csv that it lists (tools/campaign_limits.m). Without Setup nothing changes: PX4 default gains, the file as it is.
-%   workers [] is the default. Error ids also: run_campaign:cases (Setup without limits file, an id that is not in the file).
+%   Error ids also: run_campaign:cases (Setup without limits file, an id that is not in the file).
 %   Every case flies on the model (tools/run_flight.m); tools/run_loop.m is the reference of the equivalence tests only.
 %   Cases with the same structural parameters (duration, mass, inertia, control loops, flight sequence,
 %   number of events) share a group
@@ -22,7 +22,7 @@ function [results, gates] = run_campaign(cases, workers, options)
 %   Error id: run_campaign:cases (repeated names, no limits, a wrong "varies").
     arguments
         cases = "first_flight_cases"
-        workers = []
+        workers = NaN
         options.Setup (1,1) string = ""
     end
     root = string(fileparts(fileparts(mfilename("fullpath"))));
@@ -44,6 +44,9 @@ function [results, gates] = run_campaign(cases, workers, options)
         if options.Setup == ""
             configs{k} = case_config(cases(k));
         else
+            if exist(options.Setup, "file") ~= 2
+                error("run_campaign:cases", "No setup %s in config/ctrl.", options.Setup);
+            end
             setup = feval(options.Setup).(options.Setup);
             configs{k} = case_config(cases(k), setup.motor_tilt_deg);
             for name = ["gains", "motor_params"]
@@ -61,7 +64,7 @@ function [results, gates] = run_campaign(cases, workers, options)
     if ~bdIsLoaded(model)
         closer = onCleanup(@() closeModel(model));   % loaded by the first flight, kept until the last one is done
     end
-    if isempty(workers)
+    if isscalar(workers) && isnan(workers)
         workers = defaultWorkers(n);
     end
     if workers > 1

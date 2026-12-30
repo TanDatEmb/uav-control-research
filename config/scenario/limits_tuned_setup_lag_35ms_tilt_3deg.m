@@ -3,8 +3,8 @@ function entries = limits_tuned_setup_lag_35ms_tilt_3deg()
 %   Used by run_campaign(..., "Setup", "tuned_setup_lag_35ms_tilt_3deg"): each id here replaces the limit of the same id in
 %   docs/requirements.csv; every other row, and every run without Setup, keeps the file. Owner approved this table on 2026-12-30.
 %   Set: config/ctrl/tuned_setup_lag_35ms_tilt_3deg.m (tuned gains, motor lag 35 ms, 3 deg motor tilt). Basis: flights at 35 and
-%   65 ms with this set in Simulink, no sensor noise (PR 377, last comments of #357); the limit is 1.5 to 3 times the worst of the
-%   two lags, because the flights have no sensor noise. Column order: id, limit, the worst measured value at 35 / 65 ms.
+%   65 ms with this set in Simulink, no sensor noise (PR 377, last comments of #357); the limit is 1.3 to 5 times the worst of the
+%   two lags (room for sensor noise, which the flights lack), and far inside the old limit. Column order: id, limit, the worst measured value at 35 / 65 ms.
 %   FF-12 is 2 %, not 1 %: roll and pitch overshoot at 65 ms and 3 deg is 0.79 % (0.29 % upright).
     table = { ...
         "FF-01", 3,   "xy settling 1.97 / 1.96 s"; ...

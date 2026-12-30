@@ -39,6 +39,21 @@ classdef runCampaignSetupTest < matlab.unittest.TestCase
 
         function unknownSetupIsAnError(testCase)
             testCase.verifyError(@() campaign_limits("no_such_setup"), "run_campaign:cases");
+            testCase.verifyError(@() run_campaign(testCase.Cases(1), 1, Setup="no_such_setup"), "run_campaign:cases");
+        end
+
+        function badLimitFilesAreRefused(testCase)
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(folder.Folder));
+            bad = {"limits_s_unknown", "struct(""id"", ""FF-99"", ""limit"", 1)"; ...
+                   "limits_s_loose", "struct(""id"", ""FF-12"", ""limit"", 11)"; ...
+                   "limits_s_twice", "struct(""id"", [""FF-12""; ""FF-12""], ""limit"", [1; 1])"; ...
+                   "limits_s_nan", "struct(""id"", ""FF-12"", ""limit"", NaN)"};
+            for k = 1:size(bad, 1)
+                name = bad{k, 1};
+                writelines(["function entries = " + name + "()", "entries." + name + " = " + bad{k, 2} + ";", "end"], fullfile(folder.Folder, name + ".m"));
+                testCase.verifyError(@() campaign_limits(extractAfter(name, "limits_")), "run_campaign:cases", name);
+            end
         end
 
         function tunedSetPassesItsLimitsInTheAttitudeSteps(testCase)
@@ -48,6 +63,9 @@ classdef runCampaignSetupTest < matlab.unittest.TestCase
             [results, gates] = run_campaign(cases, 1, Setup=testCase.Setup);
             testCase.log(1, formattedDisplayText(gates));
             testCase.verifyTrue(all(results.pass), "every limit of the tuned set holds");
+            [~, defaults] = run_campaign(cases, 1);
+            testCase.verifyNotEqual(gates.value(gates.id == "FF-17"), defaults.value(defaults.id == "FF-17"), "the setup changes the flight");
+            testCase.verifyLessThan(gates.value(gates.id == "FF-17"), 0.5 * defaults.value(defaults.id == "FF-17"), "yaw overshoot");
             testCase.verifyEqual(gates.limit(gates.id == "FF-17"), 15);
             testCase.verifyEqual(gates.limit(gates.id == "FF-14"), 0.1, "a limit that the setup does not list stays");
         end
