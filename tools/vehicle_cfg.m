@@ -2,7 +2,8 @@ function cfg = vehicle_cfg(cfg, state)
 %VEHICLE_CFG Put a vehicle configuration of tools/vehicle_panel.m into a run_loop cfg (issue #355).
 %   cfg = vehicle_cfg(cfg, state): state from tools/vehicle_state.m; [] leaves cfg as it is. Fields set: cfg.vehicle (mass, inertia,
 %   motor lags, ESC current limit, battery capacity), cfg.command_delay_s, cfg.motor_tilt_deg and, on request, in cfg.gains the
-%   hover thrust (state.follow) and MC_YAWRATE_K for the tilt (state.apply_yaw). Nothing is read from config/ files that is typed here.
+%   hover thrust (state.follow) and MC_YAWRATE_K for the tilt (state.apply_yaw: the default gain times the factor, a tuned
+%   value of that gain is replaced). Nothing is read from config/ files that is typed here.
 %   Needs src and config/ on the path or the project open (tools/vehicle_description.m).
     if isempty(state), return, end
     originalPath = path;
@@ -26,7 +27,7 @@ function cfg = vehicle_cfg(cfg, state)
     if ~isfield(cfg, "gains"), cfg.gains = struct(); end
     if state.follow, cfg.gains.MPC_THR_HOVER = out.hover_thrust; end
     if state.apply_yaw
-        if isfield(cfg.gains, "MC_YAWRATE_K"), base = cfg.gains.MC_YAWRATE_K; else, base = px4_default_gains().px4_default_gains.MC_YAWRATE_K; end
+        base = px4_default_gains().px4_default_gains.MC_YAWRATE_K;   % always the default: applying twice must not scale twice
         cfg.gains.MC_YAWRATE_K = base * out.yaw_gain_factor;
     end
 end

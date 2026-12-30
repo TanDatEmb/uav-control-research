@@ -83,6 +83,20 @@ Parameter values live only in `config/`; no number is typed on the canvas.
 A changed file in `config/` reaches the model only when the model is loaded again: close it without saving and open it, or run `get_param('uav_first_flight','ModelWorkspace').reload`.
 Run does not read `config/` again; it only refreshes the texts and scales on the canvas.
 
+## Tune the gains
+
+In the Project Shortcuts tab press "Tune gains". The window lists every gain and limit of the PID cascade with the names, units and limits of PX4, so a value can be copied to QGroundControl.
+
+- **Change a value:** move a slider or type a number. It acts at once, also during a flight. Rows marked "next flight" are read at the start of a flight.
+  A value outside the limits, or one that the controller refuses, changes nothing; the line at the bottom says why.
+- **Gain set:** the PX4 defaults, the tuned set, or sets saved under your own name. Saved sets are files in your MATLAB preferences folder, not in the repository.
+- **Fly step:** flies the chosen step on this model and draws the response over the one before it, with rise time, overshoot and settling time.
+  The first flight, or one after a change of the model, builds the model first, which takes minutes; the bottom line says what is running and counts the seconds.
+- **Fly mission** flies a mission with these values; "Control quality page" then shows its numbers.
+
+The test flights use a motor lag of 35 ms, for which the tuned set was made. Run in Simulink flies with the motor of the model.
+Changed values stay when you choose another flight in Settings, and are lost when the model closes.
+
 ## Settings block
 
 Double-click `settings` on the top page, or use the link "flight and model levels".
