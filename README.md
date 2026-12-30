@@ -46,7 +46,7 @@ matlab -batch "addpath('tools'); results = run_campaign(); disp(results(:, {'nam
 ```
 
 The first command prints the wall-clock seconds the run took, not the simulated time.
-The cases are in [`config/scenario/first_flight_cases.m`](config/scenario/first_flight_cases.m), their limits in [`docs/requirements.csv`](docs/requirements.csv).
+The cases are in [`config/scenario/first_flight_cases.m`](config/scenario/first_flight_cases.m), their limits in [`docs/requirements.csv`](docs/requirements.csv). `run_campaign(cases, 1, Setup="tuned_setup_lag_35ms_tilt_3deg")` flies a tuned setup of `config/ctrl` and takes its own limits from `config/scenario/limits_<setup>.m`; the file above is unchanged.
 
 ## Versions and branches
 
