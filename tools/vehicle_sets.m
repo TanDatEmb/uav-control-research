@@ -33,7 +33,7 @@ end
 
 function checkName(name)
     name = string(name);
-    if ~isscalar(name) || ~isequal(regexp(name, "^[A-Za-z0-9_\- ]{1,40}$", "once"), 1)
+    if ~isscalar(name) || ismissing(name) || strip(name) ~= name || ~isequal(regexp(name, "^[A-Za-z0-9_\- ]{1,40}$", "once"), 1)
         error("vehicle_sets:name", "A name has 1 to 40 letters, digits, spaces, _ or -.");
     end
 end

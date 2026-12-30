@@ -120,6 +120,31 @@ classdef vehicleConfigTest < matlab.unittest.TestCase
             testCase.verifyEqual(run_flight(cfg).state, plain.state, "back to config/");
         end
 
+        function theLagMeasuredAtMotorLevelL1IsTheEnteredOne(testCase)
+            % The governor gains follow the lag through rotor_params, so a step of the L1 motor has the time constant that was
+            % entered; the tolerance is that of tests/propulsionMotorEscL1Test.m (smallStepHasTheGzTimeConstant).
+            d = testCase.Description;
+            for entered = [0.0125 0.035 0.06]
+                cfg = vehicleConfigTest.flight();
+                cfg.levels = variant_sets().x500_L1;
+                cfg = vehicle_cfg(cfg, vehicleConfigTest.state("lag", setfield(setfield(d.defaults, "lag_up_s", entered), "lag_down_s", entered), false, false));
+                [p, ~] = models.firstFlightSetup(cfg);
+                motor = p.propulsion.motor;
+                dt = p.dt0; kq = p.propulsion.rotor_moment_coeff_nm_s2; bus = p.battery_params.bus_voltage_v;
+                omega = zeros(1, round(2 / dt)); w = 700; integrator = 0;
+                for k = 1:numel(omega)
+                    [duty, coasting, integrator] = propulsion.escGovernorStep(750, w, integrator, bus, p.propulsion.SIM_GZ_EC_MAX, kq, motor, dt);
+                    w = propulsion.dcMotorSpeedStep(w, duty, coasting, bus, kq, motor, dt);
+                    omega(k) = w;
+                end
+                level = 700 + (1 - exp(-1)) * 50;
+                i = find(omega >= level, 1);
+                before = [700 omega];
+                measured = dt * (i - 1 + (level - before(i)) / (before(i + 1) - before(i)));
+                testCase.verifyEqual(measured, entered, "RelTol", 0.1, "lag " + entered + " s at L1");
+            end
+        end
+
         function theControllerFollowsOnlyOnRequest(testCase)
             d = testCase.Description;
             modelEquivalenceTest.close(); load_system(fullfile(testCase.Root, "models", testCase.Model + ".slx"));

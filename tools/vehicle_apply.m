@@ -11,10 +11,16 @@ function vehicle_apply(m, state)
         error("vehicle_apply:running", "Stop the simulation and switch Fast Restart off first.");
     end
     if ~isempty(state)
-        if ~isscalar(string(state.name)) || strip(string(state.name)) == ""
+        name = string(state.name);
+        if ~isscalar(name) || ismissing(name) || strip(name) == ""
             error("vehicle_apply:name", "The configuration needs a name.");
         end
-        state.name = strip(string(state.name));
+        state.name = strip(name);
+        try
+            vehicle_cfg(struct(), state);   % the values are checked before the model is touched
+        catch cause
+            error("vehicle_apply:invalid", "%s", cause.message);
+        end
     end
     workspace = get_param(m, "ModelWorkspace");
     dirty = get_param(m, "Dirty");
