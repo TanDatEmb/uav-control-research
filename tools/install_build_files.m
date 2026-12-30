@@ -5,28 +5,31 @@ function added = install_build_files(file)
 %   Nothing has to match the commit: Simulink names each built block by its content, so a changed function or block has another
 %   name and is built as usual. The zip must be of this MATLAB release and operating system.
 %   Install only files of a release of this repository: they are run as code.
-%   Error ids: install_build_files:notAPack, install_build_files:otherMatlab.
+%   Error ids: install_build_files:noCache, install_build_files:notAPack, install_build_files:otherMatlab.
     arguments
         file (1, 1) string {mustBeFile}
     end
+    to = string(Simulink.fileGenControl("get", "CacheFolder"));
+    if to == "" || to == string(pwd), error("install_build_files:noCache", "Open the project first: it sets the cache folder."); end
     from = string(tempname); mkdir(from);
     clean = onCleanup(@() rmdir(from, "s"));
     unzip(file, from);
     list = fullfile(from, "build_files.json");
     if ~isfile(list), error("install_build_files:notAPack", "%s holds no build files of tools/pack_build_files.m.", file); end
     about = jsondecode(fileread(list));
+    if ~isstruct(about) || ~all(isfield(about, ["release", "computer"]))
+        error("install_build_files:notAPack", "%s holds no build files of tools/pack_build_files.m.", file);
+    end
     if about.release ~= string(version("-release")) || about.computer ~= string(computer)
         error("install_build_files:otherMatlab", "The build files are for R%s on %s, this is R%s on %s. The first flight builds its own.", ...
             about.release, about.computer, version("-release"), computer);
     end
-    delete(list);
-    to = string(Simulink.fileGenControl("get", "CacheFolder"));
-    found = dir(fullfile(from, "**", "*"));
+    found = dir(fullfile(from, "slprj", "**", "*"));
     found = found(~[found.isdir]);
     added = 0;
     for i = 1:numel(found)
         source = string(fullfile(found(i).folder, found(i).name));
-        target = to + extractAfter(source, strlength(from));
+        target = fullfile(to, extractAfter(source, strlength(from) + 1));
         if isfile(target), continue, end
         if ~isfolder(fileparts(target)), mkdir(fileparts(target)); end
         copyfile(source, target);

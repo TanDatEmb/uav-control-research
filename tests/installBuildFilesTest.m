@@ -43,12 +43,18 @@ classdef installBuildFilesTest < matlab.unittest.TestCase
         end
 
         function aPackOfAnotherMatlabIsRejected(testCase)
-            testCase.verifyError(@() install_build_files(testCase.pack("2024a", computer)), "install_build_files:otherMatlab");
+            testCase.verifyError(@() install_build_files(testCase.pack("0000a", computer)), "install_build_files:otherMatlab");
             testCase.verifyFalse(isfolder(fullfile(testCase.Cache, "slprj")));
         end
 
         function aPackOfAnotherSystemIsRejected(testCase)
             testCase.verifyError(@() install_build_files(testCase.pack(version("-release"), "OTHER")), "install_build_files:otherMatlab");
+        end
+
+        function theProjectMustBeOpen(testCase)
+            file = testCase.pack(version("-release"), computer);
+            testCase.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(testCase.Cache));
+            testCase.verifyError(@() install_build_files(file), "install_build_files:noCache");
         end
 
         function anyOtherZipIsRejected(testCase)

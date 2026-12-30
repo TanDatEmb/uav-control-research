@@ -1,17 +1,20 @@
 function file = pack_build_files(folder)
 %PACK_BUILD_FILES Zip the build files of this commit, so that the first flight of another user builds nothing (issue #380).
 %   file = pack_build_files(folder) flies a waypoint flight, a start in the air and a mission in an empty cache folder and
-%   zips what Simulink built: folder/build_files_<release>_<computer>_<commit>.zip, to attach to a release. It takes about 6 minutes.
-%   The files hold for one MATLAB release and one operating system. The working tree must be clean.
-%   See tools/install_build_files.m. Error id: pack_build_files:dirty.
+%   zips what Simulink built: folder/build_files_R<release>_<computer>_<commit>.zip, to attach to a release. It takes about 6 minutes.
+%   The files hold for one MATLAB release and one operating system. The working tree must be clean and no model open.
+%   See tools/install_build_files.m. Error ids: pack_build_files:dirty, pack_build_files:open.
     arguments
         folder (1, 1) string {mustBeFolder}
     end
     root = string(fileparts(fileparts(mfilename("fullpath"))));
     if git(root, "status --porcelain") ~= "", error("pack_build_files:dirty", "Commit or stash the changes in %s first.", root); end
+    if ~isempty(find_system("SearchDepth", 0, "Type", "block_diagram", "BlockDiagramType", "model"))
+        error("pack_build_files:open", "Close all models first.");
+    end
     originalPath = path;
     restorePath = onCleanup(@() path(originalPath));
-    addpath(fullfile(root, "src"), genpath(fullfile(root, "config")));
+    addpath(fullfile(root, "src"), fullfile(root, "tools"), genpath(fullfile(root, "config")));
     cache = string(tempname); mkdir(cache);
     before = Simulink.fileGenControl("getConfig");
     restoreCache = onCleanup(@() leave(before, cache));
@@ -26,7 +29,7 @@ function file = pack_build_files(folder)
     about = struct("release", version("-release"), "computer", computer, "commit", commit);
     writelines(jsonencode(about), fullfile(cache, "build_files.json"));
     file = fullfile(folder, "build_files_R" + about.release + "_" + about.computer + "_" + extractBefore(commit, 8) + ".zip");
-    zip(file, "*", cache);
+    zip(file, ["slprj", "build_files.json"], cache);
 end
 
 function leave(before, cache)
