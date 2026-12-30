@@ -9,6 +9,8 @@ Where the numbers come from is in [PLANT_ARCHITECTURE.md](PLANT_ARCHITECTURE.md)
 
 1. Open the project `uav-control-research.prj` in MATLAB R2025b (Simulink required).
 2. In the Project Shortcuts tab press "Open model", or run `open_system('models/uav_first_flight')`.
+3. Optional: the very first flight builds every block, about 4 minutes. If the release you use has a file `build_files_...zip` for your
+   MATLAB release and system, `install_build_files("<file>")` puts it in place and the first flight starts in about 20 s.
 
 The top page looks like this:
 
