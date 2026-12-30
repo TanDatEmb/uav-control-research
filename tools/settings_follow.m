@@ -2,13 +2,19 @@ function settings_follow(p)
 %SETTINGS_FOLLOW Selectors of the Variant Subsystems take the levels in p (ADR-0006 D77 rule 5, issue #201).
 %   settings_follow(p) runs at every load and reload of the model workspace and at every choice (tools/settings_choose.m).
 %   settings_follow(model) takes p from the workspace of the open model; InitFcn calls it, so a p or a selector set by hand
-%   never flies the equations of one level with the parameters of another. The variables of a Simulink.SimulationInput act after
+%   never flies the equations of one level with the parameters of another. It also makes such a p tunable and takes p_mode from
+%   it (models.pMode). The variables of a Simulink.SimulationInput act after
 %   it: tools/flight_input.m sets selector and p of such a run from one value. Under Fast Restart InitFcn runs only when the
 %   model compiles, so a selector may change between runs (D77 rule 4).
 %   settings_follow() only takes back a dictionary whose only unsaved changes are selectors; CloseFcn calls it, so no question
 %   about saving is left over. The selectors live in the dictionary, which stays open when the model closes.
-    start = nargin > 0 && ~isstruct(p);
-    if start, p = model_p(p); end
+    start = nargin > 0 && (ischar(p) || isstring(p));
+    if start
+        workspace = get_param(p, "ModelWorkspace");
+        p = model_p(p);
+        if ~isa(getVariable(workspace, "p"), "Simulink.Parameter"), assignin(workspace, "p", models.tunable(p)); end
+        if ~isequal(getVariable(workspace, "p_mode"), models.pMode(p)), assignin(workspace, "p_mode", models.pMode(p)); end
+    end
     dictionary = Simulink.data.dictionary.open("model_data.sldd");
     design = getSection(dictionary, "Design Data");
     rows = unique([models.firstFlightSchedule().level]);

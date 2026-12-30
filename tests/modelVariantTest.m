@@ -476,7 +476,7 @@ classdef modelVariantTest < matlab.unittest.TestCase
                 squeeze(out.logsout.get("rotor_environment").Values.air_density_kg_m3.Data)};
             [in, p, ic, k0] = flight_input(testCase.moving(), testCase.File);
             hover = state(sim(stop(in)));
-            % p goes to the model workspace once: set again under Fast Restart, it is ignored with a warning.
+            % p goes to the model workspace once: under Fast Restart it stays as compiled (ADR-0006 D52).
             workspace = get_param(testCase.Model, "ModelWorkspace");
             assignin(workspace, "p", models.tunable(p));
             assignin(workspace, "p_mode", models.pMode(p));

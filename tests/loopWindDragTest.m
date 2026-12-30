@@ -62,6 +62,9 @@ classdef loopWindDragTest < matlab.unittest.TestCase
             cfg.duration_s = 60;
             [~, ~, ~, k] = models.loopSetup(cfg);
             testCase.verifyEqual(k.wind_white_noise, env.windWhiteNoise(7, 180001));
+            cfg.duration_s = 360;
+            [~, ~, ~, k] = models.loopSetup(cfg);
+            testCase.verifySize(k.wind_white_noise, [3 180001]);
             cfg.duration_s = 360.02;
             [~, ~, ~, k] = models.loopSetup(cfg);
             testCase.verifySize(k.wind_white_noise, [3 210001]);
