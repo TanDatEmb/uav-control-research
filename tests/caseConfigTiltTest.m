@@ -28,9 +28,18 @@ classdef caseConfigTiltTest < matlab.unittest.TestCase
             tilted = case_config(hover, 3);
             testCase.verifyEqual(tilted.motor_tilt_deg, 3);
             testCase.verifyLessThan(tilted.thrust_sp(3), upright.thrust_sp(3), "NED: more thrust is more negative");
-            testCase.verifyEqual(tilted.thrust_sp(3) / upright.thrust_sp(3), 1.0028, "RelTol", 0.002, "the lift is 0.14 % lower, the command about twice that");
+            ratio = tilted.thrust_sp(3) / upright.thrust_sp(3);
+            testCase.verifyGreaterThan(ratio, 1.002, "the lift is 0.14 % lower, the command asks 0.2 to 0.4 % more");
+            testCase.verifyLessThan(ratio, 1.004);
             full = list(string({list.name}) == "first_flight");
             testCase.verifyEqual(case_config(full, 3).motor_tilt_deg, 3);
+        end
+
+        function badTiltIsRefused(testCase)
+            list = first_flight_cases();
+            for bad = {-1, 5.1, NaN, [1 1 1 1], [], "3", [1; 1]}
+                testCase.verifyError(@() case_config(list(1), bad{1}), "run_campaign:cases");
+            end
         end
 
         function hoverStaysPutWithTiltedMotors(testCase)

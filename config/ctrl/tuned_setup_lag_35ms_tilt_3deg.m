@@ -3,6 +3,8 @@ function entries = tuned_setup_lag_35ms_tilt_3deg()
 %   A struct of cfg fields. A run takes all of them with
 %      setup = tuned_setup_lag_35ms_tilt_3deg().tuned_setup_lag_35ms_tilt_3deg;
 %      for name = string(fieldnames(setup))', cfg.(name) = setup.(name); end
+%   For a campaign case give the tilt to the case first, cfg = case_config(c, setup.motor_tilt_deg), so that the hover thrust carries the
+%   weight with tilted motors (tools/case_config.m); then load the setup. Without that, a hover case with the position loop open sinks.
 %   Load it before any override of single gains (cfg.gains replaces the whole struct), and with cfg.profile x500_corrected, the one K is for.
 %   Owner decision 2026-12-30 on #359: 3 deg on all four motors, as the tuned gains of config/ctrl/tuned_gains_lag_35ms.m need.
 %   gains: those gains, and MC_YAWRATE_K 0.5545, the value that alloc.yawGainForTilt suggests for 3 deg on all four motors of

@@ -2,10 +2,13 @@ function cfg = case_config(c, motor_tilt_deg)
 %CASE_CONFIG The run_flight cfg of a campaign case (issue #99).
 %   cfg = case_config(c) takes one case of config/scenario/ (fields: config/scenario/first_flight_cases.m); tools/run_loop.m
 %   takes the same cfg. Profile x500_corrected. Needs src, config/vehicle and config/profiles on the path.
-%   cfg = case_config(c, motor_tilt_deg) (optional, scalar or 1x4 deg, default 0) sets cfg.motor_tilt_deg and the hover thrust of the
+%   cfg = case_config(c, motor_tilt_deg) (optional, one angle for all four motors, 0 to 5 deg, default 0) sets cfg.motor_tilt_deg and the hover thrust of the
 %   flight that holds a setpoint: tilted motors lift less, T = m g / sum(cos(tilt)) per rotor (#361). Without it the cfg is as before.
-%   Error id: run_campaign:cases (an event type or combination that cannot run).
+%   Error id: run_campaign:cases (an event type or combination that cannot run, a tilt outside 0 to 5 deg).
     if nargin < 2, motor_tilt_deg = 0; end
+    if ~(isa(motor_tilt_deg, "double") && isreal(motor_tilt_deg) && isscalar(motor_tilt_deg) && motor_tilt_deg >= 0 && motor_tilt_deg <= 5)
+        error("run_campaign:cases", "motor_tilt_deg must be one angle from 0 to 5 deg.");   % NaN fails the comparisons
+    end
     cfg = struct("duration_s", c.duration_s, "profile", "x500_corrected", "attitude_control", true, ...
         "mass_factor", c.mass_factor, "inertia_factor", c.inertia_factor, "seed", c.seed);
     vehicle = rigid_body_params().rigid_body_params;
