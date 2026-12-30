@@ -37,7 +37,7 @@ classdef runCampaignSetupTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(file.side(changed) == "max") && all(tuned.limit(changed) < file.limit(changed)), "tighter, upper limits");
         end
 
-        function unknownSetupOrIdIsAnError(testCase)
+        function unknownSetupIsAnError(testCase)
             testCase.verifyError(@() campaign_limits("no_such_setup"), "run_campaign:cases");
         end
 
