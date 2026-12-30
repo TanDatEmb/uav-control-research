@@ -37,7 +37,7 @@ function [in, p, ic, k] = flight_input(cfg, model)
         flown.n_steps = present.n_steps;
         in = in.setVariable("p", models.tunable(flown), "Workspace", name);
         in = in.setVariable("p_mode", models.pMode(flown), "Workspace", name);
-    elseif ~isequaln(rmfield(p, "n_steps"), rmfield(model_p(name), "n_steps"))
+    elseif ~isequaln(rmfield(models.tunable(p).Value, "n_steps"), rmfield(model_p(name), "n_steps"))
         error("run_flight:structure", "p differs from the one the model was compiled with: switch Fast Restart off first.");
     end
     in = in.setVariable("ic", models.tunableIc(ic), "Workspace", name);

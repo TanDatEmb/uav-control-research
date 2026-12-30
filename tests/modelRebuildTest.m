@@ -160,6 +160,30 @@ classdef modelRebuildTest < matlab.unittest.TestCase
             end
         end
 
+        function theFiniteWindOfTheModelBlowsAsTheOneOfTheConfig(testCase)
+            % NaN and Inf of environment_params stop code generation, so models.tunable replaces them.
+            cfg = modelVariantTest.moving();
+            cfg.environment = environment_params().environment_params;
+            cfg.environment.level.wind = env.WindModel.dryden;
+            cfg.environment.wind_ned_m_s = [6.7; -3.1; 0];
+            cfg.environment.gust_ned_m_s = [2; 1; 0.5];
+            cfg.environment.gust_length_m = 0.7;
+            cfg.seed = 3;
+            given = models.loopSetup(cfg);
+            flown = models.tunable(given).Value;
+            testCase.assertTrue(isnan(given.environment.wind_speed_20ft_m_s) && isinf(given.environment.gust_hold_m));
+            testCase.verifyTrue(isfinite(flown.environment.wind_speed_20ft_m_s) && isfinite(flown.environment.gust_hold_m));
+            noise = env.windWhiteNoise(3, 2000);
+            [a, b] = deal(env.drydenStepInit());
+            for i = 1:size(noise, 2)
+                x = [0; 0; -5 - i / 500; 0; 0; 0; 1; zeros(6, 1)];
+                [windA, a] = plant.windStep(x, noise(:, i), a, given.environment, 0, given.dt1);
+                [windB, b] = plant.windStep(x, noise(:, i), b, flown.environment, 0, given.dt1);
+                testCase.assertEqual(windB, windA, "bit for bit, step " + i);
+            end
+            testCase.verifyGreaterThan(a.gust_distance_m, 2 * cfg.environment.gust_length_m, "the gust was flown through");
+        end
+
         function everyBlockTakesPAsATunableValue(testCase)
             % p in the blocks is tunable, p_mode is the only constant, and a workspace filled by hand agrees with p.
             load_system(testCase.File);
@@ -174,7 +198,7 @@ classdef modelRebuildTest < matlab.unittest.TestCase
             testCase.verifyEqual(sort(constant), ["flight_sequencer p_mode", "mc_pos_control p_mode"]);
             workspace = get_param(modelEquivalenceTest.Model, "ModelWorkspace");
             testCase.verifyEqual(getVariable(workspace, "p_mode"), models.pMode(model_p(modelEquivalenceTest.Model)));
-            testCase.verifyEqual(model_p(modelEquivalenceTest.Model), models.firstFlightSetup());
+            testCase.verifyEqual(model_p(modelEquivalenceTest.Model), models.tunable(models.firstFlightSetup()).Value);
         end
     end
 end
