@@ -43,6 +43,7 @@ function d = vehicle_description()
     d.table.note = repmat("", height(d.table), 1);
     d.table.note(d.table.locked) = "Read only: it also sets the rotor positions and the mixer";
     d.table.note(d.table.name == "esc_current_max_a") = "Acts at motor level L1 only";
+    d.table.note(d.table.name == "lag_up_s") = sprintf("At motor level L1 not slower than %.3g s (the motor's own)", vehicle_lag_limit(def));
     d.table.note(d.table.name == "tilt_deg") = "0 to 5 deg; the yaw gain is not changed unless asked";
     for i = 1:height(d.table)   % the two factor rows stay factors only where the limit is not absolute
         name = string(d.table.name(i));

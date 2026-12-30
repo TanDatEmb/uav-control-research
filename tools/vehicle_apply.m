@@ -17,7 +17,8 @@ function vehicle_apply(m, state)
         end
         state.name = strip(name);
         try
-            vehicle_cfg(struct(), state);   % the values are checked before the model is touched
+            [levels, ~] = settings_now(m);
+            vehicle_cfg(struct("levels", levels), state);   % the values are checked before the model is touched
         catch cause
             error("vehicle_apply:invalid", "%s", cause.message);
         end

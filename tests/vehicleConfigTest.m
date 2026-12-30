@@ -124,7 +124,7 @@ classdef vehicleConfigTest < matlab.unittest.TestCase
             % The governor gains follow the lag through rotor_params, so a step of the L1 motor has the time constant that was
             % entered; the tolerance is that of tests/propulsionMotorEscL1Test.m (smallStepHasTheGzTimeConstant).
             d = testCase.Description;
-            for entered = [0.0125 0.035 0.06]
+            for entered = [0.0125 0.02]
                 cfg = vehicleConfigTest.flight();
                 cfg.levels = variant_sets().x500_L1;
                 cfg = vehicle_cfg(cfg, vehicleConfigTest.state("lag", setfield(setfield(d.defaults, "lag_up_s", entered), "lag_down_s", entered), false, false));
@@ -143,6 +143,17 @@ classdef vehicleConfigTest < matlab.unittest.TestCase
                 measured = dt * (i - 1 + (level - before(i)) / (before(i + 1) - before(i)));
                 testCase.verifyEqual(measured, entered, "RelTol", 0.1, "lag " + entered + " s at L1");
             end
+        end
+
+        function aLagThatMotorLevelL1CannotReachIsRefusedThere(testCase)
+            d = testCase.Description;
+            limit = vehicle_lag_limit(d.defaults);
+            testCase.verifyGreaterThan(limit, d.defaults.lag_up_s);
+            v = d.defaults; v.lag_up_s = 1.5 * limit; v.lag_down_s = v.lag_up_s;
+            cfg = struct("levels", variant_sets().x500_L1);
+            testCase.verifyError(@() vehicle_cfg(cfg, vehicleConfigTest.state("slow", v, false, false)), "vehicle_cfg:lagL1");
+            cfg.levels = variant_sets().x500_L0;
+            testCase.verifyWarningFree(@() vehicle_cfg(cfg, vehicleConfigTest.state("slow", v, false, false)));
         end
 
         function theControllerFollowsOnlyOnRequest(testCase)
