@@ -5,12 +5,10 @@ function entries = motor_params_lag_65ms()
 %   time_constant_up_s 0.065: identified in flight for a heavier quadrotor of 3.35 kg (Eschmann, Albani and Loianno, arXiv
 %     2404.07837v2, Fig. 8); their model has no separate command delay, so one would be inside the 65 ms. A stress case for the x500.
 %   time_constant_down_s 0.065: ASSUMED equal to the value for speeding up, as in the 35 ms file.
-%   command_delay_s 0: ASSUMED, as in the 35 ms file; cfg.command_delay_s sets another value.
-%   winding_resistance_ohm 0.16: as in the 35 ms file; read by motor dcMotor only, not at the levels of the lag runs.
-    motor = motor_params().motor_params;            % output range SIM_GZ_EC_* as the default
-    motor.time_constant_up_s = 0.065;               % s
+%   command_delay_s 0, winding_resistance_ohm 0.16: as in the 35 ms file. Do not add cfg.command_delay_s to runs with this file as a rule: the 65 ms
+%     of the source already holds the delay.
+    motor = motor_params_lag_35ms().motor_params_lag_35ms;   % all values of the 35 ms file ...
+    motor.time_constant_up_s = 0.065;               % s, ... but the lag
     motor.time_constant_down_s = 0.065;             % s
-    motor.command_delay_s = 0;                      % s, 0 to 0.010
-    motor.winding_resistance_ohm = 0.16;            % ohm
     entries.motor_params_lag_65ms = motor;
 end
