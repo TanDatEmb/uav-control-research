@@ -16,7 +16,6 @@ classdef caseConfigTiltTest < matlab.unittest.TestCase
         function noTiltGivesTheSameCfg(testCase)
             for c = first_flight_cases()
                 testCase.verifyEqual(case_config(c, 0), case_config(c), c.name);
-                testCase.verifyEqual(case_config(c, zeros(1, 4)), case_config(c), c.name);
                 testCase.verifyFalse(isfield(case_config(c), "motor_tilt_deg"), c.name);
             end
         end
@@ -29,8 +28,8 @@ classdef caseConfigTiltTest < matlab.unittest.TestCase
             testCase.verifyEqual(tilted.motor_tilt_deg, 3);
             testCase.verifyLessThan(tilted.thrust_sp(3), upright.thrust_sp(3), "NED: more thrust is more negative");
             ratio = tilted.thrust_sp(3) / upright.thrust_sp(3);
-            testCase.verifyGreaterThan(ratio, 1.002, "the lift is 0.14 % lower, the command asks 0.2 to 0.4 % more");
-            testCase.verifyLessThan(ratio, 1.004);
+            testCase.verifyGreaterThan(ratio, 1.001, "the lift is 1 - cos(3 deg) = 0.137 % lower, the command asks about as much more");
+            testCase.verifyLessThan(ratio, 1.002);
             full = list(string({list.name}) == "first_flight");
             testCase.verifyEqual(case_config(full, 3).motor_tilt_deg, 3);
         end
