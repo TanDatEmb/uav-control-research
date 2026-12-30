@@ -36,6 +36,7 @@ function settings_choose(m, name, levels)
         end
     end
     cfg.levels = levels;
+    cfg = vehicle_cfg(cfg, vehicle_state(m));   % the vehicle of the panel, if one was applied (#355)
     [p, ic, ~, k] = models.firstFlightSetup(cfg);   % checks everything before the model changes
     if (p.environment.level.wind == env.WindModel.dryden || any(p.environment.wind_ned_m_s)) && p.propulsion.level.propeller == ...
             propulsion.PropellerModel.gzHover && p.body_aero_params.level.body_aero == aero.BodyAeroModel.none

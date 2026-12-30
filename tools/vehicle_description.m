@@ -39,6 +39,11 @@ function d = vehicle_description()
         "esc_current_max_a", "Power", "ESC current limit", "A", f.low, f.high, NaN, "rotor_params.m"; ...
         "battery_capacity_ah", "Power", "Battery capacity", "A h", f.low, f.high, NaN, "battery_params.m"};
     d.table = cell2table(rows, "VariableNames", ["name", "group", "label", "unit", "min", "max", "increment", "source"]);
+    d.table.locked = ismember(d.table.name, ["arm_length_m", "thrust_coeff_n_s2"]);
+    d.table.note = repmat("", height(d.table), 1);
+    d.table.note(d.table.locked) = "Read only: it also sets the rotor positions and the mixer";
+    d.table.note(d.table.name == "esc_current_max_a") = "Acts at motor level L1 only";
+    d.table.note(d.table.name == "tilt_deg") = "0 to 5 deg; the yaw gain is not changed unless asked";
     for i = 1:height(d.table)   % the two factor rows stay factors only where the limit is not absolute
         name = string(d.table.name(i));
         if ~any(name == ["command_delay_s", "tilt_deg"])

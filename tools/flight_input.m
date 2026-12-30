@@ -10,6 +10,8 @@ function [in, p, ic, k] = flight_input(cfg, model)
     if nargin < 2
         model = fullfile(fileparts(fileparts(mfilename("fullpath"))), "models", "uav_first_flight.slx");
     end
+    [~, modelName] = fileparts(string(model));
+    cfg = vehicle_cfg(cfg, vehicle_state(modelName));   % the vehicle of the panel, if one was applied (#355)
     [p, ic, cfg, k] = models.firstFlightSetup(cfg);
     if ~cfg.attitude_control
         error("run_flight:config", "the first-flight model needs cfg.attitude_control.");
