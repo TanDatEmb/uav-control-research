@@ -2,8 +2,8 @@ function added = install_build_files(file)
 %INSTALL_BUILD_FILES Put the build files of a release into the cache folder, so that the first flight builds nothing (issue #380).
 %   added = install_build_files(file) reads a zip of tools/pack_build_files.m and returns the number of files it added to the cache
 %   folder of the open project (tools/set_cache_folders.m). A file that is there already is never changed.
-%   Nothing has to match the commit: Simulink names each built block by its content, so a changed function or block has another
-%   name and is built as usual. The zip must be of this MATLAB release and operating system.
+%   Nothing has to match the commit: Simulink compares each file with the block and the functions it calls, and builds a changed
+%   block again (it may replace the file). The zip must be of this MATLAB release and operating system.
 %   Install only files of a release of this repository: they are run as code.
 %   Error ids: install_build_files:noCache, install_build_files:notAPack, install_build_files:otherMatlab.
     arguments
