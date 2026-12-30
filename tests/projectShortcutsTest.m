@@ -10,6 +10,7 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             "Last flight", "Plot last flight", "tools/shortcuts/plot_last_flight.m"; ...
             "Last flight", "3D replay", "tools/shortcuts/replay_last_flight.m"; ...
             "Model", "Project home", "tools/shortcuts/show_project_home.m"; ...
+            "Model", "Tune gains", "tools/shortcuts/tune_gains.m"; ...
             "Model", "Home at start on/off", "tools/shortcuts/toggle_home_at_start.m"; ...
             "Model", "Open model", "models/uav_first_flight.slx"; ...
             "Model", "Full check (about 1 h)", "tools/check.m"]
@@ -125,6 +126,20 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             testCase.verifyNumElements(timerfindall("Name", "replay3d"), 1, "plays on after the shortcut");
             testCase.verifyNumElements(findall(drawn(), "Tag", "replay3d"), 1);
             testCase.verifyEqual(videos(), before, "a video only on request");
+        end
+
+        function tuneGainsOpensTheTuningPanel(testCase)
+            model = "uav_first_flight";
+            wasOpen = bdIsLoaded(model);
+            panel = @() findall(groot, "Type", "figure", "Tag", "tuning");
+            if ~wasOpen, testCase.addTeardown(@() close_system(model, 0)); end
+            testCase.addTeardown(@() delete(panel()));
+            for press = 1:2   % the second press does not open a second one
+                testCase.runShortcut("tune_gains");
+                testCase.assertNumElements(panel(), 1);
+            end
+            testCase.verifyTrue(bdIsLoaded(model));
+            testCase.verifyNotEmpty(findall(panel(), "Tag", "fly"));
         end
 
         function aCancelledDialogKeepsTheLastFlight(testCase)
