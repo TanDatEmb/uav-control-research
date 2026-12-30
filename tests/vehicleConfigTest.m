@@ -60,7 +60,7 @@ classdef vehicleConfigTest < matlab.unittest.TestCase
             testCase.verifyEqual(more.thrust_to_weight, base.thrust_to_weight / 1.2, "RelTol", 1e-12);
             testCase.verifyEqual(more.hover_speed_rad_s, base.hover_speed_rad_s * sqrt(1.2), "RelTol", 1e-12);
             tilted = d.defaults; tilted.tilt_deg = [3 3 3 3];
-            testCase.verifyGreaterThan(vehicle_derived(d, tilted).yaw_gain_factor, 1);
+            testCase.verifyLessThan(vehicle_derived(d, tilted).yaw_gain_factor, 1, "a tilt adds yaw torque, so the gain for the same loop is lower");
         end
 
         function invalidValuesAreRefused(testCase)
