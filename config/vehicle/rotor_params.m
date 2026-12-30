@@ -1,6 +1,6 @@
 function entries = rotor_params(motor_configuration, overrides)
 %ROTOR_PARAMS Rotor-group parameters at L0 (two dictionary entries: p_rotor, p_propulsion), ADR-0005 D33, D37, D38.
-%   entries = rotor_params() uses config/vehicle/motor_params.m, rotor_params("motor_params_lag_35ms") the motor values of that
+%   entries = rotor_params() uses config/vehicle/motor_params.m, rotor_params("motor_params_lag_35ms") (or "motor_params_lag_65ms", #357) the motor values of that
 %   file of the same folder: time constants, winding resistance and command delay (#353); all other values stay the same.
 %   rotor_params(file, overrides) replaces time_constant_up_s, time_constant_down_s and esc_current_max_a (struct, optional fields);
 %   the motor L1 calibration is computed from them (error id rotor_params:override for another name).
@@ -28,8 +28,8 @@ function entries = rotor_params(motor_configuration, overrides)
     motor = struct("command_delay_s", 0, ...         % s
         "winding_resistance_ohm", 0.10);             % ohm, assumed
     if ~(ischar(motor_configuration) || isstring(motor_configuration)) || ~isscalar(string(motor_configuration)) ...
-            || ~any(string(motor_configuration) == ["motor_params", "motor_params_lag_35ms"])
-        error("rotor_params:motor", "The motor file must be motor_params or motor_params_lag_35ms.");
+            || ~any(string(motor_configuration) == ["motor_params", "motor_params_lag_35ms", "motor_params_lag_65ms"])
+        error("rotor_params:motor", "The motor file must be motor_params, motor_params_lag_35ms or motor_params_lag_65ms.");
     end
     chosen = feval(motor_configuration).(motor_configuration);
     for name = string(fieldnames(chosen))'

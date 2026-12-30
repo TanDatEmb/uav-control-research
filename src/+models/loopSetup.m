@@ -25,7 +25,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %   member for any of the parts of tools/variant_sets.m, e.g. struct("wind", env.WindModel.dryden), or for airmode
 %   (alloc.Airmode, in place of MC_AIRMODE) and esc_status (propulsion.EscStatusModel). They go into p only.
 %   Motor and ESC levels change together (dcMotor with governor, gzLag with passThrough).
-%   cfg.motor_params (optional): the motor file of config/vehicle, "motor_params" (default) or "motor_params_lag_35ms".
+%   cfg.motor_params (optional): the motor file of config/vehicle, "motor_params" (default), "motor_params_lag_35ms" or "motor_params_lag_65ms".
 %   cfg.command_delay_s (optional): transport delay of the speed command to the ESC in place of the one in that file, 0 to
 %   0.010 s in steps of 0.25 ms, on top of the 2 ms between allocator and ESC. The controllers know neither.
 %   cfg.motor_tilt_deg (optional, default 0): tilt of the motors for more yaw torque, one angle or 1x4, 0 to 5 deg, rotor 0 first
@@ -306,8 +306,8 @@ function cfg = checkConfig(cfg)
     cfg.profile = char(cfg.profile);
     if ~isfield(cfg, "motor_params"), cfg.motor_params = "motor_params"; end
     if ~(ischar(cfg.motor_params) || (isstring(cfg.motor_params) && isscalar(cfg.motor_params))) ...
-            || ~any(strcmp(cfg.motor_params, {'motor_params', 'motor_params_lag_35ms'}))
-        error("loop:config", "motor_params must be ""motor_params"" or ""motor_params_lag_35ms"".");
+            || ~any(strcmp(cfg.motor_params, {'motor_params', 'motor_params_lag_35ms', 'motor_params_lag_65ms'}))
+        error("loop:config", "motor_params must be ""motor_params"", ""motor_params_lag_35ms"" or ""motor_params_lag_65ms"".");
     end
     if ~isa(cfg.duration_s, "double") || ~isscalar(cfg.duration_s) || ~isreal(cfg.duration_s) || ~isfinite(cfg.duration_s) ...
             || cfg.duration_s <= 0 || abs(cfg.duration_s / 0.002 - round(cfg.duration_s / 0.002)) > 1e-9
