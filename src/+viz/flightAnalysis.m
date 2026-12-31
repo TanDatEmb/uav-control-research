@@ -1,9 +1,9 @@
 function f = flightAnalysis(log, p, options)
-%FLIGHTANALYSIS Every chart of a flight on five tabs, and its main numbers.
+%FLIGHTANALYSIS Every chart of a flight on six tabs, and its main numbers.
 %   f = viz.flightAnalysis(log, p, Visible = true) reads a run_flight log. The charts are those of PX4 Flight Review that this
 %   model has signals for. Solid lines are estimates or measurements, dashed lines are setpoints. The grey band is the time
-%   in flight. All time axes are linked: zoom in one chart moves all. Spectra use the time in flight. The last tab is
-%   viz.controlQuality: the average step response of every loop.
+%   in flight. All time axes are linked: zoom in one chart moves all. Spectra use the time in flight. The last two tabs are
+%   viz.controlQualityPages: the tracking of every loop, then the average step response of every loop.
 %   HoverThrust is the set value MPC_THR_HOVER of the flight, drawn beside the hover thrust estimate (NaN: no line).
 %   It reads estimate, setpoint and actuator topics only, never a groundtruth topic (AGENTS.md rule 7).
     arguments
@@ -58,7 +58,7 @@ function f = flightAnalysis(log, p, options)
     spectrum("Spectrum of the acceleration", "m/s^2", accel, accel.xyz, ["x", "y", "z"]);
     spectrum("Spectrum of the body rates", "deg/s", gyro, frames.radToDeg(gyro.xyz), ["roll", "pitch", "yaw"]);
     spectrum("Spectrum of the torque commands", "1", torque, torque.(torque.Properties.VariableNames{1}), ["roll", "pitch", "yaw"]);
-    viz.controlQuality(eval.controlQuality(log), Parent = uitab(tabs, "Title", "Control quality", "BackgroundColor", f.Color));
+    viz.controlQualityPages(eval.controlQuality(log), Parent = tabs);
     linkaxes(timed, "x"); xlim(timed(1), t([1 end]));   % an endless flight has a log of its last 10 minutes
 
     if ~drive, current(:) = NaN; end

@@ -18,6 +18,59 @@ classdef vizControlQualityTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function theTrackingPageHasEveryLoop(testCase)
+            report = eval.controlQuality(evalControlQualityTest.madeUpLog());
+            f = viz.trackingQuality(report); testCase.addTeardown(@() delete(f));
+            testCase.verifyEqual(string(f.Visible), "off");
+            names = ["Roll rate  (deg/s)", "Pitch rate  (deg/s)", "Yaw rate  (deg/s)", "Roll  (deg)", "Pitch  (deg)", "Yaw  (deg)", ...
+                "Velocity north  (m/s)", "Velocity east  (m/s)", "Velocity down  (m/s)", "Position north  (m)", "Position east  (m)", "Position down  (m)"];
+            for name = names
+                a = ancestor(findall(f, "Type", "text", "String", name), "axes");
+                testCase.assertNumElements(a, 1, name);
+                testCase.verifyNumElements(findobj(a, "Type", "line"), 2, name + ": setpoint and estimate");
+            end
+            text = vizControlQualityTest.words(f);
+            testCase.verifyEqual(count(text, "error RMS "), 24, "the summary line and the line of holding and moving of every loop");
+            testCase.verifySubstring(text, "estimate follows the setpoint");
+            testCase.verifySubstring(text, sprintf("%.1f s", report.flight_s));
+        end
+
+        function aFlightWithoutAStepHasNumbersAndWordsInEveryCell(testCase)
+            log = evalControlQualityTest.madeUpLog(); s = log.signals; n = height(s.vel_sp);
+            s.rates_sp{:, :} = 0; s.vel_sp.Data = zeros(n, 3);
+            s.vehicle_attitude_setpoint.q_d = repmat(s.vehicle_attitude_setpoint.q_d(1, :), n, 1);
+            s.trajectory_setpoint.position = repmat([5 0 -3], n, 1); s.trajectory_setpoint.yaw = repmat(s.trajectory_setpoint.yaw(1), n, 1);
+            log.signals = s; report = eval.controlQuality(log);
+            f = viz.trackingQuality(report); testCase.addTeardown(@() delete(f));
+            text = vizControlQualityTest.words(f);
+            testCase.verifyEqual(count(text, "no step figures: "), 12, "every loop says why");
+            testCase.verifyEqual(count(text, "error RMS "), 24);
+            testCase.verifyFalse(contains(text, "NaN"));
+        end
+
+        function aHeadingOfSeveralTurnsStaysWithinHalfATurn(testCase)
+            report = eval.controlQuality(evalControlQualityTest.madeUpLog());
+            n = numel(report.loops(6).trace.time_s); ramp = linspace(0, 800, n)';
+            report.loops(6).trace.setpoint = ramp; report.loops(6).trace.estimate = ramp - 5; report.loops(6).trace.error = -5 * ones(n, 1);
+            f = viz.trackingQuality(report); testCase.addTeardown(@() delete(f));
+            a = ancestor(findall(f, "Type", "text", "String", "Yaw  (deg)"), "axes");
+            for line = findobj(a, "Type", "line")'
+                y = line.YData(isfinite(line.YData));
+                testCase.verifyTrue(~isempty(y) && all(y >= -180 & y <= 180));
+                testCase.verifyTrue(all(abs(diff(line.YData)) <= 180 | isnan(diff(line.YData))), "a gap at the jump, no line across it");
+            end
+        end
+
+        function bothPagesAreTabsTrackingFirst(testCase)
+            report = eval.controlQuality(evalControlQualityTest.madeUpLog());
+            f = viz.controlQualityPages(report); testCase.addTeardown(@() delete(f));
+            testCase.verifyClass(f, "matlab.ui.Figure");
+            group = findall(f, "Type", "uitabgroup"); tabs = group.Children;
+            testCase.verifyEqual(string({tabs.Title}), ["Control quality", "Step responses"]);
+            testCase.verifyNotEmpty(findall(tabs(1), "Type", "line"));
+            testCase.verifyNotEmpty(findall(tabs(2), "Type", "line"));
+        end
+
         function oneFlight(testCase)
             report = eval.controlQuality(evalControlQualityTest.madeUpLog());
             f = viz.controlQuality(report);

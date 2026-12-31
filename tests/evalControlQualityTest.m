@@ -68,6 +68,49 @@ classdef evalControlQualityTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function everyLoopHasItsTraceAndTimeline(testCase)
+            % The tracking page needs no step: every loop has the course of the flight, how far the setpoint moved and the errors (issue #397).
+            report = eval.controlQuality(testCase.madeUpLog());
+            testCase.assertNumElements(report.loops, 12);
+            n = numel(report.timeline.time_s);
+            testCase.verifyEqual(n, 1101, "AbsTol", 2, "110 s at 10 Hz");
+            testCase.verifyEqual(report.timeline.time_s(2) - report.timeline.time_s(1), 0.1, "AbsTol", 1e-6);
+            testCase.verifyTrue(all(report.timeline.at_limit(report.timeline.time_s >= 100.2)) && ~any(report.timeline.at_limit(report.timeline.time_s < 99.8)), "motor 2 at its limit from 100 s");
+            testCase.verifyTrue(all(report.timeline.torque_missed(report.timeline.time_s >= 99.2 & report.timeline.flying)) && ~any(report.timeline.torque_missed(report.timeline.time_s < 98.8)));
+            for loop = report.loops
+                testCase.verifyEqual(numel(loop.trace.time_s), n);
+                testCase.verifyEqual(loop.trace.error, loop.trace.estimate - loop.trace.setpoint, "the error is estimate minus setpoint");
+            end
+            north = report.loops(10);   % position north: 5 + u, u from -1 to 1
+            testCase.verifyEqual(north.set_range, 2, "AbsTol", 1e-9, "the setpoint goes from -1 to 1 m of the mean");
+            testCase.verifyGreaterThan(north.moving_pct, 10); testCase.verifyLessThan(north.moving_pct, 90);
+            testCase.verifyGreaterThan(north.move_rms, 5 * north.hold_rms, "the error is made while the setpoint moves");
+            east = report.loops(11);
+            testCase.verifyEqual([east.moving_pct, east.set_range], [0 0]);
+            testCase.verifyTrue(isnan(east.move_rms) && isnan(east.lag_s), "no motion, no figure");
+        end
+
+        function aShortMissOfTheTorqueStaysOnTheTimeline(testCase)
+            log = testCase.madeUpLog(); s = log.signals; s.torque_setpoint_achieved.Data(5000:5001) = false;   % 20 ms at 50 s
+            log.signals = s; report = eval.controlQuality(log); tl = report.timeline;
+            at = find(tl.torque_missed & tl.time_s < 90);
+            testCase.assertNotEmpty(at); testCase.verifyEqual(tl.time_s(at([1 end]))', [50 50], "AbsTol", 0.15, "one bin of 0.1 s, at the time it happened");
+        end
+
+        function aLogShorterThanItsLookBackGivesNoFigureAndNoError(testCase)
+            log = testCase.madeUpLog(); names = string(fieldnames(log.signals))';
+            for name = names, log.signals.(name) = log.signals.(name)(1:150, :); end   % 1.5 s, on the ground
+            report = eval.controlQuality(log);
+            testCase.verifyTrue(all(isnan([report.loops.error_rms])) && all(isnan([report.loops.moving_pct])) && all(isnan([report.loops.lag_s])));
+        end
+
+        function theDelayBehindTheSetpointIsFound(testCase)
+            log = testCase.madeUpLog(); s = log.signals; wait = 30;   % 0.3 s at 100 Hz
+            u = s.vel_sp.Data(:, 1); s.vehicle_local_position.vx = [zeros(wait, 1); u(1:end - wait)];
+            log.signals = s; report = eval.controlQuality(log);
+            testCase.verifyEqual(report.loops(7).lag_s, 0.3, "AbsTol", 0.011, "within one sample of 10 ms");
+        end
+
         function fewStepsGiveTheKnownResponse(testCase)
             [t, u, y, told] = testCase.flight([15 30 45 60], [1 -1 0.5 0], 80);
             r = eval.averageStepResponse(t, u, y, true(size(t)), told, 8, 0.05);
