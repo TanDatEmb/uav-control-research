@@ -93,7 +93,11 @@ In the Project Shortcuts tab press "Flight setup". One window sets the flight, t
 
 - **Changes:** the button at the top right says "All defaults" or, for example, "3 changes". It lists each changed value, old and new, and puts one or all back.
   The list compares with the defaults or with the last Run. Undo and Redo (Ctrl+Z, Ctrl+Y) step through your changes.
-- **Mission:** the flight that Run flies, its length and its wind. A mission can bring model levels of its own; the Model page marks them "set by" that mission.
+- **Mission:** choose a mission, or "New", and change it step by step. The map shows the places from above, the timeline the steps, the height and the wind.
+  Drag a point, the edge of a block to make it last longer, a block to move it, the height line or the gust; or type the numbers of the selected step on the right.
+  A mission starts with Takeoff, and Land is always the last step: the vehicle disarms after it and arms once per flight. The page says why it refuses another order.
+  The wind is one setup for the whole flight: Beaufort force, direction, turbulence and one gust. It switches on rotor drag and body drag, without which wind has no effect.
+  The files in `config/scenario/` do not change; "Save as…" keeps your mission under a name. A flight that is not made of steps, as `first_flight`, can be flown but not edited.
 - **Vehicle:** mass, inertia, arm length, thrust constant, motor lag and delay, motor tilt, ESC current limit and battery capacity, with thrust to weight and hover thrust computed from them.
   A vehicle that cannot fly stays in the window with the reason, the model keeps the last one that can, and Run waits. A number outside its limits is refused.
 - **Controller:** all gains and limits with the names, units and limits of PX4; they also act during a flight. The gains never follow the vehicle by themselves.
@@ -102,7 +106,7 @@ In the Project Shortcuts tab press "Flight setup". One window sets the flight, t
 - **Model:** the level of each part, or all at once: simple, detailed, most detailed.
 - **Run, Stop, Analyze, Replay 3D** act on the open model; Analyze and Replay need a flight first.
 
-Vehicle and gains can be saved under a name of your own (files in your MATLAB preferences folder). Flight, vehicle and levels wait for the end of a run.
+Mission, vehicle and gains can be saved under a name of your own (files in your MATLAB preferences folder). Flight, vehicle and levels wait for the end of a run.
 All of it is lost when the model closes. The two windows of v1.3 still open with `tuning_panel` and `vehicle_panel`; the next two sections describe them.
 
 ## Tune the gains

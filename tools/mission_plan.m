@@ -35,7 +35,7 @@ function s = step(g, duration, i)
         s.kind = "tilt";
         s.roll_deg = tidy(frames.radToDeg(g.attitude_rad(1)));
         s.pitch_deg = tidy(frames.radToDeg(g.attitude_rad(2)));
-        s.thrust = g.thrust;
+        s.thrust = tidy(g.thrust);
         return
     end
     pattern = [~isnan(place'), ~isnan(speed')];
@@ -44,16 +44,16 @@ function s = step(g, duration, i)
         s.smooth = g.shaped;
     elseif isequal(pattern, [0 0 1 1 1 0])
         s.kind = "speed";
-        s.north_m_s = speed(1);
-        s.east_m_s = speed(2);
+        s.north_m_s = tidy(speed(1));
+        s.east_m_s = tidy(speed(2));
     elseif isequal(pattern, [1 1 0 0 0 1]) && speed(3) > 0
         s.kind = "land";
-        s.sink_m_s = speed(3);
+        s.sink_m_s = tidy(speed(3));
     else
         return
     end
-    if pattern(1), s.north_m = place(1); s.east_m = place(2); end
-    if pattern(3), s.height_m = 0 - place(3); end
+    if pattern(1), s.north_m = tidy(place(1)); s.east_m = tidy(place(2)); end
+    if pattern(3), s.height_m = tidy(0 - place(3)); end
     s.nose_deg = tidy(frames.radToDeg(g.yaw_rad));
 end
 
@@ -77,9 +77,9 @@ function w = windPlan(mission)
     end
     w.gust = any(e.gust_ned_m_s);
     if w.gust
-        w.gust_start_s = e.gust_start_s;
-        w.gust_length_m = e.gust_length_m;
-        w.gust_hold_m = e.gust_hold_m;
+        w.gust_start_s = tidy(e.gust_start_s);
+        w.gust_length_m = tidy(e.gust_length_m);
+        w.gust_hold_m = tidy(e.gust_hold_m);
         if isinf(w.gust_hold_m), w.gust_hold_m = -1; end
     end
     again = mission_wind_environment(w, e);
@@ -90,6 +90,6 @@ end
 function yes = near(a, b), yes = all(abs(a - b) < 1e-9); end
 
 function x = tidy(x)
-    % Without the rounding error of a conversion or a difference: 10 deg and not 10.000000000000002.
+    % Without the rounding error of a conversion: 10 deg and not 10.000000000000002. Such a number also survives the way through JSON text.
     x = round(x, 9);
 end

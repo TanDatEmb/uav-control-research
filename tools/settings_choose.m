@@ -1,10 +1,13 @@
-function settings_choose(m, name, levels)
+function settings_choose(m, name, levels, own)
 %SETTINGS_CHOOSE Put a flight and the model levels into the open model (issue #201); the block settings calls it.
 %   settings_choose(m, name, levels): name is a case of config/scenario/first_flight_cases.m or a
 %   mission of tools/mission_names.m, levels a struct with one enum
 %   member per part (tools/variant_sets.m). p, ic and k come from models.firstFlightSetup, so the next run is the one of
 %   tools/run_flight.m with cfg.levels. The selector of each Variant Subsystem takes the level in p (ADR-0006 D77 rule 5).
 %   A mission that names levels itself (config/scenario/mission_wind.m) flies with those in place of the chosen ones.
+%   settings_choose(m, name, levels, own) flies the struct own (tools/mission_config.m) in place of the file of the mission name: the
+%   mission name with the changes of the window Flight setup (tools/setup_window.m). It stays in the model workspace as
+%   own_mission. Without own, choosing the mission that is already there keeps its changes; own = [] gives the file.
 %   Gains changed in the open model (tools/tuning_panel.m, monitor sliders) stay, unless the flight names its own.
 %   A choice that fails leaves the model as it was. The choice lives in the open model and the open dictionary: no file is written, and the model is not marked as changed.
 %   Error ids: settings_choose:running (stop the run first), settings_choose:name, loop:config.
@@ -17,10 +20,18 @@ function settings_choose(m, name, levels)
     originalPath = path;
     restorePath = onCleanup(@() path(originalPath));
     addpath(genpath(fullfile(root, "config")));
+    [~, flight] = settings_now(m);
+    workspace = get_param(m, "ModelWorkspace");
+    ownBefore = [];
+    if hasVariable(workspace, "own_mission"), ownBefore = getVariable(workspace, "own_mission"); end
+    if nargin < 4
+        own = [];
+        if name == flight, own = ownBefore; end
+    end
     cases = first_flight_cases();
     c = cases([cases.name] == name);
     if any(name == mission_names())
-        cfg = mission_config(feval(name));
+        if isempty(own), cfg = mission_config(feval(name)); else, cfg = mission_config(own); end
     elseif isempty(c)
         error("settings_choose:name", "No flight %s. Flights: %s.", name, join([cases.name, mission_names()], ", "));
     else
@@ -46,14 +57,12 @@ function settings_choose(m, name, levels)
         notes(end + 1) = sprintf("The wind does not act on the vehicle: propeller gzHover and body_aero none have no drag.\n");
     end
     dirty = get_param(m, "Dirty");
-    workspace = get_param(m, "ModelWorkspace");
     previous = warning("off", "SimulinkHMI:errors:NonExistantBoundVariable");   % a flight without waypoints has no offset sliders
     restoreWarning = onCleanup(@() warning(previous));
-    [~, flight] = settings_now(m);
     before = struct("p", model_p(m), "ic", models.tunable(getVariable(workspace, "ic").Value), ...
-        "k", models.tunable(getVariable(workspace, "k").Value), "chosen_flight", flight);
+        "k", models.tunable(getVariable(workspace, "k").Value), "chosen_flight", flight, "own_mission", ownBefore);
     try
-        fill(m, struct("p", p, "ic", models.tunableIc(ic), "k", models.tunable(k), "chosen_flight", name));
+        fill(m, struct("p", p, "ic", models.tunableIc(ic), "k", models.tunable(k), "chosen_flight", name, "own_mission", own));
     catch cause
         try fill(m, before); catch, end   % the first error is the one to show; InitFcn makes the selectors follow p again
         set_param(m, "Dirty", dirty);
@@ -68,6 +77,10 @@ function fill(m, values)
     settings_follow(values.p);
     values.p_mode = models.pMode(values.p);
     values.p = models.tunable(values.p);
+    if isempty(values.own_mission)
+        if hasVariable(workspace, "own_mission"), clear(workspace, "own_mission"); end
+        values = rmfield(values, "own_mission");
+    end
     for name = string(fieldnames(values))', assignin(workspace, name, values.(name)); end
     canvas_values(m);
 end

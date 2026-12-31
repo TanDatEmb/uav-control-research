@@ -6,7 +6,7 @@ function setup_apply(m, D, S)
 %   refused, the model is as before and the error says why: vehicle_cfg:*, settings_choose:*, tuning:*, setup:limit.
     now = setup_state(m, D);
     setup_check_vehicle(D, S.vehicle);
-    if isequal(S.vehicle, now.vehicle) && isequal(S.mission, now.mission) && isequal(setup_flight_levels(S.mission.flight, S.wanted), now.levels)
+    if isequal(S.vehicle, now.vehicle) && isequaln(S.mission, now.mission) && isequal(setup_flight_levels(S.mission, S.wanted), now.levels)
         tuning_apply(m, D.controller, S.gains);
         return
     end
@@ -21,13 +21,13 @@ function setup_apply(m, D, S)
     chosen = false;
     try
         store(workspace, vehicle);
-        settings_choose(m, S.mission.flight, S.wanted);   % makes p, ic and k again with this vehicle
+        settings_choose(m, S.mission.flight, S.wanted, S.mission.own);   % makes p, ic and k again with this vehicle
         chosen = true;
         tuning_apply(m, D.controller, S.gains);           % the hover thrust too, which settings_choose takes from the profile
     catch cause
         store(workspace, before);
         if chosen   % the gains were refused after the rest was taken
-            settings_choose(m, now.mission.flight, now.levels);
+            settings_choose(m, now.mission.flight, now.levels, now.mission.own);
             tuning_apply(m, D.controller, now.gains);
         end
         rethrow(cause);

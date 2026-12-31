@@ -5,6 +5,7 @@ function D = setup_description()
 %                 vehicle in the window and not a motor lag of its own
 %   D.parts       struct array, one per part of the model: part (field of tools/variant_sets.m), label, member (names of its
 %                 enumeration in order), text (what each one is, in plain words). Motor and ESC change together: part "motor".
+%   D.mission     names of the kinds of a step, and [label unit] of each field of a step and of the wind (tools/mission_plan.m)
 %   D.levelsets   struct array: label and levels (struct as tools/settings_now.m)
 %   D.defaults    the state (tools/setup_state.m) of a model that was just opened
 %   Needs src and config/ on the path.
@@ -27,9 +28,16 @@ function D = setup_description()
         D.parts(i).member = string(enumeration(class(sets.x500_L0.(D.parts(i).part))))';
         assert(numel(D.parts(i).member) == numel(D.parts(i).text), "setup:levels", "%s has other levels than the window knows.", D.parts(i).part);
     end
+    D.mission.kinds = struct("takeoff", "Takeoff", "goto", "Go to", "speed", "Fly at speed", "land", "Land", "tilt", "Tilt", "kept", "Special");
+    D.mission.step = struct("duration_s", ["duration", "s"], "north_m", ["north", "m"], "east_m", ["east", "m"], "height_m", ["height", "m"], ...
+        "nose_deg", ["nose", "deg"], "smooth", ["smooth move", ""], "north_m_s", ["north speed", "m/s"], "east_m_s", ["east speed", "m/s"], ...
+        "sink_m_s", ["sink speed", "m/s"], "roll_deg", ["roll", "deg"], "pitch_deg", ["pitch", "deg"], "thrust", ["thrust", ""]);
+    D.mission.wind = struct("on", ["Wind", ""], "beaufort", ["Beaufort force", ""], "towards_deg", ["Wind blows towards", "deg"], ...
+        "turbulence", ["Turbulence", ""], "gust", ["Gust", ""], "gust_start_s", ["Gust start", "s"], "gust_length_m", ["Gust rises over", "m"], ...
+        "gust_hold_m", ["Gust stays for", "m"]);
     D.levelsets = struct("label", {"Simple", "Detailed", "Most detailed"}, "levels", {sets.x500_L0, sets.x500_L1, sets.x500_L2});
     gains = D.controller.defaults;
     gains.MPC_THR_HOVER = D.vehicle.controller_hover_thrust;   % the profile of a flight owns it
-    D.defaults = struct("mission", struct("flight", "first_flight"), "vehicle", D.vehicle.defaults, "gains", gains, ...
+    D.defaults = struct("mission", struct("flight", "first_flight", "own", []), "vehicle", D.vehicle.defaults, "gains", gains, ...
         "levels", sets.x500_L0, "wanted", sets.x500_L0);
 end

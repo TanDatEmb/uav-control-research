@@ -22,7 +22,7 @@ function fig = setup_window(m, fly)
     undone = {}; redone = {};         % states, newest last
     lastRun = []; ranFrom = "stopped"; compareTo = "defaults";
     note = struct("text", "", "error", false);
-    lastStep = []; flying = false;
+    lastStep = []; flying = false; answered = 0;
 
     fig = uifigure("Name", "Flight setup", "Position", [40 40 1440 880], "Theme", "light", "Tag", "setup");
     page = uihtml(uigridlayout(fig, [1 1], "Padding", 0), "HTMLSource", fullfile(root, "tools", "setup_window.html"), "Tag", "page", ...
@@ -62,7 +62,17 @@ function fig = setup_window(m, fly)
                 T.levels = T.wanted;
             case "levelset"
                 T.wanted = D.levelsets(q.value).levels; T.levels = T.wanted;
-            case "flight", T.mission.flight = string(q.value);
+            case "flight"
+                name = string(q.value);
+                if any(name == mission_sets("list")), T.mission = mission_sets("load", name); else, T.mission = struct("flight", name, "own", []); end
+            case "plan"   % the steps and the wind, as JSON text
+                answered = q.id;
+                plan = mission_plan_read(jsondecode(q.value));
+                T.mission.own = setup_own(T.mission.flight, mission_from_plan(setup_mission(T.mission), plan));
+            case "newmission"
+                plan = mission_plan(mission_turns());
+                plan.steps = plan.steps([plan.steps.kind] == "takeoff" | [plan.steps.kind] == "land");
+                T.mission = struct("flight", "mission_turns", "own", mission_from_plan(mission_turns(), plan));
             case "vehicleset", T.vehicle = setup_set(D, "vehicle", string(q.value));
             case "gainset"
                 set = setup_set(D, "gains", string(q.value));
@@ -71,6 +81,11 @@ function fig = setup_window(m, fly)
                 name = strip(string(q.name));
                 if any(name == ["Own values", string({D.vehicle.sets.label}), string({D.controller.sets.label})])
                     error("setup:name", "Choose another name.");
+                end
+                if q.what == "mission"
+                    mission_sets("save", name, S.mission);
+                    note.text = "Saved " + name + ".";
+                    return
                 end
                 if q.what == "vehicle"
                     vehicle_sets(D.vehicle, "save", name, S.vehicle);
@@ -82,8 +97,13 @@ function fig = setup_window(m, fly)
             case "compare", compareTo = string(q.value); return
             case "putback"
                 items = setup_changes(D, base(), S);
-                if isfield(q, "key"), items = items([items.field] == q.field & [items.key] == q.key); end
-                for item = items, T.(item.field).(item.key) = base().(item.field).(item.key); end
+                if isfield(q, "key")
+                    items = items([items.field] == q.field & [items.key] == q.key);
+                else   % the mission at once: value by value it could pass through an order that is refused
+                    T.mission = base().mission;
+                    items = items([items.field] ~= "mission");
+                end
+                for item = items, T = setup_put_back(T, base(), item); end
                 if any([items.field] == "levels")
                     for item = items([items.field] == "levels"), T.wanted.(item.key) = T.levels.(item.key); end
                     T.wanted.esc = pairedEsc(T.wanted.motor);
@@ -103,7 +123,7 @@ function fig = setup_window(m, fly)
         end
         before = S;
         put(T);
-        if ~isequal(before, S), undone{end + 1} = before; redone = {}; end
+        if ~isequaln(before, S), undone{end + 1} = before; redone = {}; end
     end
 
     function esc = pairedEsc(motor)
@@ -168,8 +188,8 @@ function fig = setup_window(m, fly)
             if changed && ranFrom == "stopped", lastRun = setup_state(m, D); end
             ranFrom = status;
             now_ = setup_state(m, D);
-            if problem == "" && ~isequal(rmfield(now_, "wanted"), rmfield(S, "wanted"))
-                for part = string(fieldnames(setup_flight_levels(now_.mission.flight)))'
+            if problem == "" && ~isequaln(rmfield(now_, "wanted"), rmfield(S, "wanted"))
+                for part = string(fieldnames(setup_flight_levels(now_.mission)))'
                     now_.wanted.(part) = S.wanted.(part);   % the mission has its own there; what the user asked for comes back later
                 end
                 S = now_; changed = true;
@@ -197,6 +217,15 @@ function fig = setup_window(m, fly)
         view.vehicle = S.vehicle;
         view.gains = S.gains;
         view.flight = S.mission.flight;
+        view.missions = cellstr(mission_sets("list"));
+        view.plan = [];
+        view.answered = answered;   % number of the last plan of the page that was taken or refused
+        mission = setup_mission(S.mission);
+        if ~isempty(mission)
+            view.plan = mission_plan(mission);
+            view.plan.steps = num2cell(view.plan.steps);
+            view.pushes = isfield(mission, "external_wrench_events");
+        end
         view.level = struct();
         for part = D.parts, view.level.(part.part) = find(part.member == string(S.levels.(part.part))); end
         view.changes = num2cell(setup_changes(D, base(), S));
@@ -216,7 +245,7 @@ function fig = setup_window(m, fly)
         if ~isempty(lastStep), view.step = lastStep.view; end
         p = model_p(m);
         view.duration = p.n_steps * p.dt0;
-        view.forced = fieldnames(setup_flight_levels(S.mission.flight));
+        view.forced = fieldnames(setup_flight_levels(S.mission));
         view.wind = windOf(p);
     end
 
@@ -273,6 +302,8 @@ function fig = setup_window(m, fly)
         d.parts = arrayfun(@(p) struct("part", p.part, "label", p.label, "text", {cellstr(p.text)}), D.parts, "UniformOutput", false);
         d.levelsets = {D.levelsets.label};
         d.flights = cellstr([string({first_flight_cases().name}), mission_names()]);
+        d.mission = D.mission;
+        d.beaufort = wind_presets().wind_presets.beaufort.mean_speed_m_s;
         d.defaults = struct("vehicle", D.defaults.vehicle, "gains", D.defaults.gains);
     end
 end

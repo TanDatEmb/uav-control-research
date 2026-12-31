@@ -19,6 +19,8 @@ classdef setupWindowTest < matlab.unittest.TestCase
             for folder = ["src", "tools", "config", "config/ctrl", "config/scenario", "config/vehicle", "config/power", "config/env", "config/profiles"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(testCase.Root, folder)));
             end
+            testCase.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture("UCR_MISSION_DIR", ...
+                testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder));
             testCase.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture("UCR_TUNING_DIR", ...
                 testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder));
         end
@@ -54,6 +56,15 @@ classdef setupWindowTest < matlab.unittest.TestCase
             labels = string(cellfun(@(c) c.label, testCase.view().changes, "UniformOutput", false));
         end
 
+        function plan = plan(testCase)
+            plan = testCase.view().plan;
+            plan.steps = [plan.steps{:}];
+        end
+
+        function view = sendPlan(testCase, plan)
+            view = testCase.act("do", "plan", "id", 1, "value", jsonencode(plan));
+        end
+
         function r = fakeStep(testCase, m, d, step, size, gains)
             % In place of a flight; a press during it must not count.
             testCase.Seen = struct("m", m, "d", d, "step", step, "size", size, "gains", gains, "flying", testCase.view().flying);
@@ -76,6 +87,81 @@ classdef setupWindowTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function anEditedMissionIsInTheModelAndInTheList(testCase)
+            testCase.act("do", "flight", "value", "mission_wind");
+            before = testCase.model();
+            testCase.verifyEmpty(before.mission.own);
+            plan = testCase.plan();
+            plan.steps(5).duration_s = 12;
+            plan.wind.gust_start_s = 50;
+            view = testCase.sendPlan(plan);
+            testCase.verifyFalse(view.note.error, view.note.text);
+            testCase.verifyEqual(view.answered, 1);
+            testCase.verifyEqual(testCase.changes(), ["Flight", "Step 5 duration", "Gust start", "Propeller", "Body drag", "Wind"]);
+            table = getVariable(get_param(testCase.Model, "ModelWorkspace"), "k").Value.flight_sequence;
+            file = mission_wind();
+            testCase.verifyEqual(double(table.start_s(5:6)), [file.segments(5).start_s, file.segments(6).start_s + 4], "AbsTol", 1e-9);
+            testCase.verifyEqual(model_p(testCase.Model).environment.gust_start_s, 50);
+            testCase.verifyEqual(view.duration, file.duration_s + 4, "AbsTol", 1e-9);
+
+            testCase.act("do", "putback", "field", "mission", "key", "wind.gust_start_s");
+            testCase.verifyEqual(testCase.plan().wind.gust_start_s, 38);
+            testCase.act("do", "putback", "field", "mission", "key", "step.5.duration_s");
+            testCase.verifyTrue(isequaln(testCase.model(), before), "every value back is the file again");
+            testCase.act("do", "undo"); testCase.act("do", "undo");
+            testCase.verifyEqual(testCase.plan().steps(5).duration_s, 12);
+            testCase.act("do", "vehicle", "key", "mass_kg", "value", 2.2);
+            testCase.verifyEqual(testCase.plan().steps(5).duration_s, 12, "another change keeps the mission");
+            testCase.act("do", "putback");
+            testCase.verifyTrue(isequaln(testCase.model(), rmfield(testCase.D.defaults, "wanted")));
+        end
+
+        function aWrongOrderIsRefusedAndTheMissionStays(testCase)
+            testCase.act("do", "flight", "value", "mission_wind");
+            before = testCase.model();
+            plan = testCase.plan();
+            plan.steps = [plan.steps, plan.steps(1)];   % takeoff after land
+            view = testCase.sendPlan(plan);
+            testCase.verifyTrue(view.note.error);
+            testCase.verifySubstring(view.note.text, "Takeoff");
+            testCase.verifyTrue(isequaln(testCase.model(), before));
+        end
+
+        function aSavedMissionOpensAgain(testCase)
+            testCase.act("do", "newmission");
+            plan = testCase.plan();
+            testCase.verifyEqual([plan.steps.kind], ["takeoff" "land"]);
+            go = plan.steps(1); go.kind = "goto"; go.from = 0; go.north_m = 3; go.smooth = true;
+            plan.steps = [plan.steps(1), go, plan.steps(2)];
+            plan.wind.on = true;
+            view = testCase.sendPlan(plan);
+            testCase.verifyFalse(view.note.error, view.note.text);
+            made = testCase.model();
+            testCase.act("do", "save", "what", "mission", "name", "three steps");
+            testCase.act("do", "flight", "value", "first_flight");
+            testCase.verifyEmpty(testCase.view().plan);
+            view = testCase.act("do", "flight", "value", "three steps");
+            testCase.verifyFalse(view.note.error, view.note.text);
+            testCase.verifyEqual(string(view.missions), "three steps");
+            testCase.verifyTrue(isequaln(testCase.model(), made));
+            view = testCase.act("do", "save", "what", "mission", "name", "mission_wind");
+            testCase.verifyTrue(view.note.error, "the name of a file");
+        end
+
+        function theEditedMissionIsFlown(testCase)
+            testCase.act("do", "newmission");
+            plan = testCase.plan();
+            plan.steps(1).duration_s = 12;
+            go = plan.steps(1); go.kind = "goto"; go.from = 0; go.north_m = 3; go.duration_s = 8; go.smooth = true;
+            plan.steps = [plan.steps(1), go];
+            testCase.sendPlan(plan);
+            S = setup_state(testCase.Model, testCase.D);
+            log = tuning_fly(testCase.Model, testCase.D.controller, setup_mission(S.mission), S.gains);
+            testCase.verifyEqual(log.time_s(end), 20, "AbsTol", 0.01);
+            testCase.verifyEqual(log.state(end, 1:3), [3 0 -3], "AbsTol", 0.15);
+            testCase.verifyEqual(log.state(find(log.time_s >= 11.9, 1), 1), 0, "AbsTol", 0.05);
+        end
+
         function aFreshModelHasTheDefaultsAndThePageSaysSo(testCase)
             testCase.verifyEqual(testCase.model(), rmfield(testCase.D.defaults, "wanted"));
             testCase.verifyEmpty(testCase.view().changes);
