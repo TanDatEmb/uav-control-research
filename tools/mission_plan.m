@@ -14,7 +14,7 @@ function plan = mission_plan(mission)
     ends = [segments(2:end).start_s, mission.duration_s];
     steps = repmat(blank(), 1, numel(segments));
     for i = 1:numel(segments), steps(i) = step(segments(i), ends(i) - segments(i).start_s, i); end
-    if steps(1).kind == "goto" && ~steps(1).smooth, steps(1).kind = "takeoff"; end   % the controller takes off to the first place by itself (ctrl.takeoffStep)
+    if steps(1).kind == "goto", steps(1).kind = "takeoff"; end   % the controller takes off to the first place by itself (ctrl.takeoffStep)
     plan = struct("steps", steps, "wind", windPlan(mission));
 end
 

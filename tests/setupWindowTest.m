@@ -132,20 +132,70 @@ classdef setupWindowTest < matlab.unittest.TestCase
             plan = testCase.plan();
             testCase.verifyEqual([plan.steps.kind], ["takeoff" "land"]);
             go = plan.steps(1); go.kind = "goto"; go.from = 0; go.north_m = 3; go.smooth = true;
-            plan.steps = [plan.steps(1), go, plan.steps(2)];
+            plan.steps = [plan.steps(1), go, go, go, go, plan.steps(2)];   % more than the file it started from
             plan.wind.on = true;
             view = testCase.sendPlan(plan);
             testCase.verifyFalse(view.note.error, view.note.text);
-            made = testCase.model();
+            testCase.verifyEqual(view.flight, "New mission");
             testCase.act("do", "save", "what", "mission", "name", "three steps");
+            made = testCase.model();
+            testCase.verifyEqual(testCase.view().flight, "three steps");
             testCase.act("do", "flight", "value", "first_flight");
             testCase.verifyEmpty(testCase.view().plan);
             view = testCase.act("do", "flight", "value", "three steps");
             testCase.verifyFalse(view.note.error, view.note.text);
             testCase.verifyEqual(string(view.missions), "three steps");
             testCase.verifyTrue(isequaln(testCase.model(), made));
+            testCase.verifyEqual(view.flight, "three steps");
+            plan = testCase.plan(); plan.steps(2).north_m = 4;
+            testCase.verifyEqual(testCase.sendPlan(plan).flight, "three steps, changed");
             view = testCase.act("do", "save", "what", "mission", "name", "mission_wind");
             testCase.verifyTrue(view.note.error, "the name of a file");
+        end
+
+        function aStepThatThePageCannotMakeIsKeptThroughAFileAndPutBack(testCase)
+            testCase.act("do", "flight", "value", "mission_step_responses");
+            plan = testCase.plan();
+            i = find([plan.steps.kind] == "kept", 1);
+            goto_ = find([plan.steps.kind] == "goto", 1);
+            swapped = plan;
+            swapped.steps([i goto_]) = plan.steps([goto_ i]);
+            view = testCase.sendPlan(swapped);
+            testCase.verifyFalse(view.note.error, view.note.text);
+            made = testCase.model().mission.own;
+            testCase.act("do", "save", "what", "mission", "name", "swapped");
+            testCase.act("do", "flight", "value", "first_flight");
+            view = testCase.act("do", "flight", "value", "swapped");
+            testCase.verifyFalse(view.note.error, view.note.text);
+            testCase.verifyTrue(isequaln(testCase.model().mission.own.segments, made.segments));
+            testCase.act("do", "putback", "field", "mission", "key", "step." + i + ".kind");
+            view = testCase.act("do", "putback", "field", "mission", "key", "step." + goto_ + ".kind");
+            testCase.verifyFalse(view.note.error, view.note.text);
+            testCase.verifyEmpty(testCase.model().mission.own);
+        end
+
+        function aGustGoesAndComesBackWhole(testCase)
+            testCase.act("do", "flight", "value", "mission_wind");
+            plan = testCase.plan();
+            plan.wind.gust = false;
+            testCase.sendPlan(plan);
+            testCase.verifyEqual(testCase.changes(), ["Flight", "Gust", "Propeller", "Body drag", "Wind"]);
+            testCase.act("do", "putback", "field", "mission", "key", "wind.gust");
+            testCase.verifyEmpty(testCase.model().mission.own);
+            plan.wind.gust = true; plan.wind.gust_hold_m = -1;
+            testCase.sendPlan(plan);
+            rows = testCase.view().changes;
+            testCase.verifyEqual(rows{2}.now, "to the end");
+        end
+
+        function theModelRefusesAMissionInAWrongOrder(testCase)
+            bad = mission_turns();
+            bad.segments(end + 1) = bad.segments(1);
+            bad.segments(end).start_s = bad.duration_s;
+            bad.duration_s = bad.duration_s + 10;
+            before = testCase.model();
+            testCase.verifyError(@() settings_choose(testCase.Model, "mission_turns", testCase.D.defaults.levels, bad), "mission:order");
+            testCase.verifyTrue(isequaln(testCase.model(), before));
         end
 
         function theEditedMissionIsFlown(testCase)

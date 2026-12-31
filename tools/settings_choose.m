@@ -10,7 +10,7 @@ function settings_choose(m, name, levels, own)
 %   own_mission. Without own, choosing the mission that is already there keeps its changes; own = [] gives the file.
 %   Gains changed in the open model (tools/tuning_panel.m, monitor sliders) stay, unless the flight names its own.
 %   A choice that fails leaves the model as it was. The choice lives in the open model and the open dictionary: no file is written, and the model is not marked as changed.
-%   Error ids: settings_choose:running (stop the run first), settings_choose:name, loop:config.
+%   Error ids: settings_choose:running (stop the run first), settings_choose:name, mission:order (takeoff first, nothing after a landing), loop:config.
     m = string(m);
     name = string(name);
     if string(get_param(m, "SimulationStatus")) ~= "stopped" || string(get_param(m, "FastRestart")) == "on"
@@ -31,11 +31,15 @@ function settings_choose(m, name, levels, own)
     cases = first_flight_cases();
     c = cases([cases.name] == name);
     if any(name == mission_names())
-        if isempty(own), cfg = mission_config(feval(name)); else, cfg = mission_config(own); end
+        mission = own;
+        if isempty(mission), mission = feval(name); end
+        mission_check_order(mission_plan(mission).steps);
+        cfg = mission_config(mission);
     elseif isempty(c)
         error("settings_choose:name", "No flight %s. Flights: %s.", name, join([cases.name, mission_names()], ", "));
     else
         cfg = case_config(c);
+        own = [];
     end
     notes = strings(1, 0);
     if isfield(cfg, "levels")

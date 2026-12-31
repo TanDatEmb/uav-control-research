@@ -13,6 +13,7 @@ function mission = mission_from_plan(base, plan)
         segments = base.segments(ones(1, numel(plan.steps)));
         for i = 1:numel(plan.steps)
             s = plan.steps(i);
+            if ~any(s.from == 0:numel(was.steps)), error("mission:plan", "Step %d does not come from this mission.", i); end
             ticks(i) = s.duration_s / 0.02;
             if ~(isfinite(ticks(i)) && ticks(i) > 0.5 && abs(ticks(i) - round(ticks(i))) < 1e-6)
                 error("mission:plan", "Step %d must last a multiple of 0.02 s.", i);

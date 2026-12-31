@@ -69,6 +69,8 @@ classdef missionPlanTest < matlab.unittest.TestCase
             testCase.verifyEqual(windy.levels.wind, env.WindModel.dryden);
             again = mission_plan(windy);
             testCase.verifyEqual(again.wind, plan.wind);
+            calm = plan; calm.wind.beaufort = 0; calm.wind.turbulence = "none"; calm.wind.gust = false; calm.wind.gust_hold_m = 60; calm.wind.gust_start_s = 0;
+            testCase.verifyEqual(mission_plan(mission_from_plan(base, calm)).wind, setfield(calm.wind, "turbulence", "none"), "force 0 is 0.1 m/s and still a wind");
             again.wind = mission_plan(base).wind;
             testCase.verifyTrue(isequaln(mission_from_plan(windy, again), base), "without wind it is the mission from before");
         end
@@ -81,6 +83,7 @@ classdef missionPlanTest < matlab.unittest.TestCase
                 bad.steps = good.steps(order{1});
                 testCase.verifyError(@() mission_from_plan(base, bad), "mission:order", mat2str(order{1}));
             end
+            testCase.verifyError(@() mission_from_plan(base, setfield(good, "steps", {1}, "from", 9)), "mission:plan");
             good.steps = good.steps([1 3 2]);   % may end in the air
             testCase.verifyEqual(numel(mission_from_plan(base, good).segments), 3);
         end

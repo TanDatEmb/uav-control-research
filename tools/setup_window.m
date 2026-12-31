@@ -22,7 +22,7 @@ function fig = setup_window(m, fly)
     undone = {}; redone = {};         % states, newest last
     lastRun = []; ranFrom = "stopped"; compareTo = "defaults";
     note = struct("text", "", "error", false);
-    lastStep = []; flying = false; answered = 0;
+    lastStep = []; flying = false; answered = 0; saved = [];
 
     fig = uifigure("Name", "Flight setup", "Position", [40 40 1440 880], "Theme", "light", "Tag", "setup");
     page = uihtml(uigridlayout(fig, [1 1], "Padding", 0), "HTMLSource", fullfile(root, "tools", "setup_window.html"), "Tag", "page", ...
@@ -64,7 +64,7 @@ function fig = setup_window(m, fly)
                 T.wanted = D.levelsets(q.value).levels; T.levels = T.wanted;
             case "flight"
                 name = string(q.value);
-                if any(name == mission_sets("list")), T.mission = mission_sets("load", name); else, T.mission = struct("flight", name, "own", []); end
+                if any(name == mission_sets("list")), T.mission = mission_sets("load", name); saved = T.mission; else, T.mission = struct("flight", name, "own", []); end
             case "plan"   % the steps and the wind, as JSON text
                 answered = q.id;
                 plan = mission_plan_read(jsondecode(q.value));
@@ -73,6 +73,7 @@ function fig = setup_window(m, fly)
                 plan = mission_plan(mission_turns());
                 plan.steps = plan.steps([plan.steps.kind] == "takeoff" | [plan.steps.kind] == "land");
                 T.mission = struct("flight", "mission_turns", "own", mission_from_plan(mission_turns(), plan));
+                T.mission.own.title = "New mission";
             case "vehicleset", T.vehicle = setup_set(D, "vehicle", string(q.value));
             case "gainset"
                 set = setup_set(D, "gains", string(q.value));
@@ -84,6 +85,8 @@ function fig = setup_window(m, fly)
                 end
                 if q.what == "mission"
                     mission_sets("save", name, S.mission);
+                    if ~isempty(S.mission.own), T.mission.own.title = name; put(T); end
+                    saved = S.mission;
                     note.text = "Saved " + name + ".";
                     return
                 end
@@ -216,7 +219,7 @@ function fig = setup_window(m, fly)
         out = vehicle_derived(D.vehicle, S.vehicle);
         view.vehicle = S.vehicle;
         view.gains = S.gains;
-        view.flight = S.mission.flight;
+        view.flight = flightName();
         view.missions = cellstr(mission_sets("list"));
         view.plan = [];
         view.answered = answered;   % number of the last plan of the page that was taken or refused
@@ -247,6 +250,15 @@ function fig = setup_window(m, fly)
         view.duration = p.n_steps * p.dt0;
         view.forced = fieldnames(setup_flight_levels(S.mission));
         view.wind = windOf(p);
+    end
+
+    function name = flightName()
+        % The mission as the page names it; with changes of the user it has another name than its file, so the file can be chosen again.
+        name = S.mission.flight;
+        own = S.mission.own;
+        if isempty(own), return, end
+        if isfield(own, "title"), name = own.title; end
+        if name ~= "New mission" && ~isequaln(S.mission, saved), name = name + ", changed"; end
     end
 
     function rows = calculated(out)

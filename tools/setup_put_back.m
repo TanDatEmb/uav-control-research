@@ -15,14 +15,24 @@ function T = setup_put_back(T, base, item)
         case "steps", mission = with(mission, was, ["segments", "duration_s"]);
         case "step"
             i = str2double(at(2));
-            if at(3) == "kind", names = string(fieldnames(old.steps))'; else, names = at(3); end
-            for name = setdiff(names, "from"), plan.steps(i).(name) = old.steps(i).(name); end
-            mission = mission_from_plan(mission, plan);
+            if at(3) == "kind"   % the whole step, also one that the page cannot make
+                durations = diff([mission.segments.start_s, mission.duration_s]);
+                durations(i) = old.steps(i).duration_s;
+                starts = [0, cumsum(round(durations / 0.02))] / 50;
+                mission.segments(i) = was.segments(i);
+                for j = 1:numel(durations), mission.segments(j).start_s = starts(j); end
+                mission.duration_s = starts(end);
+            else
+                plan.steps(i).(at(3)) = old.steps(i).(at(3));
+                mission = mission_from_plan(mission, plan);
+            end
         case "wind"
             if at(2) == "on"
                 mission = with(mission, was, ["environment", "levels"]);
             else
-                plan.wind.(at(2)) = old.wind.(at(2));
+                names = at(2);
+                if names == "gust", names = ["gust", "gust_start_s", "gust_length_m", "gust_hold_m"]; end
+                for name = names, plan.wind.(name) = old.wind.(name); end
                 mission = mission_from_plan(mission, plan);
             end
     end

@@ -48,7 +48,7 @@ svg{display:block;width:100%;background:var(--pane);border-radius:8px}svg text{f
 let C=null,D=null,V=null,page='Mission',open=false,tab='',find='',only=false,review=false,saving='',each=false,stepN=1,stepSize=null,simTime=0,t0=0,tick=0,editing='',late=false,held=false;
 const $=s=>document.querySelector(s),arr=x=>Array.isArray(x)?x:x==null||x===''?[]:[x],esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const F=v=>typeof v==='number'?v&&Math.abs(v)<1e-4?String(+v.toPrecision(5)).includes('e')?String(+v.toPrecision(5)):(+v.toPrecision(5)).toExponential():String(+v.toPrecision(5)):v==null?'-':v,N=(v,u)=>typeof v==='number'?F(+v.toPrecision(3))+u:'-',U=u=>u==='-'?'':esc(u).replace(/\^2/g,'²').replace(/\^3/g,'³').replace('A h','Ah');
-const send=q=>C&&C.sendEventToMATLAB('act',q),same=(a,b)=>JSON.stringify(arr(a))===JSON.stringify(arr(b));
+const send=q=>{if(again&&/^(flight|newmission|putback|undo|redo)$/.test(q.do)){again=false;if(q.do==='undo')return}C&&C.sendEventToMATLAB('act',q)},same=(a,b)=>JSON.stringify(arr(a))===JSON.stringify(arr(b));
 const PAGES=['Mission','Vehicle','Controller','Model'],busy=()=>V.flying||V.status!=='stopped',lock=()=>busy()?'disabled':'';
 const back=(field,key,on)=>on?`<button class="back" data-back="${field}.${esc(key)}" title="Put back" aria-label="Put back ${esc(key)}" ${field==='gains'&&!V.flying?'':lock()}>↺</button>`:'<span></span>';
 const changed=(field,key)=>arr(V.changes).some(c=>c.field===field&&c.key===key);
@@ -78,17 +78,18 @@ const saver=what=>saving===what?`<input id="save-name" placeholder="Name of the 
 
 // The mission is edited in P, a copy of V.plan, and drawn at once; MATLAB answers about a second later with the plan that is in the model.
 // One plan is on its way at a time. ids: which step of the answer is which step here, when P went on changing meanwhile.
-let P=null,sel=0,waits=null,again=false,said='',nextId=1,hold=null,drag=null,serial=0;
+let P=null,sel=0,waits=null,again=false,said='',nextId=1,hold=null,drag=null,serial=0,missed=false;
 const clone=o=>JSON.parse(JSON.stringify(o)),near=(v,k)=>+(+v).toFixed(k??2),half=v=>Math.round(v*2)/2,kindName=k=>D.mission.kinds[k];
 function plan(){   // a state came
  if(!V.plan||!V.plan.steps){P=null;waits=null;again=false;return}
  if(waits&&V.answered!==serial)return;   // a state from before the answer
  const failed=waits&&V.note&&V.note.error;
- if(waits&&!failed&&P)P.steps.forEach(s=>s.from=waits.indexOf(s.id)+1);
- waits=null;if(again&&!failed){again=false;return ship()}again=false;if(drag)return;
+ if(waits&&!failed&&P)P.steps.forEach(s=>{const i=waits.indexOf(s.id);s.from=(i<0&&s.src?waits.indexOf(s.src):i)+1});
+ waits=null;if(again){again=false;return ship()}if(drag){missed=true;return}
  const n=clone(V.plan);n.steps=arr(n.steps);n.steps.forEach((s,i)=>s.id=P&&P.steps.length===n.steps.length?P.steps[i].id:nextId++);
  P=n;if(sel!=='wind')sel=Math.min(sel,P.steps.length-1)}
-function ship(){if(waits){again=true;return}waits=P.steps.map(s=>s.id);send({do:'plan',id:++serial,value:JSON.stringify({steps:P.steps.map(({id,...s})=>s),wind:P.wind})})}
+function ship(){if(waits){again=true;return}waits=P.steps.map(s=>s.id);send({do:'plan',id:++serial,value:JSON.stringify({steps:P.steps.map(({id,src,...s})=>s),wind:P.wind})})}
+const strip=({id,src,from,...s})=>s;
 const order=s=>s[0].kind!=='takeoff'?'The first step must be Takeoff.':s.slice(1).some(x=>x.kind==='takeoff')?'Takeoff can only be the first step.':s.slice(0,-1).some(x=>x.kind==='land')?'Land must be the last step: the motors stop after it and do not start again in the same flight.':s.length>64?'A mission has at most 64 steps.':'';
 function edit(f){if(busy())return;const b=clone(P),o=sel;f();said=order(P.steps);if(said){P=b;sel=o}else if(JSON.stringify(b)!==JSON.stringify(P))ship();msg();if(held)late=true;else setTimeout(missionDraw)}
 const blank=(kind,d,o)=>({kind,duration_s:d,north_m:0,east_m:0,height_m:0,nose_deg:0,smooth:false,north_m_s:0,east_m_s:0,sink_m_s:0,roll_deg:0,pitch_deg:0,thrust:0,from:0,...o,id:nextId++});
@@ -97,17 +98,17 @@ function path(){let q={n:0,e:0,h:0};return P.steps.map(s=>{const a={...q},d=s.du
 const here=(i,p)=>i&&['n','e','h'].every(k=>Math.abs(p[i].a[k]-p[i].b[k])<1e-6);
 const stepName=(s,i,p)=>s.kind==='goto'&&here(i,p)?(s.nose_deg!==P.steps[i-1].nose_deg?'Turn':'Hold'):kindName(s.kind);
 function stepText(s,i){if(s.kind==='takeoff')return`to ${F(s.height_m)} m`;if(s.kind==='land')return`${F(s.sink_m_s)} m/s`;if(s.kind==='tilt')return`${F(s.roll_deg)}°, ${F(s.pitch_deg)}°`;if(s.kind==='kept')return'as in the file';
- if(s.kind==='speed')return[s.north_m_s&&'N '+F(s.north_m_s),s.east_m_s&&'E '+F(s.east_m_s)].filter(Boolean).join(' ')+' m/s';
- const o=P.steps[i-1],a=[['north_m','N '],['east_m','E '],['height_m','height ']].filter(([k])=>!('pos'in o)&&o[k]!==s[k]).map(([k,l])=>l+F(s[k]));if(o.nose_deg!==s.nose_deg)a.push('nose '+F(s.nose_deg)+'°');return a.join(', ')||'same place'}
+ if(s.kind==='speed')return[s.north_m_s&&'N '+F(s.north_m_s),s.east_m_s&&'E '+F(s.east_m_s)].filter(Boolean).join(' ').replace(/^$/,'0')+' m/s';
+ const o=P.steps[i-1],q=path()[i].a,a=[['north_m','N ','n'],['east_m','E ','e'],['height_m','height ','h']].filter(([k,l,j])=>Math.abs(q[j]-s[k])>1e-6).map(([k,l])=>l+F(s[k]));if(o.nose_deg!==s.nose_deg)a.push('nose '+F(s.nose_deg)+'°');return a.join(', ')||'same place'}
 function scale(){if(hold)return hold;const w=$('#scr')?.clientWidth||900,mn=Math.min(...P.steps.map(s=>s.duration_s));return{pps:Math.max((w-30)/total(),Math.min(50/mn,w/18)),r:Math.max(4,...path().flatMap(q=>[Math.abs(q.b.n),Math.abs(q.b.e)]))*1.3}}
 
 function mission(){
  const pickFlight=`<label for="flight">Mission</label>${pick('flight',[...D.flights,...arr(V.missions)],V.flight,true)}${back('mission','flight',changed('mission','flight'))}<button data-new ${lock()}>New</button>`;
  if(!P)return`<div class="bar">${pickFlight}</div><p style="margin-top:12px">Lasts ${F(V.duration)} s</p><p style="margin-top:4px">${esc(V.wind)}</p><p class="m" style="margin-top:12px">This flight is not made of steps. Choose a mission, or New, to edit one.</p>`;
- return`<div id="mis"><div class="bar" id="mb"><div class="bar">${pickFlight}${saver('mission')}</div><div class="bar" id="add"></div></div><div id="map"><svg></svg><p class="m">Drag a point to move it. Double-click to add one.</p></div><div id="ins"></div><div id="tl"><div class="lab"><div class="ru"></div><div class="st">Steps</div><div class="he">Height</div><div class="wi">Wind</div></div><div id="scr"><div id="trk"></div></div></div></div>`}
+ return`<div id="mis"><div class="bar" id="mb"><div class="bar">${pickFlight}${saver('mission')}<button data-wind ${lock()}>Wind…</button></div><div class="bar" id="add"></div></div><div id="map"><svg></svg><p class="m">Drag a point to move it. Double-click to add one.</p></div><div id="ins"></div><div id="tl"><div class="lab"><div class="ru"></div><div class="st">Steps</div><div class="he">Height</div><div class="wi">Wind</div></div><div id="scr"><div id="trk"></div></div></div></div>`}
 function missionDraw(){
  if(!P||!$('#mis'))return;const last=P.steps.at(-1).kind==='land',at=sel==='wind'?P.steps.length-1:sel,n=P.steps[at].kind==='land'?at:at+1;
- $('#add').innerHTML=`<span class="m">Add after step ${n}:</span>${[['hold','Hold'],['turn','Turn'],['goto','Go to'],['speed','Fly at speed'],['tilt','Tilt']].map(([k,l])=>`<button data-add="${k}" ${lock()}>${l}</button>`).join('')}<button data-add="land" ${last?'disabled title="The mission ends with Land already"':lock()}>Land</button><button data-wind ${lock()}>Wind</button>`;
+ $('#add').innerHTML=`<span class="m">Add after step ${n}:</span>${[['hold','Hold'],['turn','Turn'],['goto','Go to'],['speed','Fly at speed'],['tilt','Tilt']].map(([k,l])=>`<button data-add="${k}" ${lock()}>${l}</button>`).join('')}<button data-add="land" ${last?'disabled title="The mission ends with Land already"':lock()}>Land</button>`;
  const a=document.activeElement,id=a&&a.id;$('#ins').innerHTML=sel==='wind'?windFields():stepFields();if(id&&!document.activeElement?.id)document.getElementById(id)?.focus();
  timeline();topView()}
 const num=(id,label,unit,v,data,key)=>`<div class="f ${changed('mission',key)?'c':''}"><label for="${id}">${label}</label><input type="number" step="any" id="${id}" ${data} value="${F(v)}" ${lock()}><span class="m">${unit}</span>${back('mission',key,changed('mission',key))}</div>`;
@@ -122,7 +123,7 @@ function stepFields(){
 function windFields(){
  const w=P.wind,c=k=>changed('mission','wind.'+k),f=(k,l,u)=>num('w-'+k,l,u,w[k],`data-w="${k}"`,'wind.'+k),box=(k,l)=>`<div class="bar" style="margin-top:10px"><input type="checkbox" id="w-${k}" ${w[k]?'checked':''} ${lock()}><label for="w-${k}">${l}</label>${back('mission','wind.'+k,c(k))}</div>`;
  return`<h2>Wind</h2><p class="m">One setup for the whole flight.</p>${box('on','Wind on')}`+(w.on?`<div class="f"><label for="w-beaufort">Beaufort</label><select id="w-beaufort" ${lock()}>${arr(D.beaufort).map((x,i)=>`<option value="${i}" ${i===w.beaufort?'selected':''}>${i} · ${x} m/s</option>`).join('')}</select>${back('mission','wind.beaufort',c('beaufort'))}</div>${f('towards_deg','Blows towards, from north','°')}<div class="f"><label for="w-turbulence">Turbulence</label><select id="w-turbulence" ${lock()}>${['none','light','moderate','severe'].map(x=>`<option ${x===w.turbulence?'selected':''}>${x}</option>`).join('')}</select>${back('mission','wind.turbulence',c('turbulence'))}</div>${box('gust','One gust')}`+
- (w.gust?f('gust_start_s','Starts at','s')+f('gust_length_m','Rises over','m')+(w.gust_hold_m<0?'<p style="margin-top:8px">Stays to the end of the flight.</p>':f('gust_hold_m','Stays for','m')):'')+`${w.kept?'<p class="n" style="margin-top:10px">This mission has a wind of its own. A change here replaces it with the nearest standard one.</p>':''}<p class="m" style="margin-top:10px">Rotor drag and body drag are on for this flight; without them wind has no effect.</p>`:'')}
+ (w.gust?f('gust_start_s','Starts at','s')+f('gust_length_m','Rises over','m')+(w.gust_hold_m<0?'':f('gust_hold_m','Stays for','m'))+`<div class="bar" style="margin-top:10px"><input type="checkbox" id="w-stays" ${w.gust_hold_m<0?'checked':''} ${lock()}><label for="w-stays">Stays to the end of the flight</label></div>`:'')+`${w.kept?'<p class="n" style="margin-top:10px">This mission has a wind of its own. A change here replaces it with the nearest standard one.</p>':''}<p class="m" style="margin-top:10px">Rotor drag and body drag are on for this flight; without them wind has no effect.</p>`:'')}
 function timeline(){
  const{pps}=scale(),t=total(),st=starts(),p=path(),W=t*pps,w=P.wind,tick=[1,2,5,10,20,50,100].find(x=>x*pps>54)||100,hm=Math.max(2,...p.map(q=>q.b.h))*1.15,y=h=>56-h/hm*46;
  let hp='M0 '+y(0),ho='';p.forEach((q,i)=>{const s=P.steps[i],a=st[i],b=a+s.duration_s;hp+=s.kind==='land'?`L${a*pps} ${y(q.a.h)}L${(a+Math.min(s.duration_s,q.a.h/(s.sink_m_s||1)))*pps} ${y(q.b.h)}L${b*pps} ${y(q.b.h)}`:`L${a*pps} ${y(q.b.h)}L${b*pps} ${y(q.b.h)}`;if(/takeoff|goto|speed/.test(s.kind))ho+=`<rect data-h="${i}" x="${a*pps}" y="${y(q.b.h)-6}" width="${(b-a)*pps}" height="12" fill="transparent" style="cursor:ns-resize"/>`});
@@ -142,17 +143,18 @@ function addStep(k,at){edit(()=>{
  P.steps.splice(i+1,0,s);sel=i+1})}
 document.addEventListener('dblclick',e=>{const m=e.target.closest('#map');if(!m||!P||e.target.closest('[data-m],[data-dir]'))return;const b=m.getBoundingClientRect(),{z,cw,ch}=m._;addStep('goto',{e:half((e.clientX-b.left-cw/2)/z),n:half((ch/2-e.clientY+b.top)/z)})});
 document.addEventListener('pointerdown',e=>{
- if(page!=='Mission'||!P||e.button||!e.target.closest('#map,#trk'))return;const q=s=>e.target.closest(s),X0=e.clientX,Y0=e.clientY,b=clone(P),{pps}=scale(),st=starts(),h=scale();let el,mv;
+ if(page!=='Mission'||!P||e.button||!e.target.closest('#map,#trk'))return;document.activeElement?.blur();   // a typed value belongs to the step that is still selected
+ const q=s=>e.target.closest(s),X0=e.clientX,Y0=e.clientY,b=clone(P),{pps}=scale(),st=starts(),h=scale();let el,mv;
  if(el=q('[data-e]')){const i=+el.dataset.e,d=P.steps[i].duration_s;sel=i;mv=x=>P.steps[i].duration_s=Math.max(.5,half(d+x/pps))}
- else if(el=q('[data-b]')){let i=+el.dataset.b;sel=i;mv=(x,y,v)=>{const l=$('#trk').getBoundingClientRect().left,t=(v.clientX-l)/pps,ss=starts();let j=ss.findIndex((a,k)=>t<a+P.steps[k].duration_s);if(j<0)j=t<0?0:P.steps.length-1;if(j!==i&&Math.abs(x)>6){const n=P.steps.slice(),[o]=n.splice(i,1);n.splice(j,0,o);said=order(n);if(!said){P.steps=n;sel=i=j}msg()}}}
+ else if(el=q('[data-b]')){let i=+el.dataset.b;sel=i;mv=(x,y,v)=>{const l=$('#trk').getBoundingClientRect().left,t=(v.clientX-l)/pps,ss=starts();let j=ss.findIndex((a,k)=>t<a+P.steps[k].duration_s);if(j<0)j=t<0?0:P.steps.length-1;const mid=(ss[j]+P.steps[j].duration_s/2);if(j!==i&&Math.abs(x)>6&&(j>i?t>mid:t<mid)){const n=P.steps.slice(),[o]=n.splice(i,1);n.splice(j,0,o);said=order(n);if(!said){P.steps=n;sel=i=j}msg()}}}
  else if(el=q('[data-h]')){const i=+el.dataset.h,h0=P.steps[i].height_m,hm=Math.max(2,...path().map(p=>p.b.h))*1.15;sel=i;mv=(x,y)=>P.steps[i].height_m=Math.max(.5,half(h0-y/46*hm))}
  else if(q('[data-g]')){const s=P.wind.gust_start_s;sel='wind';mv=x=>P.wind.gust_start_s=Math.max(0,Math.min(total(),half(s+x/pps)))}
  else if(q('[data-wind]'))sel='wind';
  else if(q('[data-dir]')){sel='wind';mv=(x,y,v)=>{const r=$('#map').getBoundingClientRect();P.wind.towards_deg=(Math.round(Math.atan2(v.clientX-r.left-46,-(v.clientY-r.top-46))*36/Math.PI)*5+360)%360}}
  else if(el=q('[data-m]')){const i=+el.dataset.m,p=path()[i],s=P.steps[i],{z}=$('#map')._;sel=i;mv=(x,y)=>{const n=half(p.b.n-y/z),a=half(p.b.e+x/z);if(s.kind==='speed'){s.north_m_s=near((n-p.a.n)/s.duration_s);s.east_m_s=near((a-p.a.e)/s.duration_s)}else if(s.kind==='goto'||s.kind==='land'){s.north_m=n;s.east_m=a}}}
  else return;
- if(busy())mv=null;said='';e.preventDefault();document.activeElement?.blur();missionDraw();if(!mv)return;hold=h;drag=true;let moved=false;
- const m=v=>{if(!moved&&Math.hypot(v.clientX-X0,v.clientY-Y0)<3)return;moved=true;mv(v.clientX-X0,v.clientY-Y0,v);missionDraw()},u=()=>{removeEventListener('pointermove',m);removeEventListener('pointerup',u);removeEventListener('pointercancel',u);hold=null;drag=null;if(JSON.stringify(b)!==JSON.stringify(P))ship();missionDraw()};
+ if(busy())mv=null;said='';e.preventDefault();missionDraw();if(!mv)return;hold=h;drag=true;missed=false;let moved=false;
+ const m=v=>{if(!moved&&Math.hypot(v.clientX-X0,v.clientY-Y0)<3)return;moved=true;mv(v.clientX-X0,v.clientY-Y0,v);missionDraw()},u=()=>{removeEventListener('pointermove',m);removeEventListener('pointerup',u);removeEventListener('pointercancel',u);hold=null;drag=null;if(JSON.stringify(b.steps.map(strip))+JSON.stringify(b.wind)!==JSON.stringify(P.steps.map(strip))+JSON.stringify(P.wind))ship();else if(missed)plan();missionDraw()};
  addEventListener('pointermove',m);addEventListener('pointerup',u);addEventListener('pointercancel',u)});
 let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>page==='Mission'&&missionDraw(),100)});
 
@@ -200,7 +202,7 @@ function draw(){
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||t.disabled)return;const d=t.dataset;
  if(d.p){page=d.p;saving='';draw();$('#page').scrollTop=0}else if(t.id==='pill'){open=!open;draw()}else if(d.do)send({do:d.do});
  else if(d.add)addStep(d.add);else if('wind'in d){sel='wind';missionDraw()}else if('new'in d){sel=0;send({do:'newmission'})}
- else if('dup'in d)edit(()=>{const s={...clone(P.steps[sel]),id:nextId++};if(s.kind==='takeoff')s.kind='goto';P.steps.splice(sel+1,0,s);sel++});else if('del'in d)edit(()=>{P.steps.splice(sel,1);sel=Math.max(0,sel-1)});
+ else if('dup'in d)edit(()=>{const o=P.steps[sel],s={...clone(o),id:nextId++,src:o.src||o.id};if(s.kind==='takeoff')s.kind='goto';P.steps.splice(sel+1,0,s);sel++});else if('del'in d)edit(()=>{P.steps.splice(sel,1);sel=Math.max(0,sel-1)});
  else if(d.cmp)send({do:'compare',value:d.cmp});
  else if(d.back==='all')send({do:'putback'});else if(d.back){const i=d.back.indexOf('.');send({do:'putback',field:d.back.slice(0,i),key:d.back.slice(i+1)})}
  else if('review'in d){review=!!d.review;page='Controller';draw();$('#page').scrollTop=0}
@@ -212,10 +214,10 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset,v=parseFloat(t.value);editing='';
  if(d.v){if(!isFinite(v))return update();const a=arr(V.vehicle.tilt_deg).slice();if(d.v==='tilt_deg'){if(d.i==null)a.fill(v);else a[+d.i]=v}send({do:'vehicle',key:d.v,value:d.v==='tilt_deg'?a:v})}
  else if(d.g){if(!isFinite(v))return update();send({do:'gains',values:{[d.g]:t.type==='range'?+v.toPrecision(3):v}})}
- else if(d.s||d.w){if(!isFinite(v))return update();edit(()=>{if(d.s)P.steps[sel][d.s]=d.s==='duration_s'?Math.max(.02,near(Math.round(v/.02)*.02)):v;else P.wind[d.w]=v})}
+ else if(d.s||d.w){if(!isFinite(v))return update();if(d.s==='duration_s'&&v<=0||d.w==='gust_hold_m'&&v<0){said='It must be more than 0.';msg();setTimeout(missionDraw);return}edit(()=>{if(d.s)P.steps[sel][d.s]=d.s==='duration_s'?Math.max(.02,near(Math.round(v/.02)*.02)):v;else P.wind[d.w]=v})}
  else if(t.id==='s-kind')edit(()=>{const o=P.steps[sel],q=path()[sel].b,h=q.h||5,y=o.nose_deg,c={north_m:near(q.n),east_m:near(q.e),nose_deg:y};P.steps[sel]={...blank(t.value,o.duration_s,{goto:{...c,height_m:near(h)},speed:{north_m_s:1,height_m:near(h),nose_deg:y},land:{...c,sink_m_s:.7},tilt:{roll_deg:10,thrust:near(V.gains.MPC_THR_HOVER/Math.cos(Math.PI/18),3)}}[t.value]),id:o.id}})
  else if(t.id==='s-smooth')edit(()=>P.steps[sel].smooth=t.checked);else if(t.id==='w-on'||t.id==='w-gust')edit(()=>{P.wind[t.id.slice(2)]=t.checked;if(t.id==='w-gust'&&t.checked&&P.wind.turbulence==='none')P.wind.turbulence='light'});
- else if(t.id==='w-beaufort')edit(()=>P.wind.beaufort=+t.value);else if(t.id==='w-turbulence')edit(()=>{P.wind.turbulence=t.value;if(t.value==='none')P.wind.gust=false})
+ else if(t.id==='w-stays')edit(()=>P.wind.gust_hold_m=t.checked?-1:60);else if(t.id==='w-beaufort')edit(()=>P.wind.beaufort=+t.value);else if(t.id==='w-turbulence')edit(()=>{P.wind.turbulence=t.value;if(t.value==='none')P.wind.gust=false})
  else if(t.id==='each'){each=t.checked;const a=arr(V.vehicle.tilt_deg);if(!each&&new Set(a).size>1)send({do:'vehicle',key:'tilt_deg',value:a.map(()=>a[0])});else draw()}
  else if(t.id==='flight'){sel=0;said='';send({do:'flight',value:t.value})}else if(t.id==='vehicleset'||t.id==='gainset'){if(t.value!=='Own values')send({do:t.id,value:t.value})}
  else if(t.id==='only'){only=t.checked;draw()}else if(t.id==='step'){stepN=+t.value;stepSize=null;draw()}else if(t.id==='size'){if(isFinite(v))stepSize=v;update()}});

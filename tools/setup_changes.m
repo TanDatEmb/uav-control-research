@@ -28,12 +28,17 @@ function list = setup_changes(D, base, S)
         if isempty(S.mission.own) && (isempty(base.mission.own) || base.mission.flight ~= S.mission.flight), return, end
         mission = setup_mission(S.mission);
         is = mission_plan(mission);
-        was = mission_plan(setup_mission(setup_base_mission(base.mission, S.mission)));
+        old = setup_mission(setup_base_mission(base.mission, S.mission));
+        was = mission_plan(old);
         if numel(is.steps) ~= numel(was.steps)
             put("steps", "Number of steps", numel(was.steps), numel(is.steps), "");
         else
             for i = 1:numel(is.steps)
                 a = was.steps(i); b = is.steps(i);
+                if a.kind == "kept" && b.kind == "kept" && ~isequaln(rmfield(old.segments(i), "start_s"), rmfield(mission.segments(i), "start_s"))
+                    put("step." + i + ".kind", "Step " + i, "Special", "another special step", "");
+                    continue
+                end
                 if isequal(rmfield(a, "from"), rmfield(b, "from")), continue, end
                 if a.kind ~= b.kind
                     put("step." + i + ".kind", "Step " + i, D.mission.kinds.(a.kind), D.mission.kinds.(b.kind), "");
@@ -47,10 +52,15 @@ function list = setup_changes(D, base, S)
         end
         if ~is.wind.on && ~was.wind.on, return, end
         names = string(fieldnames(D.mission.wind))';
-        if is.wind.on ~= was.wind.on, names = "on"; end
+        if is.wind.on ~= was.wind.on, names = "on"; elseif ~is.wind.gust || ~was.wind.gust, names = names(~startsWith(names, "gust_")); end
         for name = names
             text = D.mission.wind.(name);
-            if ~isequal(was.wind.(name), is.wind.(name)), put("wind." + name, text(1), was.wind.(name), is.wind.(name), text(2)); end
+            if isequal(was.wind.(name), is.wind.(name)), continue, end
+            if name == "gust_hold_m" && min(was.wind.(name), is.wind.(name)) < 0
+                put("wind." + name, text(1), stays(was.wind.(name)), stays(is.wind.(name)), "");
+                continue
+            end
+            put("wind." + name, text(1), was.wind.(name), is.wind.(name), text(2));
         end
     end
 
@@ -63,6 +73,11 @@ function list = setup_changes(D, base, S)
             list(end + 1) = struct("group", group, "field", field, "key", key, "label", label, "was", was, "now", strip(now));
         end
     end
+end
+
+function s = stays(hold)
+    s = hold + " m";
+    if hold < 0, s = "to the end"; end
 end
 
 function s = show(v)
