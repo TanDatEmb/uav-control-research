@@ -83,7 +83,8 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
                 owner = ancestor(spectra(k), "axes"); cells = spectra(k).CData(spectra(k).CData > -299);
                 testCase.verifyEqual(owner.CLim, [min(cells, [], "all"), max(cells, [], "all")], "AbsTol", 1e-9, "from the weakest to the strongest cell");
                 testCase.verifyEqual(owner.YLim(1), 0); testCase.verifyEqual(owner.YDir, 'normal', "frequency grows upwards");
-                testCase.verifyEqual(colormap(owner)([1 end], :), [0.267 0.004 0.329; 0.992 0.906 0.145], "AbsTol", 0.01, "viridis");
+                map = colormap(owner);
+                testCase.verifyEqual(map([1 end], :), [0.267 0.004 0.329; 0.992 0.906 0.145], "AbsTol", 0.01, "viridis");
             end
             testCase.verifyNumElements(findall(tab, "Type", "constantline", "Label", "IMU_GYRO_CUTOFF 40 Hz"), 3);
             testCase.verifyNumElements(findall(tab, "Type", "constantline", "Label", "IMU_DGYRO_CUTOFF 20 Hz"), 3);

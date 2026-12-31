@@ -156,8 +156,8 @@ function f = flightAnalysis(log, p, options)
         if loop, band = options.ControlBand; end
         if loop && isempty(band) && isstruct(margins) && any(isfinite(margins.crossover_hz))
             band = [0, max(margins.crossover_hz(isfinite(margins.crossover_hz)))]; axis_ = ["roll", "pitch", "yaw"]; label = "control band, crossover";
-            for k = find(isfinite(margins.crossover_hz))
-                label = label + sprintf(" %s %.1f Hz (margin %.0f deg)", axis_(k), margins.crossover_hz(k), margins.phase_margin_deg(k));
+            for q_ = find(isfinite(margins.crossover_hz))
+                label = label + sprintf(" %s %.1f Hz (margin %.0f deg)", axis_(q_), margins.crossover_hz(q_), margins.phase_margin_deg(q_));
             end
             if ~margins.exact, label = label + ", approximate"; end
         end
