@@ -357,7 +357,8 @@ classdef modelTunableTest < matlab.unittest.TestCase
             end
             workspace = get_param(testCase.Model, "ModelWorkspace");
             [p, ic, ~, k] = models.firstFlightSetup();
-            testCase.verifyEqual(getVariable(workspace, "p").Value, p);
+            testCase.verifyEqual(getVariable(workspace, "p").Value, models.tunable(p).Value);   % realmax in place of NaN and Inf (#354)
+            testCase.verifyEqual(model_p(testCase.Model), p);
             testCase.verifyEqual(getVariable(workspace, "ic").Value, rmfield(ic, "rotor_telemetry"));
             testCase.verifyEqual(getVariable(workspace, "k").Value, k);
         end
