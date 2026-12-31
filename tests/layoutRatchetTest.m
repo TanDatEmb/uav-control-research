@@ -2,7 +2,7 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
 %LAYOUTRATCHETTEST The own layout lint of the model never gets worse (ADR-0008 D4, issue #242).
 %   (a) per page and rule the finding count stays at or under tests/baselines/layout_lint.csv;
 %   (b) a block that is new or changed against the base ref has no finding of its own.
-%   Base ref: environment UCR_RATCHET_BASE, default origin/main; set it to the target branch of a PR into release/X.Y. L03 and L12 are warnings, not gated.
+%   Base ref: environment UCR_RATCHET_BASE, default origin/release/1.3. L03 and L12 are warnings, not gated.
 %   Fails where models/uav_first_flight.slx is absent.
 
     properties
@@ -47,7 +47,7 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
 
         function newOrChangedBlocksAreClean(testCase)
             ref = string(getenv("UCR_RATCHET_BASE"));
-            if ref == "", ref = "origin/main"; end
+            if ref == "", ref = "origin/release/1.3"; end
             [st, base] = system(sprintf('git --no-pager -C "%s" merge-base -- "%s" HEAD', testCase.Root, ref));
             testCase.assertEqual(st, 0, "cannot find the base " + ref + ": " + string(base));
             base = strtrim(string(base));
@@ -65,7 +65,7 @@ classdef layoutRatchetTest < matlab.unittest.TestCase
 
         function theListOnlyShrinks(testCase)
             ref = string(getenv("UCR_RATCHET_BASE"));
-            if ref == "", ref = "origin/main"; end
+            if ref == "", ref = "origin/release/1.3"; end
             [st, base] = system(sprintf('git --no-pager -C "%s" merge-base -- "%s" HEAD', testCase.Root, ref));
             testCase.assertEqual(st, 0, "cannot find the base " + ref + ": " + string(base));
             base = strtrim(string(base));
