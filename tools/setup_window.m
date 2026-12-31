@@ -28,7 +28,7 @@ function fig = setup_window(m, fly)
     page = uihtml(uigridlayout(fig, [1 1], "Padding", 0), "HTMLSource", fullfile(root, "tools", "setup_window.html"), "Tag", "page", ...
         "HTMLEventReceivedFcn", @(~, event) act(event.HTMLEventData));
     clock = timer("ExecutionMode", "fixedSpacing", "Period", 0.5, "BusyMode", "drop", "TimerFcn", @(~, ~) tick());
-    fig.DeleteFcn = @(~, ~) delete(clock);
+    fig.DeleteFcn = @(~, ~) stopClock(clock);
     setappdata(fig, "act", @act);
     setappdata(fig, "tick", @tick);
     show();
@@ -113,6 +113,7 @@ function fig = setup_window(m, fly)
 
     function put(T)
         % Into the model, all of it or, for a vehicle that cannot fly, all but the vehicle.
+        setup_check_vehicle(D, T.vehicle);
         out = vehicle_derived(D.vehicle, T.vehicle);
         inModel = setup_state(m, D);
         try_ = T;
@@ -146,6 +147,7 @@ function fig = setup_window(m, fly)
         flying = true;
         landed = onCleanup(@() land());
         view = getappdata(fig, "view"); view.flying = true;
+        setappdata(fig, "view", view);
         sendEventToHTMLSource(page, "state", view); drawnow
         r = fly(m, D.controller, test, double(q.size), S.gains);
         if ~isvalid(fig), return, end
@@ -166,7 +168,12 @@ function fig = setup_window(m, fly)
             if changed && ranFrom == "stopped", lastRun = setup_state(m, D); end
             ranFrom = status;
             now_ = setup_state(m, D);
-            if problem == "" && ~isequal(rmfield(now_, "wanted"), rmfield(S, "wanted")), S = now_; changed = true; end
+            if problem == "" && ~isequal(rmfield(now_, "wanted"), rmfield(S, "wanted"))
+                for part = string(fieldnames(setup_flight_levels(now_.mission.flight)))'
+                    now_.wanted.(part) = S.wanted.(part);   % the mission has its own there; what the user asked for comes back later
+                end
+                S = now_; changed = true;
+            end
             if changed, show(); end
             if status ~= "stopped"
                 sendEventToHTMLSource(page, "time", get_param(m, "SimulationTime"));
@@ -218,7 +225,9 @@ function fig = setup_window(m, fly)
         rows = {};
         if ~isempty(out.problems), return, end
         for c = D.controller.calculators
-            value = str2double(sprintf("%.4g", c.compute(out)));
+            row = [D.controller.table.min(D.controller.table.name == c.param), D.controller.table.max(D.controller.table.name == c.param)];
+            if isempty(row), extra = D.controller.extra(string({D.controller.extra.name}) == c.param); row = [extra.min, extra.max]; end
+            value = min(max(str2double(sprintf("%.4g", c.compute(out))), row(1)), row(2));   % the nearest value that can be loaded
             rows{end + 1} = struct("label", c.label, "param", c.param, "now", S.gains.(c.param), "value", value, ...
                 "fits", abs(value - S.gains.(c.param)) <= 0.01 * abs(value)); %#ok<AGROW>
         end
@@ -266,6 +275,10 @@ function fig = setup_window(m, fly)
         d.flights = cellstr([string({first_flight_cases().name}), mission_names()]);
         d.defaults = struct("vehicle", D.defaults.vehicle, "gains", D.defaults.gains);
     end
+end
+
+function stopClock(clock)
+    if isvalid(clock), stop(clock); delete(clock); end
 end
 
 function c = rows(t)

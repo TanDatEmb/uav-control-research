@@ -5,7 +5,7 @@ function setup_apply(m, D, S)
 %   levels flies with its own (tools/settings_choose.m). No file is written and the model is not marked as changed. If anything is
 %   refused, the model is as before and the error says why: vehicle_cfg:*, settings_choose:*, tuning:*, setup:limit.
     now = setup_state(m, D);
-    checkVehicle(D.vehicle, S.vehicle);
+    setup_check_vehicle(D, S.vehicle);
     if isequal(S.vehicle, now.vehicle) && isequal(S.mission, now.mission) && isequal(setup_flight_levels(S.mission.flight, S.wanted), now.levels)
         tuning_apply(m, D.controller, S.gains);
         return
@@ -18,13 +18,15 @@ function setup_apply(m, D, S)
     end
     dirty = get_param(m, "Dirty");
     restoreDirty = onCleanup(@() set_param(m, "Dirty", dirty));
+    chosen = false;
     try
         store(workspace, vehicle);
         settings_choose(m, S.mission.flight, S.wanted);   % makes p, ic and k again with this vehicle
+        chosen = true;
         tuning_apply(m, D.controller, S.gains);           % the hover thrust too, which settings_choose takes from the profile
     catch cause
         store(workspace, before);
-        if ~isequal(setup_state(m, D), now)   % the gains were refused after the rest was taken
+        if chosen   % the gains were refused after the rest was taken
             settings_choose(m, now.mission.flight, now.levels);
             tuning_apply(m, D.controller, now.gains);
         end
@@ -37,15 +39,5 @@ function store(workspace, vehicle)
         assignin(workspace, "vehicle_config", vehicle);
     elseif hasVariable(workspace, "vehicle_config")
         clear(workspace, "vehicle_config");
-    end
-end
-
-function checkVehicle(d, v)
-    for i = 1:height(d.table)
-        row = d.table(i, :);
-        value = v.(row.name);
-        if ~(isa(value, "double") && isequal(size(value), size(d.defaults.(row.name))) && all(isfinite(value)) && all(value >= row.min) && all(value <= row.max))
-            error("setup:limit", "%s must be %.4g to %.4g %s.", row.label, row.min, row.max, row.unit);
-        end
     end
 end

@@ -156,6 +156,10 @@ classdef setupWindowTest < matlab.unittest.TestCase
             testCase.verifyError(@() setup_apply(testCase.Model, testCase.D, both), "tuning:limit");
             testCase.verifyEqual(testCase.model(), before, "the vehicle and the level go back too");
             testCase.verifyEmpty(vehicle_state(testCase.Model));
+            only = setup_state(testCase.Model, testCase.D);
+            only.vehicle.mass_kg = 2.5; only.gains.MC_ROLL_P = 99;
+            testCase.verifyError(@() setup_apply(testCase.Model, testCase.D, only), "tuning:limit");
+            testCase.verifyEqual(model_p(testCase.Model).vehicle.mass_kg, before.vehicle.mass_kg, "RelTol", 1e-12, "p itself, not only its name");
         end
 
         function aFlightBringsItsLevelsAndGivesThemBack(testCase)
@@ -232,7 +236,7 @@ classdef setupWindowTest < matlab.unittest.TestCase
             testCase.act("do", "gains", "values", struct("MC_ROLL_P", 5, "MPC_THR_HOVER", 0.62));
             view = testCase.act("do", "fly", "step", 2, "size", 8);
             testCase.verifyTrue(testCase.Seen.flying);
-            testCase.verifyEqual(testCase.Seen.step.label, 'Pitch');
+            testCase.verifyEqual(string(testCase.Seen.step.label), "Pitch");
             testCase.verifyEqual([testCase.Seen.size, testCase.Seen.gains.MC_ROLL_P, testCase.Seen.gains.MPC_THR_HOVER], [8, 5, 0.62]);
             testCase.verifyEmpty(fieldnames(testCase.Seen.d.flight), "no motor lag of its own");
             testCase.verifyFalse(view.flying);
@@ -247,6 +251,11 @@ classdef setupWindowTest < matlab.unittest.TestCase
             tick();
             testCase.verifyEqual(testCase.view().gains.MC_PITCH_P, 6);
             testCase.verifyEqual(testCase.changes(), "MC_PITCH_P");
+            testCase.act("do", "flight", "value", "mission_wind");
+            tuning_apply(testCase.Model, testCase.D.controller, struct("MC_PITCH_P", 7));
+            tick();
+            testCase.act("do", "flight", "value", "first_flight");
+            testCase.verifyEqual(testCase.model().levels, testCase.D.defaults.levels, "the levels of the mission do not stay");
         end
 
         function noFlightNoAnalysisAndAClosedModelIsSaid(testCase)
