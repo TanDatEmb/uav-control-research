@@ -23,7 +23,7 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             testCase.verifyLessThan(max(level(:, off, 1), [], "all"), max(level(:, on, 1), [], "all") - 100, "no tone, no power");
             testCase.verifyEqual(level(:, :, 2), repmat(-300, size(level, 1), size(level, 2)), "silence is the floor");
             testCase.verifyEqual(hz(end), 0.5 / h, "AbsTol", 1e-9, "up to half the sample rate");
-            testCase.verifyEqual(centre(1), t(1) + (round(1 / h) - 1) * h / 2, "AbsTol", 1e-9, "the middle of the first window");
+            testCase.verifyEqual(centre(1), t(1) + (2 ^ round(log2(1 / h)) - 1) * h / 2, "AbsTol", 1e-9, "the middle of the first window of 512 samples");
             slice = find(on, 1); density = 10 .^ (level(:, slice, 1) / 10);
             testCase.verifyEqual(sum(density) * (hz(2) - hz(1)), 2, "RelTol", 0.01);
             % A signal at the Nyquist frequency, mean square 1: all power in the last bin, which counts once.

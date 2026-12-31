@@ -24,7 +24,8 @@ function [centre_s, frequency_hz, level_db] = timeFrequency(time_s, y)
         for k = 1:count
             piece = y(from(k):from(k) + size_ - 1, m); piece = (piece - mean(piece)) .* w;
             power = abs(fft(piece)) .^ 2 * scale; power = power(1:half); power([1 half]) = power([1 half]) / 2;
-            level_db(:, k, m) = 10 * log10(max(power, 1e-30));   % max keeps NaN
+            power(power < 1e-30) = 1e-30;   % the floor; a NaN is not below it and stays
+            level_db(:, k, m) = 10 * log10(power);
         end
     end
     frequency_hz = (0:half - 1).' / (size_ * h); centre_s = 0.5 * (time_s(from) + time_s(from + size_ - 1));
