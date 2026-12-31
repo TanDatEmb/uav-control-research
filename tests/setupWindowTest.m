@@ -60,7 +60,7 @@ classdef setupWindowTest < matlab.unittest.TestCase
             testCase.act("do", "gains", "values", struct("MC_ROLL_P", 9));
             t = (-0.5:0.001:4)';
             r = struct("time_s", t, "command", size * (t >= 0), "response", size * (t >= 0.1), "unit", step.unit, "rise_s", 0.1, ...
-                "overshoot_pct", 0, "settle_s", NaN, "log", struct());
+                "overshoot_pct", 0, "settle_s", NaN, "touched_s", NaN, "log", struct());
         end
 
         function drawn = waitForPage(testCase, pill)

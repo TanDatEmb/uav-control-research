@@ -154,7 +154,7 @@ function fig = setup_window(m, fly)
         shown = unique(round(linspace(1, numel(r.time_s), 500)));
         lastStep = struct("log", r.log, "view", struct("label", test.label, "unit", r.unit, "size", q.size, "time", r.time_s(shown), ...
             "command", r.command(shown), "response", r.response(shown), "rise_s", r.rise_s, "overshoot_pct", r.overshoot_pct, ...
-            "settle_s", r.settle_s));
+            "settle_s", r.settle_s, "touched_s", r.touched_s));
     end
 
     function land(), flying = false; end

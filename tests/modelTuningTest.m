@@ -182,6 +182,21 @@ classdef modelTuningTest < matlab.unittest.TestCase
             testCase.verifyEqual(applied{1}.vehicle.time_constant_up_s, 0.02);
         end
 
+        function aHeavyVehicleHoldsItsHeightInAnAttitudeStep(testCase)
+            % Issue #405: with the hover thrust of the lighter default vehicle it fell 5 m in 2.2 s and the ground stopped the roll.
+            d = px4_tuning();
+            v = vehicle_description().defaults;
+            v.mass_kg = 2.6;
+            vehicle_apply(testCase.Model, struct("name", "Heavy", "values", v, "follow", false, "apply_yaw", false));
+            testCase.addTeardown(@() vehicle_apply(testCase.Model, []));
+            r = tuning_step(testCase.Model, d, d.steps(1), 10, d.defaults);
+            in = r.time_s >= 0;
+            testCase.verifyLessThan(abs(r.log.state(end, 3) + d.height_m), 1, "height after the step");
+            testCase.verifyEqual(r.touched_s, NaN);
+            testCase.verifyEqual(r.response(end), 10, "AbsTol", 0.5);
+            testCase.verifyGreaterThan(min(r.response(in & r.time_s > 1)), 9);
+        end
+
         function settingsKeepsTunedGains(testCase)
             d = px4_tuning();
             tuning_apply(testCase.Model, d, struct("MC_ROLL_P", 7));
