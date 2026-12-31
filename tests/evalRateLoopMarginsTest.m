@@ -105,7 +105,7 @@ classdef evalRateLoopMarginsTest < matlab.unittest.TestCase
         end
 
         function measuredAtTuned65ms(testCase)
-            testCase.verifyMeasured(evalRateLoopMarginsTest.cfg("tuned", "motor_params_lag_65ms", 3), 0.01, 0.5);
+            testCase.verifyMeasured(evalRateLoopMarginsTest.cfg("tuned", "motor_params_lag_65ms", 3), 0.001, 0.1);
         end
 
         function measuredWithDelayMomentumMassAndMountingError(testCase)
@@ -115,7 +115,7 @@ classdef evalRateLoopMarginsTest < matlab.unittest.TestCase
             cfg.levels = struct("rotor_body", propulsion.RotorBodyModel.momentum);
             cfg.inertia_factor = 1.2;
             cfg.motor_tilt_error_deg = [2 -1 0 1];
-            testCase.verifyMeasured(cfg, 0.01, 0.5);
+            testCase.verifyMeasured(cfg, 0.001, 0.1);
         end
 
         function measuredWithTheDefaultMotor(testCase)

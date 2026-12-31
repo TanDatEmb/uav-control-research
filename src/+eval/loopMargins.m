@@ -4,14 +4,14 @@ function [crossover_hz, phase_margin_deg, phase_crossover_hz, gain_margin_db] = 
 %     frequency_hz  Nx1 ascending, > 0, fine enough that gain and phase cross each limit at most once between two points
 %     loop          Nx1 complex open-loop gain, sign of negative feedback (the closed loop oscillates at loop = -1)
 %     evaluate      function handle: the loop at one frequency in Hz
-%   Phase margin: angle of -loop where |loop| = 1, -180 to 180 deg. Several such points: the one with the smallest margin. None: NaN.
+%   Phase margin: angle of -loop where |loop| = 1, -180 to 180 deg. Several such points: the one with the smallest margin. None (also a loop that is 0 everywhere): NaN.
 %   Gain margin: -20 log10 |loop| where the loop is real and negative, the change of the gain in dB that makes it oscillate; below 0 the gain
 %   has to fall. Several such points: the one closest to 0 dB. None: NaN.
 %   Method: sign changes between the points, then fzero on log |loop| or on the phase, over log10 of the frequency. No toolbox.
 %   Error id: eval:input.
     n = numel(frequency_hz);
     if n < 2 || ~isreal(frequency_hz) || ~isequal(size(frequency_hz), [n 1]) || ~isequal(size(loop), [n 1]) || ~all(isfinite([frequency_hz; loop])) ...
-            || frequency_hz(1) <= 0 || any(diff(frequency_hz) <= 0) || any(loop == 0) || ~isa(evaluate, "function_handle")
+            || frequency_hz(1) <= 0 || any(diff(frequency_hz) <= 0) || ~isa(evaluate, "function_handle")
         error("eval:input", "frequency_hz and loop must be Nx1 and finite, frequency_hz ascending and above 0, evaluate a function handle.");
     end
     exponent = log10(frequency_hz);

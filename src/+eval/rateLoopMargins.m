@@ -21,7 +21,7 @@ function [m, response] = rateLoopMargins(p, gains, frequency_hz)
 %     body        true inertia, hub positions, thrust axes and scales of p.rotor; with rotor_body momentum the rotor acceleration
 %   MC_*RATE_FF is outside of the loop. An axis is opened at its torque setpoint while the two others stay closed.
 %   Different time constants up and down switch within every oscillation, so no linear model is exact: their mean is used. With 12.5 and
-%   25 ms it was within 1 deg and 1 % of a simulation of the switching lag near the crossover (exact is then false).
+%   25 ms the margins were within 2 deg of a simulation of the switching lag (exact is then false).
 %   Not in the model: sensor noise, drag, ground effect, limits of the motors, the gyroscopic moment of unequal rotor speeds, and the motor
 %   and propeller levels above gzLag and gzHover (they hold about the same hover speed and lag; exact is then false).
 %   Error ids: eval:input, eval:hover (no level hover inside the speed range).
