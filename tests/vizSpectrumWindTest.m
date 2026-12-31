@@ -75,7 +75,7 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             f = viz.flightAnalysis(log, p, Visible = false, Gains = gains, ControlBand = [2 12]);
             testCase.addTeardown(@() delete(f));
             spectra = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "image");
-            testCase.verifyNumElements(spectra, 6, "body rate and torque command, three axes each");
+            testCase.verifyNumElements(spectra, 9, "body rate, torque command and acceleration, three axes each");
             lines = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "InterceptAxis", "y");
             testCase.verifyEqual(sort([lines.Value]), [20 20 20 40 40 40], "the cutoffs of the parameters, one per chart");
             top = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "Label", "IMU_GYRO_CUTOFF 40 Hz");

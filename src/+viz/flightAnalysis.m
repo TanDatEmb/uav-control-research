@@ -66,6 +66,7 @@ function f = flightAnalysis(log, p, options)
     spectrum("Spectrum of the acceleration", "m/s^2", accel, accel.xyz, ["x", "y", "z"]);
     spectrum("Spectrum of the body rates", "deg/s", gyro, frames.radToDeg(gyro.xyz), ["roll", "pitch", "yaw"]);
     spectrum("Spectrum of the torque commands", "1", torque, torque.(torque.Properties.VariableNames{1}), ["roll", "pitch", "yaw"]);
+    spectrum("Spectrum of the motor commands", "1", s.actuator_motors, s.actuator_motors.control(:, 1:n), motors);
     report = eval.controlQuality(log);
     margins = []; spectrograms(); windPage();
     viz.controlQualityPages(report, Parent = tabs);
@@ -96,14 +97,15 @@ function f = flightAnalysis(log, p, options)
         % Dark tab: rows are body rate and torque command, columns the three axes. One colour scale per row: the top is the level that 0.1 % of the cells exceed, so a step does not hide the rest; 60 dB below it.
         dark = [0.08 0.09 0.12]; light = [0.88 0.9 0.93]; range = 60;
         tab = uitab(tabs, "Title", "Spectrograms", "BackgroundColor", dark);
-        grid_ = tiledlayout(uipanel(tab, "Units", "normalized", "Position", [0 0 1 1], "BorderType", "none", "BackgroundColor", dark), 2, 3, "TileSpacing", "compact", "Padding", "compact");
+        grid_ = tiledlayout(uipanel(tab, "Units", "normalized", "Position", [0 0 1 1], "BorderType", "none", "BackgroundColor", dark), 3, 3, "TileSpacing", "compact", "Padding", "compact");
         title(grid_, "Spectrograms: power over time and frequency", "FontSize", 16, "FontWeight", "bold", "Color", light);
         subtitle(grid_, "bright is strong, dB re unit^2/Hz, one scale per row. This simulation has no sensor noise or vibration: the lines show the vehicle's own motion only.", "Color", light);
         margins = rateMargins();
-        g = s.vehicle_angular_velocity; tq = s.torque_sp;
-        rows = struct("tt", {g, tq}, "y", {frames.radToDeg(g.xyz), tq.(tq.Properties.VariableNames{1})}, "name", {"Body rate", "Torque command"}, ...
-            "unit", {"deg/s", "1"}, "cutoff", {"IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF"}, "axis", {["roll", "pitch", "yaw"]});
-        for r = 1:2
+        g = s.vehicle_angular_velocity; tq = s.torque_sp; ac = s.vehicle_acceleration;
+        rows = struct("tt", {g, tq, ac}, "y", {frames.radToDeg(g.xyz), tq.(tq.Properties.VariableNames{1}), ac.xyz}, "name", {"Body rate", "Torque command", "Acceleration"}, ...
+            "unit", {"deg/s", "1", "m/s^2"}, "cutoff", {"IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF", ""}, "loop", {true, true, false}, ...
+            "axis", {["roll", "pitch", "yaw"], ["roll", "pitch", "yaw"], ["x", "y", "z"]});
+        for r = 1:3
             c = rows(r); [centre, hz, level] = viz.timeFrequency(seconds(c.tt.Time), c.y);
             shownRows = hz <= shown(hz(end)); seen = sort(level(shownRows, :, :)); seen = seen(seen > -299);   % -300 dB: the floor of viz.timeFrequency
             top = 0; if ~isempty(seen), top = seen(max(1, ceil(0.999 * numel(seen)))); end
@@ -115,7 +117,7 @@ function f = flightAnalysis(log, p, options)
                 else
                     imagesc(a, centre, hz, level(:, :, i)); set(a, "YDir", "normal"); colormap(a, parula); clim(a, top + [-range 0]);
                     cb = colorbar(a, "eastoutside"); cb.Color = light; cb.Label.String = "dB"; ylim(a, [0, shown(hz(end))]);
-                    marks(a, c.cutoff, hz(end), light, i);
+                    marks(a, c.cutoff, hz(end), light, i, c.loop);
                 end
                 title(a, c.name + ", " + c.axis(i) + " (" + c.unit + ")", "Color", light); xlabel(a, "s"); ylabel(a, "Hz");
             end
@@ -144,15 +146,16 @@ function f = flightAnalysis(log, p, options)
         yes = isfield(options.Gains, name) && isscalar(options.Gains.(name)) && isfinite(options.Gains.(name)) && options.Gains.(name) > 0 ...
             && options.Gains.(name) < nyquist && (name ~= "IMU_GYRO_CUTOFF" || ~isfield(p, "gyro_filter_on") || p.gyro_filter_on);
     end
-    function marks(a, cutoff, nyquist, light, axis_)
+    function marks(a, cutoff, nyquist, light, axis_, loop)
         % The filter cutoff from the parameter, and the band of the controller: the one the caller gives, else from 0 to the crossover
         % of the rate loop of this axis (eval.rateLoopMargins), where the loop gain is above 1. No crossover, no band.
         if drawn(cutoff, nyquist)
             yline(a, options.Gains.(cutoff), "--", sprintf("%s %g Hz", cutoff, options.Gains.(cutoff)), "Color", light, "FontSize", 8, "Interpreter", "none", ...
                 "LabelHorizontalAlignment", "left", "LabelVerticalAlignment", "bottom", "LineWidth", 1);
         end
-        band = options.ControlBand; label = "control band";
-        if isempty(band) && isstruct(margins) && isfinite(margins.crossover_hz(axis_))
+        band = []; label = "control band";
+        if loop, band = options.ControlBand; end
+        if loop && isempty(band) && isstruct(margins) && isfinite(margins.crossover_hz(axis_))
             band = [0, margins.crossover_hz(axis_)];
             label = sprintf("control band, crossover %.1f Hz, phase margin %.0f deg", margins.crossover_hz(axis_), margins.phase_margin_deg(axis_));
             if ~margins.exact, label = label + " (approximate)"; end
@@ -237,7 +240,7 @@ function f = flightAnalysis(log, p, options)
                 piece = y(from:from + size_ - 1, :); sum_ = sum_ + abs(fft((piece - mean(piece)) .* w)) * 2 / sum(w); count = count + 1;
             end
             pick = 2:floor(size_ / 2);
-            for i = 1:size(y, 2), plot(a, (pick - 1) / (size_ * h), sum_(pick, i) / count, "Color", color(i, :), "LineWidth", 1.1); end
+            for i = 1:size(y, 2), plot(a, (pick - 1) / (size_ * h), sum_(pick, i) / count, "Color", color(mod(i - 1, 4) + 1, :), "LineWidth", 1.1); end
             high = max(sum_(pick, :), [], "all") / count; set(a, "YScale", "log"); xlim(a, [0, 0.5 / h]);
             if high > 0, ylim(a, high * [1e-6 2]); end   % below that is rounding noise
         end
