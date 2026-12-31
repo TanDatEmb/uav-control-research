@@ -159,7 +159,7 @@ classdef vizReadoutTest < matlab.unittest.TestCase
             tabs = findall(f, "Type", "uitab");
             testCase.verifyEqual(sort(string({tabs.Title})), sort(["Position", "Attitude and control", "Motors and power", "Vibration and spectra", "Spectrograms", "Wind", "Control quality", "Step responses"]));
             for tab = tabs'
-                testCase.verifyNotEmpty(findall(tab, "Type", "line"), tab.Title + " has curves");
+                testCase.verifyNotEmpty([findall(tab, "Type", "line"); findall(tab, "Type", "image")], tab.Title + " has curves or a spectrogram");
             end
         end
 

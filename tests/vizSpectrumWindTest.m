@@ -55,9 +55,11 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             spectra = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "image");
             testCase.verifyNumElements(spectra, 6, "body rate and torque command, three axes each");
             lines = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "InterceptAxis", "y");
-            testCase.verifyEqual(sort([lines.Value]), repmat([20 40], 1, 3), "the cutoffs of the parameters, one per chart");
+            testCase.verifyEqual(sort([lines.Value]), [20 20 20 40 40 40], "the cutoffs of the parameters, one per chart");
             testCase.verifyNumElements(findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantregion"), 6, "the band that the caller gave");
-            testCase.verifySubstring(strjoin(string(get(findall(f, "Type", "tiledlayout"), "Subtitle").String)), "no sensor noise or vibration");
+            words = "";
+            for h = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "tiledlayout")', words = words + string(h.Subtitle.String); end
+            testCase.verifySubstring(words, "no sensor noise or vibration");
             axesOfWind = findall(findall(f, "Type", "uitab", "Title", "Wind"), "Type", "axes");
             testCase.verifyNumElements(axesOfWind, 9, "wind, position error and angle error, three each");
         end
