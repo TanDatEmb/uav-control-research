@@ -54,11 +54,22 @@ classdef evalRateLoopMarginsTest < matlab.unittest.TestCase
             testCase.verifyLessThan(pm, -45);
         end
 
+        function theGainMarginIsTheOneClosestToZero(testCase)
+            % A pure delay of 10 ms with a gain that rises: real and negative at 50, 150, 250 Hz, gain margins 20 log10(5 [3 1.5 1.2]).
+            f = (10:2:280)';
+            loop = @(x) exp(-2i * pi * x * 0.01) ./ (5 * interp1([1 50 150 250 300], [3 3 1.5 1.2 1.2], x));
+            [~, ~, fp, gm] = eval.loopMargins(f, loop(f), loop);
+            testCase.verifyEqual([fp, gm], [250, 20 * log10(6)], "RelTol", 1e-9);
+        end
+
         function noCrossoverGivesNaN(testCase)
             loop = @(f) 0.5 ./ (1 + 1i * f);
             f = logspace(-1, 2, 50)';
             [fc, pm, fp, gm] = eval.loopMargins(f, loop(f), loop);
             testCase.verifyEqual([fc, pm, fp, gm], NaN(1, 4));
+            loop = @(f) 2 * (f - 2) + 0i;   % a zero between two points with a gain above 1
+            fc = eval.loopMargins([1; 2; 3], loop([1; 2; 3]), loop);
+            testCase.verifyEqual(abs(loop(fc)), 1, "AbsTol", 1e-9);
         end
 
         function marginsOfTheGainSets(testCase)
@@ -96,7 +107,17 @@ classdef evalRateLoopMarginsTest < matlab.unittest.TestCase
             g = k.gains;
             g.MC_YAWRATE_P = 0; g.MC_YAWRATE_I = 0;
             m = eval.rateLoopMargins(p, g);
-            testCase.verifyEqual([m.crossover_hz(3), m.phase_margin_deg(3)], [NaN NaN], "an open yaw loop has no crossover");
+            testCase.verifyEqual([m.crossover_hz(3), m.phase_margin_deg(3), m.phase_crossover_hz(3), m.gain_margin_db(3)], NaN(1, 4), "an open yaw loop has no crossover");
+            q = p;   % the same with axes that act on each other: the open axis stays exactly 0
+            q.rotor(1).axis_frd = [0.05; 0.02; -sqrt(1 - 0.05^2 - 0.02^2)];
+            [m, r] = eval.rateLoopMargins(q, g);
+            testCase.verifyTrue(all(r.loop(:, 3) == 0) && any(r.loop(:, 1) ~= 0), "exactly 0");
+            testCase.verifyEqual([m.phase_crossover_hz(3), m.gain_margin_db(3)], NaN(1, 2));
+            g = k.gains;
+            g.MC_RR_INT_LIM = 0;
+            h = k.gains;
+            h.MC_ROLLRATE_I = 0;
+            testCase.verifyEqual(eval.rateLoopMargins(p, g), eval.rateLoopMargins(p, h), "a limit of 0 switches the integral off");
             q = p;
             q.propulsion.level.propeller = propulsion.PropellerModel.gzFull;
             testCase.verifyFalse(eval.rateLoopMargins(q, k.gains).exact, "drag of the propeller is not in the model");
@@ -133,6 +154,9 @@ classdef evalRateLoopMarginsTest < matlab.unittest.TestCase
             heavy = p;
             heavy.mass_properties.mass_kg = 10;
             testCase.verifyError(@() eval.rateLoopMargins(heavy, k.gains), "eval:hover");
+            weak = p;
+            weak.rotor(2).omega_max_scale = 0.7;   % hover needs 0.77 of the speed range
+            testCase.verifyError(@() eval.rateLoopMargins(weak, k.gains), "eval:hover");
         end
     end
 

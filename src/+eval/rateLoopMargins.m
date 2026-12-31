@@ -6,6 +6,7 @@ function [m, response] = rateLoopMargins(p, gains, frequency_hz)
 %     frequency_hz  optional, Nx1 ascending, above 0 and below half the rate of the loop (250 Hz): where response is given
 %   m: 1x3 fields, order roll, pitch, yaw
 %     crossover_hz        frequency where the loop gain is 1; with several, the one with the smallest phase margin; NaN if none
+%                         from 0.02 Hz to half the rate of the loop
 %     phase_margin_deg    phase left there before the loop oscillates, -180 to 180 deg; NaN if there is no crossover
 %     phase_crossover_hz, gain_margin_db   where the phase is -180 deg, and the change of the gain in dB that makes the loop oscillate
 %                         there (below 0: it has to fall); with several the one closest to 0 dB; NaN if none
@@ -22,8 +23,9 @@ function [m, response] = rateLoopMargins(p, gains, frequency_hz)
 %   MC_*RATE_FF is outside of the loop. An axis is opened at its torque setpoint while the two others stay closed.
 %   Different time constants up and down switch within every oscillation, so no linear model is exact: their mean is used. With 12.5 and
 %   25 ms the margins were within 2 deg of a simulation of the switching lag (exact is then false).
-%   Not in the model: sensor noise, drag, ground effect, limits of the motors, the gyroscopic moment of unequal rotor speeds, and the motor
-%   and propeller levels above gzLag and gzHover (they hold about the same hover speed and lag; exact is then false).
+%   Not in the model: sensor noise, drag, ground effect, limits of the motors, the gyroscopic moment when the spins of the rotors do not
+%   cancel, and the motor and propeller levels above gzLag and gzHover: the lag is then still time_constant_up_s and time_constant_down_s,
+%   for which the dcMotor is only designed at hover, the propeller that of gzHover, and exact is false.
 %   Error ids: eval:input, eval:hover (no level hover inside the speed range).
 %   Doc: docs/live/math_control.m#rate_control
     if ~isstruct(p) || ~isscalar(p) || ~all(isfield(p, ["dt0", "dt1", "steps_per_tick", "M", "alloc", "rotor", "propulsion", ...
@@ -68,7 +70,7 @@ function v = vehicleModel(p)
     low = p.alloc.SIM_GZ_EC_MIN;
     span = p.alloc.SIM_GZ_EC_MAX - low;
     x = (sqrt(max(square, 0)) - low) / span;   % position in the speed range
-    if ~all(x > 0 & x < 1)
+    if ~all(x > 0 & x < 1) || ~all(sqrt(square') < pp.SIM_GZ_EC_MAX * [p.rotor.omega_max_scale])
         error("eval:hover", "No level hover inside the speed range of the motors.");
     end
     speed = sqrt(square);
@@ -111,7 +113,10 @@ function loop = openLoop(frequency_hz, v, p, gains)
         state = (z * unit - tick) \ input;
         [onRate, onAcceleration] = controller(z, p, gains);
         L = onRate .* state(v.rates, :) + onAcceleration .* state(v.acceleration, :);
-        loop(i, :) = 1 ./ diag(inv(eye(3) + L)) - 1;      % the other two axes closed
+        for axis = 1:3   % the other two axes closed; exactly 0 for an axis without gains
+            others = setdiff(1:3, axis);
+            loop(i, axis) = L(axis, axis) - L(axis, others) * ((eye(2) + L(others, others)) \ L(others, axis));
+        end
     end
 end
 
@@ -136,6 +141,7 @@ function [onRate, onAcceleration] = controller(z, p, g)
     end
     P = [g.MC_ROLLRATE_P; g.MC_PITCHRATE_P; g.MC_YAWRATE_P];
     I = [g.MC_ROLLRATE_I; g.MC_PITCHRATE_I; g.MC_YAWRATE_I];
+    I([g.MC_RR_INT_LIM; g.MC_PR_INT_LIM; g.MC_YR_INT_LIM] <= 0) = 0;   % a limit of 0 switches the integral off
     D = [g.MC_ROLLRATE_D; g.MC_PITCHRATE_D; g.MC_YAWRATE_D];
     onRate = K .* (P + I * dt / (z - 1)) * gyro;          % the torque takes the integral of the tick before
     onAcceleration = K .* D * accelerationFilter;
