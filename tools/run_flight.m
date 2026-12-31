@@ -1,4 +1,4 @@
-function log = run_flight(cfg, model)
+function [log, flown] = run_flight(cfg, model)
 %RUN_FLIGHT Run models/uav_first_flight.slx for a run_loop cfg and return its logs (issue #56).
 %   log = run_flight(cfg) takes the cfg of tools/run_loop.m (profile inside cfg): a flight sequence from the ground, or a
 %   start in the air with position control or an attitude timeline. cfg needs attitude_control. p, ic and k come from
@@ -14,6 +14,7 @@ function log = run_flight(cfg, model)
 %     vehicle_name  name of the applied vehicle configuration (tools/vehicle_apply.m), "" for the one of config/;
 %     sim_time_s  wall-clock time of sim, s.
 %   With tilted motors it prints the MC_YAWRATE_K that keeps the yaw response (alloc.yawGainForTilt); it changes no gain.
+%   [log, flown] = run_flight(...) also returns what the flight was flown with: flown.p and flown.k, the structs of the run (#358).
 %   Error id: run_flight:config.
     if nargin < 2
         [in, p, ic, k] = flight_input(cfg);
@@ -41,6 +42,7 @@ function log = run_flight(cfg, model)
     log.motor_tilt_deg = tilt(1, :);
     log.motor_tilt_error_deg = tilt(2, :);
     log.sim_time_s = elapsed;
+    flown = struct("p", p, "k", k);
 end
 
 function printYawGain(cfg, p, flown, tilt)
