@@ -5,6 +5,8 @@ function fig = vehicle_panel(m, d)
 %   speed and the suggested MC_YAWRATE_K are computed from the entered values (tools/vehicle_derived.m). "Apply to the model" calls
 %   tools/vehicle_apply.m; configurations are saved and loaded with tools/vehicle_sets.m. Arm length and thrust constant are shown
 %   only: they also set the rotor positions and the mixer. Applying during a run is refused.
+    root = string(fileparts(fileparts(mfilename("fullpath"))));
+    addpath(fullfile(root, "src"), genpath(fullfile(root, "config")));   % the project path holds only its root (#395)
     if nargin < 1 || isempty(m) || string(m) == "", m = bdroot; end
     if nargin < 2 || isempty(d), d = vehicle_description(); end
     m = string(m);

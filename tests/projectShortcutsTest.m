@@ -143,6 +143,23 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(findall(panel(), "Tag", "fly"));
         end
 
+        function vehicleConfigurationOpensWithTheProjectJustOpened(testCase)
+            % A project that was just opened has only its root on the path: no src/ or config/ (issue #395).
+            originalPath = path;
+            testCase.addTeardown(@path, originalPath);
+            for folder = [fullfile(testCase.Root, "src"), strsplit(genpath(fullfile(testCase.Root, "config")), pathsep)]
+                if strlength(folder) > 0, rmpath(char(folder)); end
+            end
+            testCase.assertEmpty(which("rigid_body_params"), "the config folders are off the path");
+            model = "uav_first_flight";
+            wasOpen = bdIsLoaded(model);
+            if ~wasOpen, testCase.addTeardown(@() close_system(model, 0)); end
+            panel = @() findall(groot, "Type", "figure", "Tag", "vehicle");
+            testCase.addTeardown(@() delete(panel()));
+            testCase.runShortcut("vehicle_configuration");
+            testCase.verifyNumElements(panel(), 1);
+        end
+
         function aCancelledDialogKeepsTheLastFlight(testCase)
             assignin("base", "last_flight", "kept");
             variables = string(evalin("base", "who"));
