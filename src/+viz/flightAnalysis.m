@@ -160,6 +160,7 @@ function f = flightAnalysis(log, p, options)
                 label = label + sprintf(" %s %.1f Hz (margin %.0f deg)", axis_(q_), margins.crossover_hz(q_), margins.phase_margin_deg(q_));
             end
             if ~margins.exact, label = label + ", approximate"; end
+            if dir == "x", label = sprintf("control band to %.1f Hz", band(2)); if ~margins.exact, label = label + " (approximate)"; end, end   % the FFT charts are narrow
         end
         if numel(band) == 2 && all(isfinite(band)) && band(1) < band(2) && band(1) < nyquist
             if dir == "y", yregion(a, band(1), band(2), "FaceColor", light, "FaceAlpha", 0.12, "HandleVisibility", "off");
@@ -263,7 +264,7 @@ function f = flightAnalysis(log, p, options)
     function fftChart(name, unit, tt, y, names)
         % Like PX4 Flight Review: Hz across, amplitude up, both linear, the three axes in one chart; mean of windowed amplitude spectra (Hann, half
         % overlap) over the time in flight. A dashed line is the mean amplitude above the gyro cutoff (a fifth of half the sample rate when it is
-        % not known). The scale follows the strongest line above 2 % of half the sample rate: the low peaks of the control itself leave the chart.
+        % not known). The scale is 5 times the strongest line above that frequency: the low peaks of the control itself leave the chart, as in PX4.
         a = nexttile(grid4); hold(a, "on"); clock_ = seconds(tt.Time); y = y(clock_ >= span(1) & clock_ <= span(2), :);
         h = seconds(median(diff(tt.Time))); size_ = min(size(y, 1), 2048);
         title(a, name, "Color", ink); xlabel(a, "Hz"); ylabel(a, unit); grid(a, "on"); dress(a);
@@ -280,8 +281,8 @@ function f = flightAnalysis(log, p, options)
         if any(high)
             yline(a, mean(amplitude(high, :), "all"), "--", sprintf("mean above %.0f Hz", from_), "Color", ink, "FontSize", 8, "LabelHorizontalAlignment", "left", "LabelVerticalAlignment", "bottom", "HandleVisibility", "off");
         end
-        seen = amplitude(hz > 0.02 * nyquist, :); top = max(seen, [], "all");
-        if top > 0, ylim(a, [0, 1.5 * top]); end
+        top = max(amplitude(high, :), [], "all");   % the strongest line above the cutoff, times 5: the floor can be read, the low peaks leave the chart
+        if top > 0, ylim(a, [0, 5 * top]); end
         marks(a, "x", nyquist, ink, startsWith(name, "Angular") || startsWith(name, "Actuator"));
         names_(a, names);
     end

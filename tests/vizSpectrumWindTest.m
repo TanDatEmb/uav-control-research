@@ -121,7 +121,7 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             for region = regions', testCase.verifyEqual(region.Value, [0, max(m.crossover_hz)], "AbsTol", 1e-12); end
             words = strjoin(string(get(findall(tab, "Type", "text"), "String")));
             testCase.verifySubstring(words, sprintf("roll %.1f Hz (margin %.0f deg)", m.crossover_hz(1), m.phase_margin_deg(1)));
-            testCase.verifyEqual(contains(words, "(approximate)"), ~m.exact);
+            testCase.verifyEqual(contains(words, "approximate"), ~m.exact);
         end
 
         function withoutGainsOrBandNothingIsGuessed(testCase)
