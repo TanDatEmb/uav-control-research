@@ -4,7 +4,7 @@ function f = flightAnalysis(log, p, options)
 %   model has signals for. Solid lines are estimates or measurements, dashed lines are setpoints. The grey band is the time
 %   in flight. All time axes are linked: zoom in one chart moves all. Spectra use the time in flight. After the spectra come
 %   a dark tab of spectrograms (power over time and frequency of the body rates and the torque commands, bright is strong, as in PX4
-%   Flight Review) and a tab of the wind at the vehicle beside the position and attitude error. The last two tabs are
+%   Flight Review: one chart each of acceleration, angular velocity and angular acceleration, the three axes added) and a tab of the wind. The last two tabs are
 %   viz.controlQualityPages: the tracking of every loop, then the average step response of every loop.
 %   Gains is a struct with IMU_GYRO_CUTOFF and IMU_DGYRO_CUTOFF (Hz): the spectrograms draw them as lines (none: no line).
 %   The band of the controller is drawn from 0 to the crossover of the rate loop (eval.rateLoopMargins) when Gains is a whole gain set
@@ -63,10 +63,11 @@ function f = flightAnalysis(log, p, options)
     chart("Vibration, fast part of the acceleration", "m/s^2 RMS", lines(accel, sqrt(movmean(sum(fast.^2, 2), max(3, round(0.5 / step))))));
     chart("Landed", "", lines(s.vehicle_land_detected, double(s.vehicle_land_detected.landed)));
     chart("Armed", "", lines(s.actuator_armed, double(s.actuator_armed.armed)));
-    spectrum("Spectrum of the acceleration", "m/s^2", accel, accel.xyz, ["x", "y", "z"]);
-    spectrum("Spectrum of the body rates", "deg/s", gyro, frames.radToDeg(gyro.xyz), ["roll", "pitch", "yaw"]);
-    spectrum("Spectrum of the torque commands", "1", torque, torque.(torque.Properties.VariableNames{1}), ["roll", "pitch", "yaw"]);
-    spectrum("Spectrum of the motor commands", "1", s.actuator_motors, s.actuator_motors.control(:, 1:n), motors);
+    angular = frames.radToDeg(gyro.xyz_derivative);
+    fftChart("Actuator controls FFT", "1", torque, torque.(torque.Properties.VariableNames{1}), ["roll", "pitch", "yaw"]);
+    fftChart("Angular velocity FFT", "deg/s", gyro, frames.radToDeg(gyro.xyz), ["roll", "pitch", "yaw"]);
+    fftChart("Angular acceleration FFT", "deg/s^2", gyro, angular, ["roll", "pitch", "yaw"]);
+    fftChart("Motor commands FFT", "1", s.actuator_motors, s.actuator_motors.control(:, 1:n), motors);
     report = eval.controlQuality(log);
     margins = []; spectrograms(); windPage();
     viz.controlQualityPages(report, Parent = tabs);
@@ -94,34 +95,39 @@ function f = flightAnalysis(log, p, options)
     end
 
     function spectrograms()
-        % Dark tab: rows are body rate and torque command, columns the three axes. One colour scale per row: the top is the level that 0.1 % of the cells exceed, so a step does not hide the rest; 60 dB below it.
-        dark = [0.08 0.09 0.12]; light = [0.88 0.9 0.93]; range = 60;
+        % Like PX4 Flight Review: one chart for each of acceleration, angular velocity and angular acceleration, the power of the three axes
+        % added, time across, Hz up from 0 to half the sample rate, viridis, dB, the scale from the weakest to the strongest cell.
+        dark = [0.08 0.09 0.12]; light = [0.88 0.9 0.93];
         tab = uitab(tabs, "Title", "Spectrograms", "BackgroundColor", dark);
-        grid_ = tiledlayout(uipanel(tab, "Units", "normalized", "Position", [0 0 1 1], "BorderType", "none", "BackgroundColor", dark), 3, 3, "TileSpacing", "compact", "Padding", "compact");
-        title(grid_, "Spectrograms: power over time and frequency", "FontSize", 16, "FontWeight", "bold", "Color", light);
-        subtitle(grid_, "bright is strong, dB re unit^2/Hz, one scale per row. This simulation has no sensor noise or vibration: the lines show the vehicle's own motion only.", "Color", light);
+        grid_ = tiledlayout(uipanel(tab, "Units", "normalized", "Position", [0 0 1 1], "BorderType", "none", "BackgroundColor", dark), 3, 1, "TileSpacing", "compact", "Padding", "compact");
+        title(grid_, "Spectrograms: power over time and frequency, the three axes added", "FontSize", 16, "FontWeight", "bold", "Color", light);
+        subtitle(grid_, "bright is strong, dB re unit^2/Hz. This simulation has no sensor noise or vibration: the lines show the vehicle's own motion only.", "Color", light);
         margins = rateMargins();
-        g = s.vehicle_angular_velocity; tq = s.torque_sp; ac = s.vehicle_acceleration;
-        rows = struct("tt", {g, tq, ac}, "y", {frames.radToDeg(g.xyz), tq.(tq.Properties.VariableNames{1}), ac.xyz}, "name", {"Body rate", "Torque command", "Acceleration"}, ...
-            "unit", {"deg/s", "1", "m/s^2"}, "cutoff", {"IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF", ""}, "loop", {true, true, false}, ...
-            "axis", {["roll", "pitch", "yaw"], ["roll", "pitch", "yaw"], ["x", "y", "z"]});
-        for r = 1:3
-            c = rows(r); [centre, hz, level] = viz.timeFrequency(seconds(c.tt.Time), c.y);
-            shownRows = hz <= shown(hz(end)); seen = level(shownRows, :, :); seen = sort(seen(seen > -299));   % -300 dB: the floor of viz.timeFrequency
-            top = 0; if ~isempty(seen), top = seen(max(1, ceil(0.999 * numel(seen)))); end
-            for i = 1:3
-                a = nexttile(grid_); timed(end + 1) = a; hold(a, "on"); %#ok<AGROW>
-                set(a, "Color", dark, "XColor", light, "YColor", light, "GridColor", light, "FontSize", 9, "Box", "off", "YDir", "normal");
-                if isempty(centre)
-                    text(a, 0.5, 0.5, "log too short for a spectrogram", "Units", "normalized", "Color", light, "HorizontalAlignment", "center");
-                else
-                    imagesc(a, centre, hz, level(:, :, i)); set(a, "YDir", "normal"); colormap(a, parula); clim(a, top + [-range 0]);
-                    cb = colorbar(a, "eastoutside"); cb.Color = light; cb.Label.String = "dB"; ylim(a, [0, shown(hz(end))]);
-                    marks(a, c.cutoff, hz(end), light, i, c.loop);
-                end
-                title(a, c.name + ", " + c.axis(i) + " (" + c.unit + ")", "Color", light); xlabel(a, "s"); ylabel(a, "Hz");
+        g = s.vehicle_angular_velocity; ac = s.vehicle_acceleration;
+        rows = struct("tt", {ac, g, g}, "y", {ac.xyz, frames.radToDeg(g.xyz), frames.radToDeg(g.xyz_derivative)}, ...
+            "name", {"Acceleration Power Spectral Density", "Angular velocity Power Spectral Density", "Angular acceleration Power Spectral Density"}, ...
+            "unit", {"m/s^2", "deg/s", "deg/s^2"}, "loop", {false, true, true});
+        for c = rows
+            a = nexttile(grid_); timed(end + 1) = a; hold(a, "on"); %#ok<AGROW>
+            set(a, "Color", dark, "XColor", light, "YColor", light, "GridColor", light, "FontSize", 9, "Box", "off");
+            [centre, hz, level] = viz.timeFrequency(seconds(c.tt.Time), c.y);
+            if isempty(centre)
+                text(a, 0.5, 0.5, "log too short for a spectrogram", "Units", "normalized", "Color", light, "HorizontalAlignment", "center");
+            else
+                total = 10 * log10(sum(10 .^ (level / 10), 3));   % power of the three axes added
+                shownCells = total(total > -299);   % -300 dB: the floor of viz.timeFrequency
+                imagesc(a, centre, hz, total); set(a, "YDir", "normal"); colormap(a, viridis256());
+                if ~isempty(shownCells) && max(shownCells) > min(shownCells), clim(a, [min(shownCells), max(shownCells)]); end
+                cb = colorbar(a, "eastoutside"); cb.Color = light; cb.Label.String = "dB"; ylim(a, hz([1 end]));
+                marks(a, "y", hz(end), light, c.loop);
             end
+            title(a, c.name + " (" + c.unit + ")", "Color", light); xlabel(a, "s"); ylabel(a, "Hz");
         end
+    end
+    function map = viridis256()
+        % The nine colours of the viridis scale at equal steps, joined straight: bright (yellow) is strong.
+        key = hex2dec(reshape(["44" "01" "54"; "47" "2d" "7b"; "3b" "52" "8b"; "2c" "72" "8e"; "21" "91" "8c"; "28" "ae" "80"; "5e" "c9" "62"; "ad" "dc" "30"; "fd" "e7" "25"], 9, 3)) / 255;
+        map = interp1(linspace(0, 1, 9), key, linspace(0, 1, 256));
     end
     function m = rateMargins()
         % The margins of the rate loop at hover with the gains of the flight; none without the gains or when the vehicle cannot hover.
@@ -133,38 +139,42 @@ function f = flightAnalysis(log, p, options)
             if ~ismember(string(cause.identifier), ["eval:hover", "eval:input"]), rethrow(cause); end
         end
     end
-    function top = shown(nyquist)
-        % The upper edge of the frequency axis: four times the highest filter cutoff, when the caller gives them, else half the sample rate.
-        top = nyquist; given = [];
-        for name = ["IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF"]
-            if drawn(name, nyquist), given(end + 1) = options.Gains.(name); end %#ok<AGROW>
-        end
-        if ~isempty(given), top = min(nyquist, 4 * max(given)); end
-    end
     function yes = drawn(name, nyquist)
         % A cutoff is drawn when it is given, above 0 (0 switches the filter off) and below the Nyquist frequency, and, for the gyro filter, when it is on.
         yes = isfield(options.Gains, name) && isscalar(options.Gains.(name)) && isfinite(options.Gains.(name)) && options.Gains.(name) > 0 ...
             && options.Gains.(name) < nyquist && (name ~= "IMU_GYRO_CUTOFF" || ~isfield(p, "gyro_filter_on") || p.gyro_filter_on);
     end
-    function marks(a, cutoff, nyquist, light, axis_, loop)
-        % The filter cutoff from the parameter, and the band of the controller: the one the caller gives, else from 0 to the crossover
-        % of the rate loop of this axis (eval.rateLoopMargins), where the loop gain is above 1. No crossover, no band.
-        if drawn(cutoff, nyquist)
-            yline(a, options.Gains.(cutoff), "--", sprintf("%s %g Hz", cutoff, options.Gains.(cutoff)), "Color", light, "FontSize", 8, "Interpreter", "none", ...
-                "LabelHorizontalAlignment", "left", "LabelVerticalAlignment", "bottom", "LineWidth", 1);
+    function marks(a, dir, nyquist, light, loop)
+        % The filter cutoffs from the parameters, and for a rate signal the band of the controller: the one the caller gives, else from 0 to the
+        % highest crossover of the three rate loops (eval.rateLoopMargins), with each axis in the text. No crossover, no band. dir is "y" when
+        % frequency is up (spectrogram), "x" when it is across (FFT).
+        line_ = @(value, label, place) lineAt(a, dir, value, label, light, place);
+        for name = ["IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF"]
+            if drawn(name, nyquist), line_(options.Gains.(name), sprintf("%s %g Hz", name, options.Gains.(name)), "cutoff"); end
         end
         band = []; label = "control band";
         if loop, band = options.ControlBand; end
-        if loop && isempty(band) && isstruct(margins) && isfinite(margins.crossover_hz(axis_))
-            band = [0, margins.crossover_hz(axis_)];
-            label = sprintf("control band, crossover %.1f Hz, phase margin %.0f deg", margins.crossover_hz(axis_), margins.phase_margin_deg(axis_));
-            if ~margins.exact, label = label + " (approximate)"; end
+        if loop && isempty(band) && isstruct(margins) && any(isfinite(margins.crossover_hz))
+            band = [0, max(margins.crossover_hz(isfinite(margins.crossover_hz)))]; axis_ = ["roll", "pitch", "yaw"]; label = "control band, crossover";
+            for k = find(isfinite(margins.crossover_hz))
+                label = label + sprintf(" %s %.1f Hz (margin %.0f deg)", axis_(k), margins.crossover_hz(k), margins.phase_margin_deg(k));
+            end
+            if ~margins.exact, label = label + ", approximate"; end
         end
-        if numel(band) == 2 && all(isfinite(band)) && band(1) < band(2) && band(1) < shown(nyquist)
-            yregion(a, band(1), band(2), "FaceColor", "w", "FaceAlpha", 0.12, "HandleVisibility", "off");
-            text(a, 0.99, min(band(2), shown(nyquist)) / shown(nyquist), label, "Units", "normalized", "Color", light, "FontSize", 8, "HorizontalAlignment", "right", "VerticalAlignment", "bottom");
+        if numel(band) == 2 && all(isfinite(band)) && band(1) < band(2) && band(1) < nyquist
+            if dir == "y", yregion(a, band(1), band(2), "FaceColor", light, "FaceAlpha", 0.12, "HandleVisibility", "off");
+            else, xregion(a, band(1), band(2), "FaceColor", ink, "FaceAlpha", 0.10, "HandleVisibility", "off"); end
+            if dir == "y", text(a, 0.995, 0.02, label, "Units", "normalized", "Color", light, "FontSize", 8, "HorizontalAlignment", "right", "VerticalAlignment", "bottom");
+            else, text(a, 0.995, 0.80, label, "Units", "normalized", "Color", ink, "FontSize", 8, "HorizontalAlignment", "right", "VerticalAlignment", "top"); end
         end
-        if all(isfinite(span)), xline(a, span, ":", "Color", light, "HandleVisibility", "off"); end
+        if dir == "y" && all(isfinite(span)), xline(a, span, ":", "Color", light, "HandleVisibility", "off"); end
+    end
+    function lineAt(a, dir, value, label, colour, ~)
+        if dir == "y"
+            yline(a, value, "--", label, "Color", colour, "FontSize", 8, "Interpreter", "none", "LabelHorizontalAlignment", "left", "LabelVerticalAlignment", "bottom", "LineWidth", 1, "HandleVisibility", "off");
+        else
+            xline(a, value, "--", label, "Color", ink, "FontSize", 8, "Interpreter", "none", "LabelHorizontalAlignment", "right", "LabelVerticalAlignment", "middle", "LineWidth", 0.9, "HandleVisibility", "off");
+        end
     end
     function windPage()
         % Row 1 the wind at the vehicle (mean dashed). Row 2 the horizontal speed with what is left when the mean is taken away (turbulence and
@@ -249,6 +259,31 @@ function f = flightAnalysis(log, p, options)
             if high > 0, ylim(a, high * [1e-6 2]); end   % below that is rounding noise
         end
         title(a, name, "Color", ink); xlabel(a, "Hz"); ylabel(a, unit); grid(a, "on"); dress(a); names_(a, names);
+    end
+    function fftChart(name, unit, tt, y, names)
+        % Like PX4 Flight Review: Hz across, amplitude up, both linear, the three axes in one chart; mean of windowed amplitude spectra (Hann, half
+        % overlap) over the time in flight. A dashed line is the mean amplitude above the gyro cutoff (a fifth of half the sample rate when it is
+        % not known). The scale follows the strongest line above 2 % of half the sample rate: the low peaks of the control itself leave the chart.
+        a = nexttile(grid4); hold(a, "on"); clock_ = seconds(tt.Time); y = y(clock_ >= span(1) & clock_ <= span(2), :);
+        h = seconds(median(diff(tt.Time))); size_ = min(size(y, 1), 2048);
+        title(a, name, "Color", ink); xlabel(a, "Hz"); ylabel(a, unit); grid(a, "on"); dress(a);
+        if size_ < 256, text(a, 0.5, 0.5, "log too short", "Units", "normalized", "Color", ink, "HorizontalAlignment", "center"); return, end
+        w = 0.5 - 0.5 * cos(2 * pi * (0:size_ - 1).' / size_); total = 0; count = 0;
+        for from = 1:floor(size_ / 2):size(y, 1) - size_ + 1
+            piece = y(from:from + size_ - 1, :); total = total + abs(fft((piece - mean(piece)) .* w)) * 2 / sum(w); count = count + 1;
+        end
+        pick = 2:floor(size_ / 2); hz = (pick - 1) / (size_ * h); amplitude = total(pick, :) / count; nyquist = 0.5 / h;
+        for i = 1:size(y, 2), plot(a, hz, amplitude(:, i), "Color", color(mod(i - 1, 4) + 1, :), "LineWidth", 1.1); end
+        xlim(a, [0, nyquist]);
+        from_ = nyquist / 5; if drawn("IMU_GYRO_CUTOFF", nyquist), from_ = options.Gains.IMU_GYRO_CUTOFF; end
+        high = hz > from_;
+        if any(high)
+            yline(a, mean(amplitude(high, :), "all"), "--", sprintf("mean above %.0f Hz", from_), "Color", ink, "FontSize", 8, "LabelHorizontalAlignment", "left", "LabelVerticalAlignment", "bottom", "HandleVisibility", "off");
+        end
+        seen = amplitude(hz > 0.02 * nyquist, :); top = max(seen, [], "all");
+        if top > 0, ylim(a, [0, 1.5 * top]); end
+        marks(a, "x", nyquist, ink, startsWith(name, "Angular") || startsWith(name, "Actuator"));
+        names_(a, names);
     end
     function note(a, modelled)
         if ~modelled, text(a, 0.5, 0.6, "not modelled at this level", "Units", "normalized", "Color", ink, "HorizontalAlignment", "center"); end

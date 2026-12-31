@@ -23,7 +23,7 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             testCase.verifyLessThan(max(level(:, off, 1), [], "all"), max(level(:, on, 1), [], "all") - 100, "no tone, no power");
             testCase.verifyEqual(level(:, :, 2), repmat(-300, size(level, 1), size(level, 2)), "silence is the floor");
             testCase.verifyEqual(hz(end), 0.5 / h, "AbsTol", 1e-9, "up to half the sample rate");
-            testCase.verifyEqual(centre(1), t(1) + (2 ^ round(log2(1 / h)) - 1) * h / 2, "AbsTol", 1e-9, "the middle of the first window of 512 samples");
+            testCase.verifyEqual(centre(1), t(1) + 255 * h / 2, "AbsTol", 1e-9, "the middle of the first window of 256 samples");
             slice = find(on, 1); density = 10 .^ (level(:, slice, 1) / 10);
             testCase.verifyEqual(sum(density) * (hz(2) - hz(1)), 2, "RelTol", 0.01);
             % A signal at the Nyquist frequency, mean square 1: all power in the last bin, which counts once.
@@ -68,31 +68,41 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             testCase.verifyGreaterThanOrEqual(min(tLate), 4, "nothing is extrapolated before the air velocity starts");
         end
 
-        function theTwoTabsHaveTheirCharts(testCase)
+        function theSpectrogramsAndFFTsFollowFlightReview(testCase)
+            % One chart for each of acceleration, angular velocity and angular acceleration, the axes added, time across, Hz up, viridis, the scale
+            % from the weakest to the strongest cell; FFTs with Hz across, amplitude up, both linear, the three axes in one chart.
             cfg = runLoopGoldenTest.firstFlight();
             log = sharedFlight.model(cfg); p = models.firstFlightSetup(cfg);
             gains = struct("IMU_GYRO_CUTOFF", 40, "IMU_DGYRO_CUTOFF", 20);
             f = viz.flightAnalysis(log, p, Visible = false, Gains = gains, ControlBand = [2 12]);
             testCase.addTeardown(@() delete(f));
-            spectra = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "image");
-            testCase.verifyNumElements(spectra, 9, "body rate, torque command and acceleration, three axes each");
+            tab = findall(f, "Type", "uitab", "Title", "Spectrograms");
+            spectra = findall(tab, "Type", "image");
+            testCase.verifyNumElements(spectra, 3, "acceleration, angular velocity, angular acceleration");
             for k = 1:numel(spectra)
-                owner = ancestor(spectra(k), "axes");
-                testCase.verifyLessThan(mean(spectra(k).CData > owner.CLim(2), "all"), 0.01, "the top of the scale is a level that almost no cell exceeds");
-                testCase.verifyEqual(diff(owner.CLim), 60, "AbsTol", 1e-9, "60 dB below it");
+                owner = ancestor(spectra(k), "axes"); cells = spectra(k).CData(spectra(k).CData > -299);
+                testCase.verifyEqual(owner.CLim, [min(cells, [], "all"), max(cells, [], "all")], "AbsTol", 1e-9, "from the weakest to the strongest cell");
+                testCase.verifyEqual(owner.YLim(1), 0); testCase.verifyEqual(owner.YDir, 'normal', "frequency grows upwards");
+                testCase.verifyEqual(colormap(owner)([1 end], :), [0.267 0.004 0.329; 0.992 0.906 0.145], "AbsTol", 0.01, "viridis");
             end
-            lines = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "InterceptAxis", "y");
-            testCase.verifyEqual(sort([lines.Value]), [20 20 20 40 40 40], "the cutoffs of the parameters, one per chart");
-            top = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "Label", "IMU_GYRO_CUTOFF 40 Hz");
-            testCase.verifyNumElements(top, 3, "the gyro filter on the body-rate row");
-            testCase.verifyNumElements(findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "Label", "IMU_DGYRO_CUTOFF 20 Hz"), 3);
-            for region = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantregion")'
-                testCase.verifyEqual(region.Value, [2 12]);
-            end
-            testCase.verifyNumElements(findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantregion"), 6, "the band that the caller gave");
+            testCase.verifyNumElements(findall(tab, "Type", "constantline", "Label", "IMU_GYRO_CUTOFF 40 Hz"), 3);
+            testCase.verifyNumElements(findall(tab, "Type", "constantline", "Label", "IMU_DGYRO_CUTOFF 20 Hz"), 3);
+            regions = findall(tab, "Type", "constantregion");
+            testCase.verifyNumElements(regions, 2, "the band that the caller gave: on the two rate signals, not on the acceleration");
+            for region = regions', testCase.verifyEqual(region.Value, [2 12]); end
             words = "";
-            for h = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "tiledlayout")', words = words + string(h.Subtitle.String); end
+            for h = findall(tab, "Type", "tiledlayout")', words = words + string(h.Subtitle.String); end
             testCase.verifySubstring(words, "no sensor noise or vibration");
+            % FFT charts: Hz across, linear, three lines, the cutoffs as vertical lines.
+            vib = findall(f, "Type", "uitab", "Title", "Vibration and spectra");
+            for name = ["Actuator controls FFT", "Angular velocity FFT", "Angular acceleration FFT"]
+                a = ancestor(findall(vib, "Type", "text", "String", name), "axes");
+                testCase.verifyEqual({a.XScale, a.YScale}, {'linear', 'linear'}, name);
+                testCase.verifyNumElements(findobj(a, "Type", "line"), 3, name);
+                testCase.verifyEqual(sort([findall(a, "Type", "constantline", "InterceptAxis", "x").Value]), [20 40], name);
+                testCase.verifyNotEmpty(findall(a, "Type", "constantline", "InterceptAxis", "y", "Label", "mean above 40 Hz"), name);
+                testCase.verifyEqual(a.XLim(1), 0); testCase.verifyEqual(a.YLim(1), 0);
+            end
             axesOfWind = findall(findall(f, "Type", "uitab", "Title", "Wind"), "Type", "axes");
             testCase.verifyNumElements(axesOfWind, 5, "wind north, east, down, the horizontal speed and the spectrum of the deviation");
         end
@@ -106,11 +116,10 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             testCase.addTeardown(@() delete(f));
             tab = findall(f, "Type", "uitab", "Title", "Spectrograms");
             regions = findall(tab, "Type", "constantregion");
-            testCase.verifyNumElements(regions, 6);
-            top = sort([regions.Value]);
-            testCase.verifyEqual(top, sort([zeros(1, 6), repmat(m.crossover_hz, 1, 2)]), "AbsTol", 1e-12);
+            testCase.verifyNumElements(regions, 2, "the two rate signals");
+            for region = regions', testCase.verifyEqual(region.Value, [0, max(m.crossover_hz)], "AbsTol", 1e-12); end
             words = strjoin(string(get(findall(tab, "Type", "text"), "String")));
-            testCase.verifySubstring(words, sprintf("crossover %.1f Hz, phase margin %.0f deg", m.crossover_hz(1), m.phase_margin_deg(1)));
+            testCase.verifySubstring(words, sprintf("roll %.1f Hz (margin %.0f deg)", m.crossover_hz(1), m.phase_margin_deg(1)));
             testCase.verifyEqual(contains(words, "(approximate)"), ~m.exact);
         end
 
@@ -122,6 +131,15 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             tab = findall(f, "Type", "uitab", "Title", "Spectrograms");
             testCase.verifyEmpty(findall(tab, "Type", "constantline", "InterceptAxis", "y"));
             testCase.verifyEmpty(findall(tab, "Type", "constantregion"));
+            for bad = {struct("IMU_GYRO_CUTOFF", 0, "IMU_DGYRO_CUTOFF", -1), struct("IMU_GYRO_CUTOFF", NaN)}
+                g = viz.flightAnalysis(log, p, Visible = false, Gains = bad{1}, ControlBand = [12 2]);
+                testCase.addTeardown(@() delete(g));
+                tab = findall(g, "Type", "uitab", "Title", "Spectrograms");
+                testCase.verifyEmpty(findall(tab, "Type", "constantline", "InterceptAxis", "y"), "a cutoff of 0 or below switches the filter off");
+                testCase.verifyEmpty(findall(tab, "Type", "constantregion"), "a band that runs backwards is not drawn");
+                vib = findall(g, "Type", "uitab", "Title", "Vibration and spectra");
+                testCase.verifyEmpty(findall(vib, "Type", "constantline", "InterceptAxis", "x"));
+            end
         end
     end
 end
