@@ -2,8 +2,12 @@ function f = flightAnalysis(log, p, options)
 %FLIGHTANALYSIS Every chart of a flight on six tabs, and its main numbers.
 %   f = viz.flightAnalysis(log, p, Visible = true) reads a run_flight log. The charts are those of PX4 Flight Review that this
 %   model has signals for. Solid lines are estimates or measurements, dashed lines are setpoints. The grey band is the time
-%   in flight. All time axes are linked: zoom in one chart moves all. Spectra use the time in flight. The last two tabs are
+%   in flight. All time axes are linked: zoom in one chart moves all. Spectra use the time in flight. After the spectra come
+%   a dark tab of spectrograms (power over time and frequency of the body rates and the torque commands, bright is strong, as in PX4
+%   Flight Review) and a tab of the wind at the vehicle beside the position and attitude error. The last two tabs are
 %   viz.controlQualityPages: the tracking of every loop, then the average step response of every loop.
+%   Gains is a struct with IMU_GYRO_CUTOFF and IMU_DGYRO_CUTOFF (Hz): the spectrograms draw them as lines (none: no line).
+%   ControlBand is [low high] in Hz, the band of the controller from the loop analysis (none: nothing is drawn, no guess from colour).
 %   HoverThrust is the set value MPC_THR_HOVER of the flight, drawn beside the hover thrust estimate (NaN: no line).
 %   It reads estimate, setpoint and actuator topics only, never a groundtruth topic (AGENTS.md rule 7).
     arguments
@@ -11,6 +15,8 @@ function f = flightAnalysis(log, p, options)
         p (1, 1) struct
         options.Visible (1, 1) logical = false
         options.HoverThrust (1, 1) double = NaN
+        options.Gains (1, 1) struct = struct()
+        options.ControlBand (1, :) double = []
     end
     s = log.signals; d = viz.plotData(log);
     ink = [0.24 0.29 0.35]; color = [0.13 0.44 0.71; 0.90 0.49 0.13; 0.23 0.60 0.33; 0.58 0.40 0.70];
@@ -58,7 +64,9 @@ function f = flightAnalysis(log, p, options)
     spectrum("Spectrum of the acceleration", "m/s^2", accel, accel.xyz, ["x", "y", "z"]);
     spectrum("Spectrum of the body rates", "deg/s", gyro, frames.radToDeg(gyro.xyz), ["roll", "pitch", "yaw"]);
     spectrum("Spectrum of the torque commands", "1", torque, torque.(torque.Properties.VariableNames{1}), ["roll", "pitch", "yaw"]);
-    viz.controlQualityPages(eval.controlQuality(log), Parent = tabs);
+    report = eval.controlQuality(log);
+    spectrograms(); windPage();
+    viz.controlQualityPages(report, Parent = tabs);
     linkaxes(timed, "x"); xlim(timed(1), t([1 end]));   % an endless flight has a log of its last 10 minutes
 
     if ~drive, current(:) = NaN; end
@@ -82,6 +90,67 @@ function f = flightAnalysis(log, p, options)
         text(box, k - 1, 0.36, numbers(k, 2), "Color", [0.12 0.23 0.37], "FontSize", 12, "FontWeight", "bold");
     end
 
+    function spectrograms()
+        % Dark tab: rows are body rate and torque command, columns the three axes. One colour scale per row, 70 dB below its strongest.
+        dark = [0.08 0.09 0.12]; light = [0.88 0.9 0.93]; range = 70;
+        tab = uitab(tabs, "Title", "Spectrograms", "BackgroundColor", dark);
+        grid_ = tiledlayout(uipanel(tab, "Units", "normalized", "Position", [0 0 1 1], "BorderType", "none", "BackgroundColor", dark), 2, 3, "TileSpacing", "compact", "Padding", "compact");
+        title(grid_, "Spectrograms: power over time and frequency", "FontSize", 16, "FontWeight", "bold", "Color", light);
+        subtitle(grid_, "bright is strong, dB re unit^2/Hz, one scale per row. This simulation has no sensor noise or vibration: the lines show the vehicle's own motion only.", "Color", light);
+        g = s.vehicle_angular_velocity; tq = s.torque_sp;
+        rows = struct("tt", {g, tq}, "y", {frames.radToDeg(g.xyz), tq.(tq.Properties.VariableNames{1})}, "name", ["Body rate", "Torque command"], ...
+            "unit", ["deg/s", "1"], "cutoff", ["IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF"], "axis", {["roll", "pitch", "yaw"]});
+        for r = 1:2
+            c = rows(r); [centre, hz, level] = viz.timeFrequency(seconds(c.tt.Time), c.y);
+            top = max(level, [], "all"); if isempty(top), top = 0; end
+            for i = 1:3
+                a = nexttile(grid_); timed(end + 1) = a; hold(a, "on"); %#ok<AGROW>
+                set(a, "Color", dark, "XColor", light, "YColor", light, "GridColor", light, "FontSize", 9, "Box", "off", "YDir", "normal");
+                if isempty(centre)
+                    text(a, 0.5, 0.5, "log too short for a spectrogram", "Units", "normalized", "Color", light, "HorizontalAlignment", "center");
+                else
+                    imagesc(a, centre, hz, level(:, :, i)); set(a, "YDir", "normal"); colormap(a, parula); clim(a, top + [-range 0]);
+                    cb = colorbar(a, "eastoutside"); cb.Color = light; cb.Label.String = "dB"; ylim(a, hz([1 end])); xlim(a, centre([1 end]));
+                    marks(a, c.cutoff, hz(end), light);
+                end
+                title(a, c.name + ", " + c.axis(i) + " (" + c.unit + ")", "Color", light); xlabel(a, "s"); ylabel(a, "Hz");
+            end
+        end
+    end
+    function marks(a, cutoff, nyquist, light)
+        % The filter cutoff from the parameter, and the band of the controller when the caller gives it.
+        if isfield(options.Gains, cutoff) && options.Gains.(cutoff) > 0 && options.Gains.(cutoff) < nyquist && (cutoff ~= "IMU_GYRO_CUTOFF" || ~isfield(p, "gyro_filter_on") || p.gyro_filter_on)
+            yline(a, options.Gains.(cutoff), "--", sprintf("%s %g Hz", cutoff, options.Gains.(cutoff)), "Color", light, "FontSize", 8, "Interpreter", "none", ...
+                "LabelHorizontalAlignment", "left", "LabelVerticalAlignment", "bottom", "LineWidth", 1);
+        end
+        if numel(options.ControlBand) == 2
+            yregion(a, options.ControlBand(1), options.ControlBand(2), "FaceColor", "w", "FaceAlpha", 0.12, "HandleVisibility", "off");
+            text(a, 0.99, mean(options.ControlBand) / nyquist, "control band", "Units", "normalized", "Color", light, "FontSize", 8, "HorizontalAlignment", "right");
+        end
+        if all(isfinite(span)), xline(a, span, ":", "Color", light, "HandleVisibility", "off"); end
+    end
+    function windPage()
+        % Row 1 the wind at the vehicle (mean dashed), row 2 the position error, row 3 the angle error; they share the time axis.
+        page("Wind", 3, 3);
+        subtitle(grid4, "wind = estimated velocity minus air velocity seen by the rotors, NED; dashed: mean wind of the scenario; orange line: the gust starts", "Color", ink);
+        [tw, wind] = viz.windAtVehicle(log); mean_ = zeros(3, 1); gust = NaN;
+        if isfield(p, "environment")
+            mean_ = p.environment.wind_ned_m_s; if any(p.environment.gust_ned_m_s), gust = p.environment.gust_start_s; end
+        end
+        names = ["north", "east", "down"]; err = reshape(report.loops, 3, 4);
+        for i = 1:3
+            a = chart("Wind " + names(i), "m/s", struct("name", "", "kind", {"estimate", "setpoint"}, "t_s", tw, "y", {wind(:, i), repmat(mean_(i), size(tw))}));
+            if isempty(tw), text(a, 0.5, 0.5, "no air velocity in this log", "Units", "normalized", "Color", ink, "HorizontalAlignment", "center"); end
+            if isfinite(gust), xline(a, gust, "-", "gust", "Color", color(2, :), "FontSize", 8, "HandleVisibility", "off"); end
+        end
+        for i = 1:3
+            chart("Position error " + names(i), "m", struct("name", "", "kind", "estimate", "t_s", err(i, 4).trace.time_s, "y", err(i, 4).trace.error));
+        end
+        angles = ["Roll", "Pitch", "Yaw"];
+        for i = 1:3
+            chart(angles(i) + " error", "deg", struct("name", "", "kind", "estimate", "t_s", err(i, 2).trace.time_s, "y", err(i, 2).trace.error));
+        end
+    end
     function page(name, rows, columns)
         if nargin < 2, rows = 2; columns = 4; end
         tab = uitab(tabs, "Title", name, "BackgroundColor", f.Color); low = 0; if name == "Position", low = 0.12; end
