@@ -115,7 +115,7 @@ classdef latestFlightTest < matlab.unittest.TestCase
             testCase.addTeardown(@() delete(figures()));
             workspace = get_param(m, "ModelWorkspace");
             k = getVariable(workspace, "k"); flown = k.Value.gains.MPC_THR_HOVER;
-            assignin("base", "out", latestFlightTest.fly(m, 1));
+            assignin("base", "out", latestFlightTest.fly(m, 6));
             changed = k; changed.Value.gains.MPC_THR_HOVER = flown + 0.1;
             assignin(workspace, "k", changed);
             testCase.addTeardown(@() assignin(workspace, "k", k));
