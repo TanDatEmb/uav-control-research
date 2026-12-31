@@ -88,6 +88,19 @@ classdef evalRateLoopMarginsTest < matlab.unittest.TestCase
             end
         end
 
+        function rollAndPitchKeepTheirPhaseMargin(testCase)
+            % Pass limits, Owner 2026-12-31 (#383, proposed in #357): at least 45 deg with a motor lag of 35 ms and 30 deg with 65 ms, for the
+            % PX4 defaults and the tuned setup. Never loosened to pass (AGENTS.md rule 15). Yaw has no limit.
+            limits = {"motor_params_lag_35ms", 45; "motor_params_lag_65ms", 30};
+            for limit = limits'
+                for set = ["px4", "tuned"]
+                    [p, k] = evalRateLoopMarginsTest.setup(evalRateLoopMarginsTest.cfg(set, limit{1}, 3 * (set == "tuned")));
+                    margin = eval.rateLoopMargins(p, k.gains).phase_margin_deg(1:2);
+                    testCase.verifyGreaterThanOrEqual(margin, limit{2}, set + " " + limit{1});   % NaN fails too
+                end
+            end
+        end
+
         function followsTheParametersAndTheGrid(testCase)
             cfg = evalRateLoopMarginsTest.cfg("px4", "motor_params_lag_35ms", 0);
             [p, k] = evalRateLoopMarginsTest.setup(cfg);
