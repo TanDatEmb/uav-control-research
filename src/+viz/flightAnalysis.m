@@ -56,6 +56,7 @@ function f = flightAnalysis(log, p, options)
     note(chart("Discharged", "mAh", lines(rotor, cumtrapz(time, current) / 3.6)), drive);
     note(chart("Winding temperature", "degC", lines(rotor, rotor.winding_temperature_degc(:, 1:n)), motors), max(rotor.winding_temperature_degc(:, 1)) > min(rotor.winding_temperature_degc(:, 1)));
 
+    margins = rateMargins();   % the controller band of the spectra
     page("Vibration and spectra");
     accel = s.vehicle_acceleration; gyro = s.vehicle_angular_velocity; torque = s.torque_sp;
     chart("Acceleration", "m/s^2", lines(accel, accel.xyz), ["x", "y", "z"]);
@@ -69,7 +70,7 @@ function f = flightAnalysis(log, p, options)
     fftChart("Angular acceleration FFT", "deg/s^2", gyro, angular, ["roll", "pitch", "yaw"]);
     fftChart("Motor commands FFT", "1", s.actuator_motors, s.actuator_motors.control(:, 1:n), motors);
     report = eval.controlQuality(log);
-    margins = []; spectrograms(); windPage();
+    spectrograms(); windPage();
     viz.controlQualityPages(report, Parent = tabs);
     linkaxes(timed, "x"); xlim(timed(1), t([1 end]));   % an endless flight has a log of its last 10 minutes
 
@@ -102,7 +103,6 @@ function f = flightAnalysis(log, p, options)
         grid_ = tiledlayout(uipanel(tab, "Units", "normalized", "Position", [0 0 1 1], "BorderType", "none", "BackgroundColor", dark), 3, 1, "TileSpacing", "compact", "Padding", "compact");
         title(grid_, "Spectrograms: power over time and frequency, the three axes added", "FontSize", 16, "FontWeight", "bold", "Color", light);
         subtitle(grid_, "bright is strong, dB re unit^2/Hz. This simulation has no sensor noise or vibration: the lines show the vehicle's own motion only.", "Color", light);
-        margins = rateMargins();
         g = s.vehicle_angular_velocity; ac = s.vehicle_acceleration;
         rows = struct("tt", {ac, g, g}, "y", {ac.xyz, frames.radToDeg(g.xyz), frames.radToDeg(g.xyz_derivative)}, ...
             "name", {"Acceleration Power Spectral Density", "Angular velocity Power Spectral Density", "Angular acceleration Power Spectral Density"}, ...
