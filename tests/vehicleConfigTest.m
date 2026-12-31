@@ -189,6 +189,33 @@ classdef vehicleConfigTest < matlab.unittest.TestCase
             testCase.verifyError(@() vehicle_apply(testCase.Model, vehicleConfigTest.state("x", d.defaults, false, false)), "vehicle_apply:running");
         end
 
+        function thePanelOpensWithTheVehicleThatIsApplied(testCase)
+            % Issue 398: apply, close, open again: the numbers stay, the state line says what the next Run flies.
+            d = testCase.Description;
+            modelEquivalenceTest.close(); load_system(fullfile(testCase.Root, "models", testCase.Model + ".slx"));
+            testCase.addTeardown(@() vehicleConfigTest.leave());
+            testCase.addTeardown(@() delete(findall(groot, "Type", "figure", "Tag", "vehicle")));
+            text = @(fig) string(findobj(fig, "Tag", "state").Text);
+            fig = vehicle_panel(testCase.Model, d);
+            testCase.verifySubstring(text(fig), "config/");
+            testCase.verifySubstring(text(fig), "nothing to apply");
+            v = d.defaults; v.mass_kg = 1.2 * v.mass_kg;
+            field = findobj(fig, "Tag", "field_mass_kg");
+            field.Value = v.mass_kg; field.ValueChangedFcn(field, []);
+            testCase.verifySubstring(text(fig), "not applied yet");
+            testCase.verifySubstring(text(fig), "not a saved configuration");
+            apply = findobj(fig, "Tag", "apply"); apply.ButtonPushedFcn(apply, []);
+            testCase.verifySubstring(text(fig), "Next Run: ""Own values""");
+            testCase.verifySubstring(text(fig), "nothing to apply");
+            fig = vehicle_panel(testCase.Model, d);   % open again
+            testCase.verifyEqual(findobj(fig, "Tag", "field_mass_kg").Value, v.mass_kg, "the applied mass is shown, not the default");
+            testCase.verifySubstring(text(fig), "Next Run: ""Own values""");
+            testCase.verifySubstring(text(fig), "nothing to apply");
+            cfg = vehicleConfigTest.flight();
+            testCase.verifyEqual(run_flight(cfg).vehicle_name, "Own values", "the next flight takes the applied vehicle");
+            testCase.verifyEqual(vehicle_state(testCase.Model).values.mass_kg, v.mass_kg);
+        end
+
         function thePanelShowsComputedValuesAndRefusesInvalidOnes(testCase)
             testCase.addTeardown(@() delete(findall(groot, "Type", "figure", "Tag", "vehicle")));
             fig = vehicle_panel("no_model", testCase.Description);
