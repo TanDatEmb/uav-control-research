@@ -1,13 +1,13 @@
 # Roadmap
 
-State on 2026-12-28.
+State on 2026-12-31.
 Acceptance lines are below; the full issue list of each milestone is on GitHub.
 
 | Milestone | State | What it adds |
 |---|---|---|
 | M0 Foundation, M1 Plant skeleton, First flight | done | repo and gate, rigid body with ground contact, a PX4-style cascade that takes off, holds and lands |
 | Simulation platform | in progress | faster `check`, plots and replay, shared flights between tests |
-| Simulink v1 | `simulink-v1.2.0` on `release/1.2`, first priority | one Simulink file that opens and runs like a MathWorks example; 1.2 adds missions, airmode, wind presets, ESC telemetry and a hover thrust estimator ([changelog](../CHANGELOG.md)) |
+| Simulink v1 | `simulink-v1.3.0` on `release/1.3`, first priority | one Simulink file that opens and runs like a MathWorks example; 1.2 adds missions, airmode, wind presets, ESC telemetry and a hover thrust estimator; 1.3 adds windows for gains and vehicle, changes without a new build, slower motors with tuned gains, motor tilt and a control quality page ([changelog](../CHANGELOG.md)) |
 | M2 Propulsion and power | in progress | propeller, motor, ESC, rotor and battery levels |
 | M3 Environment and sensors | in progress | atmosphere, wind, drag, then sensors |
 | M4 Estimation and sensor-based flight | not started | estimator on sensor data |
@@ -22,6 +22,8 @@ Order follows the PX4 flight stack: vehicle and sensors, estimation, commander a
 milestone passes, the Owner approves a version tag; First flight gets `v0.1.0`. The tag message names the head SHA and the
 test count of the full `check` that ran on it.
 Frozen models are tagged `simulink-vX.Y.Z` on `release/X.Y`, the stable branch of that minor version; `main` keeps `vX.Y.Z`. MAJOR, MINOR and PATCH rules: ADR-0007.
+Next Simulink versions (Owner, 2026-12-31): first the support functions around the flights, finished before 1.5, such as one window with tabs for the settings and
+missions with a helix and a figure of eight; after 1.5 sensor noise and vibration (M3); then 2.0 with a new controller.
 Old to new (2026-12-22): the tooling issues of First flight (ADR-0006 bundles P6, P7) are now Simulation platform, and P3, P4 and P8 are Simulink v1 (until 2026-12-23: Simulink model);
 M4 "Basic autopilot" and M5 "PX4-style structure" have new names; failure injection moved from M6 to M5. The numbers M2 to M6
 keep their meaning, so "M3", "M4", "M5" and "M6" in the ADRs, `icd/` and `config/` stay valid.

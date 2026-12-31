@@ -2,6 +2,45 @@
 
 Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/X.Y` ([ADR-0007](docs/adr/0007-release-versioning.md)).
 
+## simulink-v1.3.0
+
+Released 2026-12-31. New features; the default flight and its reference data do not change, and nothing that a script or a log of v1.2 used is removed or renamed. The Owner tried the new windows and flights by hand before the last fix (#398); a look at every page and button of the finished UI: NOT RUN.
+
+Tests: the full check passed, 1938 of 1938 tests, on the state before the last two fixes. These two (#395, #398) change only the "Vehicle configuration" window, `tools/vehicle_panel.m`, and nothing that a simulation computes. The tagged commit itself passed the quick check and the tests of that window, not the full check: an exception for this release that the Owner decided. The [GitHub Release](https://github.com/TanDatEmb/uav-control-research/releases) has the numbers.
+
+**Added**
+- "Tune gains", a window from the Project Shortcuts tab: every gain and limit of the PID cascade with the names, units and limits of PX4. A change acts at once, also during a flight. It loads and saves gain sets, flies a test step on the chosen axis and draws the response with rise time, overshoot and settling time (#356).
+- "Vehicle configuration", a window from the same tab: mass, inertia, motor lag, command delay, motor tilt, ESC current limit and battery capacity for the next flight, with thrust-to-weight ratio and hover thrust computed from them. Own sets can be saved. It opens with the vehicle that is applied, and three lines say what the next Run flies, what is not applied yet and what is saved. No file in `config/` changes (#355, #395, #398).
+- Another mass, motor lag, tilt, level or mission starts without building the blocks again: about 10 s in place of about 150 s (#354).
+- Ready-made build files for the very first flight: `install_build_files` puts the file of the GitHub Release in place, and the first "Fly step" takes about 20 s in place of about 4 minutes. `pack_build_files` makes such a file (#380).
+- Motor lag of 35 ms or 65 ms, `cfg.motor_params = "motor_params_lag_35ms"` or `"motor_params_lag_65ms"`, and a delay of 0 to 10 ms from the command to the ESC, `cfg.command_delay_s`. The default motor stays (#353, #357).
+- Motor tilt of 0 to 5 deg for each rotor, `cfg.motor_tilt_deg`, which the allocator compensates, and a mounting error it does not know, `cfg.motor_tilt_error_deg`. 3 deg on all four motors gives about 1.8 times the yaw torque from hover (calculated). The default is 0 (#359).
+- Tuned gain sets for the slower motor: `tuned_gains_lag_35ms`, and with 3 deg of tilt `tuned_setup_lag_35ms_tilt_3deg` and `tuned_setup_lag_65ms_tilt_3deg`. At 35 ms a position step of 1 m overshoots by 2 % and settles in 2.0 s; with the PX4 gains it is 19.5 % and 6.2 s. The PX4 gains stay the default (#361).
+- `run_campaign(cases, 1, Setup=...)` flies the acceptance cases with a tuned setup and its own, tighter limits; the limits in `docs/requirements.csv` do not change (#357).
+- Seven missions in the flight list of Settings: `mission_turns` with smoothed turns of 90 and 180 deg (#360), and `mission_axis_steps`, `mission_tilt_pulses`, `mission_coupled`, `mission_coupled_heavy`, `mission_pushes` and `mission_wind`, harder flights for every axis, pushes and wind (#371).
+- "Control quality", a tab of the flight analysis window: average step response, overshoot, settling and tracking error of the rate, attitude, velocity and position loops from one flight (#370).
+- `check(Mode="quick")`, a set of about 5 minutes that covers every module, and a table with the time of each test (#352).
+
+**Fixed**
+- The chapter links of the project home page and the live scripts open the file in MATLAB, not in the web browser (#369).
+- Gains changed in the open model stay when another flight or level is chosen in Settings; before, the choice put the defaults back (#356).
+
+**Changed**
+- For scripts that read `p` from the model workspace: `p` is now a tunable `Simulink.Parameter`, not a struct; `tools/model_p.m` gives the struct. A struct written there by hand still works. `mc_pos_control` and `flight_sequencer` read the small constant `p_mode`, which follows `p` (#354).
+- A mission has at most 64 segments; more is an error (#354).
+- `eval.missionMetrics` also measures heading steps, several axes in one segment and holds (#371).
+- The log of `run_flight` also holds the motor tilt, the rotor parameters and the name of the applied vehicle configuration (#359, #355).
+
+**Known limits**
+- The build files hold for MATLAB R2025b on Linux only. They were tried on one computer, with the repository at two places; Windows and other computers: NOT RUN. Without them the first flight builds every block, 3 to 4 minutes. The first mission after a waypoint flight builds 14 blocks once, about 1 minute; the file of the release holds these too (#380).
+- In "Vehicle configuration" arm length and thrust constant are shown only (#355).
+- In "Vehicle configuration" a motor lag longer than about 25 ms is refused at the motor level L1 (`dcMotor`), because the default motor is faster than that by itself; level L0 takes any lag. In a script, `motor_params_lag_35ms` reaches 35 ms at L1, because it also changes the winding resistance (#355, #353).
+- "Fly step" uses a motor lag of 35 ms, for which the tuned set was made; Run in Simulink flies with the motor of the model. The setups with 3 deg of tilt are not in the list of "Tune gains"; use them with `run_campaign` or in a `cfg` (#356, #361).
+- The motor lag of 35 ms is a fit to a published motor model, the one of 65 ms comes from a heavier quadrotor of 3.35 kg; neither was measured on an x500 (#353, #357).
+- The phase margin of the tuned rate loop is not computed yet (#383).
+- `modelRebuildTest` and one test of `projectTest` fail when a model test ran before them in the same MATLAB session; each passes in a session of its own (#389).
+- The limits of v1.2.0 below still hold, among them the set value in the hover thrust chart (#358), wind presets without a menu in Settings (#336) and the three limits that `x500_L1` misses (#227).
+
 ## simulink-v1.2.0
 
 New features; what a flight of v1.1 used keeps its name. The default flight changes, mainly at landing (see Changed). The tag message and the [GitHub Release](https://github.com/TanDatEmb/uav-control-research/releases) name the tested commit and the result of the full check. Owner look at the UI by clicks: NOT RUN.
