@@ -109,6 +109,45 @@ classdef latestFlightTest < matlab.unittest.TestCase
             testCase.verifyTrue(isnan(flight.hover_thrust));
         end
 
+        function aMalformedTimeOrParametersAreHandled(testCase)
+            made = latestFlightTest.shortcutFlight(datetime("now"));
+            made.time = "yesterday";
+            assignin("base", "last_flight", made);
+            testCase.verifyEqual(latest_flight().source, "shortcut", "a time that is no datetime counts as none");
+            old = struct("name", "x", "log", struct(), "p_rotor", []);
+            assignin("base", "last_flight", old);
+            testCase.verifyError(@() canvas_action("analyze", testCase.Model), "canvas_action:noFlight");
+            testCase.verifyError(@() analyze_last_flight(), "shortcuts:noFlight");
+        end
+
+        function aChangedGainIsNotedForTheNextFlight(testCase)
+            % Two flights with the same p and different k must give their own k.
+            m = testCase.Model;
+            workspace = get_param(m, "ModelWorkspace");
+            k = getVariable(workspace, "k"); first = k.Value.gains.MPC_THR_HOVER;
+            testCase.addTeardown(@() assignin(workspace, "k", k));
+            one = latestFlightTest.fly(m, 0.2);
+            changed = k; changed.Value.gains.MPC_THR_HOVER = first + 0.1;
+            assignin(workspace, "k", changed);
+            pause(1.1)   % the start of a flight is known in whole seconds
+            two = latestFlightTest.fly(m, 0.2);
+            [~, k1, known1] = flown_parameters(m, one);
+            [~, k2, known2] = flown_parameters(m, two);
+            testCase.verifyTrue(known1 && known2);
+            testCase.verifyEqual([k1.gains.MPC_THR_HOVER, k2.gains.MPC_THR_HOVER], [first, first + 0.1], "AbsTol", 1e-12);
+        end
+
+        function aFlightWithoutANoteDrawsNoSetValueLine(testCase)
+            m = testCase.Model;
+            figures = @() findall(groot, "Type", "figure", "Name", "Flight analysis"); delete(figures());
+            testCase.addTeardown(@() delete(figures()));
+            assignin("base", "out", latestFlightTest.fly(m, 6));
+            clear flown_parameters
+            testCase.verifyWarning(@() canvas_action("analyze", m), "flown_parameters:unknown");
+            testCase.assertNotEmpty(figures());
+            testCase.verifyEmpty(findall(figures(), "Type", "ConstantLine", "Label", "MPC_THR_HOVER"));
+        end
+
         function theAnalysisDrawsTheFlownSetValue(testCase)
             m = testCase.Model;
             figures = @() findall(groot, "Type", "figure", "Name", "Flight analysis"); delete(figures());
@@ -120,6 +159,11 @@ classdef latestFlightTest < matlab.unittest.TestCase
             assignin(workspace, "k", changed);
             testCase.addTeardown(@() assignin(workspace, "k", k));
             canvas_action("analyze", m);
+            line = findall(figures(), "Type", "ConstantLine", "Label", "MPC_THR_HOVER");
+            testCase.assertNotEmpty(line);
+            testCase.verifyEqual(line(1).Value, flown, "AbsTol", 1e-12);
+            delete(figures());
+            analyze_last_flight();   % the shortcut reads the same flight
             line = findall(figures(), "Type", "ConstantLine", "Label", "MPC_THR_HOVER");
             testCase.assertNotEmpty(line);
             testCase.verifyEqual(line(1).Value, flown, "AbsTol", 1e-12);

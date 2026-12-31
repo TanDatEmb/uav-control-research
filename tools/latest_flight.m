@@ -18,13 +18,16 @@ function flight = latest_flight()
     flight = [];
     run = fetch("out");
     shortcut = fetch("last_flight");
-    if ~isa(run, "Simulink.SimulationOutput"), run = []; end
+    if ~isa(run, "Simulink.SimulationOutput") || ~isscalar(run), run = []; end
     if ~isstruct(shortcut) || ~isscalar(shortcut) || ~all(isfield(shortcut, ["log", "p_rotor"])), shortcut = []; end
     if isempty(run) && isempty(shortcut), return, end
     runTime = NaT; shortcutTime = NaT;
     if ~isempty(run), runTime = endOf(run); end
-    if ~isempty(shortcut) && isfield(shortcut, "time"), shortcutTime = shortcut.time; end
-    if isempty(shortcut) || (~isempty(run) && (isnat(shortcutTime) || runTime > shortcutTime))
+    if ~isempty(shortcut) && isfield(shortcut, "time") && isdatetime(shortcut.time) && isscalar(shortcut.time) && isempty(shortcut.time.TimeZone)
+        shortcutTime = dateshift(shortcut.time, "start", "second");   % the run has whole seconds only: a tie goes to the shortcut
+    end
+    % A run without a time (it failed before it started) counts as the oldest, a flight of a shortcut without one as older than any run.
+    if isempty(shortcut) || (~isempty(run) && ~isnat(runTime) && (isnat(shortcutTime) || runTime > shortcutTime))
         flight = fromRun(run, runTime);
     else
         flight = fromShortcut(shortcut, shortcutTime);
@@ -37,9 +40,11 @@ function value = fetch(name)
 end
 
 function time = endOf(out)
-    stop = out.SimulationMetadata.TimingInfo.WallClockTimestampStop;
-    time = datetime(stop, "InputFormat", "yyyy-MM-dd HH:mm:ss");
-    if isnat(time), time = datetime("now"); end
+    time = NaT;
+    try
+        time = datetime(out.SimulationMetadata.TimingInfo.WallClockTimestampStop, "InputFormat", "yyyy-MM-dd HH:mm:ss");
+    catch
+    end
 end
 
 function flight = fromRun(out, time)

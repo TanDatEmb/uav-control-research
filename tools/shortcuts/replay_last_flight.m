@@ -4,7 +4,7 @@ replay()
 function replay()
     flight = latest_flight();
     if isempty(flight)
-        error("shortcuts:noFlight", "No flight yet in this session: use the shortcut ""Fly first flight"" first.");
+        error("shortcuts:noFlight", "No flight yet in this session: use the shortcut ""Fly first flight"" or the Run button first.");
     end
     viz.replay3d(flight.log, flight.p_rotor, Visible=~batchStartupOptionUsed);
 end

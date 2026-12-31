@@ -39,6 +39,7 @@ function canvas_action(what, m)
             fprintf("Video: %s\n", file);
         case "analyze"
             flight = lastFlight();
+            assert(~isempty(flight.p), "canvas_action:noFlight", "The last flight has no parameters: fly it again.");
             viz.flightAnalysis(flight.log, flight.p, Visible = true, HoverThrust = flight.hover_thrust);
         otherwise, error("canvas_action:unknown", "No action %s.", what);
     end
@@ -50,6 +51,7 @@ function flight = lastFlight()
         flight = latest_flight();
     catch cause
         if cause.identifier == "latest_flight:tooShort", error("canvas_action:tooShort", "%s", cause.message); end
+        if cause.identifier == "latest_flight:model", error("canvas_action:noFlight", "%s", cause.message); end
         rethrow(cause);
     end
     assert(~isempty(flight), "canvas_action:noFlight", "Fly first: no result in the workspace.");

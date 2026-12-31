@@ -7,7 +7,7 @@ function [p, k, known] = flown_parameters(m, out)
 %   whole seconds, so the search is up to one second wider. known is false when the present p and k come back instead.
 %   The notes last as long as the MATLAB session. The present p and the warning flown_parameters:unknown come back for a flight
 %   without a note (from a file, of another model, after "clear all", a later run under Fast Restart, which compiles only once),
-%   for one whose note was deleted and for one that fits notes of different p.
+%   for one whose note was deleted and for one that fits notes of different p or k.
 %   The notes keep p in files of a temporary folder, not in memory: p holds enum values, and a value in memory keeps its class
 %   loaded after the project is closed. The folder goes with the notes.
 %   A p that a Simulink.SimulationInput sets for one run acts after the InitFcn and is not seen here.
@@ -19,7 +19,7 @@ function [p, k, known] = flown_parameters(m, out)
         p = model_p(m);
         k = model_k(m);
         if ~isempty(notes) && isequaln(read(notes(end)), struct("p", p, "k", k))
-            file = notes(end).file;   % one file for flights with the same p
+            file = notes(end).file;   % one file for flights with the same p and k
         else
             if isempty(folder) || ~isfolder(folder)   % the system may empty its temporary folder during a long session
                 folder = tempname + "_flown_" + matlabProcessID;
