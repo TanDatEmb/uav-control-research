@@ -9,5 +9,6 @@ function f = analyze_last_flight()
     if isempty(flight.p)
         error("shortcuts:noFlight", "The last flight has no parameters: fly it again.");
     end
-    f = viz.flightAnalysis(flight.log, flight.p, Visible = ~batchStartupOptionUsed, HoverThrust = flight.hover_thrust);
+    gains = struct(); if isstruct(flight.k) && isfield(flight.k, "gains"), gains = flight.k.gains; end   % the cutoffs and the control band of the flight
+    f = viz.flightAnalysis(flight.log, flight.p, Visible = ~batchStartupOptionUsed, HoverThrust = flight.hover_thrust, Gains = gains);
 end

@@ -40,7 +40,8 @@ function canvas_action(what, m)
         case "analyze"
             flight = lastFlight();
             assert(~isempty(flight.p), "canvas_action:noFlight", "The last flight has no parameters: fly it again.");
-            viz.flightAnalysis(flight.log, flight.p, Visible = true, HoverThrust = flight.hover_thrust);
+            gains = struct(); if isstruct(flight.k) && isfield(flight.k, "gains"), gains = flight.k.gains; end   % the cutoffs and the control band of the flight
+            viz.flightAnalysis(flight.log, flight.p, Visible = true, HoverThrust = flight.hover_thrust, Gains = gains);
         otherwise, error("canvas_action:unknown", "No action %s.", what);
     end
 end
