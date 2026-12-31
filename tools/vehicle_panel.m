@@ -5,6 +5,8 @@ function fig = vehicle_panel(m, d)
 %   speed and the suggested MC_YAWRATE_K are computed from the entered values (tools/vehicle_derived.m). "Apply to the model" calls
 %   tools/vehicle_apply.m; configurations are saved and loaded with tools/vehicle_sets.m. Arm length and thrust constant are shown
 %   only: they also set the rotor positions and the mixer. Applying during a run is refused.
+    root = string(fileparts(fileparts(mfilename("fullpath"))));
+    addpath(fullfile(root, "src"), genpath(fullfile(root, "config")));   % the project path holds only its root (#395)
     if nargin < 1 || isempty(m) || string(m) == "", m = bdroot; end
     if nargin < 2 || isempty(d), d = vehicle_description(); end
     m = string(m);
@@ -14,9 +16,15 @@ function fig = vehicle_panel(m, d)
     mono = get(groot, "FixedWidthFontName");
     names = reshape(string(d.table.name), 1, []);
     cur = d.defaults; fields = struct();
+    applied = vehicle_state(m);   % what the next Run flies: the configuration of the model, or [] for the files of config/
+    startName = "";
+    if ~isempty(applied)
+        for n = string(fieldnames(applied.values))', if isfield(cur, n), cur.(n) = applied.values.(n); end, end
+        startName = string(applied.name);
+    end
     fig = uifigure("Name", "Vehicle configuration", "Position", [40 40 1180 700], "Theme", "light", "Tag", "vehicle", ...
         "Color", paper, "Resize", "on");
-    root = uigridlayout(fig, [3, 1], "RowHeight", {36, "1x", 28}, "ColumnWidth", {"1x"}, "RowSpacing", 10, ...
+    root = uigridlayout(fig, [4, 1], "RowHeight", {36, "1x", 62, 24}, "ColumnWidth", {"1x"}, "RowSpacing", 10, ...
         "Padding", [16 10 16 12], "BackgroundColor", paper);
     top = place(uigridlayout(root, [1, 7], "ColumnWidth", {"fit", 250, 170, "fit", "fit", "1x", "fit"}, "RowHeight", {"1x"}, ...
         "ColumnSpacing", 8, "Padding", [0 0 0 0], "BackgroundColor", paper), 1, 1);
@@ -73,7 +81,7 @@ function fig = vehicle_panel(m, d)
                     "Tag", "field_" + name), r, 2);
                 place(uilabel(tg, "Text", sprintf("%.5g", def), "HorizontalAlignment", "right", "FontColor", muted), r, 4);
             else
-                fields.(name) = place(uieditfield(tg, "numeric", "Value", def, "Limits", [row.min row.max], ...
+                fields.(name) = place(uieditfield(tg, "numeric", "Value", cur.(name), "Limits", [row.min row.max], ...
                     "ValueDisplayFormat", "%.5g", "Tag", "field_" + name, "ValueChangedFcn", @(f, ~) onEdit(name, f.Value)), r, 2);
                 place(uilabel(tg, "Text", sprintf("%.5g", def), "HorizontalAlignment", "right", "FontColor", muted), r, 4);
             end
@@ -91,15 +99,22 @@ function fig = vehicle_panel(m, d)
         derived(q) = place(uilabel(sg, "Text", "", "HorizontalAlignment", "right", "FontName", mono, "Tag", "derived_" + q), q + 1, 2);
     end
     place(uilabel(sg, "Text", "Apply options", "FontWeight", "bold", "FontColor", navy), 7, [1 2]);
-    followBox = place(uicheckbox(sg, "Text", "Update the controller (hover thrust follows)", "Tag", "follow", "Value", false), 8, [1 2]);
-    yawApply = place(uicheckbox(sg, "Text", "Also apply the yaw gain for the tilt", "Tag", "apply_yaw", "Value", false), 9, [1 2]);
+    followBox = place(uicheckbox(sg, "Text", "Update the controller (hover thrust follows)", "Tag", "follow", "Value", ~isempty(applied) && applied.follow, "ValueChangedFcn", @(~, ~) refreshAll()), 8, [1 2]);
+    yawApply = place(uicheckbox(sg, "Text", "Also apply the yaw gain for the tilt", "Tag", "apply_yaw", "Value", ~isempty(applied) && applied.apply_yaw, "ValueChangedFcn", @(~, ~) refreshAll()), 9, [1 2]);
     errLbl = place(uilabel(sg, "Text", "", "Tag", "problems", "FontColor", errCol, "WordWrap", "on", "VerticalAlignment", "bottom"), 10, [1 2]);
     applyBtn = place(uibutton(sg, "Text", "Apply to the model", "Tag", "apply", "BackgroundColor", blue, "FontColor", "w", ...
         "FontWeight", "bold", "ButtonPushedFcn", @(~, ~) onApply()), 11, [1 2]);
-    statusLbl = place(uilabel(root, "Text", "", "Tag", "status", "FontColor", muted), 3, 1);
+    stateLbl = place(uilabel(root, "Text", "", "Tag", "state", "FontColor", navy, "WordWrap", "on", "VerticalAlignment", "top", ...
+        "BackgroundColor", "w"), 3, 1);
+    statusLbl = place(uilabel(root, "Text", "", "Tag", "status", "FontColor", muted), 4, 1);
     defaultStatus = "Applying changes the vehicle of the open model only, not the files in config/. Not during a run.";
+    if startName ~= "" && any(items0() == startName), setDrop.Value = startName; elseif ~isempty(applied), setDrop.Value = "Own values"; end
+    if numel(unique(cur.tilt_deg)) > 1, modeDrop.Value = "Each motor"; end
     onTiltMode(); refreshAll();
 
+    function items = items0()
+        items = string(setDrop.Items);
+    end
     function items = setItems()
         items = [string({d.sets.label}), vehicle_sets(d, "list"), "Own values"];
     end
@@ -170,6 +185,7 @@ function fig = vehicle_panel(m, d)
         yawApply.Enable = onOff(any(cur.tilt_deg > 0));
         if ~any(cur.tilt_deg > 0), yawApply.Value = false; end
         countLbl.Text = string(n) + " changed from the defaults";
+        showState();
         errLbl.Text = join(out.problems, " ");
         applyBtn.Enable = onOff(isempty(out.problems));
         if isempty(out.problems), setStatus(defaultStatus, false); else, setStatus("Fix the values marked above first.", true); end
@@ -182,7 +198,38 @@ function fig = vehicle_panel(m, d)
         catch cause
             setStatus(cause.message, true); return
         end
+        showState();
         setStatus("Applied """ + label + """ to " + m + ". The next flight uses it; its name is in the log.", false);
+    end
+    function showState()
+        % Three facts, kept apart: what the next Run flies, whether the panel differs from that, whether it is a saved set.
+        applied = vehicle_state(m);   % read again: the model is the truth, not a copy made when the panel opened
+        if isempty(applied)
+            base = d.defaults; baseFollow = false; baseYaw = false;
+            next = "Next Run: the vehicle of the files in config/ (nothing applied to the model).";
+        else
+            base = d.defaults;
+            for n = string(fieldnames(applied.values))', if isfield(base, n), base.(n) = applied.values.(n); end, end
+            baseFollow = applied.follow; baseYaw = applied.apply_yaw;
+            next = "Next Run: """ + string(applied.name) + """, applied to the model (" + diffCount(base) + " changed from the defaults; mass " + ...
+                sprintf("%.5g", base.mass_kg) + " kg).";
+        end
+        edits = sum(arrayfun(@(k) ~isequal(cur.(k), base.(k)), names)) ...
+            + double(logical(followBox.Value) ~= baseFollow) + double(logical(yawApply.Value) ~= baseYaw);
+        if edits == 0
+            panelLine = "Panel: the same as the next Run, nothing to apply.";
+        else
+            panelLine = "Panel: " + edits + " change(s) not applied yet. Press ""Apply to the model"", or the next Run ignores them.";
+        end
+        if string(setDrop.Value) == "Own values"
+            saved = "Saved: these values are not a saved configuration (type a name and press Save).";
+        else
+            saved = "Saved: the values of the configuration """ + string(setDrop.Value) + """.";
+        end
+        stateLbl.Text = join([next, panelLine, saved], newline);
+    end
+    function n = diffCount(v)
+        n = sum(arrayfun(@(k) ~isequal(v.(k), d.defaults.(k)), names));
     end
     function setStatus(text, isError)
         statusLbl.Text = text;
