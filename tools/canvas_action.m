@@ -31,33 +31,30 @@ function canvas_action(what, m)
         case "gains", edit(fullfile(root, "config", "ctrl", "px4_default_gains.m"));
         case "guide", open(fullfile(root, "docs", "SIMULINK_GUIDE.md"));
         case "replay"
-            [log, p] = lastFlight(m);
-            viz.replay3d(log, p.rotor, Visible = true);
+            flight = lastFlight();
+            viz.replay3d(flight.log, flight.p_rotor, Visible = true);
         case "video"
-            [log, p] = lastFlight(m);
-            [~, file] = viz.replay3d(log, p.rotor, fullfile(root, "results", "replay_last_run.mp4"));
+            flight = lastFlight();
+            [~, file] = viz.replay3d(flight.log, flight.p_rotor, fullfile(root, "results", "replay_last_run.mp4"));
             fprintf("Video: %s\n", file);
         case "analyze"
-            [log, p] = lastFlight(m);
-            k = get_param(m, "ModelWorkspace").getVariable("k").Value;
-            viz.flightAnalysis(log, p, Visible = true, HoverThrust = k.gains.MPC_THR_HOVER);
+            flight = lastFlight();
+            assert(~isempty(flight.p), "canvas_action:noFlight", "The last flight has no parameters: fly it again.");
+            viz.flightAnalysis(flight.log, flight.p, Visible = true, HoverThrust = flight.hover_thrust);
         otherwise, error("canvas_action:unknown", "No action %s.", what);
     end
 end
 
-function [log, p] = lastFlight(m)
-    % The run that the Run button left in the workspace. The Stop button ends a run early: then it has fewer steps than p.n_steps.
-    assert(evalin("base", "exist('out', 'var')") == 1, "canvas_action:noFlight", "Fly first: no result in the workspace.");
-    out = evalin("base", "out");
-    p = struct();
-    if isempty(out.ErrorMessage)   % flight_log reports a failed run
-        p = flown_parameters(m, out);
-        time = out.logsout.get("x_k").Values.Time;
-        assert(time(end) >= 0.1, "canvas_action:tooShort", "The flight ended after %.3f s: too short to show.", time(end));
-        p.n_steps = numel(time) - 1;
+function flight = lastFlight()
+    % The latest flight, from the Run button or from a shortcut (tools/latest_flight.m).
+    try
+        flight = latest_flight();
+    catch cause
+        if cause.identifier == "latest_flight:tooShort", error("canvas_action:tooShort", "%s", cause.message); end
+        if cause.identifier == "latest_flight:model", error("canvas_action:noFlight", "%s", cause.message); end
+        rethrow(cause);
     end
-    start = struct("rotor_telemetry", struct("rotor_speed_rad_s", nan(12, 1)));   % the initial speed is not shown
-    log = flight_log(out, p, start);
+    assert(~isempty(flight), "canvas_action:noFlight", "Fly first: no result in the workspace.");
 end
 
 function openView(m)
