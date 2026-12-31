@@ -92,6 +92,23 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             testCase.verifyNumElements(axesOfWind, 9, "wind, position error and angle error, three each");
         end
 
+        function theControlBandIsTheCrossoverOfTheRateLoop(testCase)
+            % With the whole gain set of the flight, every chart gets a band from 0 to the crossover of its axis, with the phase margin.
+            cfg = runLoopGoldenTest.firstFlight();
+            log = sharedFlight.model(cfg); [p, ~, ~, k] = models.firstFlightSetup(cfg);
+            m = eval.rateLoopMargins(p, k.gains);
+            f = viz.flightAnalysis(log, p, Visible = false, Gains = k.gains);
+            testCase.addTeardown(@() delete(f));
+            tab = findall(f, "Type", "uitab", "Title", "Spectrograms");
+            regions = findall(tab, "Type", "constantregion");
+            testCase.verifyNumElements(regions, 6);
+            top = sort([regions.Value]);
+            testCase.verifyEqual(top, sort([zeros(1, 6), repmat(m.crossover_hz, 1, 2)]), "AbsTol", 1e-12);
+            words = strjoin(string(get(findall(tab, "Type", "text"), "String")));
+            testCase.verifySubstring(words, sprintf("crossover %.1f Hz, phase margin %.0f deg", m.crossover_hz(1), m.phase_margin_deg(1)));
+            testCase.verifyEqual(contains(words, "(approximate)"), ~m.exact);
+        end
+
         function withoutGainsOrBandNothingIsGuessed(testCase)
             cfg = runLoopGoldenTest.firstFlight();
             log = sharedFlight.model(cfg); p = models.firstFlightSetup(cfg);

@@ -7,7 +7,9 @@ function f = flightAnalysis(log, p, options)
 %   Flight Review) and a tab of the wind at the vehicle beside the position and attitude error. The last two tabs are
 %   viz.controlQualityPages: the tracking of every loop, then the average step response of every loop.
 %   Gains is a struct with IMU_GYRO_CUTOFF and IMU_DGYRO_CUTOFF (Hz): the spectrograms draw them as lines (none: no line).
-%   ControlBand is [low high] in Hz, the band of the controller from the loop analysis (none: nothing is drawn, no guess from colour).
+%   The band of the controller is drawn from 0 to the crossover of the rate loop (eval.rateLoopMargins) when Gains is a whole gain set
+%   (k.gains of the flight): it says "approximate" when the margins are, and nothing when the loop has no crossover or the vehicle cannot hover.
+%   ControlBand is [low high] in Hz and replaces it on every axis (none: no guess from colour).
 %   HoverThrust is the set value MPC_THR_HOVER of the flight, drawn beside the hover thrust estimate (NaN: no line).
 %   It reads estimate, setpoint and actuator topics only, never a groundtruth topic (AGENTS.md rule 7).
     arguments
@@ -65,7 +67,7 @@ function f = flightAnalysis(log, p, options)
     spectrum("Spectrum of the body rates", "deg/s", gyro, frames.radToDeg(gyro.xyz), ["roll", "pitch", "yaw"]);
     spectrum("Spectrum of the torque commands", "1", torque, torque.(torque.Properties.VariableNames{1}), ["roll", "pitch", "yaw"]);
     report = eval.controlQuality(log);
-    spectrograms(); windPage();
+    margins = []; spectrograms(); windPage();
     viz.controlQualityPages(report, Parent = tabs);
     linkaxes(timed, "x"); xlim(timed(1), t([1 end]));   % an endless flight has a log of its last 10 minutes
 
@@ -97,6 +99,7 @@ function f = flightAnalysis(log, p, options)
         grid_ = tiledlayout(uipanel(tab, "Units", "normalized", "Position", [0 0 1 1], "BorderType", "none", "BackgroundColor", dark), 2, 3, "TileSpacing", "compact", "Padding", "compact");
         title(grid_, "Spectrograms: power over time and frequency", "FontSize", 16, "FontWeight", "bold", "Color", light);
         subtitle(grid_, "bright is strong, dB re unit^2/Hz, one scale per row. This simulation has no sensor noise or vibration: the lines show the vehicle's own motion only.", "Color", light);
+        margins = rateMargins();
         g = s.vehicle_angular_velocity; tq = s.torque_sp;
         rows = struct("tt", {g, tq}, "y", {frames.radToDeg(g.xyz), tq.(tq.Properties.VariableNames{1})}, "name", {"Body rate", "Torque command"}, ...
             "unit", {"deg/s", "1"}, "cutoff", {"IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF"}, "axis", {["roll", "pitch", "yaw"]});
@@ -112,10 +115,20 @@ function f = flightAnalysis(log, p, options)
                 else
                     imagesc(a, centre, hz, level(:, :, i)); set(a, "YDir", "normal"); colormap(a, parula); clim(a, top + [-range 0]);
                     cb = colorbar(a, "eastoutside"); cb.Color = light; cb.Label.String = "dB"; ylim(a, [0, shown(hz(end))]);
-                    marks(a, c.cutoff, hz(end), light);
+                    marks(a, c.cutoff, hz(end), light, i);
                 end
                 title(a, c.name + ", " + c.axis(i) + " (" + c.unit + ")", "Color", light); xlabel(a, "s"); ylabel(a, "Hz");
             end
+        end
+    end
+    function m = rateMargins()
+        % The margins of the rate loop at hover with the gains of the flight; none without the gains or when the vehicle cannot hover.
+        m = [];
+        if ~isfield(options.Gains, "MC_ROLLRATE_P"), return, end
+        try
+            m = eval.rateLoopMargins(p, options.Gains);
+        catch cause
+            if ~ismember(string(cause.identifier), ["eval:hover", "eval:input"]), rethrow(cause); end
         end
     end
     function top = shown(nyquist)
@@ -131,15 +144,22 @@ function f = flightAnalysis(log, p, options)
         yes = isfield(options.Gains, name) && isscalar(options.Gains.(name)) && isfinite(options.Gains.(name)) && options.Gains.(name) > 0 ...
             && options.Gains.(name) < nyquist && (name ~= "IMU_GYRO_CUTOFF" || ~isfield(p, "gyro_filter_on") || p.gyro_filter_on);
     end
-    function marks(a, cutoff, nyquist, light)
-        % The filter cutoff from the parameter, and the band of the controller when the caller gives it.
+    function marks(a, cutoff, nyquist, light, axis_)
+        % The filter cutoff from the parameter, and the band of the controller: the one the caller gives, else from 0 to the crossover
+        % of the rate loop of this axis (eval.rateLoopMargins), where the loop gain is above 1. No crossover, no band.
         if drawn(cutoff, nyquist)
             yline(a, options.Gains.(cutoff), "--", sprintf("%s %g Hz", cutoff, options.Gains.(cutoff)), "Color", light, "FontSize", 8, "Interpreter", "none", ...
                 "LabelHorizontalAlignment", "left", "LabelVerticalAlignment", "bottom", "LineWidth", 1);
         end
-        if numel(options.ControlBand) == 2 && all(isfinite(options.ControlBand)) && options.ControlBand(1) < options.ControlBand(2) && options.ControlBand(1) < shown(nyquist)
-            yregion(a, options.ControlBand(1), options.ControlBand(2), "FaceColor", "w", "FaceAlpha", 0.12, "HandleVisibility", "off");
-            text(a, 0.99, min(mean(options.ControlBand), shown(nyquist)) / shown(nyquist), "control band", "Units", "normalized", "Color", light, "FontSize", 8, "HorizontalAlignment", "right");
+        band = options.ControlBand; label = "control band";
+        if isempty(band) && isstruct(margins) && isfinite(margins.crossover_hz(axis_))
+            band = [0, margins.crossover_hz(axis_)];
+            label = sprintf("control band, crossover %.1f Hz, phase margin %.0f deg", margins.crossover_hz(axis_), margins.phase_margin_deg(axis_));
+            if ~margins.exact, label = label + " (approximate)"; end
+        end
+        if numel(band) == 2 && all(isfinite(band)) && band(1) < band(2) && band(1) < shown(nyquist)
+            yregion(a, band(1), band(2), "FaceColor", "w", "FaceAlpha", 0.12, "HandleVisibility", "off");
+            text(a, 0.99, min(band(2), shown(nyquist)) / shown(nyquist), label, "Units", "normalized", "Color", light, "FontSize", 8, "HorizontalAlignment", "right", "VerticalAlignment", "bottom");
         end
         if all(isfinite(span)), xline(a, span, ":", "Color", light, "HandleVisibility", "off"); end
     end
