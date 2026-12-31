@@ -167,27 +167,31 @@ function f = flightAnalysis(log, p, options)
         if all(isfinite(span)), xline(a, span, ":", "Color", light, "HandleVisibility", "off"); end
     end
     function windPage()
-        % Row 1 the wind at the vehicle (mean dashed), row 2 the position error, row 3 the angle error; they share the time axis.
-        page("Wind", 3, 3);
-        subtitle(grid4, "wind = estimated velocity minus the velocity relative to the air, NED; dashed: mean wind of the scenario" , "Color", ink);
+        % Row 1 the wind at the vehicle (mean dashed). Row 2 the horizontal speed with what is left when the mean is taken away (turbulence and
+        % gust), and the spectrum of that, with the band of the roll and pitch loops: energy below it is rejected, above it moves the vehicle.
+        page("Wind", 2, 3);
+        subtitle(grid4, "wind = estimated velocity minus the velocity relative to the air, NED; dashed: mean wind of the scenario", "Color", ink);
         [tw, wind] = viz.windAtVehicle(log); mean_ = zeros(3, 1); gust = NaN;
         if isfield(p, "environment")
             mean_ = p.environment.wind_ned_m_s; if any(p.environment.gust_ned_m_s), gust = p.environment.gust_start_s; end
         end
         if isfinite(gust), subtitle(grid4, grid4.Subtitle.String + ", orange line: the gust starts", "Color", ink); end
-        names = ["north", "east", "down"]; kinds = [report.loops.kind]; axes_ = [report.loops.axis];
-        find_ = @(kind, i) report.loops(kinds == kind & axes_ == i);
+        names = ["north", "east", "down"]; none = isempty(tw);
         for i = 1:3
             a = chart("Wind " + names(i), "m/s", struct("name", "", "kind", {"estimate", "setpoint"}, "t_s", tw, "y", {wind(:, i), repmat(mean_(i), size(tw))}));
-            if isempty(tw), text(a, 0.5, 0.5, "no air velocity in this log", "Units", "normalized", "Color", ink, "HorizontalAlignment", "center"); end
+            if none, text(a, 0.5, 0.5, "no air velocity in this log", "Units", "normalized", "Color", ink, "HorizontalAlignment", "center"); end
             if isfinite(gust), xline(a, gust, "-", "gust", "Color", color(2, :), "FontSize", 8, "HandleVisibility", "off"); end
         end
-        for i = 1:3
-            chart("Position error " + names(i), "m", struct("name", "", "kind", "estimate", "t_s", find_("position", i).trace.time_s, "y", find_("position", i).trace.error));
-        end
-        angles = ["Roll", "Pitch", "Yaw"];
-        for i = 1:3
-            chart(angles(i) + " error", "deg", struct("name", "", "kind", "estimate", "t_s", find_("attitude", i).trace.time_s, "y", find_("attitude", i).trace.error));
+        deviation = wind - mean_.';
+        speed = struct("name", "", "kind", "estimate", "t_s", tw, "y", {vecnorm(wind(:, 1:2), 2, 2), vecnorm(deviation(:, 1:2), 2, 2)});
+        a = chart("Horizontal wind: speed and deviation from the mean", "m/s", speed, ["speed", "deviation (turbulence, gust)"]);
+        if none, text(a, 0.5, 0.5, "no air velocity in this log", "Units", "normalized", "Color", ink, "HorizontalAlignment", "center"); return, end
+        if isfinite(gust), xline(a, gust, "-", "gust", "Color", color(2, :), "FontSize", 8, "HandleVisibility", "off"); end
+        spectrum("Spectrum of the wind deviation", "m/s", timetable(seconds(tw), deviation), deviation, names);
+        if isstruct(margins) && all(isfinite(margins.crossover_hz(1:2)))
+            a = nexttile(grid4, 5); band = [min(margins.crossover_hz(1:2)), max(margins.crossover_hz(1:2))];
+            xregion(a, 0, band(2), "FaceColor", color(2, :), "FaceAlpha", 0.10, "HandleVisibility", "off");
+            text(a, 0.02, 0.06, sprintf("loops of roll and pitch act up to %.1f Hz", band(2)), "Units", "normalized", "Color", ink, "FontSize", 8);
         end
     end
     function page(name, rows, columns)

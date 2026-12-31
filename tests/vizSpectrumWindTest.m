@@ -76,10 +76,10 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             testCase.addTeardown(@() delete(f));
             spectra = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "image");
             testCase.verifyNumElements(spectra, 9, "body rate, torque command and acceleration, three axes each");
-            for image = spectra'.'
-                shown = ancestor(image, "axes");
-                testCase.verifyLessThan(mean(image.CData > shown.CLim(2), "all"), 0.01, "the top of the scale is a level that almost no cell exceeds");
-                testCase.verifyEqual(diff(shown.CLim), 60, "AbsTol", 1e-9, "60 dB below it");
+            for k = 1:numel(spectra)
+                owner = ancestor(spectra(k), "axes");
+                testCase.verifyLessThan(mean(spectra(k).CData > owner.CLim(2), "all"), 0.01, "the top of the scale is a level that almost no cell exceeds");
+                testCase.verifyEqual(diff(owner.CLim), 60, "AbsTol", 1e-9, "60 dB below it");
             end
             lines = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "InterceptAxis", "y");
             testCase.verifyEqual(sort([lines.Value]), [20 20 20 40 40 40], "the cutoffs of the parameters, one per chart");
@@ -94,7 +94,7 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             for h = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "tiledlayout")', words = words + string(h.Subtitle.String); end
             testCase.verifySubstring(words, "no sensor noise or vibration");
             axesOfWind = findall(findall(f, "Type", "uitab", "Title", "Wind"), "Type", "axes");
-            testCase.verifyNumElements(axesOfWind, 9, "wind, position error and angle error, three each");
+            testCase.verifyNumElements(axesOfWind, 5, "wind north, east, down, the horizontal speed and the spectrum of the deviation");
         end
 
         function theControlBandIsTheCrossoverOfTheRateLoop(testCase)
