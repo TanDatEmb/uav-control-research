@@ -74,7 +74,8 @@ classdef vizTest < matlab.unittest.TestCase
             % The points of the longest line, n x 3.
             lines = findall(fig, "Type", "line");
             [~, k] = max(arrayfun(@(h) numel(h.XData), lines));
-            p = [lines(k).XData; lines(k).YData; lines(k).ZData].';
+            xyz = get(lines(k), {"XData", "YData", "ZData"});   % one read: the timer may draw a frame between three
+            p = vertcat(xyz{:}).';
         end
 
         function text = readout(fig)
