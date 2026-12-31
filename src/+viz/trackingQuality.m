@@ -45,7 +45,10 @@ function f = trackingQuality(report, options)
         plot(a, ts, setpoint, "--", "Color", ink, "LineWidth", 1.1); plot(a, te, estimate, "-", "Color", blue, "LineWidth", 1.3);
         title(a, name + "  (" + loop.unit + ")", "Color", ink, "FontSize", 10); dress(a); a.XTickLabel = [];
         both = [estimate(:); setpoint(:)]; low = min(both, [], "omitnan"); high = max(both, [], "omitnan");
-        if isempty(low), low = 0; high = 0; end
+        if ~isfinite(low) || ~isfinite(high)   % no sample in flight: a flight too short or without a setpoint (#411)
+            low = 0; high = 0;
+            text(a, 0.5, 0.5, "no sample in flight to draw", "Units", "normalized", "HorizontalAlignment", "center", "FontSize", 10, "Color", ink);
+        end
         ylim(a, (low + high) / 2 + 0.58 * max(high - low, 4 * loop.least) * [-1 1]);
         b = nexttile(cell_, [1 1]); hold(b, "on");
         plot(b, t.time_s, t.error, "-", "Color", orange, "LineWidth", 0.9); yline(b, 0, "-", "Color", ink);

@@ -48,6 +48,19 @@ classdef vizControlQualityTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(text, "NaN"));
         end
 
+        function aFlightWithNoSampleToDrawSaysSoInsteadOfFailing(testCase)
+            % A flight too short to judge: every trace is empty or NaN (issue #411).
+            report = eval.controlQuality(evalControlQualityTest.madeUpLog());
+            for i = 1:numel(report.loops)
+                for name = ["setpoint", "estimate", "error"]
+                    report.loops(i).trace.(name) = nan(size(report.loops(i).trace.(name)));
+                end
+            end
+            f = viz.trackingQuality(report); testCase.addTeardown(@() delete(f));
+            text = vizControlQualityTest.words(f);
+            testCase.verifyEqual(count(text, "no sample in flight to draw"), 12, "a note on every chart");
+        end
+
         function aHeadingOfSeveralTurnsStaysWithinHalfATurn(testCase)
             report = eval.controlQuality(evalControlQualityTest.madeUpLog());
             n = numel(report.loops(6).trace.time_s); ramp = linspace(0, 800, n)';
