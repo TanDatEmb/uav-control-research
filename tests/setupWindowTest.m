@@ -160,6 +160,8 @@ classdef setupWindowTest < matlab.unittest.TestCase
             only.vehicle.mass_kg = 2.5; only.gains.MC_ROLL_P = 99;
             testCase.verifyError(@() setup_apply(testCase.Model, testCase.D, only), "tuning:limit");
             testCase.verifyEqual(model_p(testCase.Model).mass_properties.mass_kg, before.vehicle.mass_kg, "RelTol", 1e-12, "p itself, not only its name");
+            odd = before.vehicle; odd.mass_kg = 2 + 1i;
+            testCase.verifyError(@() setup_check_vehicle(testCase.D, odd), "setup:limit");
         end
 
         function aFlightBringsItsLevelsAndGivesThemBack(testCase)

@@ -40,6 +40,11 @@ const PAGES=['Mission','Vehicle','Controller','Model'],busy=()=>V.flying||V.stat
 const back=(field,key,on)=>on?`<button class="back" data-back="${field}.${esc(key)}" title="Put back" aria-label="Put back ${esc(key)}" ${field==='gains'&&!V.flying?'':lock()}>↺</button>`:'<span></span>';
 const changed=(field,key)=>arr(V.changes).some(c=>c.field===field&&c.key===key);
 
+// The line beside the buttons. Alone during a Run, so that a press on another part of the page is not lost.
+function msg(){
+ const n=V.note||{};$('#msg').className=n.error||V.problem?'bad':'m';
+ $('#msg').textContent=n.text||V.problem||(V.flying?'':V.status==='running'?`${F(+(+simTime).toFixed(1))} of ${F(V.duration)} s`:V.status==='stopped'?'':'Preparing the model. The first flight on a computer builds it, which takes minutes.');
+}
 function head(){
  const c=arr(V.changes),run=$('#run'),last=V.compare==='last';
  run.textContent=V.flying?'Test step…':V.status!=='stopped'?'Running…':`Run ${F(V.duration)} s`;
@@ -48,8 +53,7 @@ function head(){
  $('#undo').disabled=!V.undo||V.flying;$('#redo').disabled=!V.redo||V.flying;
  $('#pill').textContent=c.length?`${c.length} change${c.length>1?'s':''}`:last?'Same as last Run':'All defaults';$('#pill').className=c.length?'on':'';$('#pill').setAttribute('aria-expanded',open);
  if(!V.flying){clearInterval(tick);tick=0}
- const n=V.note||{};$('#msg').className=n.error||V.problem?'bad':'m';
- $('#msg').textContent=n.text||V.problem||(V.flying?'':V.status==='running'?`${F(+(+simTime).toFixed(1))} of ${F(V.duration)} s`:V.status==='stopped'?'':'Preparing the model. The first flight on a computer builds it, which takes minutes.');
+ msg();
  if(V.flying&&!tick){t0=Date.now();const f=()=>$('#msg').textContent=`Flying the test step, ${Math.round((Date.now()-t0)/1000)} s. The first flight on a computer builds the model, which takes minutes.`;f();tick=setInterval(f,500)}
  $('#nav').innerHTML=PAGES.map(p=>{const k=c.filter(x=>x.group===p).length;return`<button data-p="${p}" aria-current="${p===page}">${p}${k?`<span class="n">${k}</span>`:''}</button>`}).join('');
  $('#draw').hidden=!open;
@@ -95,9 +99,9 @@ function test(){
 function model(){return`<div style="max-width:860px"><div class="bar"><h2>Model</h2><span class="m">Set all to</span>${arr(D.levelsets).map((n,i)=>`<button data-ls="${i+1}" ${lock()}>${n}</button>`).join('')}</div><div style="margin-top:12px">${arr(D.parts).map(p=>{const own=arr(V.forced).includes(p.part);return`<div class="lv"><span>${esc(p.label)}</span><div class="bar"><div class="seg">${arr(p.text).map((t,i)=>`<button data-part="${p.part}" data-n="${i+1}" aria-pressed="${V.level[p.part]===i+1}" ${own?'disabled':lock()}>${esc(t)}</button>`).join('')}</div>${own?`<span class="m">set by ${esc(V.flight)}</span>`:''}</div>${back('levels',p.part,changed('levels',p.part)&&!own)}</div>`}).join('')}</div></div>`}
 
 // A state from MATLAB may come while a value is typed or a button is held down: the page is then drawn a moment later.
-function update(){if(held||editing&&editing===document.activeElement?.id){late=true;if(V&&D)head()}else draw()}
-document.addEventListener('pointerdown',()=>held=true);
-for(const n of['pointerup','pointercancel'])addEventListener(n,()=>setTimeout(()=>{held=false;if(late)update()}));
+function update(){if(held||editing&&editing===document.activeElement?.id){late=true;if(V&&D&&!held)head()}else draw()}
+document.addEventListener('pointerdown',e=>{held=e.button===0&&!e.target.closest('select')});   // the list of a select takes the release for itself
+for(const n of['pointerup','pointercancel','blur','contextmenu'])addEventListener(n,()=>setTimeout(()=>{held=false;if(late)update()}));
 function draw(){
  if(!V||!D)return;const a=document.activeElement,id=a&&a.id;late=false;const typed=id&&(id==='find'||id==='save-name')?{v:a.value,s:a.selectionStart}:null,at=$('#page').scrollTop;
  head();$('#page').innerHTML={Mission:mission,Vehicle:vehicle,Controller:controller,Model:model}[page]();$('#page').scrollTop=at;
@@ -122,7 +126,7 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset,v=parseFloat
 document.addEventListener('input',e=>{const t=e.target;if(t.type==='number'||t.type==='range')editing=t.id;   // no redraw while a value is typed or dragged
  if(t.id==='find'){find=t.value;draw()}else if(t.type==='range')$('#g-'+t.dataset.g).value=+(+t.value).toPrecision(3)});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(document.activeElement?.id!==editing)editing='';if(late)update()}));
-document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')&&V&&!V.flying&&!/^(find|save-name)$/.test(e.target.id)){e.preventDefault();send({do:k==='z'?'undo':'redo'})}
+document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')&&V&&!V.flying&&!/^(find|save-name)$/.test(e.target.id)&&!(editing&&editing===e.target.id)){e.preventDefault();send({do:k==='z'?'undo':'redo'})}
  else if(e.key==='Enter'&&e.target.id==='save-name')document.querySelector('[data-save]').click()});
 let bad='';
 const guard=f=>e=>{try{f(e)}catch(x){bad=String(x&&x.stack||x);send({do:'drawn',error:bad,pill:'',run:'',msg:''})}};   // MATLAB swallows an error in a listener
@@ -130,6 +134,6 @@ addEventListener('error',e=>{bad=e.message+' at line '+e.lineno;send({do:'drawn'
 function setup(c){C=c;
  c.addEventListener('describe',guard(e=>{D=JSON.parse(e.Data);draw()}));
  c.addEventListener('state',guard(e=>{V=JSON.parse(e.Data);update();if(D)send({do:'drawn',error:bad,pill:$('#pill').textContent,run:$('#run').textContent,page,text:$('#page').textContent.length,msg:$('#msg').textContent})}));
- c.addEventListener('time',e=>{simTime=e.Data;if(V&&V.status==='running')head()});
+ c.addEventListener('time',e=>{simTime=e.Data;if(V&&V.status==='running'&&!V.flying)msg()});
  send({do:'ready'})}
 </script></body></html>

@@ -6,7 +6,7 @@ function setup_check_vehicle(D, v)
     for i = 1:height(d.table)
         row = d.table(i, :);
         value = v.(row.name);
-        if ~(isa(value, "double") && isequal(size(value), size(d.defaults.(row.name))) && all(isfinite(value)) && all(value >= row.min) && all(value <= row.max))
+        if ~(isa(value, "double") && isreal(value) && isequal(size(value), size(d.defaults.(row.name))) && all(isfinite(value)) && all(value >= row.min) && all(value <= row.max))
             error("setup:limit", "%s must be %.4g to %.4g %s.", row.label, row.min, row.max, row.unit);
         end
     end
