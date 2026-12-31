@@ -107,7 +107,7 @@ function f = flightAnalysis(log, p, options)
             "axis", {["roll", "pitch", "yaw"], ["roll", "pitch", "yaw"], ["x", "y", "z"]});
         for r = 1:3
             c = rows(r); [centre, hz, level] = viz.timeFrequency(seconds(c.tt.Time), c.y);
-            shownRows = hz <= shown(hz(end)); seen = sort(level(shownRows, :, :)); seen = seen(seen > -299);   % -300 dB: the floor of viz.timeFrequency
+            shownRows = hz <= shown(hz(end)); seen = level(shownRows, :, :); seen = sort(seen(seen > -299));   % -300 dB: the floor of viz.timeFrequency
             top = 0; if ~isempty(seen), top = seen(max(1, ceil(0.999 * numel(seen)))); end
             for i = 1:3
                 a = nexttile(grid_); timed(end + 1) = a; hold(a, "on"); %#ok<AGROW>

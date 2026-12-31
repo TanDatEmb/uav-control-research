@@ -76,6 +76,11 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             testCase.addTeardown(@() delete(f));
             spectra = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "image");
             testCase.verifyNumElements(spectra, 9, "body rate, torque command and acceleration, three axes each");
+            for image = spectra'.'
+                shown = ancestor(image, "axes");
+                testCase.verifyLessThan(mean(image.CData > shown.CLim(2), "all"), 0.01, "the top of the scale is a level that almost no cell exceeds");
+                testCase.verifyEqual(diff(shown.CLim), 60, "AbsTol", 1e-9, "60 dB below it");
+            end
             lines = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "InterceptAxis", "y");
             testCase.verifyEqual(sort([lines.Value]), [20 20 20 40 40 40], "the cutoffs of the parameters, one per chart");
             top = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "Label", "IMU_GYRO_CUTOFF 40 Hz");
