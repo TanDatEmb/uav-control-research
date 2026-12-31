@@ -10,7 +10,18 @@ classdef vizControlQualityTest < matlab.unittest.TestCase
         end
     end
 
+    properties (TestParameter)
+        blank = {"nan", "empty"}
+    end
+
     methods (Static)
+        function trace = blanked(trace, how)
+            % All the samples of the trace gone: NaN, or no row at all.
+            for name = ["time_s", "setpoint", "estimate", "error"]
+                if how == "nan", trace.(name) = nan(size(trace.(name))); else, trace.(name) = trace.(name)(1:0); end
+            end
+        end
+
         function t = words(f)
             t = ""; for h = findall(f, "Type", "tiledlayout")', t = t + newline + string(h.Subtitle.String); end
             for h = findall(f, "Type", "text")', t = t + newline + strjoin(string(h.String), newline); end
@@ -46,6 +57,28 @@ classdef vizControlQualityTest < matlab.unittest.TestCase
             testCase.verifyEqual(count(text, "no step figures: "), 12, "every loop says why");
             testCase.verifyEqual(count(text, "error RMS "), 24);
             testCase.verifyFalse(contains(text, "NaN"));
+        end
+
+        function aFlightWithNoSampleToDrawSaysSoInsteadOfFailing(testCase, blank)
+            % A flight too short to judge: every trace is empty or NaN (issue #411).
+            report = eval.controlQuality(evalControlQualityTest.madeUpLog());
+            for i = 1:numel(report.loops)
+                report.loops(i).trace = vizControlQualityTest.blanked(report.loops(i).trace, blank);
+            end
+            f = viz.trackingQuality(report); testCase.addTeardown(@() delete(f));
+            text = vizControlQualityTest.words(f);
+            testCase.verifyEqual(count(text, "no sample in flight to draw"), numel(report.loops), "a note on every chart");
+        end
+
+        function theNoteIsOnlyOnTheChartWithoutSamples(testCase)
+            report = eval.controlQuality(evalControlQualityTest.madeUpLog());
+            f = viz.trackingQuality(report); testCase.addTeardown(@() delete(f));
+            testCase.verifyEqual(count(vizControlQualityTest.words(f), "no sample in flight to draw"), 0, "none on a populated report");
+            report.loops(4).trace = vizControlQualityTest.blanked(report.loops(4).trace, "nan");
+            g = viz.trackingQuality(report); testCase.addTeardown(@() delete(g));
+            a = ancestor(findall(g, "Type", "text", "String", "Roll  (deg)"), "axes");
+            testCase.verifyNumElements(findall(a, "Type", "text", "String", "no sample in flight to draw"), 1);
+            testCase.verifyEqual(count(vizControlQualityTest.words(g), "no sample in flight to draw"), 1);
         end
 
         function aHeadingOfSeveralTurnsStaysWithinHalfATurn(testCase)
