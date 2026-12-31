@@ -182,7 +182,11 @@ classdef setupWindowTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.changes(), ["Flight", "Gust", "Propeller", "Body drag", "Wind"]);
             testCase.act("do", "putback", "field", "mission", "key", "wind.gust");
             testCase.verifyEmpty(testCase.model().mission.own);
-            plan.wind.gust = true; plan.wind.gust_hold_m = -1;
+            plan.wind.turbulence = "none";
+            testCase.sendPlan(plan);
+            testCase.act("do", "putback", "field", "mission", "key", "wind.gust");
+            testCase.verifyEmpty(testCase.model().mission.own, "a gust brings back the turbulence it needs");
+            plan.wind.turbulence = "light"; plan.wind.gust = true; plan.wind.gust_hold_m = -1;
             testCase.sendPlan(plan);
             rows = testCase.view().changes;
             testCase.verifyEqual(rows{2}.now, "to the end");

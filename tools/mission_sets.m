@@ -23,9 +23,10 @@ function out = mission_sets(what, name, choice)
             if ~isfolder(folder), mkdir(folder); end
             mission = setup_mission(choice);
             plan = mission_plan(mission);
+            kinds = [mission_plan(feval(choice.flight)).steps.kind];
             file_ = rmfield(feval(choice.flight).segments, "start_s");
             for i = 1:numel(plan.steps)   % where the step is in the file of the flight, from which it is read again
-                same = find(arrayfun(@(g) isequaln(g, rmfield(mission.segments(i), "start_s")), file_), 1);
+                same = find(arrayfun(@(g) isequaln(g, rmfield(mission.segments(i), "start_s")), file_(:)') & kinds == plan.steps(i).kind, 1);
                 if isempty(same), same = 0; end
                 plan.steps(i).from = same;
             end

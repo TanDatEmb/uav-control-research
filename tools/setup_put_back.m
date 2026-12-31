@@ -32,7 +32,9 @@ function T = setup_put_back(T, base, item)
             else
                 names = at(2);
                 if names == "gust", names = ["gust", "gust_start_s", "gust_length_m", "gust_hold_m"]; end
+                if names(1) == "gust" && old.wind.gust && plan.wind.turbulence == "none", names = [names, "turbulence"]; end   % one needs the other
                 for name = names, plan.wind.(name) = old.wind.(name); end
+                if plan.wind.turbulence == "none", plan.wind.gust = false; end
                 mission = mission_from_plan(mission, plan);
             end
     end
