@@ -91,18 +91,18 @@ function f = flightAnalysis(log, p, options)
     end
 
     function spectrograms()
-        % Dark tab: rows are body rate and torque command, columns the three axes. One colour scale per row, 70 dB below its strongest.
-        dark = [0.08 0.09 0.12]; light = [0.88 0.9 0.93]; range = 70;
+        % Dark tab: rows are body rate and torque command, columns the three axes. One colour scale per row: the top is the level that 0.1 % of the cells exceed, so a step does not hide the rest; 60 dB below it.
+        dark = [0.08 0.09 0.12]; light = [0.88 0.9 0.93]; range = 60;
         tab = uitab(tabs, "Title", "Spectrograms", "BackgroundColor", dark);
         grid_ = tiledlayout(uipanel(tab, "Units", "normalized", "Position", [0 0 1 1], "BorderType", "none", "BackgroundColor", dark), 2, 3, "TileSpacing", "compact", "Padding", "compact");
         title(grid_, "Spectrograms: power over time and frequency", "FontSize", 16, "FontWeight", "bold", "Color", light);
         subtitle(grid_, "bright is strong, dB re unit^2/Hz, one scale per row. This simulation has no sensor noise or vibration: the lines show the vehicle's own motion only.", "Color", light);
         g = s.vehicle_angular_velocity; tq = s.torque_sp;
-        rows = struct("tt", {g, tq}, "y", {frames.radToDeg(g.xyz), tq.(tq.Properties.VariableNames{1})}, "name", ["Body rate", "Torque command"], ...
-            "unit", ["deg/s", "1"], "cutoff", ["IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF"], "axis", {["roll", "pitch", "yaw"]});
+        rows = struct("tt", {g, tq}, "y", {frames.radToDeg(g.xyz), tq.(tq.Properties.VariableNames{1})}, "name", {"Body rate", "Torque command"}, ...
+            "unit", {"deg/s", "1"}, "cutoff", {"IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF"}, "axis", {["roll", "pitch", "yaw"]});
         for r = 1:2
             c = rows(r); [centre, hz, level] = viz.timeFrequency(seconds(c.tt.Time), c.y);
-            top = max(level, [], "all"); if isempty(top), top = 0; end
+            seen = sort(level(level > -200)); top = 0; if ~isempty(seen), top = seen(max(1, ceil(0.999 * numel(seen)))); end
             for i = 1:3
                 a = nexttile(grid_); timed(end + 1) = a; hold(a, "on"); %#ok<AGROW>
                 set(a, "Color", dark, "XColor", light, "YColor", light, "GridColor", light, "FontSize", 9, "Box", "off", "YDir", "normal");
@@ -110,12 +110,20 @@ function f = flightAnalysis(log, p, options)
                     text(a, 0.5, 0.5, "log too short for a spectrogram", "Units", "normalized", "Color", light, "HorizontalAlignment", "center");
                 else
                     imagesc(a, centre, hz, level(:, :, i)); set(a, "YDir", "normal"); colormap(a, parula); clim(a, top + [-range 0]);
-                    cb = colorbar(a, "eastoutside"); cb.Color = light; cb.Label.String = "dB"; ylim(a, hz([1 end])); xlim(a, centre([1 end]));
+                    cb = colorbar(a, "eastoutside"); cb.Color = light; cb.Label.String = "dB"; ylim(a, [0, shown(hz(end))]); xlim(a, centre([1 end]));
                     marks(a, c.cutoff, hz(end), light);
                 end
                 title(a, c.name + ", " + c.axis(i) + " (" + c.unit + ")", "Color", light); xlabel(a, "s"); ylabel(a, "Hz");
             end
         end
+    end
+    function top = shown(nyquist)
+        % The upper edge of the frequency axis: four times the highest filter cutoff, when the caller gives them, else half the sample rate.
+        top = nyquist; given = [];
+        for name = ["IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF"]
+            if isfield(options.Gains, name), given(end + 1) = options.Gains.(name); end %#ok<AGROW>
+        end
+        if ~isempty(given), top = min(nyquist, 4 * max(given)); end
     end
     function marks(a, cutoff, nyquist, light)
         % The filter cutoff from the parameter, and the band of the controller when the caller gives it.
@@ -125,7 +133,7 @@ function f = flightAnalysis(log, p, options)
         end
         if numel(options.ControlBand) == 2
             yregion(a, options.ControlBand(1), options.ControlBand(2), "FaceColor", "w", "FaceAlpha", 0.12, "HandleVisibility", "off");
-            text(a, 0.99, mean(options.ControlBand) / nyquist, "control band", "Units", "normalized", "Color", light, "FontSize", 8, "HorizontalAlignment", "right");
+            text(a, 0.99, mean(options.ControlBand) / shown(nyquist), "control band", "Units", "normalized", "Color", light, "FontSize", 8, "HorizontalAlignment", "right");
         end
         if all(isfinite(span)), xline(a, span, ":", "Color", light, "HandleVisibility", "off"); end
     end
