@@ -1,5 +1,10 @@
-% Project shortcut "Plot last flight": the standard plots of last_flight.
-if ~exist("last_flight", "var") || isempty(last_flight)
-    error("shortcuts:noFlight", "No flight yet in this session: use the shortcut ""Fly first flight"" first.");
+% Project shortcut "Plot last flight": the standard plots of the latest flight (Run button or shortcut).
+plot_flight()
+
+function plot_flight()
+    flight = latest_flight();
+    if isempty(flight)
+        error("shortcuts:noFlight", "No flight yet in this session: use the shortcut ""Fly first flight"" first.");
+    end
+    viz.plotSet(flight.log, Visible=~batchStartupOptionUsed);
 end
-viz.plotSet(last_flight.log, Visible=~batchStartupOptionUsed);
