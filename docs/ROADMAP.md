@@ -22,6 +22,8 @@ Order follows the PX4 flight stack: vehicle and sensors, estimation, commander a
 milestone passes, the Owner approves a version tag; First flight gets `v0.1.0`. The tag message names the head SHA and the
 test count of the full `check` that ran on it.
 Frozen models are tagged `simulink-vX.Y.Z` on `release/X.Y`, the stable branch of that minor version; `main` keeps `vX.Y.Z`. MAJOR, MINOR and PATCH rules: ADR-0007.
+Next Simulink versions (Owner, 2026-12-31): first the support functions around the flights, finished before 1.5, such as one window with tabs for the settings and
+missions with a helix and a figure of eight; after 1.5 sensor noise and vibration (M3); then 2.0 with a new controller.
 Old to new (2026-12-22): the tooling issues of First flight (ADR-0006 bundles P6, P7) are now Simulation platform, and P3, P4 and P8 are Simulink v1 (until 2026-12-23: Simulink model);
 M4 "Basic autopilot" and M5 "PX4-style structure" have new names; failure injection moved from M6 to M5. The numbers M2 to M6
 keep their meaning, so "M3", "M4", "M5" and "M6" in the ADRs, `icd/` and `config/` stay valid.

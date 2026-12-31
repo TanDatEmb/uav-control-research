@@ -4,11 +4,13 @@ Tags of the frozen Simulink model are `simulink-vX.Y.Z` on `release/X.Y` ([ADR-0
 
 ## simulink-v1.3.0
 
-Released 2026-12-31. New features; the default flight and its reference data do not change, and nothing that a script or a log of v1.2 used is removed or renamed. The tag message and the [GitHub Release](https://github.com/TanDatEmb/uav-control-research/releases) name the tested commit and the result of the full check. Owner look at the finished UI by clicks: NOT RUN.
+Released 2026-12-31. New features; the default flight and its reference data do not change, and nothing that a script or a log of v1.2 used is removed or renamed. The Owner tried the new windows and flights by hand before the last fix (#398); a look at every page and button of the finished UI: NOT RUN.
+
+Tests: the full check passed, 1938 of 1938 tests, on the state before the last two fixes. These two (#395, #398) change only the "Vehicle configuration" window, `tools/vehicle_panel.m`, and nothing that a simulation computes. The tagged commit itself passed the quick check and the tests of that window, not the full check: an exception for this release that the Owner decided. The [GitHub Release](https://github.com/TanDatEmb/uav-control-research/releases) has the numbers.
 
 **Added**
 - "Tune gains", a window from the Project Shortcuts tab: every gain and limit of the PID cascade with the names, units and limits of PX4. A change acts at once, also during a flight. It loads and saves gain sets, flies a test step on the chosen axis and draws the response with rise time, overshoot and settling time (#356).
-- "Vehicle configuration", a window from the same tab: mass, inertia, motor lag, command delay, motor tilt, ESC current limit and battery capacity for the next flight, with thrust-to-weight ratio and hover thrust computed from them. Own sets can be saved. No file in `config/` changes (#355).
+- "Vehicle configuration", a window from the same tab: mass, inertia, motor lag, command delay, motor tilt, ESC current limit and battery capacity for the next flight, with thrust-to-weight ratio and hover thrust computed from them. Own sets can be saved. It opens with the vehicle that is applied, and three lines say what the next Run flies, what is not applied yet and what is saved. No file in `config/` changes (#355, #395, #398).
 - Another mass, motor lag, tilt, level or mission starts without building the blocks again: about 10 s in place of about 150 s (#354).
 - Ready-made build files for the very first flight: `install_build_files` puts the file of the GitHub Release in place, and the first "Fly step" takes about 20 s in place of about 4 minutes. `pack_build_files` makes such a file (#380).
 - Motor lag of 35 ms or 65 ms, `cfg.motor_params = "motor_params_lag_35ms"` or `"motor_params_lag_65ms"`, and a delay of 0 to 10 ms from the command to the ESC, `cfg.command_delay_s`. The default motor stays (#353, #357).
