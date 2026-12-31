@@ -1,5 +1,5 @@
 function f = flightAnalysis(log, p, options)
-%FLIGHTANALYSIS Every chart of a flight on six tabs, and its main numbers.
+%FLIGHTANALYSIS Every chart of a flight on tabs, and its main numbers.
 %   f = viz.flightAnalysis(log, p, Visible = true) reads a run_flight log. The charts are those of PX4 Flight Review that this
 %   model has signals for. Solid lines are estimates or measurements, dashed lines are setpoints. The grey band is the time
 %   in flight. All time axes are linked: zoom in one chart moves all. Spectra use the time in flight. After the spectra come
@@ -102,7 +102,8 @@ function f = flightAnalysis(log, p, options)
             "unit", {"deg/s", "1"}, "cutoff", {"IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF"}, "axis", {["roll", "pitch", "yaw"]});
         for r = 1:2
             c = rows(r); [centre, hz, level] = viz.timeFrequency(seconds(c.tt.Time), c.y);
-            seen = sort(level(level > -200)); top = 0; if ~isempty(seen), top = seen(max(1, ceil(0.999 * numel(seen)))); end
+            shownRows = hz <= shown(hz(end)); seen = sort(level(shownRows, :, :)); seen = seen(seen > -299);   % -300 dB: the floor of viz.timeFrequency
+            top = 0; if ~isempty(seen), top = seen(max(1, ceil(0.999 * numel(seen)))); end
             for i = 1:3
                 a = nexttile(grid_); timed(end + 1) = a; hold(a, "on"); %#ok<AGROW>
                 set(a, "Color", dark, "XColor", light, "YColor", light, "GridColor", light, "FontSize", 9, "Box", "off", "YDir", "normal");
@@ -110,7 +111,7 @@ function f = flightAnalysis(log, p, options)
                     text(a, 0.5, 0.5, "log too short for a spectrogram", "Units", "normalized", "Color", light, "HorizontalAlignment", "center");
                 else
                     imagesc(a, centre, hz, level(:, :, i)); set(a, "YDir", "normal"); colormap(a, parula); clim(a, top + [-range 0]);
-                    cb = colorbar(a, "eastoutside"); cb.Color = light; cb.Label.String = "dB"; ylim(a, [0, shown(hz(end))]); xlim(a, centre([1 end]));
+                    cb = colorbar(a, "eastoutside"); cb.Color = light; cb.Label.String = "dB"; ylim(a, [0, shown(hz(end))]);
                     marks(a, c.cutoff, hz(end), light);
                 end
                 title(a, c.name + ", " + c.axis(i) + " (" + c.unit + ")", "Color", light); xlabel(a, "s"); ylabel(a, "Hz");
@@ -121,42 +122,49 @@ function f = flightAnalysis(log, p, options)
         % The upper edge of the frequency axis: four times the highest filter cutoff, when the caller gives them, else half the sample rate.
         top = nyquist; given = [];
         for name = ["IMU_GYRO_CUTOFF", "IMU_DGYRO_CUTOFF"]
-            if isfield(options.Gains, name), given(end + 1) = options.Gains.(name); end %#ok<AGROW>
+            if drawn(name, nyquist), given(end + 1) = options.Gains.(name); end %#ok<AGROW>
         end
         if ~isempty(given), top = min(nyquist, 4 * max(given)); end
     end
+    function yes = drawn(name, nyquist)
+        % A cutoff is drawn when it is given, above 0 (0 switches the filter off) and below the Nyquist frequency, and, for the gyro filter, when it is on.
+        yes = isfield(options.Gains, name) && isscalar(options.Gains.(name)) && isfinite(options.Gains.(name)) && options.Gains.(name) > 0 ...
+            && options.Gains.(name) < nyquist && (name ~= "IMU_GYRO_CUTOFF" || ~isfield(p, "gyro_filter_on") || p.gyro_filter_on);
+    end
     function marks(a, cutoff, nyquist, light)
         % The filter cutoff from the parameter, and the band of the controller when the caller gives it.
-        if isfield(options.Gains, cutoff) && options.Gains.(cutoff) > 0 && options.Gains.(cutoff) < nyquist && (cutoff ~= "IMU_GYRO_CUTOFF" || ~isfield(p, "gyro_filter_on") || p.gyro_filter_on)
+        if drawn(cutoff, nyquist)
             yline(a, options.Gains.(cutoff), "--", sprintf("%s %g Hz", cutoff, options.Gains.(cutoff)), "Color", light, "FontSize", 8, "Interpreter", "none", ...
                 "LabelHorizontalAlignment", "left", "LabelVerticalAlignment", "bottom", "LineWidth", 1);
         end
-        if numel(options.ControlBand) == 2
+        if numel(options.ControlBand) == 2 && all(isfinite(options.ControlBand)) && options.ControlBand(1) < options.ControlBand(2) && options.ControlBand(1) < shown(nyquist)
             yregion(a, options.ControlBand(1), options.ControlBand(2), "FaceColor", "w", "FaceAlpha", 0.12, "HandleVisibility", "off");
-            text(a, 0.99, mean(options.ControlBand) / shown(nyquist), "control band", "Units", "normalized", "Color", light, "FontSize", 8, "HorizontalAlignment", "right");
+            text(a, 0.99, min(mean(options.ControlBand), shown(nyquist)) / shown(nyquist), "control band", "Units", "normalized", "Color", light, "FontSize", 8, "HorizontalAlignment", "right");
         end
         if all(isfinite(span)), xline(a, span, ":", "Color", light, "HandleVisibility", "off"); end
     end
     function windPage()
         % Row 1 the wind at the vehicle (mean dashed), row 2 the position error, row 3 the angle error; they share the time axis.
         page("Wind", 3, 3);
-        subtitle(grid4, "wind = estimated velocity minus air velocity seen by the rotors, NED; dashed: mean wind of the scenario; orange line: the gust starts", "Color", ink);
+        subtitle(grid4, "wind = estimated velocity minus the velocity relative to the air, NED; dashed: mean wind of the scenario" , "Color", ink);
         [tw, wind] = viz.windAtVehicle(log); mean_ = zeros(3, 1); gust = NaN;
         if isfield(p, "environment")
             mean_ = p.environment.wind_ned_m_s; if any(p.environment.gust_ned_m_s), gust = p.environment.gust_start_s; end
         end
-        names = ["north", "east", "down"]; err = reshape(report.loops, 3, 4);
+        if isfinite(gust), subtitle(grid4, grid4.Subtitle.String + ", orange line: the gust starts", "Color", ink); end
+        names = ["north", "east", "down"]; kinds = [report.loops.kind]; axes_ = [report.loops.axis];
+        find_ = @(kind, i) report.loops(kinds == kind & axes_ == i);
         for i = 1:3
             a = chart("Wind " + names(i), "m/s", struct("name", "", "kind", {"estimate", "setpoint"}, "t_s", tw, "y", {wind(:, i), repmat(mean_(i), size(tw))}));
             if isempty(tw), text(a, 0.5, 0.5, "no air velocity in this log", "Units", "normalized", "Color", ink, "HorizontalAlignment", "center"); end
             if isfinite(gust), xline(a, gust, "-", "gust", "Color", color(2, :), "FontSize", 8, "HandleVisibility", "off"); end
         end
         for i = 1:3
-            chart("Position error " + names(i), "m", struct("name", "", "kind", "estimate", "t_s", err(i, 4).trace.time_s, "y", err(i, 4).trace.error));
+            chart("Position error " + names(i), "m", struct("name", "", "kind", "estimate", "t_s", find_("position", i).trace.time_s, "y", find_("position", i).trace.error));
         end
         angles = ["Roll", "Pitch", "Yaw"];
         for i = 1:3
-            chart(angles(i) + " error", "deg", struct("name", "", "kind", "estimate", "t_s", err(i, 2).trace.time_s, "y", err(i, 2).trace.error));
+            chart(angles(i) + " error", "deg", struct("name", "", "kind", "estimate", "t_s", find_("attitude", i).trace.time_s, "y", find_("attitude", i).trace.error));
         end
     end
     function page(name, rows, columns)

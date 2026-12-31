@@ -13,37 +13,59 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
 
     methods (Test)
         function aToneShowsAtItsFrequencyAndItsTime(testCase)
-            % 10 Hz of amplitude 2 from 20 s to 30 s only: the peak is at 10 Hz, inside those seconds, and 4 = A^2 / 2 * 2 sets its power.
-            h = 0.002; t = (0:h:60 - h).'; y = 2 * sin(2 * pi * 10 * t) .* (t >= 20 & t < 30) + 0 * t;
+            % 10 Hz of amplitude 2 from 20 s to 30 s only: the peak is at 10 Hz inside those seconds, and the density integrates to the
+            % mean square A^2 / 2 = 2 of the window (Parseval, one-sided, DC and Nyquist counted once).
+            h = 0.002; t = (0:h:60 - h).'; y = 2 * sin(2 * pi * 10 * t) .* (t >= 20 & t < 30);
             [centre, hz, level] = viz.timeFrequency(t, [y, zeros(size(y))]);
             [~, row] = max(level(:, :, 1), [], 1);
             on = centre > 21 & centre < 29; off = centre < 18 | centre > 32;
-            testCase.verifyEqual(hz(row(on)), repmat(10, 1, nnz(on)).', "AbsTol", 1.01 * (hz(2) - hz(1)));
+            testCase.verifyEqual(hz(row(on)), repmat(10, nnz(on), 1), "AbsTol", 1.01 * (hz(2) - hz(1)));
             testCase.verifyLessThan(max(level(:, off, 1), [], "all"), max(level(:, on, 1), [], "all") - 100, "no tone, no power");
+            testCase.verifyEqual(level(:, :, 2), repmat(-300, size(level, 1), size(level, 2)), "silence is the floor");
             testCase.verifyEqual(hz(end), 0.5 / h, "AbsTol", 1e-9, "up to half the sample rate");
-            % Integral of the density over frequency is the mean square of the window: A^2 / 2 = 2.
+            testCase.verifyEqual(centre(1), t(1) + (round(1 / h) - 1) * h / 2, "AbsTol", 1e-9, "the middle of the first window");
             slice = find(on, 1); density = 10 .^ (level(:, slice, 1) / 10);
-            testCase.verifyEqual(sum(density) * (hz(2) - hz(1)), 2, "RelTol", 0.1);
+            testCase.verifyEqual(sum(density) * (hz(2) - hz(1)), 2, "RelTol", 0.01);
+            % A signal at the Nyquist frequency, mean square 1: all power in the last bin, which counts once.
+            alternate = repmat([1; -1], 600, 1); [~, hzEdge, edge] = viz.timeFrequency((0:1199).' * h, alternate);
+            testCase.verifyEqual(sum(10 .^ (edge(:, 1) / 10)) * (hzEdge(2) - hzEdge(1)), 1, "RelTol", 0.01);
         end
 
-        function aShortLogGivesNothing(testCase)
+        function aShortLogGivesNothingAndNaNStaysNaN(testCase)
             [centre, hz, level] = viz.timeFrequency((0:0.01:0.1).', zeros(11, 1));
             testCase.verifyEmpty(centre); testCase.verifyEmpty(hz); testCase.verifyEmpty(level);
+            testCase.verifyError(@() viz.timeFrequency((0:9).', zeros(5, 1)), "viz:timeFrequency");
+            t = (0:0.01:5).'; y = sin(t); y(100) = NaN;
+            [~, ~, level] = viz.timeFrequency(t, y);
+            testCase.verifyTrue(any(isnan(level), "all"), "a gap is not turned into silence");
         end
 
         function theWindIsTheOneThatMadeTheLog(testCase)
-            % Body moving at a changing velocity, attitude turning, wind constant: wind = v - R * (R' * (v - wind)).
-            t = (0:0.01:10).'; n = numel(t); wind = [3 -2 0.5];
-            v = [2 * sin(t), 1 + 0 * t, cos(t)]; yaw = 0.3 * t; q = [cos(yaw / 2), 0 * t, 0 * t, sin(yaw / 2)];
-            air = zeros(n, 3);
-            for k = 1:n, air(k, :) = frames.rotateWorldToBody(q(k, :).', (v(k, :) - wind).').'; end
-            log.signals.rotor_environment = timetable(seconds(t), air, VariableNames = "air_velocity_frd_m_s");
-            log.signals.vehicle_local_position = timetable(seconds(t), v(:, 1), v(:, 2), v(:, 3), VariableNames = ["vx", "vy", "vz"]);
-            log.signals.vehicle_attitude = timetable(seconds(t), q, VariableNames = "q");
+            % The air velocity comes from plant.rotorEnvironment itself, so the sign and the frames are the plant's: a body that turns about
+            % all three axes, a wind with a vertical part, three topics at three rates (250, 100, 50 Hz). The only error is the straight line
+            % between two attitude samples of 0.02 s at 0.5 rad/s: below 0.05 m/s at 3 m/s of air velocity (the cause of the tolerance).
+            tEnv = (0:0.004:10).'; tPos = (0:0.01:10).'; tAtt = (0:0.02:10).'; wind = [3; -2; 0.5];
+            velocity = @(t) [2 * sin(t), 1 + 0 * t, cos(t)];
+            attitude = @(t) cell2mat(arrayfun(@(u) frames.quatFromRotationVector([0.4 * sin(u); 0.3 * cos(2 * u); 0.3 * u]).', t, "UniformOutput", false));
+            qEnv = attitude(tEnv); vEnv = velocity(tEnv); air = zeros(numel(tEnv), 3);
+            for k = 1:numel(tEnv)
+                env = plant.rotorEnvironment([0; 0; 0; vEnv(k, :).'; qEnv(k, :).'; 0; 0; 0], wind, 1.225, 0);
+                air(k, :) = env.air_velocity_frd_m_s.';
+            end
+            v = velocity(tPos);
+            log.signals.rotor_environment = timetable(seconds(tEnv), air, VariableNames = "air_velocity_frd_m_s");
+            log.signals.vehicle_local_position = timetable(seconds(tPos), v(:, 1), v(:, 2), v(:, 3), VariableNames = ["vx", "vy", "vz"]);
+            log.signals.vehicle_attitude = timetable(seconds(tAtt), attitude(tAtt), VariableNames = "q");
             [tw, w] = viz.windAtVehicle(log);
-            testCase.verifyEqual(w, repmat(wind, numel(tw), 1), "AbsTol", 1e-9);
-            testCase.verifyEqual(tw([1 end]), t([1 end]));
-            testCase.verifyEqual(viz.windAtVehicle(struct("signals", struct())), zeros(0, 1), "a log without the topic");
+            testCase.verifyEqual(w, repmat(wind.', numel(tw), 1), "AbsTol", 0.05);
+            testCase.verifyEqual(tw([1 end]), [0; 10], "AbsTol", 1e-9);
+            [tNone, wNone] = viz.windAtVehicle(struct("signals", struct()));
+            testCase.verifyEmpty(tNone); testCase.verifyEmpty(wNone);
+            short = log; short.signals.vehicle_attitude = short.signals.vehicle_attitude(1, :);
+            testCase.verifyEmpty(viz.windAtVehicle(short));
+            late = log; late.signals.rotor_environment = late.signals.rotor_environment(tEnv > 4, :);
+            tLate = viz.windAtVehicle(late);
+            testCase.verifyGreaterThanOrEqual(min(tLate), 4, "nothing is extrapolated before the air velocity starts");
         end
 
         function theTwoTabsHaveTheirCharts(testCase)
@@ -56,6 +78,12 @@ classdef vizSpectrumWindTest < matlab.unittest.TestCase
             testCase.verifyNumElements(spectra, 6, "body rate and torque command, three axes each");
             lines = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "InterceptAxis", "y");
             testCase.verifyEqual(sort([lines.Value]), [20 20 20 40 40 40], "the cutoffs of the parameters, one per chart");
+            top = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "Label", "IMU_GYRO_CUTOFF 40 Hz");
+            testCase.verifyNumElements(top, 3, "the gyro filter on the body-rate row");
+            testCase.verifyNumElements(findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantline", "Label", "IMU_DGYRO_CUTOFF 20 Hz"), 3);
+            for region = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantregion")'
+                testCase.verifyEqual(region.Value, [2 12]);
+            end
             testCase.verifyNumElements(findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "constantregion"), 6, "the band that the caller gave");
             words = "";
             for h = findall(findall(f, "Type", "uitab", "Title", "Spectrograms"), "Type", "tiledlayout")', words = words + string(h.Subtitle.String); end
