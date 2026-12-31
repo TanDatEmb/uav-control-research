@@ -198,17 +198,19 @@ function fig = vehicle_panel(m, d)
         catch cause
             setStatus(cause.message, true); return
         end
-        applied = state;
         showState();
         setStatus("Applied """ + label + """ to " + m + ". The next flight uses it; its name is in the log.", false);
     end
     function showState()
         % Three facts, kept apart: what the next Run flies, whether the panel differs from that, whether it is a saved set.
+        applied = vehicle_state(m);   % read again: the model is the truth, not a copy made when the panel opened
         if isempty(applied)
             base = d.defaults; baseFollow = false; baseYaw = false;
             next = "Next Run: the vehicle of the files in config/ (nothing applied to the model).";
         else
-            base = applied.values; baseFollow = applied.follow; baseYaw = applied.apply_yaw;
+            base = d.defaults;
+            for n = string(fieldnames(applied.values))', if isfield(base, n), base.(n) = applied.values.(n); end, end
+            baseFollow = applied.follow; baseYaw = applied.apply_yaw;
             next = "Next Run: """ + string(applied.name) + """, applied to the model (" + diffCount(base) + " changed from the defaults; mass " + ...
                 sprintf("%.5g", base.mass_kg) + " kg).";
         end
