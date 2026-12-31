@@ -107,7 +107,7 @@ In the Project Shortcuts tab press "Vehicle configuration". The window sets the 
 mass, the three inertias, arm length, thrust constant, motor lag speeding up and slowing down, command delay, motor tilt (one angle, or one for each motor, 0 to 5 deg),
 ESC current limit and battery capacity. Each row shows its unit, its default and its limits.
 
-- **Arm length and thrust constant** move the rotors and the thrust of the vehicle, and the mixer gets the same rotor positions. The drag torque of the propellers follows the thrust constant.
+- **Arm length and thrust constant** move the rotors and the thrust of the vehicle, and the mixer gets the same rotor positions (profile `x500_corrected`; `px4_v1_18_sitl` keeps the positions of PX4). The drag torque of the propellers follows the thrust constant.
   With upright motors the mixer matrix stays the same, because it is normalised as in PX4; what changes is the torque behind each command, so the loops get faster or slower.
   The inertia and the gains do not change by themselves: the window says how much each loop changes and when the hover thrust of the controller no longer fits.
 

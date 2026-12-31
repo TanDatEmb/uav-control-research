@@ -194,6 +194,10 @@ classdef vehicleConfigTest < matlab.unittest.TestCase
                 [kF kF kF], "RelTol", 1e-12);
             testCase.verifyEqual(p.propulsion.rotor_moment_coeff_nm_s2, 0.016 * kF, "RelTol", 1e-12);
             testCase.verifyEqual(ic.force(3), 1.2 * ic0.force(3), "RelTol", 1e-9, "the same command gives 1.2 times the thrust");
+            gain = @(p) p.propulsion.motor_thrust_coeff_n_s2 * diag(alloc.effectivenessMatrix(p.alloc) * p.M);
+            ratio = gain(p) ./ gain(p0);   % real torque and thrust per command, tilted motors
+            tilted = vehicle_derived(d, setfield(d.defaults, "tilt_deg", [3 3 3 3])).loop_gain_factor;
+            testCase.verifyEqual(vehicle_derived(d, v).loop_gain_factor ./ tilted, ratio([1 2 3 6])', "RelTol", 1e-3);
             testCase.verifyEqual(p.mass_properties, p0.mass_properties, "mass and inertia are values of their own");
         end
 
@@ -215,7 +219,10 @@ classdef vehicleConfigTest < matlab.unittest.TestCase
                 for level = enumeration("propulsion.PropellerModel")'
                     cfg = vehicleConfigTest.flight(); cfg.levels = struct("propeller", level);
                     [p, ic] = models.firstFlightSetup(vehicle_cfg(cfg, vehicleConfigTest.state("k", v, false, false)));
-                    testCase.verifyEqual(numel(p.propulsion.advance_ratio_table.advance_ratio), 20, "a fixed size, so no build");
+                    t = p.propulsion.advance_ratio_table;
+                    testCase.verifyEqual(numel(t.advance_ratio), 20, "a fixed size, so no build");
+                    testCase.verifyGreaterThan([diff(t.advance_ratio); t.thrust_coeff; t.power_coeff], 0);
+                    testCase.verifyEqual(t.thrust_coeff(end) / t.thrust_coeff(5), 0.045, "AbsTol", 0.005, "the table ends at the same share of the hover thrust");
                     testCase.verifyLessThan(ic.force(3), 0, string(level));
                 end
             end
@@ -248,16 +255,20 @@ classdef vehicleConfigTest < matlab.unittest.TestCase
             plain = run_flight(cfg);
             built = @() string({dir(fullfile(sharedFlight.cache(), "slprj", "**", "*.l")).name});
             before = built();
+            testCase.assertNotEmpty(before);
             v = d.defaults; v.arm_length_m = 1.2 * v.arm_length_m; v.thrust_coeff_n_s2 = 1.1 * v.thrust_coeff_n_s2;
             vehicle_apply(testCase.Model, vehicleConfigTest.state("long arm", v, false, false));
+            p = model_p(testCase.Model);
+            testCase.verifyEqual(hypot(p.rotor(1).position_frd_m(1), p.rotor(1).position_frd_m(2)), v.arm_length_m, "RelTol", 1e-12);
+            testCase.verifyEqual(p.alloc.CA_ROTOR0_PX, p.rotor(1).position_frd_m(1));
             changed = run_flight(cfg);
             testCase.verifyEqual(built(), before, "no block is built again");
             at = @(log, t) interp1(log.time_s, log.state, t);
             early = at(changed, 0.005) - at(plain, 0.005);
             testCase.verifyEqual(early(6), -0.1 * d.g * 0.005, "RelTol", 0.1, "10 % more thrust than the weight at the start");
             step = c.events(1).start_s;
-            rate = @(log) [0 0 0 0 0 0 0 0 0 0 1 0 0] * (at(log, step + 0.012) - at(log, step))';
-            testCase.verifyEqual(rate(changed) / rate(plain), 1.2 * 1.1, "RelTol", 0.05, "roll torque of the same command: arm times thrust");
+            rate = @(log) [0 0 0 0 0 0 0 0 0 0 1 0 0] * (at(log, step + 0.006) - at(log, step))';
+            testCase.verifyEqual(rate(changed) / rate(plain), 1.2 * 1.1, "RelTol", 0.05, "roll torque before the feedback acts: arm times thrust");
         end
 
         function aBadValueOrARunChangesNothing(testCase)

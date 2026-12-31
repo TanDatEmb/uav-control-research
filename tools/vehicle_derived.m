@@ -33,7 +33,7 @@ function out = vehicle_derived(d, v)
     out.yaw_gain_factor = NaN;
     out.loop_gain_factor = nan(1, 4);
     out.notes = strings(1, 0);
-    if any(scalars <= 0) || ~all(isfinite(scalars)), return, end   % no geometry to compute with
+    if any([scalars inertia] <= 0) || ~all(isfinite([scalars inertia])), return, end   % nothing to compute with
     try
         body = struct("arm_length_m", v.arm_length_m, "motor_thrust_coeff_n_s2", v.thrust_coeff_n_s2);
         rotor = rotor_params("motor_params", body).p_rotor;   % refuses a thrust constant that the blade model cannot have
