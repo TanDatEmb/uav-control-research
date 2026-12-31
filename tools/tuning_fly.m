@@ -18,6 +18,7 @@ function log = tuning_fly(m, d, mission, gains)
     end
     cfg.levels = levels;
     cfg.gains = gains;
+    cfg = vehicle_cfg(cfg, vehicle_state(m));   % the vehicle applied to the model, if any (trial: the Fly step flies it)
     dirty = get_param(m, "Dirty");
     own = {"StartFcn", get_param(m, "StartFcn"), "StopFcn", get_param(m, "StopFcn")};   % those of the 3D view wait for its own run
     restoreModel = onCleanup(@() set_param(m, own{:}, "Dirty", dirty));

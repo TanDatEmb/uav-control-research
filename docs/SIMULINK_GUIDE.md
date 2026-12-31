@@ -82,13 +82,32 @@ The links "the mission", "the vehicle" and "the gains" on the top page open them
 | the vehicle | `config/vehicle/rigid_body_params.m` |
 | the gains | `config/ctrl/px4_default_gains.m` |
 
-Parameter values live in `config/`; no number is typed on the canvas. The windows "Vehicle configuration" and "Tune gains" (below) change the open model only, and no file in `config/`.
+Parameter values live in `config/`; no number is typed on the canvas. The window "Flight setup" (below) changes the open model only, and no file in `config/`.
 A changed file in `config/` reaches the model only when the model is loaded again: close it without saving and open it, or run `get_param('uav_first_flight','ModelWorkspace').reload`.
 Run does not read `config/` again; it only refreshes the texts and scales on the canvas.
 
+## Flight setup
+
+In the Project Shortcuts tab press "Flight setup". One window sets the flight, the vehicle, the controller and the model levels, without editing files.
+**What the window shows is what the next Run flies:** a change acts on the open model at once, there is no Apply button.
+
+- **Changes:** the button at the top right says "All defaults" or, for example, "3 changes". It lists each changed value, old and new, and puts one or all back.
+  The list compares with the defaults or with the last Run. Undo and Redo (Ctrl+Z, Ctrl+Y) step through your changes.
+- **Mission:** the flight that Run flies, its length and its wind. A mission can bring model levels of its own; the Model page marks them "set by" that mission.
+- **Vehicle:** mass, inertia, arm length, thrust constant, motor lag and delay, motor tilt, ESC current limit and battery capacity, with thrust to weight and hover thrust computed from them.
+  A vehicle that cannot fly stays in the window with the reason, the model keeps the last one that can, and Run waits. A number outside its limits is refused.
+- **Controller:** all gains and limits with the names, units and limits of PX4; they also act during a flight. The gains never follow the vehicle by themselves.
+  When they do not fit, "Calculate from vehicle" shows the present and the calculated values side by side, and "Load into controller" takes the ones you tick.
+- **Test step:** "Fly step" flies the chosen step with the vehicle and levels of the window and draws the response, with rise time, overshoot and settling time.
+- **Model:** the level of each part, or all at once: simple, detailed, most detailed.
+- **Run, Stop, Analyze, Replay 3D** act on the open model; Analyze and Replay need a flight first.
+
+Vehicle and gains can be saved under a name of your own (files in your MATLAB preferences folder). Flight, vehicle and levels wait for the end of a run.
+All of it is lost when the model closes. The two windows of v1.3 still open with `tuning_panel` and `vehicle_panel`; the next two sections describe them.
+
 ## Tune the gains
 
-In the Project Shortcuts tab press "Tune gains". The window lists every gain and limit of the PID cascade with the names, units and limits of PX4, so a value can be copied to QGroundControl.
+`tuning_panel` lists every gain and limit of the PID cascade with the names, units and limits of PX4, so a value can be copied to QGroundControl.
 
 - **Change a value:** move a slider or type a number. It acts at once, also during a flight. Rows marked "next flight" are read at the start of a flight.
   A value outside the limits, or one that the controller refuses, changes nothing; the line at the bottom says why.
@@ -98,12 +117,12 @@ In the Project Shortcuts tab press "Tune gains". The window lists every gain and
 - **Fly mission** flies a mission with these values; "Control quality page" then shows its numbers.
   The page has two tabs. "Control quality" works for any flight: every loop (body rate, attitude, velocity, position, three axes each) shows setpoint and estimate over the flight, the error, and numbers (RMS, largest, error while holding and while moving, delay behind the setpoint); a strip shows when a motor was at its limit. "Step responses" needs steps of the setpoint and says why a loop has none.
 
-The test flights use a motor lag of 35 ms, for which the tuned set was made. Run in Simulink flies with the motor of the model.
+The test flights use a motor lag of 35 ms, for which the tuned set was made. Run in Simulink flies with the motor of the model. With an applied vehicle both fly that vehicle.
 Changed values stay when you choose another flight in Settings, and are lost when the model closes.
 
 ## Set up the vehicle
 
-In the Project Shortcuts tab press "Vehicle configuration". The window sets the vehicle before a flight, without editing files:
+`vehicle_panel` sets the vehicle before a flight, without editing files:
 mass, the three inertias, arm length, thrust constant, motor lag speeding up and slowing down, command delay, motor tilt (one angle, or one for each motor, 0 to 5 deg),
 ESC current limit and battery capacity. Each row shows its unit, its default and its limits.
 

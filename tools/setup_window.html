@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!-- Page of tools/setup_window.m (issue #405). It draws the state that MATLAB sends ("describe" once, then "state") and sends one message per
+     action; it holds no value of its own except what is being typed. arr() because MATLAB sends a list of one as a single value. -->
+<html lang="en"><head><meta charset="utf-8"><title>Flight setup</title>
+<style>
+:root{--bg:#fff;--pane:#f3f4f6;--ink:#15181e;--mute:#59616e;--line:#d5d9df;--blue:#1240e0;--chg:#b34700;--bad:#c01818}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr)}
+button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:34px;padding:4px 10px}
+button{cursor:pointer}button:hover:enabled{border-color:var(--blue)}:focus-visible{outline:2px solid var(--blue);outline-offset:1px}:disabled{opacity:.5;cursor:default}
+input[type=number]{width:100%;text-align:right;font-variant-numeric:tabular-nums}input[type=checkbox]{min-height:0;width:17px;height:17px;accent-color:var(--blue)}
+input[type=range]{padding:0;border:0;min-height:20px;width:100%;accent-color:var(--blue);background:none}
+h2{font-size:16px;margin:0}h3{font-size:14px;margin:16px 0 4px}p{margin:0}.m{color:var(--mute)}.main{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
+header{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}#msg{flex:1}#msg.bad{color:var(--bad)}
+#pill.on{border-color:var(--chg);color:var(--chg);font-weight:600}
+#app{display:grid;grid-template-columns:136px minmax(0,1fr) auto;min-height:0}
+nav{border-right:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:4px;background:var(--pane)}
+nav button{display:flex;justify-content:space-between;border-color:transparent;background:none;text-align:left}nav button[aria-current=true]{background:var(--bg);border-color:var(--line);font-weight:600}
+.n{color:var(--chg);font-weight:600}#page{overflow:auto;padding:12px}#draw{width:370px;border-left:1px solid var(--line);overflow:auto;padding:12px}#draw[hidden]{display:none}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:6px;overflow:hidden}.seg button{border:0;border-radius:0;min-height:32px}.seg button[aria-pressed=true]{background:var(--blue);color:#fff;opacity:1}
+.chg{display:grid;grid-template-columns:minmax(0,1fr) auto 34px;gap:4px 8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}.chg b{font-weight:500;overflow-wrap:anywhere}.chg span{text-align:right}.back{padding:0;width:34px}
+summary{cursor:pointer;padding:8px 0;font-weight:600}.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start;max-width:1240px}
+.f{display:grid;grid-template-columns:minmax(0,1fr) 116px 62px 34px;gap:8px;align-items:center;margin-top:6px}.f .m{font-size:13px}.f small{display:block;color:var(--mute);font-size:12.5px}
+.row{display:grid;grid-template-columns:176px minmax(40px,1fr) 88px 52px 34px;gap:8px;align-items:center;padding:2px 0}.row span{overflow-wrap:anywhere;font-size:13px}
+.c input[type=number]{border-color:var(--chg);box-shadow:inset 3px 0 var(--chg)}
+.note{border:1px solid var(--chg);border-radius:8px;padding:10px 12px;margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:860px}.note p{flex:1 1 260px}.note.bad{border-color:var(--bad)}
+table{border-collapse:collapse;width:100%}td,th{padding:6px;border-top:1px solid var(--line);text-align:left}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.lv{display:grid;grid-template-columns:140px minmax(0,1fr) 34px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+svg{display:block;width:100%;background:var(--pane);border-radius:8px}svg text{font:13px "Segoe UI",system-ui,sans-serif;fill:var(--ink)}
+</style></head><body>
+<header><button class="main" id="run" data-do="run" disabled>Run</button><button id="stop" data-do="stop" disabled>Stop</button><button id="analyze" data-do="analyze">Analyze</button><button id="replay" data-do="replay">Replay 3D</button><span id="msg" class="m" role="status">Reading the model…</span><button id="undo" data-do="undo" title="Ctrl+Z" disabled>Undo</button><button id="redo" data-do="redo" title="Ctrl+Y" disabled>Redo</button><button id="pill"></button></header>
+<div id="app"><nav id="nav"></nav><main id="page"></main><aside id="draw" hidden></aside></div>
+<script>
+let C=null,D=null,V=null,page='Mission',open=false,tab='',find='',only=false,review=false,saving='',each=false,stepN=1,stepSize=null,simTime=0,t0=0,tick=0,editing='',late=false;
+const $=s=>document.querySelector(s),arr=x=>Array.isArray(x)?x:x==null||x===''?[]:[x],esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const F=v=>typeof v==='number'?v&&Math.abs(v)<1e-4?String(+v.toPrecision(5)).includes('e')?String(+v.toPrecision(5)):(+v.toPrecision(5)).toExponential():String(+v.toPrecision(5)):v==null?'-':v,U=u=>u==='-'?'':esc(u).replace(/\^2/g,'²').replace(/\^3/g,'³').replace('A h','Ah');
+const send=q=>C&&C.sendEventToMATLAB('act',q),same=(a,b)=>JSON.stringify(arr(a))===JSON.stringify(arr(b));
+const PAGES=['Mission','Vehicle','Controller','Model'],busy=()=>V.flying||V.status!=='stopped',lock=()=>busy()?'disabled':'';
+const back=(field,key,on)=>on?`<button class="back" data-back="${field}.${esc(key)}" title="Put back" aria-label="Put back ${esc(key)}" ${field==='gains'&&!V.flying?'':lock()}>↺</button>`:'<span></span>';
+const changed=(field,key)=>arr(V.changes).some(c=>c.field===field&&c.key===key);
+
+function head(){
+ const c=arr(V.changes),run=$('#run'),last=V.compare==='last';
+ run.textContent=V.flying?'Test step…':V.status!=='stopped'?'Running…':`Run ${F(V.duration)} s`;
+ run.title=V.problem||'The next Run flies what this window shows';
+ run.disabled=busy()||!!V.problem;$('#stop').disabled=V.status==='stopped';for(const k of['analyze','replay'])$('#'+k).disabled=busy();
+ $('#undo').disabled=!V.undo||V.flying;$('#redo').disabled=!V.redo||V.flying;
+ $('#pill').textContent=c.length?`${c.length} change${c.length>1?'s':''}`:last?'Same as last Run':'All defaults';$('#pill').className=c.length?'on':'';$('#pill').setAttribute('aria-expanded',open);
+ if(!V.flying){clearInterval(tick);tick=0}
+ const n=V.note||{};$('#msg').className=n.error||V.problem?'bad':'m';
+ $('#msg').textContent=n.text||V.problem||(V.flying?'':V.status==='running'?`${F(+(+simTime).toFixed(1))} of ${F(V.duration)} s`:V.status==='stopped'?'':'Preparing the model. The first flight on a computer builds it, which takes minutes.');
+ if(V.flying&&!tick){t0=Date.now();const f=()=>$('#msg').textContent=`Flying the test step, ${Math.round((Date.now()-t0)/1000)} s. The first flight on a computer builds the model, which takes minutes.`;f();tick=setInterval(f,500)}
+ $('#nav').innerHTML=PAGES.map(p=>{const k=c.filter(x=>x.group===p).length;return`<button data-p="${p}" aria-current="${p===page}">${p}${k?`<span class="n">${k}</span>`:''}</button>`}).join('');
+ $('#draw').hidden=!open;
+ if(open)$('#draw').innerHTML=`<h2>Changes</h2><div class="seg" style="margin:8px 0"><button data-cmp="defaults" aria-pressed="${!last}">From defaults</button><button data-cmp="last" aria-pressed="${last}" ${V.hasRun?'':'disabled title="No Run yet"'}>Since last Run</button></div>`+
+  (c.length?PAGES.map(g=>{const x=c.filter(y=>y.group===g);return x.length?`<details ${x.length<7?'open':''}><summary>${g} <span class="n">${x.length}</span>${g==='Controller'&&x.length>6?` <span class="m">${esc(V.sets.gainsNow)}</span>`:''}</summary>${x.map(y=>`<div class="chg"><b>${esc(y.label)}</b><span><span class="m">${esc(y.was)}</span> → ${U(y.now)}</span>${back(y.field,y.key,!(y.field==='levels'&&arr(V.forced).includes(y.key)))}</div>`).join('')}</details>`:''}).join('')+`<button data-back="all" style="margin-top:10px" ${lock()}>Put everything back</button>`:`<p class="m">${last?'The next Run is the same as the last one.':'Every value is the default.'}</p>`);
+}
+const pick=(id,list,now,own)=>`<select id="${id}" ${lock()}>${[...arr(list),...(own&&!arr(list).includes(now)?[now]:[])].map(n=>`<option ${n===now?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
+const saver=what=>saving===what?`<input id="save-name" placeholder="Name of the set" maxlength="40"><button data-save="${what}">Save</button><button data-saving="">Cancel</button>`:`<button data-saving="${what}">Save as…</button>`;
+
+function mission(){return`<h2>Mission</h2><div class="bar" style="margin-top:10px"><label for="flight">Flight</label>${pick('flight',D.flights,V.flight)}${back('mission','flight',changed('mission','flight'))}</div>
+ <p style="margin-top:12px">Lasts ${F(V.duration)} s</p><p style="margin-top:4px">${esc(V.wind)}</p>`}
+
+function vehicle(){
+ const tilt=arr(V.vehicle.tilt_deg),four=each||new Set(tilt).size>1,d=V.derived;
+ const f=r=>{const v=r.name==='tilt_deg'?tilt[0]:V.vehicle[r.name],c=changed('vehicle',r.name),lim=`${F(r.min)} to ${F(r.max)} ${r.unit}`,cell=(v,i)=>`<input type="number" step="any" id="v-${r.name}${i??''}" data-v="${r.name}" ${i==null?'':`data-i="${i}"`} value="${F(v)}" title="${esc(lim)}" aria-label="${esc(r.label)}${i==null?'':' '+(i+1)}" ${lock()}>`;
+  return`<div class="f ${c?'c':''}"><label for="v-${r.name}">${esc(r.label)}${r.note?`<small>${esc(r.note)}</small>`:''}</label>${r.name==='tilt_deg'&&four?'<span></span>':cell(v)}<span class="m">${U(r.unit)}</span>${back('vehicle',r.name,c)}</div>`+
+  (r.name==='tilt_deg'?`<label class="bar" style="margin-top:4px"><input type="checkbox" id="each" ${four?'checked':''} ${lock()}>Each motor its own angle</label>${four?`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px" class="${c?'c':''}">${tilt.map((v,i)=>cell(v,i)).join('')}</div>`:''}`:'')};
+ const g=[...new Set(arr(D.vehicle).map(r=>r.group))],a=62+Math.max(12,Math.min(75,V.vehicle.arm_length_m/D.defaults.vehicle.arm_length_m*42)),h=[[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,y])=>[190+x*a*.707,160+y*a*.707]);
+ const no=V.problem?'':fits();
+ return`<div class="two"><section><div class="bar"><h2>Vehicle</h2>${pick('vehicleset',V.sets.vehicle,V.sets.vehicleNow,true)}${saver('vehicle')}</div>${g.map(q=>`<h3>${q}</h3>${arr(D.vehicle).filter(r=>r.group===q).map(f).join('')}`).join('')}</section>
+ <section>${V.problem?`<div class="note bad" style="margin:0 0 12px"><p>${esc(V.problem)} Run waits, the model keeps the last vehicle that can fly.</p></div>`:''}<svg viewBox="0 0 380 320" role="img" aria-label="Top view of the vehicle"><g stroke="#4a5364" stroke-width="9">${h.map(([x,y])=>`<line x1="190" y1="160" x2="${x}" y2="${y}"/>`).join('')}</g>${h.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="46" fill="#cfdcff" fill-opacity=".75" stroke="#1240e0"/>`).join('')}<rect x="162" y="128" width="56" height="64" rx="9" fill="#15181e"/><path d="M181 137h18l-9-13z" fill="#fff"/><text x="190" y="18" text-anchor="middle">front</text><text x="190" y="${206+Math.min(20,a*.1)}" text-anchor="middle">${F(V.vehicle.mass_kg)} kg</text><text x="190" y="308" text-anchor="middle">arm ${F(V.vehicle.arm_length_m)} m</text></svg>
+ <table style="margin-top:12px"><tr><td>Thrust to weight</td><td class="r">${F(+(+d.thrust_to_weight).toPrecision(3))}</td></tr><tr><td>Hover thrust</td><td class="r">${F(+(100*d.hover_thrust).toPrecision(3))} %</td></tr><tr><td>Rotor speed in hover</td><td class="r">${Math.round(d.hover_speed)} rad/s</td></tr></table>${no}</section></div>`}
+function fits(){const n=arr(V.calculated).filter(r=>!r.fits);
+ return n.length&&!review?`<div class="note"><p>The controller is set for another vehicle: ${n.map(r=>esc(r.label.toLowerCase())).join(', ')}.</p><button data-review="1">Compare and load</button></div>`:''}
+
+function controller(){
+ const tabs=[...new Set(arr(D.gains).map(r=>r.tab))];tab=tab||tabs[0];const many=find||only;
+ const row=r=>{const v=V.gains[r.name],d=D.defaults.gains[r.name],c=changed('gains',r.name),hi=r.max!=null&&(r.max<=5*Math.max(d,v)||d<=0)?r.max:d>0||v>0?Math.min(+(3*Math.max(d,v)).toPrecision(2),r.max??Infinity):0,dis=V.flying?'disabled':'';
+  return`<div class="row ${c?'c':''}"><span title="${r.min==null?'':F(r.min)}${r.max==null?' or more':' to '+F(r.max)}, default ${F(d)}">${r.name}${r.acts==='at once'?'':`<br><span class="m">${esc(r.acts)}</span>`}</span>${hi?`<input type="range" id="r-${r.name}" data-g="${r.name}" min="${r.min??0}" max="${hi}" step="${(hi-(r.min??0))/200}" value="${v}" aria-label="${r.name}" ${dis}>`:'<span></span>'}<input type="number" step="any" id="g-${r.name}" data-g="${r.name}" value="${F(v)}" aria-label="${r.name}" ${dis}><span class="m">${U(r.unit)}</span>${back('gains',r.name,c)}</div>`};
+ let g='';const list=arr(D.gains).filter(r=>(many||r.tab===tab)&&r.name.includes(find.toUpperCase())&&(!only||V.gains[r.name]!==D.defaults.gains[r.name])).map(r=>{const k=r.tab+r.group,h=k!==g?`<h3>${many?esc(r.tab)+': ':''}${esc(r.group)}</h3>`:'';g=k;return h+row(r)}).join('')||'<p class="m" style="margin-top:12px">No gain matches.</p>';
+ const calc=arr(V.calculated);
+ return`<div class="bar"><h2>Controller</h2><span class="m">${esc(D.controller)}</span>${pick('gainset',V.sets.gains,V.sets.gainsNow,true)}${saver('gains')}<button data-review="${review?'':'1'}" ${calc.length?'':'disabled'}>Calculate from vehicle</button></div>
+ ${V.lag?`<div class="note"><p>${esc(V.lag)}</p></div>`:''}${review&&calc.length?`<div class="note" style="display:block"><b>Calculated from the vehicle</b><table style="margin-top:8px"><tr><th></th><th>Value</th><th></th><th class="r">Now</th><th class="r">Calculated</th></tr>${calc.map((r,i)=>`<tr><td><input type="checkbox" id="k${i}" data-k="${i}" ${r.fits?'disabled':'checked'}></td><td><label for="k${i}">${esc(r.label)}</label></td><td class="m">${r.param}</td><td class="r">${F(r.now)}</td><td class="r">${r.fits?'<span class="m">fits</span>':`<b>${F(r.value)}</b>`}</td></tr>`).join('')}</table><div class="bar" style="margin-top:10px"><button class="main" data-load ${calc.some(r=>!r.fits)?'':'disabled'}>Load into controller</button><button data-review="">Close</button></div></div>`:fits()}
+ <div class="two" style="margin-top:12px"><section><div class="seg">${tabs.map(t=>`<button data-tab="${esc(t)}" aria-pressed="${t===tab&&!many}">${esc(t)}</button>`).join('')}</div><div class="bar" style="margin-top:8px"><input id="find" placeholder="Find a gain" value="${esc(find)}"><label class="bar"><input type="checkbox" id="only" ${only?'checked':''}>Changed only</label></div>${list}</section><section>${test()}</section></div>`}
+function test(){
+ const s=arr(D.steps)[stepN-1],r=V.step;stepSize??=s.size;
+ let plot='<text x="230" y="140" text-anchor="middle" style="fill:var(--mute)">Fly step draws the response here</text>',num='';
+ if(r){const t=arr(r.time),y=arr(r.response),c=arr(r.command),lo=Math.min(0,...y),hi=Math.max(...y,...c),X=v=>46+v/t.at(-1)*400,Y=v=>232-(v-lo)/(hi-lo||1)*205,L=q=>'M'+t.map((v,i)=>`${X(Math.max(0,v)).toFixed(1)} ${Y(q[i]).toFixed(1)}`).join('L');
+  plot=`<path d="M46 20V${Y(0)}H446" fill="none" stroke="var(--mute)"/><path d="${L(c)}" fill="none" stroke="var(--chg)" stroke-width="2" stroke-dasharray="6 4"/><path d="${L(y)}" fill="none" stroke="var(--blue)" stroke-width="2"/><text x="40" y="${Y(r.size)+4}" text-anchor="end">${F(r.size)}</text><text x="40" y="${Y(0)+4}" text-anchor="end">0</text><text x="446" y="${Y(0)+18}" text-anchor="end">${F(+t.at(-1).toFixed(1))} s</text><text x="54" y="16">${esc(r.label)}, ${esc(r.unit)}</text><text x="446" y="16" text-anchor="end"><tspan style="fill:var(--chg)">asked</tspan>  <tspan style="fill:var(--blue)">flown</tspan></text>`;
+  num=`<div class="bar" style="margin-top:8px;gap:18px"><span>Rise ${F(+(+r.rise_s).toPrecision(3))} s</span><span>Overshoot ${F(+(+r.overshoot_pct).toPrecision(3))} %</span><span>Settled ${r.settle_s==null?'no':F(+(+r.settle_s).toPrecision(3))+' s'}</span><button data-do="quality">Control quality</button></div>`}
+ return`<div class="bar"><b>Test step</b><select id="step" ${lock()}>${arr(D.steps).map((q,i)=>`<option value="${i+1}" ${i+1===stepN?'selected':''}>${esc(q.label)}</option>`).join('')}</select><input type="number" id="size" step="any" style="width:80px" value="${F(stepSize)}" aria-label="Size of the step" ${lock()}><span class="m">${esc(s.unit)}</span><button class="main" id="fly" ${busy()||V.problem?'disabled':''}>Fly step</button></div><svg viewBox="0 0 460 262" style="margin-top:10px">${plot}</svg>${num}<p class="m" style="margin-top:6px">Flies the vehicle and the levels of this window.</p>`}
+
+function model(){return`<div style="max-width:860px"><div class="bar"><h2>Model</h2><span class="m">Set all to</span>${arr(D.levelsets).map((n,i)=>`<button data-ls="${i+1}" ${lock()}>${n}</button>`).join('')}</div><div style="margin-top:12px">${arr(D.parts).map(p=>{const own=arr(V.forced).includes(p.part);return`<div class="lv"><span>${esc(p.label)}</span><div class="bar"><div class="seg">${arr(p.text).map((t,i)=>`<button data-part="${p.part}" data-n="${i+1}" aria-pressed="${V.level[p.part]===i+1}" ${own?'disabled':lock()}>${esc(t)}</button>`).join('')}</div>${own?`<span class="m">set by ${esc(V.flight)}</span>`:''}</div>${back('levels',p.part,changed('levels',p.part)&&!own)}</div>`}).join('')}</div></div>`}
+
+function draw(){
+ if(!V||!D)return;const a=document.activeElement,id=a&&a.id;if(editing&&editing===id){late=true;return head()}late=false;const typed=id&&(id==='find'||id==='save-name')?{v:a.value,s:a.selectionStart}:null,at=$('#page').scrollTop;
+ head();$('#page').innerHTML={Mission:mission,Vehicle:vehicle,Controller:controller,Model:model}[page]();$('#page').scrollTop=at;
+ const n=id&&document.getElementById(id);if(n&&n!==document.activeElement){n.focus();if(typed){n.value=typed.v;n.setSelectionRange(typed.s,typed.s)}}
+}
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||t.disabled)return;const d=t.dataset;
+ if(d.p){page=d.p;saving='';draw();$('#page').scrollTop=0}else if(t.id==='pill'){open=!open;draw()}else if(d.do)send({do:d.do});
+ else if(d.cmp)send({do:'compare',value:d.cmp});
+ else if(d.back==='all')send({do:'putback'});else if(d.back){const i=d.back.indexOf('.');send({do:'putback',field:d.back.slice(0,i),key:d.back.slice(i+1)})}
+ else if('review'in d){review=!!d.review;page='Controller';draw();$('#page').scrollTop=0}
+ else if('load'in d){const v={};document.querySelectorAll('[data-k]').forEach(x=>{const r=arr(V.calculated)[+x.dataset.k];if(x.checked)v[r.param]=r.value});if(Object.keys(v).length){review=false;send({do:'gains',values:v})}}
+ else if(d.tab){tab=d.tab;find='';only=false;draw()}
+ else if('saving'in d){saving=d.saving;draw();$('#save-name')?.focus()}else if(d.save){const n=$('#save-name').value;saving='';send({do:'save',what:d.save,name:n})}
+ else if(d.ls)send({do:'levelset',value:+d.ls});else if(d.part)send({do:'level',key:d.part,value:+d.n});
+ else if(t.id==='fly')send({do:'fly',step:stepN,size:stepSize})});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset,v=parseFloat(t.value);editing='';
+ if(d.v){if(!isFinite(v))return draw();const a=arr(V.vehicle.tilt_deg).slice();if(d.v==='tilt_deg'){if(d.i==null)a.fill(v);else a[+d.i]=v}send({do:'vehicle',key:d.v,value:d.v==='tilt_deg'?a:v})}
+ else if(d.g){if(!isFinite(v))return draw();send({do:'gains',values:{[d.g]:t.type==='range'?+v.toPrecision(3):v}})}
+ else if(t.id==='each'){each=t.checked;const a=arr(V.vehicle.tilt_deg);if(!each&&new Set(a).size>1)send({do:'vehicle',key:'tilt_deg',value:a.map(()=>a[0])});else draw()}
+ else if(t.id==='flight')send({do:'flight',value:t.value});else if(t.id==='vehicleset'||t.id==='gainset'){if(t.value!=='Own values')send({do:t.id,value:t.value})}
+ else if(t.id==='only'){only=t.checked;draw()}else if(t.id==='step'){stepN=+t.value;stepSize=null;draw()}else if(t.id==='size'){if(isFinite(v))stepSize=v;draw()}});
+document.addEventListener('input',e=>{const t=e.target;if(t.type==='number'||t.type==='range')editing=t.id;   // no redraw while a value is typed or dragged
+ if(t.id==='find'){find=t.value;draw()}else if(t.type==='range')$('#g-'+t.dataset.g).value=+(+t.value).toPrecision(3)});
+document.addEventListener('focusout',()=>setTimeout(()=>{editing='';if(late)draw()}));
+document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')&&V&&!V.flying&&!/^(find|save-name)$/.test(e.target.id)){e.preventDefault();send({do:k==='z'?'undo':'redo'})}
+ else if(e.key==='Enter'&&e.target.id==='save-name')document.querySelector('[data-save]').click()});
+let bad='';window.onerror=(m,s,l)=>{bad=m+' at line '+l;send({do:'drawn',error:bad})};
+function setup(c){C=c;
+ c.addEventListener('describe',e=>{D=e.Data;draw()});
+ c.addEventListener('state',e=>{V=e.Data;draw();if(D)send({do:'drawn',error:bad,pill:$('#pill').textContent,run:$('#run').textContent,msg:$('#msg').textContent})});
+ c.addEventListener('time',e=>{simTime=e.Data;if(V&&V.status==='running')head()});
+ send({do:'ready'})}
+</script></body></html>

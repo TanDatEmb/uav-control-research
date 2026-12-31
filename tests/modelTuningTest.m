@@ -163,6 +163,25 @@ classdef modelTuningTest < matlab.unittest.TestCase
             end
         end
 
+        function aStepFliesTheVehicleThatIsApplied(testCase)
+            % Issue #405: the Fly step flies the vehicle of the Vehicle tab; without one it keeps the motor of d.flight.
+            d = px4_tuning();
+            mission = flight_timeline({3, "position_m", [0; 0; -1]});
+            stub = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            writelines(["function log = run_flight(cfg, m)"; "log = {cfg, m};"; "end"], fullfile(stub, "run_flight.m"));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(stub));
+            without = tuning_fly(testCase.Model, d, mission, d.defaults);
+            testCase.verifyFalse(isfield(without{1}, "vehicle"), "no vehicle applied: none in the flight");
+            testCase.verifyEqual(without{1}.motor_params, "motor_params_lag_35ms");
+            v = vehicle_description().defaults;
+            v.mass_kg = 1.3 * v.mass_kg; v.lag_up_s = 0.02;
+            vehicle_apply(testCase.Model, struct("name", "Heavy", "values", v, "follow", false, "apply_yaw", false));
+            testCase.addTeardown(@() vehicle_apply(testCase.Model, []));
+            applied = tuning_fly(testCase.Model, d, mission, d.defaults);
+            testCase.verifyEqual(applied{1}.vehicle.mass_kg, v.mass_kg);
+            testCase.verifyEqual(applied{1}.vehicle.time_constant_up_s, 0.02);
+        end
+
         function settingsKeepsTunedGains(testCase)
             d = px4_tuning();
             tuning_apply(testCase.Model, d, struct("MC_ROLL_P", 7));

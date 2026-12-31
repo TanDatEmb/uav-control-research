@@ -24,6 +24,7 @@ function r = tuning_step(m, d, step, size, gains)
             tilt = zeros(3, 1);
             tilt(step.axis) = frames.degToRad(size);
             [~, ~, ~, k] = models.firstFlightSetup();
+            if isfield(gains, "MPC_THR_HOVER"), k.gains.MPC_THR_HOVER = gains.MPC_THR_HOVER; end
             last = {4, "attitude_rad", tilt, "thrust", min(1, k.gains.MPC_THR_HOVER / cos(norm(tilt(1:2))))};   % about the weight
     end
     mission = flight_timeline({before, "position_m", hold}, [last, {"measure", step.axis}]);
