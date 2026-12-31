@@ -51,7 +51,7 @@ function fig = setup_window(m, fly)
     function handle(q)
         T = S;
         switch string(q.do)
-            case "ready", sendEventToHTMLSource(page, "describe", describe()); return
+            case "ready", sendEventToHTMLSource(page, "describe", jsonencode(describe())); return
             case "vehicle", T.vehicle.(q.key) = reshape(double(q.value), 1, []);
             case "gains"
                 for name = string(fieldnames(q.values))', T.gains.(name) = double(q.values.(name)); end
@@ -148,7 +148,7 @@ function fig = setup_window(m, fly)
         landed = onCleanup(@() land());
         view = getappdata(fig, "view"); view.flying = true;
         setappdata(fig, "view", view);
-        sendEventToHTMLSource(page, "state", view); drawnow
+        sendEventToHTMLSource(page, "state", jsonencode(view)); drawnow
         r = fly(m, D.controller, test, double(q.size), S.gains);
         if ~isvalid(fig), return, end
         shown = unique(round(linspace(1, numel(r.time_s), 500)));
@@ -189,7 +189,7 @@ function fig = setup_window(m, fly)
             view = getappdata(fig, "view"); view.note = note;
         end
         setappdata(fig, "view", view);
-        sendEventToHTMLSource(page, "state", view);
+        sendEventToHTMLSource(page, "state", jsonencode(view));
     end
 
     function view = look()

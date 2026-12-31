@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <!-- Page of tools/setup_window.m (issue #405). It draws the state that MATLAB sends ("describe" once, then "state") and sends one message per
-     action; it holds no value of its own except what is being typed. arr() because MATLAB sends a list of one as a single value. -->
+     action; it holds no value of its own except what is being typed. States come as JSON text of jsonencode: sent as a struct, every string would arrive as a list of one. -->
 <html lang="en"><head><meta charset="utf-8"><title>Flight setup</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#12151b);--pane:light-dark(#f3f4f6,#1b1f27);--ink:light-dark(#15181e,#e9ecf1);--mute:light-dark(#59616e,#a0a9b7);--line:light-dark(#d5d9df,#343a46);--blue:light-dark(#1240e0,#8aa4ff);--on:light-dark(#fff,#0c1020);--chg:light-dark(#b34700,#ffa35c);--bad:light-dark(#c01818,#ff8080)}
-*{box-sizing:border-box;min-width:0}html,body{height:100%}
+*{scrollbar-color:var(--line) transparent;box-sizing:border-box;min-width:0}html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr)}
 button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:34px;padding:4px 10px}
 button{cursor:pointer}button:hover:enabled{border-color:var(--blue)}:focus-visible{outline:2px solid var(--blue);outline-offset:1px}:disabled{opacity:.5;cursor:default}
@@ -124,10 +124,12 @@ document.addEventListener('input',e=>{const t=e.target;if(t.type==='number'||t.t
 document.addEventListener('focusout',()=>setTimeout(()=>{if(document.activeElement?.id!==editing)editing='';if(late)update()}));
 document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')&&V&&!V.flying&&!/^(find|save-name)$/.test(e.target.id)){e.preventDefault();send({do:k==='z'?'undo':'redo'})}
  else if(e.key==='Enter'&&e.target.id==='save-name')document.querySelector('[data-save]').click()});
-let bad='';window.onerror=(m,s,l)=>{bad=m+' at line '+l;send({do:'drawn',error:bad})};
+let bad='';
+const guard=f=>e=>{try{f(e)}catch(x){bad=String(x&&x.stack||x);send({do:'drawn',error:bad,pill:'',run:'',msg:''})}};   // MATLAB swallows an error in a listener
+addEventListener('error',e=>{bad=e.message+' at line '+e.lineno;send({do:'drawn',error:bad,pill:'',run:'',msg:''})});
 function setup(c){C=c;
- c.addEventListener('describe',e=>{D=e.Data;draw()});
- c.addEventListener('state',e=>{V=e.Data;update();if(D)send({do:'drawn',error:bad,pill:$('#pill').textContent,run:$('#run').textContent,msg:$('#msg').textContent})});
+ c.addEventListener('describe',guard(e=>{D=JSON.parse(e.Data);draw()}));
+ c.addEventListener('state',guard(e=>{V=JSON.parse(e.Data);update();if(D)send({do:'drawn',error:bad,pill:$('#pill').textContent,run:$('#run').textContent,page,text:$('#page').textContent.length,msg:$('#msg').textContent})}));
  c.addEventListener('time',e=>{simTime=e.Data;if(V&&V.status==='running')head()});
  send({do:'ready'})}
 </script></body></html>

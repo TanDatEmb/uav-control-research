@@ -99,7 +99,7 @@ classdef setupWindowTest < matlab.unittest.TestCase
             testCase.act("do", "vehicle", "key", "mass_kg", "value", 2.6);
             testCase.verifyEqual(testCase.model().vehicle.mass_kg, 2.6);
             testCase.verifyEqual(testCase.model().gains.MC_ROLL_P, 5, "a vehicle change keeps the gains");
-            testCase.verifyEqual(model_p(testCase.Model).vehicle.mass_kg, 2.6, "RelTol", 1e-12);
+            testCase.verifyEqual(model_p(testCase.Model).mass_properties.mass_kg, 2.6, "RelTol", 1e-12);
             testCase.verifyEqual(testCase.changes(), ["Mass", "MC_ROLL_P"]);
             change = testCase.view().changes{1};
             testCase.verifyEqual([change.group, change.was, change.now], ["Vehicle", "2.0643", "2.6 kg"]);
@@ -159,7 +159,7 @@ classdef setupWindowTest < matlab.unittest.TestCase
             only = setup_state(testCase.Model, testCase.D);
             only.vehicle.mass_kg = 2.5; only.gains.MC_ROLL_P = 99;
             testCase.verifyError(@() setup_apply(testCase.Model, testCase.D, only), "tuning:limit");
-            testCase.verifyEqual(model_p(testCase.Model).vehicle.mass_kg, before.vehicle.mass_kg, "RelTol", 1e-12, "p itself, not only its name");
+            testCase.verifyEqual(model_p(testCase.Model).mass_properties.mass_kg, before.vehicle.mass_kg, "RelTol", 1e-12, "p itself, not only its name");
         end
 
         function aFlightBringsItsLevelsAndGivesThemBack(testCase)
