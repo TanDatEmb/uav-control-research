@@ -44,10 +44,12 @@ function f = trackingQuality(report, options)
         if loop.kind == "attitude" && loop.axis == 3, [ts, setpoint] = wrapped(ts, setpoint); [te, estimate] = wrapped(te, estimate); end
         plot(a, ts, setpoint, "--", "Color", ink, "LineWidth", 1.1); plot(a, te, estimate, "-", "Color", blue, "LineWidth", 1.3);
         title(a, name + "  (" + loop.unit + ")", "Color", ink, "FontSize", 10); dress(a); a.XTickLabel = [];
-        both = [estimate(:); setpoint(:)]; low = min(both, [], "omitnan"); high = max(both, [], "omitnan");
-        if ~isfinite(low) || ~isfinite(high)   % no sample in flight: a flight too short or without a setpoint (#411)
+        both = [estimate(:); setpoint(:)]; both = both(isfinite(both));
+        if isempty(both)   % no finite sample of the estimate or the setpoint: a flight too short to judge (#411)
             low = 0; high = 0;
             text(a, 0.5, 0.5, "no sample in flight to draw", "Units", "normalized", "HorizontalAlignment", "center", "FontSize", 10, "Color", ink);
+        else
+            low = min(both); high = max(both);
         end
         ylim(a, (low + high) / 2 + 0.58 * max(high - low, 4 * loop.least) * [-1 1]);
         b = nexttile(cell_, [1 1]); hold(b, "on");
