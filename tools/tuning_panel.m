@@ -246,7 +246,7 @@ function fig = tuning_panel(m, d, fly)
     function onQuality()
         if flying() || isempty(lastLog), return, end
         try
-            viz.controlQuality(eval.controlQuality(lastLog), "Visible", true);
+            viz.controlQualityPages(eval.controlQuality(lastLog), "Visible", true);
         catch cause
             setStatus(cause.message, true);
         end

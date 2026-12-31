@@ -54,7 +54,7 @@ Both leave the model unchanged: pacing and the 3D view last for one run and are 
   ![Flight log charts: position, velocity, attitude, rates, commands, motor speeds and battery](assets/simulink_charts.png)
 
   Each motor has its own chart with its speed and, dashed, the commanded speed.
-- **After the flight:** link "analyse the log" opens all charts and numbers of the last flight in one window.
+- **After the flight:** link "analyse the log" opens all charts and numbers of the last flight in one window. Its last two tabs are the control quality of every loop, for any flight, and the step responses.
   It reads the variable `out` that the Run button or the links leave in the workspace, so a flight from a project shortcut does not count.
 - **Replay:** link "replay it in 3D" plays the same flight again in its own 3D window, in real time. MATLAB stays free meanwhile; close the window to end it.
   For a video run `canvas_action("video", "uav_first_flight")`: it writes `results/replay_last_run` and keeps MATLAB busy for about as long as the flight.
@@ -96,6 +96,7 @@ In the Project Shortcuts tab press "Tune gains". The window lists every gain and
 - **Fly step:** flies the chosen step on this model and draws the response over the one before it, with rise time, overshoot and settling time.
   The first flight, or one after a change of the model, builds the model first, which takes minutes; the bottom line says what is running and counts the seconds.
 - **Fly mission** flies a mission with these values; "Control quality page" then shows its numbers.
+  The page has two tabs. "Control quality" works for any flight: every loop (body rate, attitude, velocity, position, three axes each) shows setpoint and estimate over the flight, the error, and numbers (RMS, largest, error while holding and while moving, delay behind the setpoint); a strip shows when a motor was at its limit. "Step responses" needs steps of the setpoint and says why a loop has none.
 
 The test flights use a motor lag of 35 ms, for which the tuned set was made. Run in Simulink flies with the motor of the model.
 Changed values stay when you choose another flight in Settings, and are lost when the model closes.
