@@ -12,6 +12,8 @@ function report = run_tests(root, options)
 %   In parallel every test file runs whole on one worker, files that take longest first, each worker with its own
 %   Simulink cache folder. The files in Alone run afterwards in this session with the workers gone: they compare wall
 %   clocks, open and close the project, open a pool, or check that nobody writes to the repo.
+%   modelRebuildTest runs first, in this session or on the first worker to start (issue #389): it needs a session that ran no
+%   model test before it, see the comment at First below.
 %   The run in worker processes has its own test, tools/dev/poolTest.m: "buildtool pool" after a change here.
 %   report fields:
 %     n_total   tests in the suite          n_run   tests run      n_failed   failed or incomplete tests
@@ -33,6 +35,9 @@ function report = run_tests(root, options)
     here = dir(root);
     root = string(here(1).folder);   % absolute, without a trailing separator: test files are named relative to it
     Alone = ["buildPlanTest", "forEachRotorSpikeTest", "projectTest", "runExperimentTest", "runTestsTest"];
+    % Runs before every other file, on a worker that has run nothing: it counts the build files of a new cache folder, and a
+    % session that ran a model test earlier keeps the JIT engines of the blocks in memory and writes fewer (issue #389).
+    First = "modelRebuildTest";
     LongestFirst = ["firstFlightAcceptanceTest", "modelEquivalenceTest", "plantGroundContactTest", "modelBuildTest"];
 
     suite = testsuite(fullfile(root, "tests"), "IncludeSubfolders", true);
@@ -72,6 +77,10 @@ function report = run_tests(root, options)
     end
 
     [~, name] = fileparts(file);
+    [~, order] = sort(~ismember(name, First));   % stable: the others keep their order
+    suite = suite(order);
+    file = file(order);
+    name = name(order);
     alone = ismember(name, Alone);
     workers = options.Workers;
     if isnan(workers)
@@ -80,7 +89,7 @@ function report = run_tests(root, options)
     if workers < 2 || all(alone)
         parts = {resultTable(run(recordingRunner(), suite))};
     else
-        [parts, report.workers] = runOnWorkers(root, suite(~alone), file(~alone), workers, LongestFirst);
+        [parts, report.workers] = runOnWorkers(root, suite(~alone), file(~alone), workers, LongestFirst, First);
         if any(alone)
             parts{end + 1} = resultTable(run(recordingRunner(), suite(alone)));
         end
@@ -109,7 +118,7 @@ function writeTimes(tests, timesFile)
     writetable(sorted, timesFile);
 end
 
-function [parts, workers] = runOnWorkers(root, suite, file, workers, longestFirst)
+function [parts, workers] = runOnWorkers(root, suite, file, workers, longestFirst, first)
     pool = parpool("Processes", workers);
     workers = pool.NumWorkers;
     base = string(Simulink.fileGenControl("get", "CacheFolder"));
@@ -125,6 +134,7 @@ function [parts, workers] = runOnWorkers(root, suite, file, workers, longestFirs
     [~, name] = fileparts(files);
     [~, rank] = ismember(name, longestFirst);
     rank(rank == 0) = Inf;
+    rank(ismember(name, first)) = -1;   % the first futures start on workers that have run nothing
     [~, order] = sort(rank);
     files = files(order);
     futures(1:numel(files)) = parallel.FevalFuture;
