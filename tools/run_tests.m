@@ -77,7 +77,7 @@ function report = run_tests(root, options)
     end
 
     [~, name] = fileparts(file);
-    order = [find(ismember(name, First)); find(~ismember(name, First))];   % stable: the others keep their order
+    [~, order] = sort(~ismember(name, First));   % stable: the others keep their order
     suite = suite(order);
     file = file(order);
     name = name(order);
