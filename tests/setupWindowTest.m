@@ -65,6 +65,18 @@ classdef setupWindowTest < matlab.unittest.TestCase
             view = testCase.act("do", "plan", "id", 1, "value", jsonencode(plan));
         end
 
+        function noFlightInTheWorkspace(testCase)
+            % Analyze looks at both places a flight is left (tools/latest_flight.m); what was there comes back after the test.
+            for name = ["out", "last_flight"]
+                if evalin("base", "exist('" + name + "', 'var')")
+                    testCase.addTeardown(@assignin, "base", name, evalin("base", name));
+                else
+                    testCase.addTeardown(@evalin, "base", "clear " + name);
+                end
+                evalin("base", "clear " + name);
+            end
+        end
+
         function r = fakeStep(testCase, m, d, step, size, gains)
             % In place of a flight; a press during it must not count.
             testCase.Seen = struct("m", m, "d", d, "step", step, "size", size, "gains", gains, "flying", testCase.view().flying);
@@ -214,6 +226,18 @@ classdef setupWindowTest < matlab.unittest.TestCase
             testCase.verifyEqual(log.time_s(end), 20, "AbsTol", 0.01);
             testCase.verifyEqual(log.state(end, 1:3), [3 0 -3], "AbsTol", 0.15);
             testCase.verifyEqual(log.state(find(log.time_s >= 11.9, 1), 1), 0, "AbsTol", 0.05);
+            testCase.noFlightInTheWorkspace();
+            k = getVariable(get_param(testCase.Model, "ModelWorkspace"), "k").Value;
+            assignin("base", "last_flight", struct("name", "edited", "log", log, "p_rotor", log.p_rotor, "p", model_p(testCase.Model), ...
+                "k", k, "time", datetime("now")));
+            drawn = @() findall(groot, "Type", "figure", "Name", "Flight analysis");
+            delete(drawn());
+            testCase.addTeardown(@() delete(drawn()));
+            view = testCase.act("do", "analyze");
+            testCase.verifyEqual(string(view.note.text), "", "Analyze opens the latest flight (#358)");
+            testCase.assertNumElements(drawn(), 1);
+            tabs = string(get(findall(drawn(), "Type", "uitab"), "Title"));
+            testCase.verifyTrue(all(ismember(["Vibration and spectra", "Spectrograms", "Wind"], tabs)), "the spectra and the wind are in it");
         end
 
         function aFreshModelHasTheDefaultsAndThePageSaysSo(testCase)
@@ -257,6 +281,18 @@ classdef setupWindowTest < matlab.unittest.TestCase
             testCase.verifyFalse(view.undo);
             testCase.verifyTrue(view.redo);
             testCase.verifyEmpty(view.changes);
+        end
+
+        function armLengthAndThrustConstantActAtOnceAndGoBack(testCase)
+            v = testCase.D.defaults.vehicle; was = model_p(testCase.Model);
+            testCase.act("do", "vehicle", "key", "arm_length_m", "value", 1.2 * v.arm_length_m);
+            testCase.act("do", "vehicle", "key", "thrust_coeff_n_s2", "value", 1.1 * v.thrust_coeff_n_s2);
+            now = model_p(testCase.Model);
+            testCase.verifyEqual([now.rotor.position_frd_m], [1.2; 1.2; 1] .* [was.rotor.position_frd_m], "RelTol", 1e-12);
+            testCase.verifyEqual(now.propulsion.motor_thrust_coeff_n_s2, 1.1 * was.propulsion.motor_thrust_coeff_n_s2, "RelTol", 1e-12);
+            testCase.verifyEqual(testCase.changes(), ["Arm length", "Thrust constant"]);
+            testCase.act("do", "putback");
+            testCase.verifyEqual(model_p(testCase.Model), was);
         end
 
         function theHoverThrustStaysWhenThePartsAroundItChange(testCase)
@@ -401,7 +437,7 @@ classdef setupWindowTest < matlab.unittest.TestCase
         end
 
         function noFlightNoAnalysisAndAClosedModelIsSaid(testCase)
-            evalin("base", "clear out");
+            testCase.noFlightInTheWorkspace();
             view = testCase.act("do", "analyze");
             testCase.verifySubstring(view.note.text, "Fly first");
             close_system(testCase.Model, 0);

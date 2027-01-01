@@ -88,6 +88,24 @@ classdef runTestsTest < matlab.unittest.TestCase
             testCase.verifyError(@() runTestsTest.checkQuiet(testCase.Repo, "affected"), "check:failed");
         end
 
+        function modelRebuildTestRunsFirstInASession(testCase)
+            % Issue #389: modelRebuildTest counts build files and needs a session that ran no model test before it.
+            order = fullfile(testCase.Repo, "order.txt");
+            setenv("UCR_ORDER_FILE", order);
+            testCase.addTeardown(@() setenv("UCR_ORDER_FILE", ""));
+            for name = ["aTest", "bTest", "modelRebuildTest"]
+                testCase.plantTest(name, "writelines(""" + name + """, getenv(""UCR_ORDER_FILE""), WriteMode=""append"");");
+            end
+            testCase.git("add -A");
+
+            report = testCase.runQuiet("Workers", 1);
+
+            testCase.verifyEqual(splitlines(strip(string(fileread(order)))), ["modelRebuildTest"; "aTest"; "bTest"], "it ran first, the others in their order");
+            testCase.verifyEqual(sort(report.tests.name), ["aTest/testOne"; "bTest/testOne"; "modelRebuildTest/testOne"], "its result is in the report");
+            testCase.verifyEqual([report.n_total, report.n_run, report.n_failed], [3 3 0]);
+            testCase.verifyEmpty(report.problems);
+        end
+
         function mergeKeepsEveryResult(testCase)
             names = ["a/one"; "a/two"; "b/one"];
             files = ["tests/a.m"; "tests/a.m"; "tests/b.m"];

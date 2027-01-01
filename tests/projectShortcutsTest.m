@@ -7,6 +7,7 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             "Fly", "Fly first flight", "tools/shortcuts/fly_first_flight.m"; ...
             "Fly", "Fly a case...", "tools/shortcuts/fly_chosen_case.m"; ...
             "Fly", "Run campaign", "tools/shortcuts/fly_campaign.m"; ...
+            "Last flight", "Analyze last flight", "tools/shortcuts/analyze_last_flight_shortcut.m"; ...
             "Last flight", "Plot last flight", "tools/shortcuts/plot_last_flight.m"; ...
             "Last flight", "3D replay", "tools/shortcuts/replay_last_flight.m"; ...
             "Model", "Project home", "tools/shortcuts/show_project_home.m"; ...
@@ -42,6 +43,12 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
                 testCase.addTeardown(@evalin, "base", "clear last_flight");
             end
             evalin("base", "clear last_flight");
+            if evalin("base", "exist('out', 'var')")   % the result of the Run button is a flight too (#358)
+                testCase.addTeardown(@assignin, "base", "out", evalin("base", "out"));
+            else
+                testCase.addTeardown(@evalin, "base", "clear out");
+            end
+            evalin("base", "clear out");
         end
     end
 
@@ -113,6 +120,12 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
 
             testCase.assertNumElements(drawn(), 1);
             testCase.verifyNumElements(findall(drawn(), "Type", "axes"), 9);
+            close(drawn());
+
+            testCase.verifyTrue(all(isfield(flight, ["p", "k", "time"])), "a flight keeps what it was flown with (#358)");
+            testCase.runShortcut("analyze_last_flight_shortcut");
+            testCase.verifyNumElements(findall(drawn(), "Type", "figure", "Name", "Flight analysis"), 1);
+            close(drawn());
 
             videos = @() dir(fullfile(testCase.Root, "results", "replay_*"));
             before = videos();
@@ -189,7 +202,7 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
         end
 
         function plotAndReplayNeedAFlight(testCase)
-            for name = ["plot_last_flight", "replay_last_flight"]
+            for name = ["plot_last_flight", "replay_last_flight", "analyze_last_flight_shortcut"]
                 testCase.verifyError(@() testCase.runShortcut(name), "shortcuts:noFlight");
                 assignin("base", "last_flight", []);
                 testCase.verifyError(@() testCase.runShortcut(name), "shortcuts:noFlight");

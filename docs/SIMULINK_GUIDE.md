@@ -58,7 +58,7 @@ Both leave the model unchanged: pacing and the 3D view last for one run and are 
   It reads the variable `out` that the Run button or the links leave in the workspace, so a flight from a project shortcut does not count.
 - **Replay:** link "replay it in 3D" plays the same flight again in its own 3D window, in real time. MATLAB stays free meanwhile; close the window to end it.
   For a video run `canvas_action("video", "uav_first_flight")`: it writes `results/replay_last_run` and keeps MATLAB busy for about as long as the flight.
-- **Outside Simulink:** the "Plot last flight" and "3D replay" shortcuts show the last flight flown from a shortcut; they do not see a run made with the Run button or the canvas links.
+- **Outside Simulink:** the "Analyze last flight", "Plot last flight" and "3D replay" shortcuts show the latest flight, whether it was flown with the Run button or with a shortcut (whichever ended later). The analysis uses the parameters and gains that flight was flown with.
 
 ## Change the flight
 
@@ -104,7 +104,7 @@ In the Project Shortcuts tab press "Flight setup". One window sets the flight, t
   When they do not fit, "Calculate from vehicle" shows the present and the calculated values side by side, and "Load into controller" takes the ones you tick.
 - **Test step:** "Fly step" flies the chosen step with the vehicle and levels of the window and draws the response, with rise time, overshoot and settling time.
 - **Model:** the level of each part, or all at once: simple, detailed, most detailed.
-- **Run, Stop, Analyze, Replay 3D** act on the open model; Analyze and Replay need a flight first.
+- **Run and Stop** act on the open model. **Analyze and Replay 3D** show the latest flight, also one flown from a shortcut, and need a flight first. Analyze has all charts of the flight, with the spectra, the spectrograms and the wind.
 
 Mission, vehicle and gains can be saved under a name of your own (files in your MATLAB preferences folder). Flight, vehicle and levels wait for the end of a run.
 All of it is lost when the model closes. The two windows of v1.3 still open with `tuning_panel` and `vehicle_panel`; the next two sections describe them.
