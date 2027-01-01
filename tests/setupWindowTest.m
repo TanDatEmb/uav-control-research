@@ -226,17 +226,30 @@ classdef setupWindowTest < matlab.unittest.TestCase
             testCase.verifyEqual(log.time_s(end), 20, "AbsTol", 0.01);
             testCase.verifyEqual(log.state(end, 1:3), [3 0 -3], "AbsTol", 0.15);
             testCase.verifyEqual(log.state(find(log.time_s >= 11.9, 1), 1), 0, "AbsTol", 0.05);
+        end
+
+        function analyzeShowsWhatWasFlown(testCase)
+            % The flight of Run, with its mission, wind, vehicle and gains, also after a later change in the window (#358).
             testCase.noFlightInTheWorkspace();
-            k = getVariable(get_param(testCase.Model, "ModelWorkspace"), "k").Value;
-            assignin("base", "last_flight", struct("name", "edited", "log", log, "p_rotor", log.p_rotor, "p", model_p(testCase.Model), ...
-                "k", k, "time", datetime("now")));
-            drawn = @() findall(groot, "Type", "figure", "Name", "Flight analysis");
-            delete(drawn());
-            testCase.addTeardown(@() delete(drawn()));
+            testCase.act("do", "flight", "value", "mission_wind");
+            testCase.act("do", "vehicle", "key", "arm_length_m", "value", 1.2 * testCase.D.defaults.vehicle.arm_length_m);
+            testCase.act("do", "gains", "values", struct("MPC_THR_HOVER", 0.55, "MC_ROLL_P", 5));
+            flown = model_p(testCase.Model);
+            testCase.assertTrue(any(flown.environment.wind_ned_m_s), "a flight with wind");
+            assignin("base", "out", sim(testCase.Model, "StopTime", "3", "ReturnWorkspaceOutputs", "on"));
+            testCase.act("do", "putback");
+            testCase.assertEmpty(testCase.changes());
+            flight = testCase.verifyWarningFree(@latest_flight);
+            testCase.verifyEqual(flight.source, "run");
+            testCase.verifyTrue(isequaln(rmfield(flight.p, "n_steps"), rmfield(flown, "n_steps")), "mission, wind and vehicle of the flight");
+            testCase.verifyEqual([flight.hover_thrust, flight.k.gains.MPC_THR_HOVER, flight.k.gains.MC_ROLL_P], [0.55 0.55 5]);
+            before = findall(groot, "Type", "figure");
+            testCase.addTeardown(@() delete(setdiff(findall(groot, "Type", "figure", "Name", "Flight analysis"), before)));
             view = testCase.act("do", "analyze");
-            testCase.verifyEqual(string(view.note.text), "", "Analyze opens the latest flight (#358)");
-            testCase.assertNumElements(drawn(), 1);
-            tabs = string(get(findall(drawn(), "Type", "uitab"), "Title"));
+            testCase.verifyEqual(string(view.note.text), "");
+            drawn = setdiff(findall(groot, "Type", "figure", "Name", "Flight analysis"), before);
+            testCase.assertNumElements(drawn, 1);
+            tabs = string(get(findall(drawn, "Type", "uitab"), "Title"));
             testCase.verifyTrue(all(ismember(["Vibration and spectra", "Spectrograms", "Wind"], tabs)), "the spectra and the wind are in it");
         end
 
@@ -293,6 +306,7 @@ classdef setupWindowTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.changes(), ["Arm length", "Thrust constant"]);
             testCase.act("do", "putback");
             testCase.verifyEqual(model_p(testCase.Model), was);
+            testCase.verifyEmpty(vehicle_state(testCase.Model));
         end
 
         function theHoverThrustStaysWhenThePartsAroundItChange(testCase)

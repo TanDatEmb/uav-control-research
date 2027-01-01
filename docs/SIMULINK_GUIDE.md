@@ -104,7 +104,7 @@ In the Project Shortcuts tab press "Flight setup". One window sets the flight, t
   When they do not fit, "Calculate from vehicle" shows the present and the calculated values side by side, and "Load into controller" takes the ones you tick.
 - **Test step:** "Fly step" flies the chosen step with the vehicle and levels of the window and draws the response, with rise time, overshoot and settling time.
 - **Model:** the level of each part, or all at once: simple, detailed, most detailed.
-- **Run and Stop** act on the open model. **Analyze and Replay 3D** show the latest flight, also one flown from a shortcut, and need a flight first. Analyze has all charts of the flight, with the spectra, the spectrograms and the wind.
+- **Run and Stop** act on the open model. **Analyze and Replay 3D** show the latest flight (also one flown from a shortcut) and need a flight first. Analyze has all charts of the flight, with the spectra, the spectrograms and the wind.
 
 Mission, vehicle and gains can be saved under a name of your own (files in your MATLAB preferences folder). Flight, vehicle and levels wait for the end of a run.
 All of it is lost when the model closes. The two windows of v1.3 still open with `tuning_panel` and `vehicle_panel`; the next two sections describe them.
