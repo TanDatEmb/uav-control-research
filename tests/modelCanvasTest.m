@@ -446,12 +446,12 @@ classdef modelCanvasTest < matlab.unittest.TestCase
         function aFlightKeepsNoClassInMemory(testCase)
             % The note of the parameters must not keep the enum classes of p loaded after the model is closed (issue #322):
             % projectTest needs them gone.
+            modelCanvasTest.unloadClasses();   % before the flight: only what this flight loads may stay loaded
             m = testCase.Model;
             out = sim(m, "StopTime", "0.01", "ReturnWorkspaceOutputs", "on");
             testCase.verifyWarningFree(@() flown_parameters(m, out), "noted, and read once");
             clear out
             modelCanvasTest.unload();
-            modelCanvasTest.unloadClasses();
             before = path;
             testCase.addTeardown(@() path(before));
             source = string(fileparts(fileparts(mfilename("fullpath")))) + filesep + "src";
