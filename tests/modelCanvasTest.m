@@ -42,6 +42,12 @@ classdef modelCanvasTest < matlab.unittest.TestCase
             if bdIsLoaded(modelCanvasTest.Model), close_system(modelCanvasTest.Model, 0); end
         end
 
+        function unloadClasses()
+            % The classes of an earlier test stay loaded in the session and make which answer "Not on MATLAB path" for a
+            % folder that is off the path; the tests that look for them off the path clear them first (issue #389).
+            clear classes
+        end
+
         function forget(names)
             for name = names, if isappdata(0, name), rmappdata(0, name); end, end
         end
@@ -440,6 +446,7 @@ classdef modelCanvasTest < matlab.unittest.TestCase
         function aFlightKeepsNoClassInMemory(testCase)
             % The note of the parameters must not keep the enum classes of p loaded after the model is closed (issue #322):
             % projectTest needs them gone.
+            modelCanvasTest.unloadClasses();   % before the flight: only what this flight loads may stay loaded
             m = testCase.Model;
             out = sim(m, "StopTime", "0.01", "ReturnWorkspaceOutputs", "on");
             testCase.verifyWarningFree(@() flown_parameters(m, out), "noted, and read once");

@@ -162,6 +162,7 @@ classdef projectTest < matlab.unittest.TestCase
                 rmpath(e);
             end
             testCase.assertEmpty(matlab.project.rootProject);
+            testCase.unloadClasses();
             testCase.assertEmpty(which("propulsion.PropellerModel"), "src is off the path");
             cleanPath = path;
             lastwarn("");
@@ -532,6 +533,12 @@ classdef projectTest < matlab.unittest.TestCase
 
         function file = dictionaryFile(testCase)
             file = fullfile(testCase.Root, testCase.DictionaryName);
+        end
+
+        function unloadClasses(~)
+            % The classes of an earlier test stay loaded in the session and make which answer "Not on MATLAB path" for a
+            % folder that is off the path: clear them before that is looked at (issue #389).
+            clear classes
         end
 
         function [names, values] = dictionaryEntries(testCase)
