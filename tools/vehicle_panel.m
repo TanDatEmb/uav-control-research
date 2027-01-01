@@ -3,8 +3,8 @@ function fig = vehicle_panel(m, d)
 %   fig = vehicle_panel(m, d) opens the window for the open model m (default bdroot, else models/uav_first_flight.slx is loaded).
 %   Values, units, limits and sources come from tools/vehicle_description.m; the thrust-to-weight ratio, the hover thrust, the hover
 %   speed and the suggested MC_YAWRATE_K are computed from the entered values (tools/vehicle_derived.m). "Apply to the model" calls
-%   tools/vehicle_apply.m; configurations are saved and loaded with tools/vehicle_sets.m. Arm length and thrust constant are shown
-%   only: they also set the rotor positions and the mixer. Applying during a run is refused.
+%   tools/vehicle_apply.m; configurations are saved and loaded with tools/vehicle_sets.m. What the controller does not follow by itself
+%   is written beside the computed values. Applying during a run is refused.
     root = string(fileparts(fileparts(mfilename("fullpath"))));
     addpath(fullfile(root, "src"), genpath(fullfile(root, "config")));   % the project path holds only its root (#395)
     if nargin < 1 || isempty(m) || string(m) == "", m = bdroot; end
@@ -186,7 +186,8 @@ function fig = vehicle_panel(m, d)
         if ~any(cur.tilt_deg > 0), yawApply.Value = false; end
         countLbl.Text = string(n) + " changed from the defaults";
         showState();
-        errLbl.Text = join(out.problems, " ");
+        errLbl.Text = join([out.problems, out.notes], " ");
+        errLbl.FontColor = errCol; if isempty(out.problems), errLbl.FontColor = muted; end   % notes alone are no error
         applyBtn.Enable = onOff(isempty(out.problems));
         if isempty(out.problems), setStatus(defaultStatus, false); else, setStatus("Fix the values marked above first.", true); end
     end

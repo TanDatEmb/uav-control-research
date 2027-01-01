@@ -175,6 +175,102 @@ classdef vehicleConfigTest < matlab.unittest.TestCase
                 "RelTol", 1e-12);
         end
 
+        function armLengthAndThrustConstantReachThePlantAndTheMixer(testCase)
+            d = testCase.Description;
+            v = d.defaults; v.tilt_deg = [3 3 3 3];   % upright motors have the same normalised mixer for every arm
+            [p0, ic0] = models.firstFlightSetup(vehicle_cfg(vehicleConfigTest.flight(), vehicleConfigTest.state("a", v, false, false)));
+            v.arm_length_m = 1.3 * v.arm_length_m; v.thrust_coeff_n_s2 = 1.2 * v.thrust_coeff_n_s2;
+            [p, ic] = models.firstFlightSetup(vehicle_cfg(vehicleConfigTest.flight(), vehicleConfigTest.state("b", v, false, false)));
+            hubs = [1.3 * 0.174 * [1 -1 1 -1; 1 -1 -1 1]; -0.06 * ones(1, 4)];
+            testCase.verifyEqual([p.rotor.position_frd_m], hubs, "RelTol", 1e-12);
+            testCase.verifyEqual(p.vehicle.motor_pos_frd_m, hubs, "RelTol", 1e-12);
+            for n = 0:3
+                testCase.verifyEqual([p.alloc.("CA_ROTOR" + n + "_PX"); p.alloc.("CA_ROTOR" + n + "_PY")], hubs(1:2, n + 1), "RelTol", 1e-12);
+            end
+            testCase.verifyEqual(p.M, alloc.mixMatrix(alloc.effectivenessMatrix(p.alloc)));
+            testCase.verifyGreaterThan(max(abs(p.M - p0.M), [], "all"), 1e-3, "a mixer of the old arm fails");
+            kF = 1.2 * 8.54858e-06;
+            testCase.verifyEqual([p.vehicle.motor_thrust_coeff_n_s2, p.propulsion.motor_thrust_coeff_n_s2, p.propulsion.blade.motor_thrust_coeff_n_s2], ...
+                [kF kF kF], "RelTol", 1e-12);
+            testCase.verifyEqual(p.propulsion.rotor_moment_coeff_nm_s2, 0.016 * kF, "RelTol", 1e-12);
+            testCase.verifyEqual(ic.force(3), 1.2 * ic0.force(3), "RelTol", 1e-9, "the same command gives 1.2 times the thrust");
+            gain = @(p) p.propulsion.motor_thrust_coeff_n_s2 * diag(alloc.effectivenessMatrix(p.alloc) * p.M);
+            ratio = gain(p) ./ gain(p0);   % real torque and thrust per command, tilted motors
+            tilted = vehicle_derived(d, setfield(d.defaults, "tilt_deg", [3 3 3 3])).loop_gain_factor;
+            testCase.verifyEqual(vehicle_derived(d, v).loop_gain_factor ./ tilted, ratio([1 2 3 6])', "RelTol", 1e-3);
+            testCase.verifyEqual(p.mass_properties, p0.mass_properties, "mass and inertia are values of their own");
+        end
+
+        function theDefaultVehicleIsBitIdenticalToNone(testCase)
+            d = testCase.Description;
+            cfg = vehicleConfigTest.flight();
+            [p0, ic0] = models.firstFlightSetup(cfg);
+            [p, ic] = models.firstFlightSetup(vehicle_cfg(cfg, vehicleConfigTest.state("x500", d.defaults, false, false)));
+            testCase.verifyTrue(isequaln(p, p0));
+            testCase.verifyTrue(isequaln(ic, ic0));
+        end
+
+        function theLimitsOfTheThrustConstantFlyAtEveryPropellerLevel(testCase)
+            d = testCase.Description;
+            row = d.table(d.table.name == "thrust_coeff_n_s2", :);
+            for kF = [row.min row.max]
+                v = d.defaults; v.thrust_coeff_n_s2 = kF; v.mass_kg = min(v.mass_kg, 0.5 * v.mass_kg * kF / d.defaults.thrust_coeff_n_s2 + 0.25);
+                testCase.verifyEmpty(vehicle_derived(d, v).problems);
+                for level = enumeration("propulsion.PropellerModel")'
+                    cfg = vehicleConfigTest.flight(); cfg.levels = struct("propeller", level);
+                    [p, ic] = models.firstFlightSetup(vehicle_cfg(cfg, vehicleConfigTest.state("k", v, false, false)));
+                    t = p.propulsion.advance_ratio_table;
+                    testCase.verifyEqual(numel(t.advance_ratio), 20, "a fixed size, so no build");
+                    testCase.verifyGreaterThan([diff(t.advance_ratio); t.thrust_coeff; t.power_coeff], 0);
+                    testCase.verifyEqual(t.thrust_coeff(end) / t.thrust_coeff(5), 0.045, "AbsTol", 0.005, "the table ends at the same share of the hover thrust");
+                    testCase.verifyLessThan(ic.force(3), 0, string(level));
+                end
+            end
+            v.thrust_coeff_n_s2 = 4 * d.defaults.thrust_coeff_n_s2;
+            testCase.verifySubstring(join(vehicle_derived(d, v).problems), "too high for this propeller");
+        end
+
+        function theNotesSayWhatTheControllerDoesNotFollow(testCase)
+            d = testCase.Description;
+            base = vehicle_derived(d, d.defaults);
+            testCase.verifyEmpty(base.notes);
+            testCase.verifyEqual(base.loop_gain_factor, ones(1, 4), "RelTol", 1e-12);
+            v = d.defaults; v.arm_length_m = 1.5 * v.arm_length_m; v.thrust_coeff_n_s2 = 1.2 * v.thrust_coeff_n_s2; v.inertia_xx_kg_m2 = 1.25 * v.inertia_xx_kg_m2;
+            out = vehicle_derived(d, v);
+            testCase.verifyEqual(out.loop_gain_factor, [1.5 * 1.2 / 1.25, 1.5 * 1.2, 1.2, 1.2], "RelTol", 1e-9);
+            testCase.verifyNumElements(out.notes, 2, "loop gains and hover thrust");
+            v = d.defaults; v.arm_length_m = 0;
+            testCase.verifyNotEmpty(vehicle_derived(d, v).problems);
+            low = d.defaults; low.thrust_coeff_n_s2 = 2 * low.thrust_coeff_n_s2;
+            testCase.verifyLessThan(vehicle_lag_limit(low), vehicle_lag_limit(d.defaults), "more drag torque, a faster motor");
+        end
+
+        function theModelFliesTheNewArmLengthAndThrustConstantWithoutABuild(testCase)
+            d = testCase.Description;
+            modelEquivalenceTest.close(); load_system(fullfile(testCase.Root, "models", testCase.Model + ".slx"));
+            testCase.addTeardown(@() vehicleConfigTest.leave());
+            cases = first_flight_cases();
+            c = cases([cases.name] == "roll_step");
+            cfg = case_config(c);
+            plain = run_flight(cfg);
+            built = @() string({dir(fullfile(sharedFlight.cache(), "slprj", "**", "*.l")).name});
+            before = built();
+            testCase.assertNotEmpty(before);
+            v = d.defaults; v.arm_length_m = 1.2 * v.arm_length_m; v.thrust_coeff_n_s2 = 1.1 * v.thrust_coeff_n_s2;
+            vehicle_apply(testCase.Model, vehicleConfigTest.state("long arm", v, false, false));
+            p = model_p(testCase.Model);
+            testCase.verifyEqual(hypot(p.rotor(1).position_frd_m(1), p.rotor(1).position_frd_m(2)), v.arm_length_m, "RelTol", 1e-12);
+            testCase.verifyEqual(p.alloc.CA_ROTOR0_PX, p.rotor(1).position_frd_m(1));
+            changed = run_flight(cfg);
+            testCase.verifyEqual(built(), before, "no block is built again");
+            at = @(log, t) interp1(log.time_s, log.state, t);
+            early = at(changed, 0.005) - at(plain, 0.005);
+            testCase.verifyEqual(early(6), -0.1 * d.g * 0.005, "RelTol", 0.1, "10 % more thrust than the weight at the start");
+            step = c.events(1).start_s;
+            rate = @(log) [0 0 0 0 0 0 0 0 0 0 1 0 0] * (at(log, step + 0.006) - at(log, step))';
+            testCase.verifyEqual(rate(changed) / rate(plain), 1.2 * 1.1, "RelTol", 0.05, "roll torque before the feedback acts: arm times thrust");
+        end
+
         function aBadValueOrARunChangesNothing(testCase)
             d = testCase.Description;
             modelEquivalenceTest.close(); load_system(fullfile(testCase.Root, "models", testCase.Model + ".slx"));
@@ -226,7 +322,15 @@ classdef vehicleConfigTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(findobj(fig, "Tag", "apply").Enable), "off");
             testCase.verifyNotEmpty(findobj(fig, "Tag", "problems").Text);
             testCase.verifyEqual(string(findobj(fig, "Tag", "set").Value), "Own values");
-            testCase.verifyEmpty(findobj(fig, "Tag", "field_arm_length_m", "-isa", "matlab.ui.control.NumericEditField"), "arm length is shown only");
+            defaults = findobj(fig, "Tag", "defaults"); defaults.ButtonPushedFcn(defaults, []);
+            testCase.verifyEmpty(char(findobj(fig, "Tag", "problems").Text), "nothing to say about the default vehicle");
+            for name = ["arm_length_m", "thrust_coeff_n_s2"]
+                field = findobj(fig, "Tag", "field_" + name, "-isa", "matlab.ui.control.NumericEditField");
+                testCase.assertNumElements(field, 1, name + " can be changed");
+                field.Value = 1.2 * d.defaults.(name); field.ValueChangedFcn(field, []);
+            end
+            testCase.verifyEqual(string(findobj(fig, "Tag", "apply").Enable), "on");
+            testCase.verifySubstring(string(findobj(fig, "Tag", "problems").Text), "x 1.44 (roll)", "the user reads that the loop is faster");
         end
     end
 end

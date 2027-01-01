@@ -1,7 +1,7 @@
 function cfg = vehicle_cfg(cfg, state)
 %VEHICLE_CFG Put a vehicle configuration of tools/vehicle_panel.m into a run_loop cfg (issue #355).
 %   cfg = vehicle_cfg(cfg, state): state from tools/vehicle_state.m; [] leaves cfg as it is. Fields set: cfg.vehicle (mass, inertia,
-%   motor lags, ESC current limit, battery capacity), cfg.command_delay_s, cfg.motor_tilt_deg and, on request, in cfg.gains the
+%   motor lags, ESC current limit, battery capacity, arm length, thrust constant), cfg.command_delay_s, cfg.motor_tilt_deg and, on request, in cfg.gains the
 %   hover thrust (state.follow) and MC_YAWRATE_K for the tilt (state.apply_yaw: the default gain times the factor, a tuned
 %   value of that gain is replaced). Nothing is read from config/ files that is typed here.
 %   Needs src and config/ on the path or the project open (tools/vehicle_description.m).
@@ -21,7 +21,7 @@ function cfg = vehicle_cfg(cfg, state)
     end
     cfg.vehicle = struct("mass_kg", v.mass_kg, "inertia_diag_kg_m2", [v.inertia_xx_kg_m2; v.inertia_yy_kg_m2; v.inertia_zz_kg_m2], ...
         "time_constant_up_s", v.lag_up_s, "time_constant_down_s", v.lag_down_s, "esc_current_max_a", v.esc_current_max_a, ...
-        "battery_capacity_ah", v.battery_capacity_ah);
+        "battery_capacity_ah", v.battery_capacity_ah, "arm_length_m", v.arm_length_m, "motor_thrust_coeff_n_s2", v.thrust_coeff_n_s2);
     cfg.command_delay_s = v.command_delay_s;
     cfg.motor_tilt_deg = v.tilt_deg;
     if ~isfield(cfg, "gains"), cfg.gains = struct(); end

@@ -206,7 +206,7 @@ T = C_T(J) rho n^2 D^4,  P = C_P(J) rho n^3 D^5,  Q = P / omega
 H_i and M_roll,i as L2
 ```
 
-Linear between the rows. Outside the table the end row holds and `propeller_model_valid = false`; below 1 rad/s J = 0. The in-plane speed does not act on T and Q. The table in `config/vehicle/rotor_params.m` (`p_propulsion.advance_ratio_table`) is computed from the blade data of L2 with `propulsion.bemtCoefficientTable` (J = -0.08 to 0.30, step 0.02), an estimate that repeats L2 in axial flow until measured data replace it (#137). Measured tables start at J = 0: without rows for J < 0 every descent clears the flag.
+Linear between the rows. Outside the table the end row holds and `propeller_model_valid = false`; below 1 rad/s J = 0. The in-plane speed does not act on T and Q. The table in `config/vehicle/rotor_params.m` (`p_propulsion.advance_ratio_table`) is computed from the blade data of L2 with `propulsion.bemtCoefficientTable` (J = -0.08 to 0.30, step 0.02; with another thrust constant the rows scale with the hover inflow for J < 0 and with the pitch for J > 0), an estimate that repeats L2 in axial flow until measured data replace it (#137). Measured tables start at J = 0: without rows for J < 0 every descent clears the flag.
 
 **L3** (on need, three independent logical switches; they act at every propeller level; ground_effect and vortex_ring read R and rho_0 from the L2 blade data):
 

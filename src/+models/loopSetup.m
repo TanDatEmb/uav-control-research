@@ -34,7 +34,8 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 %   only the plant gets.
 %   cfg.vehicle (optional, tools/vehicle_apply.m): struct with any of mass_kg, inertia_diag_kg_m2 (3x1, kg m^2: the plant and the truth
 %   acceleration read them in place of the factors), time_constant_up_s, time_constant_down_s, esc_current_max_a (rotor_params),
-%   battery_capacity_ah (battery_params). Each must be a positive finite number; error id loop:config.
+%   battery_capacity_ah (battery_params), arm_length_m and motor_thrust_coeff_n_s2 (rigid_body_params: hub positions, k_F and all that
+%   follows, in the plant and in the allocator of profile x500_corrected; px4_v1_18_sitl keeps PX4's own positions). Each must be a positive finite number; error id loop:config.
 %   Needs config/vehicle, config/alloc, config/ctrl, config/estimator, config/profiles, config/env and config/power
 %   on the path. Nothing is random or persistent: the same cfg gives the same p, ic and k.
     cfg = checkConfig(cfg);
@@ -47,9 +48,14 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     p.steps_per_position = 10 * p.steps_per_tick;   % 20 ms
     p.n_steps = round(cfg.duration_s / p.dt0);
 
-    p.vehicle = rigid_body_params().rigid_body_params;
+    body = vehicleOverrides(cfg, ["arm_length_m", "motor_thrust_coeff_n_s2"]);
+    p.vehicle = rigid_body_params(body).rigid_body_params;
     motor = motor_params().motor_params;
-    pAlloc = feval(cfg.profile).(cfg.profile);
+    if cfg.profile == "x500_corrected"
+        pAlloc = x500_corrected(body).x500_corrected;   % the allocator knows the geometry of the plant
+    else
+        pAlloc = feval(cfg.profile).(cfg.profile);
+    end
     k = struct("gains", px4_default_gains().px4_default_gains);
     k.gains.MPC_THR_HOVER = pAlloc.MPC_THR_HOVER;
     k.gains = applyGains(k.gains, cfg.gains);
@@ -66,7 +72,8 @@ function [p, ic, cfg, k] = loopSetup(cfg)
     end
     pAlloc.level = struct("airmode", alloc.Airmode(pAlloc.MC_AIRMODE));
     pAlloc = rmfield(pAlloc, "MC_AIRMODE");
-    rotor = rotor_params(cfg.motor_params, vehicleOverrides(cfg, ["time_constant_up_s", "time_constant_down_s", "esc_current_max_a"]));
+    rotor = rotor_params(cfg.motor_params, vehicleOverrides(cfg, ["time_constant_up_s", "time_constant_down_s", "esc_current_max_a", ...
+        "arm_length_m", "motor_thrust_coeff_n_s2"]));
     [rotor.p_rotor, declaredAxes] = tiltMotors(rotor.p_rotor, cfg);
     pAlloc = alloc.withRotorAxes(pAlloc, declaredAxes);
     p.alloc = pAlloc;
@@ -193,7 +200,7 @@ function [p, ic, cfg, k] = loopSetup(cfg)
 end
 
 function s = vehicleOverrides(cfg, names)
-    % The fields of cfg.vehicle that rotor_params takes.
+    % The named fields that cfg.vehicle has.
     s = struct();
     if isfield(cfg, "vehicle")
         for name = names(isfield(cfg.vehicle, names))
@@ -366,7 +373,8 @@ function cfg = checkConfig(cfg)
         if ~isstruct(cfg.vehicle) || ~isscalar(cfg.vehicle)
             error("loop:config", "vehicle must be a scalar struct.");
         end
-        known = ["mass_kg", "inertia_diag_kg_m2", "time_constant_up_s", "time_constant_down_s", "esc_current_max_a", "battery_capacity_ah"];
+        known = ["mass_kg", "inertia_diag_kg_m2", "time_constant_up_s", "time_constant_down_s", "esc_current_max_a", "battery_capacity_ah", ...
+            "arm_length_m", "motor_thrust_coeff_n_s2"];
         for name = string(fieldnames(cfg.vehicle))'
             if ~any(name == known)
                 error("loop:config", "vehicle.%s is not a field the vehicle can change (%s).", name, join(known, ", "));

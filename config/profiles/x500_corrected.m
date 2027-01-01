@@ -1,4 +1,4 @@
-function entries = x500_corrected()
+function entries = x500_corrected(overrides)
 %X500_CORRECTED Allocator and thrust parameters made consistent with the x500 plant; the acceptance gates run on it.
 %   Same fields as px4_v1_18_sitl, same plant. CA_ROTOR positions and moment ratio (PX4 v1.18.0 names) come
 %   from config/vehicle/rigid_body_params.m, so a change there moves the plant and the allocator; its source is the SDF
@@ -6,7 +6,8 @@ function entries = x500_corrected()
 %   is the fit of PX4's thrust model to the gz quadratic motor map (rms error 0.008 of the maximum thrust, D-7).
 %   MPC_THR_HOVER 0.59: with THR_MDL_FAC 0.67 the exact normalised hover thrust is 0.5963, so the Z integrator carries 0.006
 %   (D-5). PX4 names and units verbatim (D27); the rotor order is the PX4 order (ADR-0002 D18).
-    vehicle = rigid_body_params().rigid_body_params;   % the only place of the rotor positions (config/vehicle)
+    if nargin < 1, overrides = struct(); end   % of rigid_body_params: arm length, thrust constant (#355)
+    vehicle = rigid_body_params(overrides).rigid_body_params;   % the only place of the rotor positions (config/vehicle)
     at = vehicle.motor_pos_frd_m;   % m, FRD; the height is without effect while the thrust axes are upright (#359)
     k = vehicle.motor_spin_dir * vehicle.yaw_torque_per_thrust_m;   % moment ratio, + for CCW
     p = struct( ...
