@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<!-- Page of tools/setup_window.m (issue #405). It draws the state that MATLAB sends ("describe" once, then "state") and sends one message per
+     action; it holds no value of its own except what is being typed. States come as JSON text of jsonencode: sent as a struct, every string would arrive as a list of one. -->
+<html lang="en"><head><meta charset="utf-8"><title>Flight setup</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12151b);--pane:light-dark(#f3f4f6,#1b1f27);--ink:light-dark(#15181e,#e9ecf1);--mute:light-dark(#59616e,#a0a9b7);--line:light-dark(#d5d9df,#343a46);--blue:light-dark(#1240e0,#8aa4ff);--on:light-dark(#fff,#0c1020);--chg:light-dark(#b34700,#ffa35c);--bad:light-dark(#c01818,#ff8080);
+--pos:light-dark(#cfdcff,#2b418f);--vel:light-dark(#c4ecdf,#1c5f4b);--down:light-dark(#dcdfe5,#444c5b);--tilt:light-dark(#ffdcb8,#7a4714);--wind:light-dark(#d6eef8,#1f4b5e)}
+*{scrollbar-color:var(--line) transparent;box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr)}
+button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:34px;padding:4px 10px}
+button{cursor:pointer}button:hover:enabled{border-color:var(--blue)}:focus-visible{outline:2px solid var(--blue);outline-offset:1px}:disabled{opacity:.5;cursor:default}
+input[type=number]{width:100%;text-align:right;font-variant-numeric:tabular-nums}input[type=checkbox]{min-height:0;width:17px;height:17px;accent-color:var(--blue)}
+input[type=range]{padding:0;border:0;min-height:20px;width:100%;accent-color:var(--blue);background:none}
+h2{font-size:16px;margin:0}h3{font-size:14px;margin:16px 0 4px}p{margin:0}.m{color:var(--mute)}.main{background:var(--blue);color:var(--on);border-color:var(--blue);font-weight:600}
+header{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}#msg{flex:1}#msg.bad{color:var(--bad)}
+#pill.on{border-color:var(--chg);color:var(--chg);font-weight:600}
+#app{display:grid;grid-template-columns:136px minmax(0,1fr) auto;min-height:0}
+nav{border-right:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:4px;background:var(--pane)}
+nav button{display:flex;justify-content:space-between;border-color:transparent;background:none;text-align:left}nav button[aria-current=true]{background:var(--bg);border-color:var(--line);font-weight:600}
+.n{color:var(--chg);font-weight:600}#page{overflow:auto;padding:12px}#draw{width:370px;border-left:1px solid var(--line);overflow:auto;padding:12px}#draw[hidden]{display:none}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:6px;overflow:hidden}.seg button{border:0;border-radius:0;min-height:32px}.seg button[aria-pressed=true]{background:var(--blue);color:var(--on);opacity:1}
+.chg{display:grid;grid-template-columns:minmax(0,1fr) auto 34px;gap:4px 8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}.chg b{font-weight:500;overflow-wrap:anywhere}.chg span{text-align:right}.back{padding:0;width:34px}
+summary{cursor:pointer;padding:8px 0;font-weight:600}.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start;max-width:1240px}
+.f{display:grid;grid-template-columns:minmax(0,1fr) 116px 62px 34px;gap:8px;align-items:center;margin-top:6px}.f .m{font-size:13px}.f small{display:block;color:var(--mute);font-size:12.5px}
+.row{display:grid;grid-template-columns:176px minmax(40px,1fr) 88px 52px 34px;gap:8px;align-items:center;padding:2px 0}.row span{overflow-wrap:anywhere;font-size:13px}
+.c input[type=number]{border-color:var(--chg);box-shadow:inset 3px 0 var(--chg)}
+.note{border:1px solid var(--chg);border-radius:8px;padding:10px 12px;margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:860px}.note p{flex:1 1 260px}.note.bad{border-color:var(--bad)}
+table{border-collapse:collapse;width:100%}td,th{padding:6px;border-top:1px solid var(--line);text-align:left}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.lv{display:grid;grid-template-columns:140px minmax(0,1fr) 34px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+svg{display:block;width:100%;background:var(--pane);border-radius:8px}svg text{font:13px "Segoe UI",system-ui,sans-serif;fill:var(--ink)}
+#mis{display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto minmax(240px,1fr) auto;gap:10px;height:100%}#mb,#tl{grid-column:1/-1}
+#map{border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden;background:var(--pane);touch-action:none}#map svg{position:absolute;inset:0;height:100%;border-radius:0}#map p{position:absolute;left:10px;bottom:6px;font-size:13px}
+#ins{border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}#ins .f{grid-template-columns:minmax(0,1fr) 92px 34px 34px}#ins .f select{grid-column:2/4;width:100%}
+#tl{border:1px solid var(--line);border-radius:8px;display:grid;grid-template-columns:62px minmax(0,1fr);overflow:hidden}
+#tl .lab div{padding:0 8px;color:var(--mute);font-size:13px;display:flex;align-items:center;border-top:1px solid var(--line)}#tl .lab div:first-child{border:0}
+.ru{height:24px}.st{height:52px}.he{height:62px}.wi{height:40px}#scr{overflow-x:auto;overflow-y:hidden}#trk{position:relative;touch-action:none;user-select:none}#trk>div{position:relative;border-top:1px solid var(--line)}#trk .ru{border:0}
+.ru span{position:absolute;top:3px;font-size:13px;color:var(--mute);border-left:1px solid var(--line);padding-left:3px}#trk svg{border-radius:0;background:none}
+.b{position:absolute;top:4px;bottom:4px;border-radius:5px;padding:3px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:grab;border:2px solid transparent;font-size:13px;line-height:18px}
+.b.takeoff,.b.land,.b.kept{background:var(--down)}.b.goto{background:var(--pos)}.b.speed{background:var(--vel)}.b.tilt{background:var(--tilt)}.b.sel,.w.sel{border-color:var(--blue)}.b small{display:block;overflow:hidden;text-overflow:ellipsis;color:var(--mute);font-size:13px}
+.b i{position:absolute;right:0;top:0;bottom:0;width:9px;cursor:ew-resize;background:linear-gradient(90deg,transparent 5px,var(--mute) 5px,var(--mute) 6px,transparent 6px)}.b i:hover{background:var(--blue)}
+.w{position:absolute;inset:6px 0;background:var(--wind);border-radius:5px;padding:2px 8px;white-space:nowrap;cursor:pointer;border:2px solid transparent;font-size:13px}.g{position:absolute;top:2px;bottom:2px;background:var(--chg);color:var(--bg);border-radius:4px;font-size:13px;padding:6px;cursor:ew-resize;white-space:nowrap}
+#ph{position:absolute!important;top:0;bottom:0;width:2px;background:var(--bad);border:0!important;pointer-events:none}
+</style></head><body>
+<header><button class="main" id="run" data-do="run" disabled>Run</button><button id="stop" data-do="stop" disabled>Stop</button><button id="analyze" data-do="analyze">Analyze</button><button id="replay" data-do="replay">Replay 3D</button><span id="msg" class="m" role="status">Reading the model…</span><button id="undo" data-do="undo" title="Ctrl+Z" disabled>Undo</button><button id="redo" data-do="redo" title="Ctrl+Y" disabled>Redo</button><button id="pill"></button></header>
+<div id="app"><nav id="nav"></nav><main id="page"></main><aside id="draw" hidden></aside></div>
+<script>
+let C=null,D=null,V=null,page='Mission',open=false,tab='',find='',only=false,review=false,saving='',each=false,stepN=1,stepSize=null,simTime=0,t0=0,tick=0,editing='',late=false,held=false;
+const $=s=>document.querySelector(s),arr=x=>Array.isArray(x)?x:x==null||x===''?[]:[x],esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const F=v=>typeof v==='number'?v&&Math.abs(v)<1e-4?String(+v.toPrecision(5)).includes('e')?String(+v.toPrecision(5)):(+v.toPrecision(5)).toExponential():String(+v.toPrecision(5)):v==null?'-':v,N=(v,u)=>typeof v==='number'?F(+v.toPrecision(3))+u:'-',U=u=>u==='-'?'':esc(u).replace(/\^2/g,'²').replace(/\^3/g,'³').replace('A h','Ah');
+const send=q=>{if(again&&/^(flight|newmission|putback|undo|redo)$/.test(q.do)){again=false;if(q.do==='undo')return}C&&C.sendEventToMATLAB('act',q)},same=(a,b)=>JSON.stringify(arr(a))===JSON.stringify(arr(b));
+const PAGES=['Mission','Vehicle','Controller','Model'],busy=()=>V.flying||V.status!=='stopped',lock=()=>busy()?'disabled':'';
+const back=(field,key,on)=>on?`<button class="back" data-back="${field}.${esc(key)}" title="Put back" aria-label="Put back ${esc(key)}" ${field==='gains'&&!V.flying?'':lock()}>↺</button>`:'<span></span>';
+const changed=(field,key)=>arr(V.changes).some(c=>c.field===field&&c.key===key);
+
+// The line beside the buttons. Alone during a Run, so that a press on another part of the page is not lost.
+function msg(){
+ const n=V.note||{};$('#msg').className=n.error||V.problem?'bad':'m';
+ if(said)$('#msg').className='bad';$('#msg').textContent=said||n.text||V.problem||(V.flying?'':V.status==='running'?`${F(+(+simTime).toFixed(1))} of ${F(V.duration)} s`:V.status==='stopped'?'':'Preparing the model. The first flight on a computer builds it, which takes minutes.');
+}
+function head(){
+ const c=arr(V.changes),run=$('#run'),last=V.compare==='last';
+ run.textContent=V.flying?'Test step…':V.status!=='stopped'?'Running…':`Run ${F(V.duration)} s`;
+ run.title=V.problem||'The next Run flies what this window shows';
+ run.disabled=busy()||!!V.problem;$('#stop').disabled=V.status==='stopped';for(const k of['analyze','replay'])$('#'+k).disabled=busy();
+ $('#undo').disabled=!V.undo||V.flying;$('#redo').disabled=!V.redo||V.flying;
+ $('#pill').textContent=c.length?`${c.length} change${c.length>1?'s':''}`:last?'Same as last Run':'All defaults';$('#pill').className=c.length?'on':'';$('#pill').setAttribute('aria-expanded',open);
+ if(!V.flying){clearInterval(tick);tick=0}
+ msg();
+ if(V.flying&&!tick){t0=Date.now();const f=()=>$('#msg').textContent=`Flying the test step, ${Math.round((Date.now()-t0)/1000)} s. The first flight on a computer builds the model, which takes minutes.`;f();tick=setInterval(f,500)}
+ $('#nav').innerHTML=PAGES.map(p=>{const k=c.filter(x=>x.group===p).length;return`<button data-p="${p}" aria-current="${p===page}">${p}${k?`<span class="n">${k}</span>`:''}</button>`}).join('');
+ $('#draw').hidden=!open;
+ if(open)$('#draw').innerHTML=`<h2>Changes</h2><div class="seg" style="margin:8px 0"><button data-cmp="defaults" aria-pressed="${!last}">From defaults</button><button data-cmp="last" aria-pressed="${last}" ${V.hasRun?'':'disabled title="No Run yet"'}>Since last Run</button></div>`+
+  (c.length?PAGES.map(g=>{const x=c.filter(y=>y.group===g);return x.length?`<details ${x.length<7?'open':''}><summary>${g} <span class="n">${x.length}</span>${g==='Controller'&&x.length>6?` <span class="m">${esc(V.sets.gainsNow)}</span>`:''}</summary>${x.map(y=>`<div class="chg"><b>${esc(y.label)}</b><span><span class="m">${esc(y.was)}</span> → ${U(y.now)}</span>${back(y.field,y.key,!(y.field==='levels'&&arr(V.forced).includes(y.key)))}</div>`).join('')}</details>`:''}).join('')+`<button data-back="all" style="margin-top:10px" ${lock()}>Put everything back</button>`:`<p class="m">${last?'The next Run is the same as the last one.':'Every value is the default.'}</p>`);
+}
+const pick=(id,list,now,own)=>`<select id="${id}" ${lock()}>${[...arr(list),...(own&&!arr(list).includes(now)?[now]:[])].map(n=>`<option ${n===now?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
+const saver=what=>saving===what?`<input id="save-name" placeholder="Name of the set" maxlength="40"><button data-save="${what}">Save</button><button data-saving="">Cancel</button>`:`<button data-saving="${what}">Save as…</button>`;
+
+// The mission is edited in P, a copy of V.plan, and drawn at once; MATLAB answers about a second later with the plan that is in the model.
+// One plan is on its way at a time. ids: which step of the answer is which step here, when P went on changing meanwhile.
+let P=null,sel=0,waits=null,again=false,said='',nextId=1,hold=null,drag=null,serial=0,missed=false;
+const clone=o=>JSON.parse(JSON.stringify(o)),near=(v,k)=>+(+v).toFixed(k??2),half=v=>Math.round(v*2)/2,kindName=k=>D.mission.kinds[k];
+function plan(){   // a state came
+ if(!V.plan||!V.plan.steps){P=null;waits=null;again=false;return}
+ if(waits&&V.answered!==serial)return;   // a state from before the answer
+ const failed=waits&&V.note&&V.note.error;
+ if(waits&&!failed&&P)P.steps.forEach(s=>{const i=waits.indexOf(s.id);s.from=(i<0&&s.src?waits.indexOf(s.src):i)+1});
+ waits=null;if(again){again=false;return ship()}if(drag){missed=true;return}
+ const n=clone(V.plan);n.steps=arr(n.steps);n.steps.forEach((s,i)=>s.id=P&&P.steps.length===n.steps.length?P.steps[i].id:nextId++);
+ P=n;if(sel!=='wind')sel=Math.min(sel,P.steps.length-1)}
+function ship(){if(waits){again=true;return}waits=P.steps.map(s=>s.id);send({do:'plan',id:++serial,value:JSON.stringify({steps:P.steps.map(({id,src,...s})=>s),wind:P.wind})})}
+const strip=({id,src,from,...s})=>s;
+const order=s=>s[0].kind!=='takeoff'?'The first step must be Takeoff.':s.slice(1).some(x=>x.kind==='takeoff')?'Takeoff can only be the first step.':s.slice(0,-1).some(x=>x.kind==='land')?'Land must be the last step: the motors stop after it and do not start again in the same flight.':s.length>64?'A mission has at most 64 steps.':'';
+function edit(f){if(busy())return;const b=clone(P),o=sel;f();said=order(P.steps);if(said){P=b;sel=o}else if(JSON.stringify(b)!==JSON.stringify(P))ship();msg();if(held)late=true;else setTimeout(missionDraw)}
+const blank=(kind,d,o)=>({kind,duration_s:d,north_m:0,east_m:0,height_m:0,nose_deg:0,smooth:false,north_m_s:0,east_m_s:0,sink_m_s:0,roll_deg:0,pitch_deg:0,thrust:0,from:0,...o,id:nextId++});
+const total=()=>P.steps.reduce((t,s)=>t+s.duration_s,0),starts=()=>{let t=0;return P.steps.map(s=>(t+=s.duration_s)-s.duration_s)};
+function path(){let q={n:0,e:0,h:0};return P.steps.map(s=>{const a={...q},d=s.duration_s;if(s.kind==='goto'||s.kind==='takeoff')q={n:s.north_m,e:s.east_m,h:s.height_m};if(s.kind==='speed')q={n:q.n+s.north_m_s*d,e:q.e+s.east_m_s*d,h:s.height_m};if(s.kind==='land')q={n:s.north_m,e:s.east_m,h:Math.max(0,q.h-s.sink_m_s*d)};return{a,b:{...q}}})}
+const here=(i,p)=>i&&['n','e','h'].every(k=>Math.abs(p[i].a[k]-p[i].b[k])<1e-6);
+const stepName=(s,i,p)=>s.kind==='goto'&&here(i,p)?(s.nose_deg!==P.steps[i-1].nose_deg?'Turn':'Hold'):kindName(s.kind);
+function stepText(s,i){if(s.kind==='takeoff')return`to ${F(s.height_m)} m`;if(s.kind==='land')return`${F(s.sink_m_s)} m/s`;if(s.kind==='tilt')return`${F(s.roll_deg)}°, ${F(s.pitch_deg)}°`;if(s.kind==='kept')return'as in the file';
+ if(s.kind==='speed')return[s.north_m_s&&'N '+F(s.north_m_s),s.east_m_s&&'E '+F(s.east_m_s)].filter(Boolean).join(' ').replace(/^$/,'0')+' m/s';
+ const o=P.steps[i-1],q=path()[i].a,a=[['north_m','N ','n'],['east_m','E ','e'],['height_m','height ','h']].filter(([k,l,j])=>Math.abs(q[j]-s[k])>1e-6).map(([k,l])=>l+F(s[k]));if(o.nose_deg!==s.nose_deg)a.push('nose '+F(s.nose_deg)+'°');return a.join(', ')||'same place'}
+function scale(){if(hold)return hold;const w=$('#scr')?.clientWidth||900,mn=Math.min(...P.steps.map(s=>s.duration_s));return{pps:Math.max((w-30)/total(),Math.min(50/mn,w/18)),r:Math.max(4,...path().flatMap(q=>[Math.abs(q.b.n),Math.abs(q.b.e)]))*1.3}}
+
+function mission(){
+ const pickFlight=`<label for="flight">Mission</label>${pick('flight',[...D.flights,...arr(V.missions)],V.flight,true)}${back('mission','flight',changed('mission','flight'))}<button data-new ${lock()}>New</button>`;
+ if(!P)return`<div class="bar">${pickFlight}</div><p style="margin-top:12px">Lasts ${F(V.duration)} s</p><p style="margin-top:4px">${esc(V.wind)}</p><p class="m" style="margin-top:12px">This flight is not made of steps. Choose a mission, or New, to edit one.</p>`;
+ return`<div id="mis"><div class="bar" id="mb"><div class="bar">${pickFlight}${saver('mission')}<button data-wind ${lock()}>Wind…</button></div><div class="bar" id="add"></div></div><div id="map"><svg></svg><p class="m">Drag a point to move it. Double-click to add one.</p></div><div id="ins"></div><div id="tl"><div class="lab"><div class="ru"></div><div class="st">Steps</div><div class="he">Height</div><div class="wi">Wind</div></div><div id="scr"><div id="trk"></div></div></div></div>`}
+function missionDraw(){
+ if(!P||!$('#mis'))return;const last=P.steps.at(-1).kind==='land',at=sel==='wind'?P.steps.length-1:sel,n=P.steps[at].kind==='land'?at:at+1;
+ $('#add').innerHTML=`<span class="m">Add after step ${n}:</span>${[['hold','Hold'],['turn','Turn'],['goto','Go to'],['speed','Fly at speed'],['tilt','Tilt']].map(([k,l])=>`<button data-add="${k}" ${lock()}>${l}</button>`).join('')}<button data-add="land" ${last?'disabled title="The mission ends with Land already"':lock()}>Land</button>`;
+ const a=document.activeElement,id=a&&a.id;$('#ins').innerHTML=sel==='wind'?windFields():stepFields();if(id&&!document.activeElement?.id)document.getElementById(id)?.focus();
+ timeline();topView()}
+const num=(id,label,unit,v,data,key)=>`<div class="f ${changed('mission',key)?'c':''}"><label for="${id}">${label}</label><input type="number" step="any" id="${id}" ${data} value="${F(v)}" ${lock()}><span class="m">${unit}</span>${back('mission',key,changed('mission',key))}</div>`;
+function stepFields(){
+ const s=P.steps[sel],p=path()[sel],t0=starts()[sel],lastOne=sel===P.steps.length-1,f=(k,l)=>num('s-'+k,l??D.mission.step[k][0].replace(/^./,c=>c.toUpperCase()),U(D.mission.step[k][1]).replace('deg','°'),s[k],`data-s="${k}"`,`step.${sel+1}.${k}`);
+ const kinds=s.kind==='takeoff'||s.kind==='kept'?[s.kind]:['goto','speed','tilt',...(lastOne?['land']:[])],need=s.kind==='land'&&s.sink_m_s>0?p.a.h/s.sink_m_s:0;
+ return`<div class="bar"><h2>Step ${sel+1}</h2><span class="m">${F(near(t0))} to ${F(near(t0+s.duration_s))} s</span></div><div class="f"><label for="s-kind">Kind</label><select id="s-kind" ${kinds.length<2?'disabled':lock()}>${kinds.map(k=>`<option value="${k}" ${k===s.kind?'selected':''}>${esc(kindName(k))}</option>`).join('')}</select>${back('mission',`step.${sel+1}.kind`,changed('mission',`step.${sel+1}.kind`))}</div>${f('duration_s','Lasts')}`+
+ (lastOne?'':'<p class="m" style="margin-top:4px">Later steps move along.</p>')+
+ ({takeoff:()=>f('height_m')+f('nose_deg','Nose, from north'),goto:()=>f('north_m')+f('east_m')+f('height_m')+f('nose_deg','Nose, from north')+`<label class="bar" style="margin-top:10px"><input type="checkbox" id="s-smooth" ${s.smooth?'checked':''} ${lock()}>Smooth move (off: a sudden step)</label>`,speed:()=>f('north_m_s')+f('east_m_s')+f('height_m')+f('nose_deg','Nose, from north'),land:()=>f('north_m')+f('east_m')+f('sink_m_s')+f('nose_deg','Nose, from north'),tilt:()=>f('roll_deg')+f('pitch_deg')+f('thrust','Thrust, 0 to 1'),kept:()=>'<p class="m" style="margin-top:10px">This step has setpoints that this page does not edit. It flies as in the file; its duration and its place in the order can change.</p>'}[s.kind])()+
+ (need>s.duration_s?`<p class="n" style="margin-top:8px">The ground is ${F(near(need,1))} s away at this speed: the flight ends in the air.</p>`:'')+
+ `<div class="bar" style="margin-top:12px"><button data-dup ${s.kind==='land'?'disabled title="Nothing can follow Land"':lock()}>Duplicate</button><button data-del ${sel===0?'disabled title="A mission starts with Takeoff"':lock()}>Delete</button></div>`}
+function windFields(){
+ const w=P.wind,c=k=>changed('mission','wind.'+k),f=(k,l,u)=>num('w-'+k,l,u,w[k],`data-w="${k}"`,'wind.'+k),box=(k,l)=>`<div class="bar" style="margin-top:10px"><input type="checkbox" id="w-${k}" ${w[k]?'checked':''} ${lock()}><label for="w-${k}">${l}</label>${back('mission','wind.'+k,c(k))}</div>`;
+ return`<h2>Wind</h2><p class="m">One setup for the whole flight.</p>${box('on','Wind on')}`+(w.on?`<div class="f"><label for="w-beaufort">Beaufort</label><select id="w-beaufort" ${lock()}>${arr(D.beaufort).map((x,i)=>`<option value="${i}" ${i===w.beaufort?'selected':''}>${i} · ${x} m/s</option>`).join('')}</select>${back('mission','wind.beaufort',c('beaufort'))}</div>${f('towards_deg','Blows towards, from north','°')}<div class="f"><label for="w-turbulence">Turbulence</label><select id="w-turbulence" ${lock()}>${['none','light','moderate','severe'].map(x=>`<option ${x===w.turbulence?'selected':''}>${x}</option>`).join('')}</select>${back('mission','wind.turbulence',c('turbulence'))}</div>${box('gust','One gust')}`+
+ (w.gust?f('gust_start_s','Starts at','s')+f('gust_length_m','Rises over','m')+(w.gust_hold_m<0?'':f('gust_hold_m','Stays for','m'))+`<div class="bar" style="margin-top:10px"><input type="checkbox" id="w-stays" ${w.gust_hold_m<0?'checked':''} ${lock()}><label for="w-stays">Stays to the end of the flight</label>${w.gust_hold_m<0?back('mission','wind.gust_hold_m',c('gust_hold_m')):''}</div>`:'')+`${w.kept?'<p class="n" style="margin-top:10px">This mission has a wind of its own. A change here replaces it with the nearest standard one.</p>':''}<p class="m" style="margin-top:10px">Rotor drag and body drag are on for this flight; without them wind has no effect.</p>`:'')}
+function timeline(){
+ const{pps}=scale(),t=total(),st=starts(),p=path(),W=t*pps,w=P.wind,tick=[1,2,5,10,20,50,100].find(x=>x*pps>54)||100,hm=Math.max(2,...p.map(q=>q.b.h))*1.15,y=h=>56-h/hm*46;
+ let hp='M0 '+y(0),ho='';p.forEach((q,i)=>{const s=P.steps[i],a=st[i],b=a+s.duration_s;hp+=s.kind==='land'?`L${a*pps} ${y(q.a.h)}L${(a+Math.min(s.duration_s,q.a.h/(s.sink_m_s||1)))*pps} ${y(q.b.h)}L${b*pps} ${y(q.b.h)}`:`L${a*pps} ${y(q.b.h)}L${b*pps} ${y(q.b.h)}`;if(/takeoff|goto|speed/.test(s.kind))ho+=`<rect data-h="${i}" x="${a*pps}" y="${y(q.b.h)-6}" width="${(b-a)*pps}" height="12" fill="transparent" style="cursor:ns-resize"/>`});
+ const k=$('#trk');k.style.width=W+30+'px';k.innerHTML=`<div class="ru">${Array.from({length:Math.floor(t/tick)+1},(_,i)=>`<span style="left:${i*tick*pps}px">${i*tick}${i?'':' s'}</span>`).join('')}</div><div class="st">${P.steps.map((s,i)=>`<div class="b ${s.kind} ${i===sel?'sel':''}" data-b="${i}" style="left:${st[i]*pps}px;width:${s.duration_s*pps-2}px" title="Step ${i+1}: ${esc(stepName(s,i,p))}, ${esc(stepText(s,i))}, ${F(s.duration_s)} s">${i+1}${s.duration_s*pps>92?' '+esc(stepName(s,i,p)):''}<small>${esc(stepText(s,i))}</small><i data-e="${i}" title="Drag to change how long it lasts"></i></div>`).join('')}</div><div class="he"><svg width="${W}" height="60" style="width:${W}px">${sel==='wind'?'':`<rect x="${st[sel]*pps}" width="${P.steps[sel].duration_s*pps}" height="60" fill="var(--pos)" opacity=".5"/>`}<path d="${hp}" fill="none" stroke="var(--blue)" stroke-width="2"/>${ho}<text x="4" y="13">${F(near(hm/1.15))} m</text></svg></div><div class="wi">${w.on?`<div class="w ${sel==='wind'?'sel':''}" data-wind style="width:${W}px">${arr(D.beaufort)[w.beaufort]} m/s towards ${F(w.towards_deg)}°, ${w.turbulence==='none'?'steady':w.turbulence+' turbulence'}</div>${w.gust?`<div class="g" data-g style="left:${w.gust_start_s*pps}px">Gust ${F(near(w.gust_start_s))} s</div>`:''}`:`<div class="w ${sel==='wind'?'sel':''}" data-wind style="width:${W}px;background:none">No wind. Click to add.</div>`}</div>`;playhead()}
+function playhead(){const k=$('#trk');if(!k||!P)return;let h=$('#ph');if(V.status!=='running'){h?.remove();return}if(!h){h=document.createElement('div');h.id='ph';k.append(h)}h.style.left=Math.min(simTime,total())*scale().pps+'px'}
+function topView(){
+ const{r}=scale(),p=path(),w=P.wind,m=$('#map'),cw=m.clientWidth,ch=m.clientHeight,z=Math.min(cw,ch)/2/r,X=e=>cw/2+e*z,Y=n=>ch/2-n*z,gs=[1,2,5,10,20,50].find(q=>q*z>38)||100;m._={z,cw,ch};let g='';
+ for(let i=-Math.ceil(cw/2/z/gs);i<=cw/2/z/gs;i++)g+=`<line x1="${X(i*gs)}" x2="${X(i*gs)}" y1="0" y2="${ch}"/>`;for(let i=-Math.ceil(ch/2/z/gs);i<=ch/2/z/gs;i++)g+=`<line y1="${Y(i*gs)}" y2="${Y(i*gs)}" x1="0" x2="${cw}"/>`;
+ const seg=p.map((q,i)=>q.a.n===q.b.n&&q.a.e===q.b.e?'':`<line x1="${X(q.a.e)}" y1="${Y(q.a.n)}" x2="${X(q.b.e)}" y2="${Y(q.b.n)}" stroke="var(--blue)" stroke-width="${i===sel?5:2}" ${P.steps[i].kind==='speed'?'':'stroke-dasharray="7 5"'}/>`).join(''),grp={};
+ p.forEach((q,i)=>(grp[near(q.b.n,1)+','+near(q.b.e,1)]??=[]).push(i));
+ const mk=Object.values(grp).map(a=>{const on=a.includes(sel),i=on?sel:a.at(-1),q=p[i].b,l=a.length>1?(a.at(-1)-a[0]===a.length-1?`${a[0]+1}-${a.at(-1)+1}`:a.slice(0,3).map(v=>v+1).join(', ')+(a.length>3?'…':'')):a[0]+1,an=P.steps[i].nose_deg*Math.PI/180;return`<g data-m="${i}" style="cursor:move"><circle cx="${X(q.e)}" cy="${Y(q.n)}" r="17" fill="transparent"/><line x1="${X(q.e)}" y1="${Y(q.n)}" x2="${X(q.e)+18*Math.sin(an)}" y2="${Y(q.n)-18*Math.cos(an)}" stroke="var(--ink)" stroke-width="2"/><circle cx="${X(q.e)}" cy="${Y(q.n)}" r="${on?9:6}" fill="${on?'var(--blue)':'var(--bg)'}" stroke="var(--blue)" stroke-width="2"/><text x="${X(q.e)+13}" y="${Y(q.n)+18}" font-weight="600">${l}</text></g>`}).join('');
+ $('#map svg').innerHTML=`<g stroke="var(--line)">${g}</g><g stroke="var(--mute)"><line x1="${X(0)}" x2="${X(0)}" y1="0" y2="${ch}"/><line y1="${Y(0)}" y2="${Y(0)}" x1="0" x2="${cw}"/></g><text x="${X(0)+6}" y="16">North</text><text x="${cw-36}" y="${Y(0)-6}">East</text><text x="${cw-74}" y="${ch-10}">grid ${gs} m</text>${seg}${mk}${w.on?`<g transform="translate(46 46)" data-dir style="cursor:grab"><circle r="30" fill="var(--wind)"/><g transform="rotate(${w.towards_deg})"><path d="M0 20V-18M-8 -9L0 -20L8 -9" fill="none" stroke="var(--ink)" stroke-width="3"/></g><text x="38" y="5">Wind</text></g>`:''}`}
+function addStep(k,at){edit(()=>{
+ let i=sel==='wind'?P.steps.length-1:sel;if(k!=='land'&&P.steps[i].kind==='land')i--;if(k==='land')i=P.steps.length-1;
+ const q=path()[i].b,y=P.steps[i].nose_deg,h=q.h||5,place={north_m:near(q.n),east_m:near(q.e),height_m:near(h),nose_deg:y};
+ const s=k==='hold'?blank('goto',5,place):k==='turn'?blank('goto',8,{...place,nose_deg:(y+90)%360,smooth:true}):k==='goto'?blank('goto',8,{...place,north_m:at?at.n:near(q.n+2),east_m:at?at.e:place.east_m,smooth:true}):k==='speed'?blank('speed',5,{height_m:place.height_m,nose_deg:y,north_m_s:2}):k==='land'?blank('land',Math.ceil(h/.7)+4,{north_m:place.north_m,east_m:place.east_m,nose_deg:y,sink_m_s:.7}):blank('tilt',2,{roll_deg:10,thrust:near(V.gains.MPC_THR_HOVER/Math.cos(Math.PI/18),3)});
+ P.steps.splice(i+1,0,s);sel=i+1})}
+document.addEventListener('dblclick',e=>{const m=e.target.closest('#map');if(!m||!P||e.target.closest('[data-m],[data-dir]'))return;const b=m.getBoundingClientRect(),{z,cw,ch}=m._;addStep('goto',{e:half((e.clientX-b.left-cw/2)/z),n:half((ch/2-e.clientY+b.top)/z)})});
+document.addEventListener('pointerdown',e=>{
+ if(page!=='Mission'||!P||e.button||!e.target.closest('#map,#trk'))return;document.activeElement?.blur();   // a typed value belongs to the step that is still selected
+ const q=s=>e.target.closest(s),X0=e.clientX,Y0=e.clientY,b=clone(P),{pps}=scale(),st=starts(),h=scale();let el,mv;
+ if(el=q('[data-e]')){const i=+el.dataset.e,d=P.steps[i].duration_s;sel=i;mv=x=>P.steps[i].duration_s=Math.max(.5,half(d+x/pps))}
+ else if(el=q('[data-b]')){let i=+el.dataset.b;sel=i;mv=(x,y,v)=>{const l=$('#trk').getBoundingClientRect().left,t=(v.clientX-l)/pps,ss=starts();let j=ss.findIndex((a,k)=>t<a+P.steps[k].duration_s);if(j<0)j=t<0?0:P.steps.length-1;const mid=(ss[j]+P.steps[j].duration_s/2);if(j!==i&&Math.abs(x)>6&&(j>i?t>mid:t<mid)){const n=P.steps.slice(),[o]=n.splice(i,1);n.splice(j,0,o);said=order(n);if(!said){P.steps=n;sel=i=j}msg()}}}
+ else if(el=q('[data-h]')){const i=+el.dataset.h,h0=P.steps[i].height_m,hm=Math.max(2,...path().map(p=>p.b.h))*1.15;sel=i;mv=(x,y)=>P.steps[i].height_m=Math.max(.5,half(h0-y/46*hm))}
+ else if(q('[data-g]')){const s=P.wind.gust_start_s;sel='wind';mv=x=>P.wind.gust_start_s=Math.max(0,Math.min(total(),half(s+x/pps)))}
+ else if(q('[data-wind]'))sel='wind';
+ else if(q('[data-dir]')){sel='wind';mv=(x,y,v)=>{const r=$('#map').getBoundingClientRect();P.wind.towards_deg=(Math.round(Math.atan2(v.clientX-r.left-46,-(v.clientY-r.top-46))*36/Math.PI)*5+360)%360}}
+ else if(el=q('[data-m]')){const i=+el.dataset.m,p=path()[i],s=P.steps[i],{z}=$('#map')._;sel=i;mv=(x,y)=>{const n=half(p.b.n-y/z),a=half(p.b.e+x/z);if(s.kind==='speed'){s.north_m_s=near((n-p.a.n)/s.duration_s);s.east_m_s=near((a-p.a.e)/s.duration_s)}else if(s.kind==='goto'||s.kind==='land'){s.north_m=n;s.east_m=a}}}
+ else return;
+ if(busy())mv=null;said='';e.preventDefault();missionDraw();if(!mv)return;hold=h;drag=true;missed=false;let moved=false;
+ const m=v=>{if(!moved&&Math.hypot(v.clientX-X0,v.clientY-Y0)<3)return;moved=true;mv(v.clientX-X0,v.clientY-Y0,v);missionDraw()},u=()=>{removeEventListener('pointermove',m);removeEventListener('pointerup',u);removeEventListener('pointercancel',u);hold=null;drag=null;if(JSON.stringify(b.steps.map(strip))+JSON.stringify(b.wind)!==JSON.stringify(P.steps.map(strip))+JSON.stringify(P.wind))ship();else if(missed)plan();missionDraw()};
+ addEventListener('pointermove',m);addEventListener('pointerup',u);addEventListener('pointercancel',u)});
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>page==='Mission'&&missionDraw(),100)});
+
+function vehicle(){
+ const tilt=arr(V.vehicle.tilt_deg),four=each||new Set(tilt).size>1,d=V.derived;
+ const f=r=>{const v=r.name==='tilt_deg'?tilt[0]:V.vehicle[r.name],c=changed('vehicle',r.name),lim=`${F(r.min)} to ${F(r.max)} ${r.unit}`,cell=(v,i)=>`<input type="number" step="any" id="v-${r.name}${i??''}" data-v="${r.name}" ${i==null?'':`data-i="${i}"`} value="${F(v)}" title="${esc(lim)}" aria-label="${esc(r.label)}${i==null?'':' '+(i+1)}" ${lock()}>`;
+  return`<div class="f ${c?'c':''}"><label for="v-${r.name}">${esc(r.label)}${r.note?`<small>${esc(r.note)}</small>`:''}</label>${r.name==='tilt_deg'&&four?'<span></span>':cell(v)}<span class="m">${U(r.unit)}</span>${back('vehicle',r.name,c)}</div>`+
+  (r.name==='tilt_deg'?`<label class="bar" style="margin-top:4px"><input type="checkbox" id="each" ${four?'checked':''} ${lock()}>Each motor its own angle</label>${four?`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px" class="${c?'c':''}">${tilt.map((v,i)=>cell(v,i)).join('')}</div>`:''}`:'')};
+ const g=[...new Set(arr(D.vehicle).map(r=>r.group))],a=62+Math.max(12,Math.min(75,V.vehicle.arm_length_m/D.defaults.vehicle.arm_length_m*42)),h=[[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,y])=>[190+x*a*.707,160+y*a*.707]);
+ const no=V.problem?'':fits();
+ return`<div class="two"><section><div class="bar"><h2>Vehicle</h2>${pick('vehicleset',V.sets.vehicle,V.sets.vehicleNow,true)}${saver('vehicle')}</div>${g.map(q=>`<h3>${q}</h3>${arr(D.vehicle).filter(r=>r.group===q).map(f).join('')}`).join('')}</section>
+ <section>${V.problem?`<div class="note bad" style="margin:0 0 12px"><p>${esc(V.problem)} Run waits, the model keeps the last vehicle that can fly.</p></div>`:''}<svg viewBox="0 0 380 320" role="img" aria-label="Top view of the vehicle"><g stroke="var(--mute)" stroke-width="9">${h.map(([x,y])=>`<line x1="190" y1="160" x2="${x}" y2="${y}"/>`).join('')}</g>${h.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="46" fill="var(--blue)" fill-opacity=".18" stroke="var(--blue)"/>`).join('')}<rect x="162" y="128" width="56" height="64" rx="9" fill="var(--ink)"/><path d="M181 143h18l-9-11z" fill="var(--bg)"/><text x="190" y="18" text-anchor="middle">front</text><text x="190" y="${206+Math.min(20,a*.1)}" text-anchor="middle">${F(V.vehicle.mass_kg)} kg</text><text x="190" y="308" text-anchor="middle">arm ${F(V.vehicle.arm_length_m)} m</text></svg>
+ <table style="margin-top:12px"><tr><td>Thrust to weight</td><td class="r">${N(d.thrust_to_weight,'')}</td></tr><tr><td>Hover thrust</td><td class="r">${d.hover_thrust==null?'-':N(100*d.hover_thrust,' %')}</td></tr><tr><td>Rotor speed in hover</td><td class="r">${N(d.hover_speed,' rad/s')}</td></tr></table>${no}</section></div>`}
+function fits(){const n=arr(V.calculated).filter(r=>!r.fits);
+ return n.length&&!review?`<div class="note"><p>The controller is set for another vehicle: ${n.map(r=>esc(r.label.toLowerCase())).join(', ')}.</p><button data-review="1">Compare and load</button></div>`:''}
+
+function controller(){
+ const tabs=[...new Set(arr(D.gains).map(r=>r.tab))];tab=tab||tabs[0];const many=find||only;
+ const row=r=>{const v=V.gains[r.name],d=D.defaults.gains[r.name],c=changed('gains',r.name),hi=r.max!=null&&(r.max<=5*Math.max(d,v)||d<=0)?r.max:d>0||v>0?Math.min(+(3*Math.max(d,v)).toPrecision(2),r.max??Infinity):0,dis=V.flying?'disabled':'';
+  return`<div class="row ${c?'c':''}"><span title="${r.min==null?'':F(r.min)}${r.max==null?' or more':' to '+F(r.max)}, default ${F(d)}">${r.name}${r.acts==='at once'?'':`<br><span class="m">${esc(r.acts)}</span>`}</span>${hi?`<input type="range" id="r-${r.name}" data-g="${r.name}" min="${r.min??0}" max="${hi}" step="${(hi-(r.min??0))/200}" value="${v}" aria-label="${r.name}" ${dis}>`:'<span></span>'}<input type="number" step="any" id="g-${r.name}" data-g="${r.name}" value="${F(v)}" aria-label="${r.name}" ${dis}><span class="m">${U(r.unit)}</span>${back('gains',r.name,c)}</div>`};
+ let g='';const list=arr(D.gains).filter(r=>(many||r.tab===tab)&&r.name.includes(find.toUpperCase())&&(!only||V.gains[r.name]!==D.defaults.gains[r.name])).map(r=>{const k=r.tab+r.group,h=k!==g?`<h3>${many?esc(r.tab)+': ':''}${esc(r.group)}</h3>`:'';g=k;return h+row(r)}).join('')||'<p class="m" style="margin-top:12px">No gain matches.</p>';
+ const calc=arr(V.calculated);
+ return`<div class="bar"><h2>Controller</h2><span class="m">${esc(D.controller)}</span>${pick('gainset',V.sets.gains,V.sets.gainsNow,true)}${saver('gains')}<button data-review="${review?'':'1'}" ${calc.length?'':'disabled'}>Calculate from vehicle</button></div>
+ ${V.lag?`<div class="note"><p>${esc(V.lag)}</p></div>`:''}${review&&calc.length?`<div class="note" style="display:block"><b>Calculated from the vehicle</b><table style="margin-top:8px"><tr><th></th><th>Value</th><th></th><th class="r">Now</th><th class="r">Calculated</th></tr>${calc.map((r,i)=>`<tr><td><input type="checkbox" id="k${i}" data-k="${i}" ${r.fits?'disabled':'checked'}></td><td><label for="k${i}">${esc(r.label)}</label></td><td class="m">${r.param}</td><td class="r">${F(r.now)}</td><td class="r">${r.fits?'<span class="m">fits</span>':`<b>${F(r.value)}</b>`}</td></tr>`).join('')}</table><div class="bar" style="margin-top:10px"><button class="main" data-load ${calc.some(r=>!r.fits)?'':'disabled'}>Load into controller</button><button data-review="">Close</button></div></div>`:fits()}
+ <div class="two" style="margin-top:12px"><section><div class="seg">${tabs.map(t=>`<button data-tab="${esc(t)}" aria-pressed="${t===tab&&!many}">${esc(t)}</button>`).join('')}</div><div class="bar" style="margin-top:8px"><input id="find" placeholder="Find a gain" value="${esc(find)}"><label class="bar"><input type="checkbox" id="only" ${only?'checked':''}>Changed only</label></div>${list}</section><section>${test()}</section></div>`}
+function test(){
+ const s=arr(D.steps)[stepN-1],r=V.step;stepSize??=s.size;
+ let plot='<text x="230" y="140" text-anchor="middle" style="fill:var(--mute)">Fly step draws the response here</text>',num='';
+ if(r&&r.time){const t=arr(r.time),y=arr(r.response),c=arr(r.command),lo=Math.min(0,...y,...c),hi=Math.max(0,...y,...c),X=v=>46+v/t.at(-1)*400,Y=v=>232-(v-lo)/(hi-lo||1)*205,L=q=>'M'+t.map((v,i)=>`${X(Math.max(0,v)).toFixed(1)} ${Y(q[i]).toFixed(1)}`).join('L');
+  plot=`<path d="M46 20V${Y(0)}H446" fill="none" stroke="var(--mute)"/><path d="${L(c)}" fill="none" stroke="var(--chg)" stroke-width="2" stroke-dasharray="6 4"/><path d="${L(y)}" fill="none" stroke="var(--blue)" stroke-width="2"/><text x="40" y="${Y(r.size)+4}" text-anchor="end">${F(r.size)}</text><text x="40" y="${Y(0)+4}" text-anchor="end">0</text><text x="446" y="${Y(0)+18}" text-anchor="end">${F(+t.at(-1).toFixed(1))} s</text><text x="54" y="16">${esc(r.label)}, ${esc(r.unit)}</text><text x="446" y="16" text-anchor="end"><tspan style="fill:var(--chg)">asked</tspan>  <tspan style="fill:var(--blue)">flown</tspan></text>`;
+  num=`<div class="bar" style="margin-top:8px;gap:18px"><span>Rise ${N(r.rise_s,' s')}</span><span>Overshoot ${N(r.overshoot_pct,' %')}</span><span>Settled ${r.settle_s==null?'no':N(r.settle_s,' s')}</span><button data-do="quality">Control quality</button></div>${r.touched_s==null?'':`<p class="n" style="margin-top:8px">The vehicle touched the ground ${N(r.touched_s,' s')} after the step. The numbers include that.</p>`}`}
+ return`<div class="bar"><b>Test step</b><select id="step" ${lock()}>${arr(D.steps).map((q,i)=>`<option value="${i+1}" ${i+1===stepN?'selected':''}>${esc(q.label)}</option>`).join('')}</select><input type="number" id="size" step="any" style="width:80px" value="${F(stepSize)}" aria-label="Size of the step" ${lock()}><span class="m">${esc(s.unit)}</span><button class="main" id="fly" ${busy()||V.problem?'disabled':''}>Fly step</button></div><svg viewBox="0 0 460 262" style="margin-top:10px">${plot}</svg>${num}<p class="m" style="margin-top:6px">Flies the vehicle and the levels of this window.</p>`}
+
+function model(){return`<div style="max-width:860px"><div class="bar"><h2>Model</h2><span class="m">Set all to</span>${arr(D.levelsets).map((n,i)=>`<button data-ls="${i+1}" ${lock()}>${n}</button>`).join('')}</div><div style="margin-top:12px">${arr(D.parts).map(p=>{const own=arr(V.forced).includes(p.part);return`<div class="lv"><span>${esc(p.label)}</span><div class="bar"><div class="seg">${arr(p.text).map((t,i)=>`<button data-part="${p.part}" data-n="${i+1}" aria-pressed="${V.level[p.part]===i+1}" ${own?'disabled':lock()}>${esc(t)}</button>`).join('')}</div>${own?`<span class="m">set by ${esc(V.flight)}</span>`:''}</div>${back('levels',p.part,changed('levels',p.part)&&!own)}</div>`}).join('')}</div></div>`}
+
+// A state from MATLAB may come while a value is typed or a button is held down: the page is then drawn a moment later.
+function update(){if(held||editing&&editing===document.activeElement?.id){late=true;if(V&&D&&!held)head()}else draw()}
+document.addEventListener('pointerdown',e=>{held=e.button===0&&!e.target.closest('select')});   // the list of a select takes the release for itself
+for(const n of['pointerup','pointercancel','blur','contextmenu'])addEventListener(n,()=>setTimeout(()=>{held=false;if(late)update()}));
+function draw(){
+ if(!V||!D)return;const a=document.activeElement,id=a&&a.id;late=false;const typed=id&&(id==='find'||id==='save-name')?{v:a.value,s:a.selectionStart}:null,at=$('#page').scrollTop,side=$('#scr')?.scrollLeft||0;
+ head();$('#page').innerHTML={Mission:mission,Vehicle:vehicle,Controller:controller,Model:model}[page]();$('#page').scrollTop=at;if(page==='Mission'){missionDraw();if($('#scr'))$('#scr').scrollLeft=side}
+ const n=id&&document.getElementById(id);if(n&&n!==document.activeElement){n.focus();if(typed){n.value=typed.v;n.setSelectionRange(typed.s,typed.s)}}
+}
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||t.disabled)return;const d=t.dataset;
+ if(d.p){page=d.p;saving='';draw();$('#page').scrollTop=0}else if(t.id==='pill'){open=!open;draw()}else if(d.do)send({do:d.do});
+ else if(d.add)addStep(d.add);else if('wind'in d){sel='wind';missionDraw()}else if('new'in d){sel=0;send({do:'newmission'})}
+ else if('dup'in d)edit(()=>{const o=P.steps[sel],s={...clone(o),id:nextId++,src:o.src||o.id};if(s.kind==='takeoff')s.kind='goto';P.steps.splice(sel+1,0,s);sel++});else if('del'in d)edit(()=>{P.steps.splice(sel,1);sel=Math.max(0,sel-1)});
+ else if(d.cmp)send({do:'compare',value:d.cmp});
+ else if(d.back==='all')send({do:'putback'});else if(d.back){const i=d.back.indexOf('.');send({do:'putback',field:d.back.slice(0,i),key:d.back.slice(i+1)})}
+ else if('review'in d){review=!!d.review;page='Controller';draw();$('#page').scrollTop=0}
+ else if('load'in d){const v={};document.querySelectorAll('[data-k]').forEach(x=>{const r=arr(V.calculated)[+x.dataset.k];if(x.checked)v[r.param]=r.value});if(Object.keys(v).length){review=false;send({do:'gains',values:v})}}
+ else if(d.tab){tab=d.tab;find='';only=false;draw()}
+ else if('saving'in d){saving=d.saving;draw();$('#save-name')?.focus()}else if(d.save){const n=$('#save-name').value;saving='';send({do:'save',what:d.save,name:n})}
+ else if(d.ls)send({do:'levelset',value:+d.ls});else if(d.part)send({do:'level',key:d.part,value:+d.n});
+ else if(t.id==='fly')send({do:'fly',step:stepN,size:stepSize})});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset,v=parseFloat(t.value);editing='';
+ if(d.v){if(!isFinite(v))return update();const a=arr(V.vehicle.tilt_deg).slice();if(d.v==='tilt_deg'){if(d.i==null)a.fill(v);else a[+d.i]=v}send({do:'vehicle',key:d.v,value:d.v==='tilt_deg'?a:v})}
+ else if(d.g){if(!isFinite(v))return update();send({do:'gains',values:{[d.g]:t.type==='range'?+v.toPrecision(3):v}})}
+ else if(d.s||d.w){if(!isFinite(v))return update();if(d.s==='duration_s'&&v<=0||d.w==='gust_hold_m'&&v<0){said=d.s?'It must be more than 0.':'It must be 0 or more.';msg();setTimeout(missionDraw);return}edit(()=>{if(d.s)P.steps[sel][d.s]=d.s==='duration_s'?Math.max(.02,near(Math.round(v/.02)*.02)):v;else P.wind[d.w]=v})}
+ else if(t.id==='s-kind')edit(()=>{const o=P.steps[sel],q=path()[sel].b,h=q.h||5,y=o.nose_deg,c={north_m:near(q.n),east_m:near(q.e),nose_deg:y};P.steps[sel]={...blank(t.value,o.duration_s,{goto:{...c,height_m:near(h)},speed:{north_m_s:1,height_m:near(h),nose_deg:y},land:{...c,sink_m_s:.7},tilt:{roll_deg:10,thrust:near(V.gains.MPC_THR_HOVER/Math.cos(Math.PI/18),3)}}[t.value]),id:o.id}})
+ else if(t.id==='s-smooth')edit(()=>P.steps[sel].smooth=t.checked);else if(t.id==='w-on'||t.id==='w-gust')edit(()=>{P.wind[t.id.slice(2)]=t.checked;if(t.id==='w-gust'&&t.checked&&P.wind.turbulence==='none')P.wind.turbulence='light'});
+ else if(t.id==='w-stays')edit(()=>P.wind.gust_hold_m=t.checked?-1:60);else if(t.id==='w-beaufort')edit(()=>P.wind.beaufort=+t.value);else if(t.id==='w-turbulence')edit(()=>{P.wind.turbulence=t.value;if(t.value==='none')P.wind.gust=false})
+ else if(t.id==='each'){each=t.checked;const a=arr(V.vehicle.tilt_deg);if(!each&&new Set(a).size>1)send({do:'vehicle',key:'tilt_deg',value:a.map(()=>a[0])});else draw()}
+ else if(t.id==='flight'){sel=0;said='';send({do:'flight',value:t.value})}else if(t.id==='vehicleset'||t.id==='gainset'){if(t.value!=='Own values')send({do:t.id,value:t.value})}
+ else if(t.id==='only'){only=t.checked;draw()}else if(t.id==='step'){stepN=+t.value;stepSize=null;draw()}else if(t.id==='size'){if(isFinite(v))stepSize=v;update()}});
+document.addEventListener('input',e=>{const t=e.target;if(t.type==='number'||t.type==='range')editing=t.id;   // no redraw while a value is typed or dragged
+ if(t.id==='find'){find=t.value;draw()}else if(t.type==='range')$('#g-'+t.dataset.g).value=+(+t.value).toPrecision(3)});
+document.addEventListener('focusout',()=>setTimeout(()=>{if(document.activeElement?.id!==editing)editing='';if(late)update()}));
+document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')&&V&&!V.flying&&!/^(find|save-name)$/.test(e.target.id)&&!(editing&&editing===e.target.id)){e.preventDefault();send({do:k==='z'?'undo':'redo'})}
+ else if(e.key==='Enter'&&e.target.id==='save-name')document.querySelector('[data-save]').click()});
+let bad='';
+const guard=f=>e=>{try{f(e)}catch(x){bad=String(x&&x.stack||x);send({do:'drawn',error:bad,pill:'',run:'',msg:''})}};   // MATLAB swallows an error in a listener
+addEventListener('error',e=>{bad=e.message+' at line '+e.lineno;send({do:'drawn',error:bad,pill:'',run:'',msg:''})});
+function setup(c){C=c;
+ c.addEventListener('describe',guard(e=>{D=JSON.parse(e.Data);draw()}));
+ c.addEventListener('state',guard(e=>{V=JSON.parse(e.Data);plan();update();if(D)send({do:'drawn',error:bad,pill:$('#pill').textContent,run:$('#run').textContent,page,text:$('#page').textContent.length,msg:$('#msg').textContent})}));
+ c.addEventListener('time',e=>{simTime=e.Data;if(V&&V.status==='running'&&!V.flying){msg();playhead()}});
+ send({do:'ready'})}
+</script></body></html>

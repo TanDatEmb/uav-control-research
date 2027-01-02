@@ -20,7 +20,8 @@ classdef modelTuningTest < matlab.unittest.TestCase
         function setUp(testCase)
             root = string(fileparts(fileparts(mfilename("fullpath"))));
             testCase.File = fullfile(root, "models", testCase.Model + ".slx");
-            for folder = ["src", "tools", "tests", "config/scenario"]
+            for folder = ["src", "tools", "tests", "config/scenario", "config/vehicle", "config/alloc", "config/ctrl", "config/estimator", ...
+                    "config/profiles", "config/env", "config/power"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
             cache = sharedFlight.cache();
@@ -161,6 +162,40 @@ classdef modelTuningTest < matlab.unittest.TestCase
             for bad = {0, -1, NaN, 1e3, [1 1], 1 + 1i, single(1)}
                 testCase.verifyError(@() tuning_step(testCase.Model, d, step, bad{1}, d.defaults), "tuning:limit");
             end
+        end
+
+        function aStepFliesTheVehicleThatIsApplied(testCase)
+            % Issue #405: the Fly step flies the vehicle of the Vehicle tab; without one it keeps the motor of d.flight.
+            d = px4_tuning();
+            mission = flight_timeline({3, "position_m", [0; 0; -1]});
+            stub = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            writelines(["function log = run_flight(cfg, m)"; "log = {cfg, m};"; "end"], fullfile(stub, "run_flight.m"));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(stub));
+            without = tuning_fly(testCase.Model, d, mission, d.defaults);
+            testCase.verifyFalse(isfield(without{1}, "vehicle"), "no vehicle applied: none in the flight");
+            testCase.verifyEqual(without{1}.motor_params, "motor_params_lag_35ms");
+            v = vehicle_description().defaults;
+            v.mass_kg = 1.3 * v.mass_kg; v.lag_up_s = 0.02;
+            vehicle_apply(testCase.Model, struct("name", "Heavy", "values", v, "follow", false, "apply_yaw", false));
+            testCase.addTeardown(@() vehicle_apply(testCase.Model, []));
+            applied = tuning_fly(testCase.Model, d, mission, d.defaults);
+            testCase.verifyEqual(applied{1}.vehicle.mass_kg, v.mass_kg);
+            testCase.verifyEqual(applied{1}.vehicle.time_constant_up_s, 0.02);
+        end
+
+        function aHeavyVehicleHoldsItsHeightInAnAttitudeStep(testCase)
+            % Issue #405: with the hover thrust of the lighter default vehicle it fell 5 m in 2.2 s and the ground stopped the roll.
+            d = px4_tuning();
+            v = vehicle_description().defaults;
+            v.mass_kg = 2.6;
+            vehicle_apply(testCase.Model, struct("name", "Heavy", "values", v, "follow", false, "apply_yaw", false));
+            testCase.addTeardown(@() vehicle_apply(testCase.Model, []));
+            r = tuning_step(testCase.Model, d, d.steps(1), 10, d.defaults);
+            in = r.time_s >= 0;
+            testCase.verifyLessThan(abs(r.log.state(end, 3) + d.height_m), 1, "height after the step");
+            testCase.verifyEqual(r.touched_s, NaN);
+            testCase.verifyEqual(r.response(end), 10, "AbsTol", 0.5);
+            testCase.verifyGreaterThan(min(r.response(in & r.time_s > 1)), 9);
         end
 
         function settingsKeepsTunedGains(testCase)

@@ -11,10 +11,9 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             "Last flight", "Plot last flight", "tools/shortcuts/plot_last_flight.m"; ...
             "Last flight", "3D replay", "tools/shortcuts/replay_last_flight.m"; ...
             "Model", "Project home", "tools/shortcuts/show_project_home.m"; ...
-            "Model", "Tune gains", "tools/shortcuts/tune_gains.m"; ...
+            "Model", "Flight setup", "tools/shortcuts/flight_setup.m"; ...
             "Model", "Home at start on/off", "tools/shortcuts/toggle_home_at_start.m"; ...
             "Model", "Open model", "models/uav_first_flight.slx"; ...
-            "Model", "Vehicle configuration", "tools/shortcuts/vehicle_configuration.m"; ...
             "Model", "Full check (about 1 h)", "tools/check.m"]
         AtStart = "tools/shortcuts/home_at_project_start.m"
     end
@@ -154,6 +153,22 @@ classdef projectShortcutsTest < matlab.unittest.TestCase
             end
             testCase.verifyTrue(bdIsLoaded(model));
             testCase.verifyNotEmpty(findall(panel(), "Tag", "fly"));
+        end
+
+        function flightSetupOpensTheWindowAndOldShortcutsAreGone(testCase)
+            model = "uav_first_flight";
+            wasOpen = bdIsLoaded(model);
+            if ~wasOpen, testCase.addTeardown(@() close_system(model, 0)); end
+            window = @() findall(groot, "Type", "figure", "Tag", "setup");
+            testCase.addTeardown(@() delete(window()));
+            for press = 1:2   % the second press does not open a second one
+                testCase.runShortcut("flight_setup");
+                testCase.assertNumElements(window(), 1);
+            end
+            testCase.verifyNotEmpty(findall(window(), "Tag", "page"));
+            names = string({matlab.project.rootProject().Shortcuts.Name});
+            testCase.verifyEmpty(intersect(names, ["Tune gains", "Vehicle configuration"]));
+            testCase.verifyTrue(isfile(fullfile(testCase.Root, "tools", "shortcuts", "tune_gains.m")), "the old scripts stay");
         end
 
         function vehicleConfigurationOpensWithTheProjectJustOpened(testCase)

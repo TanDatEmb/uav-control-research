@@ -8,7 +8,12 @@ function d = px4_tuning()
 %               v1.18.0 (Inf: PX4 gives none; min 0 where PX4 gives none); check may refuse more, for example a speed limit of 0. acts: "at once", "next flight" (read at the start of a flight) or
 %               "not read" (this model has no use for it)
 %     defaults  struct, value per parameter
-%     sets      struct array of the gain sets that come with the model: label, changes (struct, only what differs from the defaults)
+%     sets      struct array of the gain sets that come with the model: label, changes (struct, only what differs from the defaults), lag_s
+%               (the motor lag the set was made for, s; NaN: none; tools/setup_window.m warns when the vehicle has another)
+%     extra     struct array name, min, max: parameters that tools/tuning_apply.m sets but the table does not show (MPC_THR_HOVER)
+%     calculators  struct array label, param (a name of the table or of extra) and compute (function of the struct of
+%               tools/vehicle_derived.m that returns the value of param for that vehicle); tools/setup_window.m offers them as
+%               "Calculate from vehicle" and loads them only on request
 %     check     function of the complete struct k.(place) of the model; raises an error for values that the controller refuses
 %     steps     test steps: label, unit, size (first value offered), max, axis and kind ("attitude", "position" or "heading")
 %     before_step_s  function of the parameter struct: time from the start to a steady hover at height_m, s (whole seconds)
@@ -23,11 +28,16 @@ function d = px4_tuning()
     d.place = "gains";
     d.defaults = px4_default_gains().px4_default_gains;
     d.sets = struct("label", {"PX4 defaults", "Tuned, motor lag 35 ms"}, "changes", ...
-        {struct(), tuned_gains_lag_35ms().tuned_gains_lag_35ms});
+        {struct(), tuned_gains_lag_35ms().tuned_gains_lag_35ms}, "lag_s", {NaN, 0.035});   % lag_s: the motor lag a set was made for, NaN: none
     d.check = @check;
     d.height_m = 5;
     d.before_step_s = @(g) ceil(g.COM_SPOOLUP_TIME + g.MPC_TKO_RAMP_T + d.height_m / g.MPC_Z_VEL_MAX_UP + 8);   % spool-up, ramp, climb, settling
     d.flight = struct("motor_params", "motor_params_lag_35ms");
+    d.extra = struct("name", "MPC_THR_HOVER", "min", 0.1, "max", 0.8);   % settable by tools/tuning_apply.m, not a row of the table (the profile owns it)
+    d.calculators = struct("label", {"Hover thrust", "Roll rate loop", "Pitch rate loop", "Yaw rate loop"}, ...
+        "param", {"MPC_THR_HOVER", "MC_ROLLRATE_K", "MC_PITCHRATE_K", "MC_YAWRATE_K"}, "compute", {@hoverThrust, ...
+        @(o) d.defaults.MC_ROLLRATE_K / o.loop_gain_factor(1), @(o) d.defaults.MC_PITCHRATE_K / o.loop_gain_factor(2), ...
+        @(o) d.defaults.MC_YAWRATE_K / o.loop_gain_factor(3)});   % from the default, so loading twice does not scale twice
     d.steps = cell2struct({ ...
         "Roll", "deg", 10, 30, 1, "attitude"; ...
         "Pitch", "deg", 10, 30, 2, "attitude"; ...
@@ -113,4 +123,10 @@ function check(gains)
     ctrl.landDetectorInit(gains, false);
     ctrl.takeoffStepInit(gains, false);
     ctrl.missionSetpointInit(gains);
+end
+
+function thrust = hoverThrust(o)
+    % The value of the profile where the vehicle hovers there within 1 %, as the loops of the default vehicle keep their gain 1.
+    thrust = x500_corrected().x500_corrected.MPC_THR_HOVER;
+    if abs(o.hover_thrust - thrust) > 0.01 * thrust, thrust = o.hover_thrust; end
 end
