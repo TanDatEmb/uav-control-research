@@ -20,7 +20,8 @@ classdef modelTuningTest < matlab.unittest.TestCase
         function setUp(testCase)
             root = string(fileparts(fileparts(mfilename("fullpath"))));
             testCase.File = fullfile(root, "models", testCase.Model + ".slx");
-            for folder = ["src", "tools", "tests", "config/scenario"]
+            for folder = ["src", "tools", "tests", "config/scenario", "config/vehicle", "config/alloc", "config/ctrl", "config/estimator", ...
+                    "config/profiles", "config/env", "config/power"]
                 testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, folder)));
             end
             cache = sharedFlight.cache();
